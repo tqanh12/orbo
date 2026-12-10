@@ -75,13 +75,19 @@ private struct OutlinedNumber: View {
 
 struct Top10Row: View {
     @EnvironmentObject var app: AppState
-    let series: Bool
+    let title: String
+    let load: () async -> [Meta]
     @State private var items: [Meta] = []
+
+    init(series: Bool) {
+        self.init(title: Strings.t(series ? "top10Series" : "top10Movies", UserDefaults.standard.string(forKey: "lastLang") ?? Langs.deviceDefault())) { await Top10.load(series: series) }
+    }
+    init(title: String, load: @escaping () async -> [Meta]) { self.title = title; self.load = load }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !items.isEmpty {
-                Text(app.t(series ? "top10Series" : "top10Movies")).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
+                Text(title).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 6) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
@@ -96,6 +102,6 @@ struct Top10Row: View {
                 }
             }
         }
-        .task { items = await Top10.load(series: series) }
+        .task(id: title) { items = await load() }
     }
 }

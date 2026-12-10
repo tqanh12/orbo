@@ -6,4 +6,7 @@ import Foundation
 enum Config {
     static let supabaseURL = ""      // e.g. "https://xxxx.supabase.co"
     static let supabaseAnonKey = ""  // anon / publishable key
+    /// Injected by CI from the GitHub secret TMDB_KEY (placeholder is replaced at build time).
+    static let tmdbKeyRaw = "__TMDB_KEY__"
+    static var tmdbKey: String { tmdbKeyRaw.hasPrefix("__") ? "" : tmdbKeyRaw }
 }

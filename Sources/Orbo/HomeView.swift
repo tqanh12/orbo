@@ -45,6 +45,7 @@ struct HomeView: View {
                             HeroView(meta: hero, size: geo.size)
                             if filter != "series" { Top10Row(series: false) }
                             if filter != "movie" { Top10Row(series: true) }
+                            if !Config.tmdbKey.isEmpty { tmdbRows }
                             ForEach(rows) { r in CatalogRow(def: r) }
                             Color.clear.frame(height: 30)
                         }
@@ -75,6 +76,14 @@ struct HomeView: View {
             }
         }
         .task(id: app.currentID) { await loadHero() }
+    }
+
+    @ViewBuilder private var tmdbRows: some View {
+        let lang = app.lang
+        Top10Row(title: app.t("trending")) { await Tmdb.trending(lang: lang) }
+        ForEach(Tmdb.providers, id: \.id) { p in
+            Top10Row(title: String(format: app.t("topOn"), p.name)) { await Tmdb.topOn(provider: p.id, lang: lang) }
+        }
     }
 
     private func loadHero() async {
