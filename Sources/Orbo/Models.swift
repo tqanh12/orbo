@@ -166,7 +166,7 @@ struct HomeRow: Codable, Hashable, Identifiable {
     static let defaults: [HomeRow] = [
         HomeRow(key: "topMovies", on: true), HomeRow(key: "topSeries", on: true),
         HomeRow(key: "addonRows", on: true),
-        HomeRow(key: "prov:337", on: true), HomeRow(key: "prov:9", on: true), HomeRow(key: "prov:1899", on: true), HomeRow(key: "prov:350", on: true),
+        HomeRow(key: "prov:337", on: false), HomeRow(key: "prov:9", on: false), HomeRow(key: "prov:1899", on: false), HomeRow(key: "prov:350", on: false),
         HomeRow(key: "netflixMovies", on: false), HomeRow(key: "netflixSeries", on: false),
     ]
     /// Keep the user's order and add rows introduced by newer versions.
@@ -198,10 +198,11 @@ struct Profile: Codable, Identifiable, Hashable {
     var kid = false
     var kidMaxAge = 12
     var homeRows: [HomeRow] = HomeRow.defaults
+    var homeRowsV = 2
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
-        case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows
+        case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV
     }
 
     init(from d: Decoder) throws {
@@ -225,7 +226,8 @@ struct Profile: Codable, Identifiable, Hashable {
         hue = (try? c.decode(Double.self, forKey: .hue)) ?? 0.65
         kid = (try? c.decode(Bool.self, forKey: .kid)) ?? false
         kidMaxAge = (try? c.decode(Int.self, forKey: .kidMaxAge)) ?? 12
-        homeRows = HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
+        let ver = (try? c.decode(Int.self, forKey: .homeRowsV)) ?? 1
+        homeRows = ver < 2 ? HomeRow.defaults : HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
     }
 
     init(name: String, language: String) {
