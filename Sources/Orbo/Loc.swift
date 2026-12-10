@@ -67,6 +67,8 @@ enum Strings {
         "watchlist": ["en": "My List", "vi": "Danh sách của tôi", "de": "Meine Liste"],
         "history": ["en": "Continue watching", "vi": "Xem tiếp", "de": "Weiterschauen"],
         "favorites": ["en": "Favorites", "vi": "Yêu thích", "de": "Favoriten"],
+        "top10Movies": ["en": "Top 10 Films Worldwide This Week", "vi": "Top 10 phim toàn cầu tuần này", "de": "Top 10 Filme weltweit diese Woche"],
+        "top10Series": ["en": "Top 10 Series Worldwide This Week", "vi": "Top 10 series toàn cầu tuần này", "de": "Top 10 Serien weltweit diese Woche"],
         "downloads": ["en": "Downloads", "vi": "Tải xuống", "de": "Downloads"],
         "notifications": ["en": "Notifications", "vi": "Thông báo", "de": "Mitteilungen"],
         "noNotifications": ["en": "Nothing new", "vi": "Chưa có gì mới", "de": "Nichts Neues"],

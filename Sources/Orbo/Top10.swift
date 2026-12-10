@@ -1,0 +1,101 @@
+import SwiftUI
+
+/// Netflix weekly global Top 10 (official TSV, same source family as Cinesense but worldwide).
+/// Titles are resolved to clean posters through Cinemeta search, so Orbo draws the rank itself.
+enum Top10 {
+    private static let urls = [
+        "https://www.netflix.com/tudum/top10/data/all-weeks-global.tsv",
+        "https://top10.netflix.com/data/all-weeks-global.tsv",
+    ]
+
+    private static func cleanTitle(_ t: String) -> String {
+        var s = t.components(separatedBy: " // ").first ?? t
+        s = s.replacingOccurrences(of: ":\\s*(Season|Limited Series|Part|Volume|Chapter)\\b.*$", with: "", options: [.regularExpression, .caseInsensitive])
+        return s.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func raw() async -> [(title: String, series: Bool, views: Double)] {
+        var data: Data?
+        for u in urls {
+            if let d = await ResponseCache.shared.get(u) { data = d; break }
+            if let d = try? await Net.data(u, timeout: 40) { await ResponseCache.shared.set(u, d); data = d; break }
+        }
+        guard let d = data, let text = String(data: d, encoding: .utf8) else { return [] }
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: true).map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+        guard !lines.isEmpty else { return [] }
+        let head = lines.removeFirst().map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard let iw = head.firstIndex(of: "week"), let it = head.firstIndex(of: "show_title"), let ic = head.firstIndex(of: "category") else { return [] }
+        let iv = head.firstIndex(of: "weekly_views"), ih = head.firstIndex(of: "weekly_hours_viewed"), ir = head.firstIndex(of: "weekly_rank")
+        let n = head.count
+        let rows = lines.filter { $0.count >= n - 1 }
+        let latest = rows.map { $0[iw] }.max() ?? ""
+        return rows.filter { $0[iw] == latest }.map { r in
+            let views = iv.flatMap { Double(r[$0]) } ?? 0
+            let hours = ih.flatMap { Double(r[$0]) } ?? 0
+            let rank = ir.flatMap { Double(r[$0]) } ?? 0
+            let score = views > 0 ? views : (hours > 0 ? hours : 1000 - rank)
+            return (r[it], r[ic].hasPrefix("TV"), score)
+        }
+    }
+
+    /// Top 10 for movies or series, resolved to Cinemeta metas (clean posters), in rank order.
+    static func load(series: Bool) async -> [Meta] {
+        let top = await raw().filter { $0.series == series }.sorted { $0.views > $1.views }.prefix(10)
+        let type = series ? "series" : "movie"
+        let cat = series ? Addon.cinemeta.catalogs[1] : Addon.cinemeta.catalogs[0]
+        return await withTaskGroup(of: (Int, Meta?).self) { g in
+            for (i, t) in top.enumerated() {
+                g.addTask {
+                    let q = cleanTitle(t.title)
+                    let res = await AddonClient.catalog(Addon.cinemeta, cat, search: q)
+                    let hit = res.first { $0.name.caseInsensitiveCompare(q) == .orderedSame && $0.type == type } ?? res.first
+                    return (i, hit)
+                }
+            }
+            var out: [(Int, Meta)] = []
+            for await (i, m) in g { if let m { out.append((i, m)) } }
+            return out.sorted { $0.0 < $1.0 }.map { $0.1 }
+        }
+    }
+}
+
+private struct OutlinedNumber: View {
+    let n: Int
+    var body: some View {
+        let size: CGFloat = n >= 10 ? 112 : 150
+        let t = Text("\(n)").font(.system(size: size, weight: .black)).tracking(n >= 10 ? -10 : 0)
+        ZStack {
+            ForEach(Array([(-3, 0), (3, 0), (0, -3), (0, 3), (-2, -2), (2, 2), (-2, 2), (2, -2)].enumerated()), id: \.offset) { _, o in
+                t.foregroundColor(.white).offset(x: CGFloat(o.0), y: CGFloat(o.1))
+            }
+            t.foregroundColor(Theme.bg)
+        }
+    }
+}
+
+struct Top10Row: View {
+    @EnvironmentObject var app: AppState
+    let series: Bool
+    @State private var items: [Meta] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !items.isEmpty {
+                Text(app.t(series ? "top10Series" : "top10Movies")).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 6) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
+                            NavigationLink(value: m) {
+                                HStack(spacing: -30) {
+                                    OutlinedNumber(n: i + 1).frame(width: i == 9 ? 118 : 96, height: 165)
+                                    PosterCard(meta: m)
+                                }
+                            }
+                        }
+                    }.padding(.horizontal)
+                }
+            }
+        }
+        .task { items = await Top10.load(series: series) }
+    }
+}

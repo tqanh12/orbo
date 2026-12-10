@@ -43,6 +43,8 @@ struct HomeView: View {
                                 Color.clear.preference(key: ScrollKey.self, value: g.frame(in: .named("scroll")).minY)
                             }.frame(height: 0)
                             HeroView(meta: hero, size: geo.size)
+                            if filter != "series" { Top10Row(series: false) }
+                            if filter != "movie" { Top10Row(series: true) }
                             ForEach(rows) { r in CatalogRow(def: r) }
                             Color.clear.frame(height: 30)
                         }
