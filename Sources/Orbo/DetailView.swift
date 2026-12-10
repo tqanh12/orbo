@@ -9,6 +9,8 @@ struct PlayRequest: Identifiable {
     var start: Double
     var streams: [StreamItem] = []
     var fallback = false
+    var extraSubs: [SubItem] = []
+    var offline = false
 }
 
 struct DetailView: View {
@@ -22,6 +24,7 @@ struct DetailView: View {
     @State private var loadingStreams = false
     @State private var play: PlayRequest?
     @State private var resolving = false
+    @State private var downloadMode = false
 
     init(meta: Meta) { _meta = State(initialValue: meta) }
 
@@ -64,6 +67,11 @@ struct DetailView: View {
                         }
                     }
                     if let d = meta.description { Text(d).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)) }
+                    if !meta.isSeries {
+                        Button { startPick(meta.id, title: meta.name, download: true) } label: {
+                            Label(app.t("download"), systemImage: "arrow.down.circle").font(.footnote).foregroundColor(Theme.light)
+                        }
+                    }
                     if meta.isSeries, !seasons.isEmpty {
                         Picker(app.t("season"), selection: $season) {
                             ForEach(seasons, id: \.self) { Text("\(app.t("season")) \($0)").tag($0) }
@@ -73,6 +81,8 @@ struct DetailView: View {
                             HStack {
                                 Text("\(v.episode ?? 0). \(v.title ?? "")").foregroundColor(Theme.text).lineLimit(1)
                                 Spacer()
+                                Image(systemName: "arrow.down.circle").foregroundColor(Theme.light)
+                                    .onTapGesture { startPick(v.id, title: epTitle, download: true) }
                                 Image(systemName: "play.circle").foregroundColor(Theme.light)
                             }
                             .padding(.vertical, 8)
@@ -107,7 +117,9 @@ struct DetailView: View {
         return v.first?.id ?? meta.id
     }
 
-    private func startPick(_ videoID: String, title: String, manual: Bool = false) {
+    private func startPick(_ videoID: String, title: String, manual: Bool = false, download: Bool = false) {
+        downloadMode = download
+        let manual = manual || download
         let prefs = app.current?.stream ?? StreamPrefs()
         pickTitle = title
         let start = app.current?.history.first { $0.videoID == videoID }.map { $0.progress < 0.95 ? $0.position : 0 } ?? 0
@@ -124,7 +136,7 @@ struct DetailView: View {
                 resolving = false
                 let ranked = StreamPicker.order(all, prefs)
                 if let first = ranked.first, let u = first.url {
-                    play = PlayRequest(meta: meta, videoID: videoID, title: title, url: u, start: start, streams: ranked, fallback: prefs.fallback)
+                    play = PlayRequest(meta: meta, videoID: videoID, title: title, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs)
                 } else {
                     streams = all; loadingStreams = false; pickVideo = videoID
                 }
@@ -141,19 +153,32 @@ struct DetailView: View {
     private var streamList: some View {
         List {
             if loadingStreams { ProgressView() }
-            if !loadingStreams && streams.filter({ $0.url != nil }).isEmpty {
+            if !loadingStreams && streams.filter({ $0.playable }).isEmpty {
                 Text(app.t("noStreams")).foregroundColor(.secondary)
             }
-            ForEach(streams.filter { $0.url != nil }) { s in
+            ForEach(streams.filter { $0.playable }) { s in
                 HStack {
                     Button {
                         let vid = pickVideo ?? meta.id
+                        if downloadMode {
+                            pickVideo = nil
+                            let m = meta
+                            Task {
+                                let net = await AddonClient.subtitles(app.addons, type: m.type, id: vid)
+                                var chosen = s.subs
+                                for code in [app.current?.primarySub, app.current?.secondarySub].compactMap({ $0 }) {
+                                    if let b = net.first(where: { Langs.matches($0.lang, code) }) { chosen.append(b) }
+                                }
+                                downloads.start(title: pickTitle, url: s.url!, meta: m, videoID: vid, subs: chosen)
+                            }
+                            return
+                        }
                         let start = app.current?.history.first { $0.videoID == vid }.map { $0.progress < 0.95 ? $0.position : 0 } ?? 0
                         pickVideo = nil
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                             let ranked = StreamPicker.order(streams, StreamPrefs())
                             play = PlayRequest(meta: meta, videoID: vid, title: pickTitle, url: s.url!, start: start, streams: ranked,
-                                               fallback: app.current?.stream.fallback ?? false)
+                                               fallback: app.current?.stream.fallback ?? false, extraSubs: s.subs)
                         }
                     } label: {
                         VStack(alignment: .leading) {
@@ -164,8 +189,7 @@ struct DetailView: View {
                         }
                     }
                     Spacer()
-                    Button { downloads.start(title: pickTitle, url: s.url!) } label: { Image(systemName: "arrow.down.circle") }
-                        .buttonStyle(.borderless)
+                    if downloadMode { Image(systemName: "arrow.down.circle") }
                 }
             }
         }

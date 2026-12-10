@@ -75,6 +75,9 @@ struct ProfileSettingsView: View {
                         HStack { Text(app.t("selTimeout")); Spacer(); Text("\(Int(prof.stream.timeout))s").foregroundColor(.secondary) }
                         Slider(value: bind({ $0.stream.timeout }, { $0.stream.timeout = $1 }, fallback: 3), in: 1...15, step: 1)
                     }
+                    Toggle(isOn: bind({ $0.stream.allowP2P }, { $0.stream.allowP2P = $1 }, fallback: false)) {
+                        VStack(alignment: .leading) { Text(app.t("p2p")); Text(app.t("p2pDesc")).font(.caption).foregroundColor(.secondary) }
+                    }
                     Picker(app.t("scopeOpt"), selection: bind({ $0.stream.scope }, { $0.stream.scope = $1 }, fallback: "all")) {
                         Text(app.t("scopeAll")).tag("all")
                         Text(app.t("scopeMovies")).tag("movies")

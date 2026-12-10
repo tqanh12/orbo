@@ -119,6 +119,9 @@ struct StreamItem: Identifiable {
     var detail: String
     var url: URL?
     var infoHash: String?
+    var subs: [SubItem] = []
+
+    var playable: Bool { url.map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") } ?? false }
 }
 
 struct SubItem: Identifiable, Hashable {

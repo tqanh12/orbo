@@ -8,6 +8,7 @@ struct StreamPrefs: Codable, Hashable {
     var scope = "all"             // all | movies | series (where auto-play applies)
     var allowedAddons: [String] = []   // addon ids; empty = all
     var reuseLast = false
+    var allowP2P = false          // P2P is never used; torrent/infoHash sources stay hidden
 }
 
 struct StreamInfo {
@@ -65,7 +66,7 @@ extension StreamItem {
 enum StreamPicker {
     /// Playable (direct URL) streams in the order they should be tried.
     static func order(_ all: [StreamItem], _ prefs: StreamPrefs) -> [StreamItem] {
-        let direct = all.filter { $0.url != nil }
+        let direct = all.filter { $0.playable }
         switch prefs.mode {
         case "first":
             return direct

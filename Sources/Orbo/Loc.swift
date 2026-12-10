@@ -90,6 +90,8 @@ enum Strings {
         "reuseLastDesc": ["en": "Auto-play your last working stream for the same movie/episode", "vi": "Tự phát lại nguồn chạy được lần trước của cùng phim/tập", "de": "Letzten funktionierenden Stream für denselben Titel abspielen"],
         "source": ["en": "Source / quality", "vi": "Nguồn / chất lượng", "de": "Quelle / Qualität"],
         "findingSources": ["en": "Finding sources…", "vi": "Đang tìm nguồn…", "de": "Suche Quellen…"],
+        "p2p": ["en": "Allow P2P sources", "vi": "Cho phép nguồn P2P", "de": "P2P-Quellen erlauben"],
+        "p2pDesc": ["en": "Off: no torrent/P2P source is shown or contacted. Orbo plays HTTP streams only.", "vi": "Tắt: không hiện và không kết nối nguồn torrent/P2P. Orbo chỉ phát stream HTTP.", "de": "Aus: Keine Torrent-/P2P-Quellen. Orbo spielt nur HTTP-Streams."],
         "downloads": ["en": "Downloads", "vi": "Tải xuống", "de": "Downloads"],
         "notifications": ["en": "Notifications", "vi": "Thông báo", "de": "Mitteilungen"],
         "noNotifications": ["en": "Nothing new", "vi": "Chưa có gì mới", "de": "Nichts Neues"],
