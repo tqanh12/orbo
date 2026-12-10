@@ -11,6 +11,7 @@ struct PlayRequest: Identifiable {
     var fallback = false
     var extraSubs: [SubItem] = []
     var offline = false
+    var chosen: StreamItem?
 }
 
 struct DetailView: View {
@@ -162,7 +163,7 @@ struct DetailView: View {
                 resolving = false
                 let ranked = StreamPicker.order(all, prefs)
                 if let first = ranked.first, let u = first.url {
-                    play = PlayRequest(meta: meta, videoID: videoID, title: title, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs)
+                    play = PlayRequest(meta: meta, videoID: videoID, title: title, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs, chosen: first)
                 } else {
                     streams = all; loadingStreams = false; pickVideo = videoID
                 }
@@ -204,7 +205,7 @@ struct DetailView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                             let ranked = StreamPicker.order(streams, StreamPrefs())
                             play = PlayRequest(meta: meta, videoID: vid, title: pickTitle, url: s.url!, start: start, streams: ranked,
-                                               fallback: app.current?.stream.fallback ?? false, extraSubs: s.subs)
+                                               fallback: app.current?.stream.fallback ?? false, extraSubs: s.subs, chosen: s)
                         }
                     } label: {
                         VStack(alignment: .leading) {

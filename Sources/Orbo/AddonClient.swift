@@ -27,12 +27,18 @@ private struct MetaResponse: Decodable { var meta: Meta? }
 private struct StreamRaw: Decodable {
     var name: String?, title: String?, description: String?, url: String?, infoHash: String?
     var subtitles: [Lossy<SubRaw>]?
-    enum K: String, CodingKey { case name, title, description, url, infoHash, subtitles }
+    var filename: String?, videoHash: String?, videoSize: Int64?
+    enum K: String, CodingKey { case name, title, description, url, infoHash, subtitles, behaviorHints }
+    enum BH: String, CodingKey { case filename, videoHash, videoSize }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         name = c.lenientString(.name); title = c.lenientString(.title)
         description = c.lenientString(.description); url = c.lenientString(.url); infoHash = c.lenientString(.infoHash)
         subtitles = try? c.decode([Lossy<SubRaw>].self, forKey: .subtitles)
+        if let b = try? c.nestedContainer(keyedBy: BH.self, forKey: .behaviorHints) {
+            filename = b.lenientString(.filename); videoHash = b.lenientString(.videoHash)
+            videoSize = b.lenientString(.videoSize).flatMap { Int64($0) }
+        }
     }
 }
 private struct StreamsResponse: Decodable { var streams: [Lossy<StreamRaw>]? }
@@ -124,6 +130,7 @@ enum AddonClient {
                     let items = (r.streams ?? []).compactMap { $0.value }.map { s in
                         var it = StreamItem(addon: a.name, name: (s.name ?? a.name).replacingOccurrences(of: "\n", with: " "),
                                    detail: s.title ?? s.description ?? "", url: s.url.flatMap { URL(string: $0) }, infoHash: s.infoHash)
+                        it.filename = s.filename; it.videoHash = s.videoHash; it.videoSize = s.videoSize
                         it.subs = (s.subtitles ?? []).compactMap { $0.value }.compactMap { x in
                             guard let u = x.url, let l = x.lang else { return nil }
                             return SubItem(id: x.id ?? u, url: u, lang: l, addon: a.name)
@@ -139,12 +146,13 @@ enum AddonClient {
         }
     }
 
-    static func subtitles(_ addons: [Addon], type: String, id: String) async -> [SubItem] {
+    static func subtitles(_ addons: [Addon], type: String, id: String, extra: [String: String] = [:]) async -> [SubItem] {
+        let extraPath = extra.isEmpty ? "" : "/" + extra.sorted { $0.key < $1.key }.map { "\($0.key)=\(enc($0.value))" }.joined(separator: "&")
         let list = addons.filter { $0.has("subtitles") }
         return await withTaskGroup(of: [SubItem].self) { g in
             for a in list {
                 g.addTask {
-                    let url = "\(a.base)/subtitles/\(type)/\(enc(id)).json"
+                    let url = "\(a.base)/subtitles/\(type)/\(enc(id))\(extraPath).json"
                     guard let d = try? await Net.data(url, timeout: 20), let r = try? JSONDecoder().decode(SubsResponse.self, from: d) else { return [] }
                     return (r.subtitles ?? []).compactMap { $0.value }.compactMap { s in
                         guard let u = s.url, let l = s.lang else { return nil }

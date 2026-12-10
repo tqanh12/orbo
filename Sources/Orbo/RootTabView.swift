@@ -22,7 +22,7 @@ struct RootTabView: View {
 
 struct PosterCard: View {
     let meta: Meta
-    var width: CGFloat = 110
+    var width: CGFloat = 100
     var body: some View {
         AsyncImage(url: URL(string: meta.poster ?? "")) { img in
             img.resizable().scaledToFill()
