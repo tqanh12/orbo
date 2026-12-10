@@ -62,8 +62,8 @@ enum Top10 {
 private struct OutlinedNumber: View {
     let n: Int
     var body: some View {
-        let size: CGFloat = n >= 10 ? 80 : 104
-        let t = Text("\(n)").font(.custom("SFProDisplay-Bold", size: size)).tracking(n >= 10 ? -6 : 0)
+        let size: CGFloat = n >= 10 ? 96 : 128
+        let t = Text("\(n)").font(.custom("SFProDisplay-Bold", size: size)).tracking(n >= 10 ? -7 : 0)
         ZStack {
             ForEach(Array([(-2, 0), (2, 0), (0, -2), (0, 2), (-1.5, -1.5), (1.5, 1.5), (-1.5, 1.5), (1.5, -1.5)].enumerated()), id: \.offset) { _, o in
                 t.foregroundColor(.white).offset(x: CGFloat(o.0), y: CGFloat(o.1))
@@ -89,12 +89,14 @@ struct Top10Row: View {
             if !items.isEmpty {
                 Text(title).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 2) {
+                    LazyHStack(spacing: 4) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
                             NavigationLink(value: m) {
-                                HStack(spacing: -16) {
-                                    OutlinedNumber(n: i + 1).frame(width: i == 9 ? 76 : 56, height: 126)
-                                    PosterCard(meta: m, width: 84)
+                                // Netflix proportions: poster = regular row poster (~3.7 per screen), numeral ~60% of poster height,
+                                // sitting left and tucked ~12pt under the poster.
+                                HStack(spacing: -12) {
+                                    OutlinedNumber(n: i + 1).frame(width: i == 9 ? 86 : 58, height: 150, alignment: .bottom).offset(y: 16)
+                                    PosterCard(meta: m, width: 100)
                                 }
                             }
                         }

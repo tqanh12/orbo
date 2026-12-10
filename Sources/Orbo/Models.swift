@@ -123,6 +123,9 @@ struct StreamItem: Identifiable {
     var url: URL?
     var infoHash: String?
     var subs: [SubItem] = []
+    var filename: String?
+    var videoSize: Int64?
+    var videoHash: String?
 
     var playable: Bool { url.map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") } ?? false }
 }
@@ -199,10 +202,11 @@ struct Profile: Codable, Identifiable, Hashable {
     var kidMaxAge = 12
     var homeRows: [HomeRow] = HomeRow.defaults
     var homeRowsV = 2
+    var subOffsets: [String: Double] = [:]
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
-        case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV
+        case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
     }
 
     init(from d: Decoder) throws {
@@ -226,6 +230,7 @@ struct Profile: Codable, Identifiable, Hashable {
         hue = (try? c.decode(Double.self, forKey: .hue)) ?? 0.65
         kid = (try? c.decode(Bool.self, forKey: .kid)) ?? false
         kidMaxAge = (try? c.decode(Int.self, forKey: .kidMaxAge)) ?? 12
+        subOffsets = (try? c.decode([String: Double].self, forKey: .subOffsets)) ?? [:]
         let ver = (try? c.decode(Int.self, forKey: .homeRowsV)) ?? 1
         homeRows = ver < 2 ? HomeRow.defaults : HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
     }

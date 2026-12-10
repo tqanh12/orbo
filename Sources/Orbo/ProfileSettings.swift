@@ -1,10 +1,27 @@
 import SwiftUI
+import UserNotifications
 
 extension AppState {
     func edit(_ id: UUID, _ f: (inout Profile) -> Void) {
         guard var p = profiles.first(where: { $0.id == id }) else { return }
         f(&p)
         update(p)
+    }
+}
+
+private struct SettingsRow: View {
+    let icon: String
+    let title: String
+    var subtitle: String?
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.light)
+                .frame(width: 34, height: 34).background(Theme.surface.opacity(0.7)).clipShape(Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundColor(Theme.text)
+                if let s = subtitle { Text(s).font(.caption).foregroundColor(Theme.text.opacity(0.55)) }
+            }
+        }
     }
 }
 
@@ -17,6 +34,8 @@ struct ProfileSettingsView: View {
     @State private var addonError: String?
     @State private var linkService: String?
     @State private var linkingNow = false
+    @State private var confirmDelete = false
+    @State private var notifStatus = ""
 
     private var p: Profile? { app.profiles.first { $0.id == profileID } }
 
@@ -26,160 +45,292 @@ struct ProfileSettingsView: View {
 
     var body: some View {
         if let prof = p {
-            Form {
-                Section {
-                    TextField(app.t("name"), text: bind({ $0.name }, { $0.name = $1 }, fallback: ""))
-                    Picker(app.t("language"), selection: Binding(get: { prof.language }, set: { c in
-                        app.edit(profileID) { $0.language = c }
-                        if profileID == app.currentID { app.lastLang = c }
-                        if let t = prof.cinesenseToken { Task { await Cinesense.saveLang(token: t, lang: c) } }
-                    })) { ForEach(Langs.all) { Text($0.name).tag($0.code) } }
-                }
-                Section(app.t("subtitles")) {
-                    Picker(app.t("primarySub"), selection: bind({ $0.primarySub }, { $0.primarySub = $1 }, fallback: "en")) {
-                        ForEach(Langs.all) { Text($0.name).tag($0.code) }
-                    }
-                    Picker(app.t("secondarySub"), selection: bind({ $0.secondarySub ?? "" }, { $0.secondarySub = $1.isEmpty ? nil : $1 }, fallback: "")) {
-                        Text(app.t("none")).tag("")
-                        ForEach(Langs.all) { Text($0.name).tag($0.code) }
-                    }
-                    NavigationLink(app.t("preferredSubs")) {
-                        List(Langs.all) { l in
-                            Button {
-                                app.edit(profileID) { x in
-                                    if let i = x.preferredSubs.firstIndex(of: l.code) { x.preferredSubs.remove(at: i) } else { x.preferredSubs.append(l.code) }
-                                }
-                            } label: {
-                                HStack { Text(l.name).foregroundColor(.primary); Spacer()
-                                    if prof.preferredSubs.contains(l.code) { Image(systemName: "checkmark") } }
-                            }
-                        }
-                    }
-                }
-                Section {
-                    NavigationLink(app.t("homeRows")) { HomeRowsView(profileID: profileID) }
-                }
-                Section(app.t("kidProfile")) {
-                    Toggle(app.t("kidProfile"), isOn: bind({ $0.kid }, { $0.kid = $1 }, fallback: false))
-                    if prof.kid {
-                        Picker(app.t("kidAge"), selection: bind({ $0.kidMaxAge }, { $0.kidMaxAge = $1 }, fallback: 12)) {
-                            Text(app.t("age7")).tag(7); Text(app.t("age12")).tag(12); Text(app.t("age16")).tag(16)
-                        }
-                    }
-                }
-                Section(app.t("streamSelection")) {
-                    Toggle(isOn: bind({ $0.stream.reuseLast }, { $0.stream.reuseLast = $1 }, fallback: false)) {
-                        VStack(alignment: .leading) { Text(app.t("reuseLast")); Text(app.t("reuseLastDesc")).font(.caption).foregroundColor(.secondary) }
-                    }
-                    Picker(app.t("autoSelect"), selection: bind({ $0.stream.mode }, { $0.stream.mode = $1 }, fallback: "highest")) {
-                        Text(app.t("modeManual")).tag("manual")
-                        Text(app.t("modeFirst")).tag("first")
-                        Text(app.t("modeHighest")).tag("highest")
-                        Text(app.t("modeRegex")).tag("regex")
-                    }
-                    if prof.stream.mode == "regex" {
-                        TextField(app.t("regexPattern"), text: bind({ $0.stream.regex }, { $0.stream.regex = $1 }, fallback: ""))
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    }
-                    Toggle(app.t("fallbackOpt"), isOn: bind({ $0.stream.fallback }, { $0.stream.fallback = $1 }, fallback: true))
-                    VStack(alignment: .leading) {
-                        HStack { Text(app.t("selTimeout")); Spacer(); Text("\(Int(prof.stream.timeout))s").foregroundColor(.secondary) }
-                        Slider(value: bind({ $0.stream.timeout }, { $0.stream.timeout = $1 }, fallback: 3), in: 1...15, step: 1)
-                    }
-                    Toggle(isOn: bind({ $0.stream.allowP2P }, { $0.stream.allowP2P = $1 }, fallback: false)) {
-                        VStack(alignment: .leading) { Text(app.t("p2p")); Text(app.t("p2pDesc")).font(.caption).foregroundColor(.secondary) }
-                    }
-                    Picker(app.t("scopeOpt"), selection: bind({ $0.stream.scope }, { $0.stream.scope = $1 }, fallback: "all")) {
-                        Text(app.t("scopeAll")).tag("all")
-                        Text(app.t("scopeMovies")).tag("movies")
-                        Text(app.t("scopeSeries")).tag("series")
-                    }
-                    NavigationLink {
-                        List(prof.addons.filter { $0.has("stream") }) { a in
-                            Button {
-                                app.edit(profileID) { x in
-                                    if let i = x.stream.allowedAddons.firstIndex(of: a.id) { x.stream.allowedAddons.remove(at: i) } else { x.stream.allowedAddons.append(a.id) }
-                                }
-                            } label: {
-                                HStack { Text(a.name).foregroundColor(.primary); Spacer()
-                                    if prof.stream.allowedAddons.isEmpty || prof.stream.allowedAddons.contains(a.id) { Image(systemName: "checkmark") } }
-                            }
-                        }
-                    } label: {
-                        VStack(alignment: .leading) {
-                            Text(app.t("allowedAddons"))
-                            Text(prof.stream.allowedAddons.isEmpty ? app.t("allAddons") : "\(prof.stream.allowedAddons.count)").font(.caption).foregroundColor(.secondary)
-                        }
-                    }
-                }
-                Section("Cinesense") {
-                    if prof.cinesenseToken != nil {
-                        Label(app.t("cinesenseLinked"), systemImage: "checkmark.seal")
-                        if let t = prof.cinesenseToken, let u = Cinesense.configURL(token: t, lang: prof.language) {
-                            Link(destination: u) { Label(app.t("configure"), systemImage: "slider.horizontal.3") }
-                        }
-                        Button(app.t("linkTrakt")) { linkService = "trakt" }
-                        Button(app.t("linkSimkl")) { linkService = "simkl" }
-                    } else {
-                        Label(app.t("cinesenseMissing"), systemImage: "exclamationmark.triangle")
-                        if let n = prof.cinesenseNote, n != "no_secret" { Text(n).font(.caption).foregroundColor(.red) }
-                        Button(app.t("retryLink")) {
-                            linkingNow = true
-                            Task {
-                                if var x = app.profiles.first(where: { $0.id == profileID }) { await app.link(&x); app.update(x) }
-                                linkingNow = false
-                            }
-                        }.disabled(app.backend.accessToken == nil || linkingNow)
-                    }
-                }
-                Section(app.t("addons")) {
-                    ForEach(prof.addons) { a in
-                        VStack(alignment: .leading) {
-                            Text(a.name)
-                            Text(a.provides.joined(separator: ", ")).font(.caption).foregroundColor(.secondary)
-                        }
-                        .swipeActions {
-                            if !a.builtin { Button(app.t("delete"), role: .destructive) { app.edit(profileID) { x in x.addons.removeAll { $0.id == a.id } } } }
-                        }
-                    }
-                    TextField(app.t("addAddon"), text: $addonURL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    if let e = addonError { Text(e).font(.caption).foregroundColor(.red) }
-                    Button(app.t("add")) {
-                        Task {
-                            do {
-                                let a = try await AddonClient.loadAddon(url: addonURL)
-                                app.edit(profileID) { x in x.addons.removeAll { $0.base == a.base }; x.addons.append(a) }
-                                addonURL = ""; addonError = nil
-                            } catch { addonError = error.localizedDescription }
-                        }
-                    }.disabled(addonURL.isEmpty)
-                }
-                Section {
-                    if !standalone {
-                        Button(app.t("switchProfile")) { app.currentID = nil }
-                        Button(app.t("signOut"), role: .destructive) { Task { await app.signOut() } }
-                    } else {
-                        Button(app.t("delete"), role: .destructive) { app.deleteProfile(profileID); dismiss() }
-                    }
+            Group {
+                if standalone {
+                    Form { profilePage(prof); subtitlesSection(prof); dangerSection }
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(app.t("done")) { dismiss() } } }
+                } else {
+                    hub(prof)
                 }
             }
+            .navigationTitle(standalone ? prof.name : app.t("settings"))
             .onChange(of: prof.kid) { _ in syncKid(prof) }
             .onChange(of: prof.kidMaxAge) { _ in syncKid(prof) }
-            .navigationTitle(prof.name)
-            .toolbar {
-                if standalone { ToolbarItem(placement: .confirmationAction) { Button(app.t("done")) { dismiss() } } }
-            }
             .sheet(item: Binding(get: { linkService.map { LinkID(id: $0) } }, set: { if $0 == nil { linkService = nil } })) { s in
                 NavigationStack { LinkServiceView(service: s.id, token: prof.cinesenseToken ?? "") }
             }
         }
     }
 
+    // MARK: hub
+
+    private func hub(_ prof: Profile) -> some View {
+        List {
+            Section {
+                NavigationLink { Form { accountSection }.navigationTitle(app.t("account")) } label: {
+                    SettingsRow(icon: "person.fill", title: app.t("account"), subtitle: app.email ?? app.t("accountSub"))
+                }
+                Button { app.currentID = nil } label: { SettingsRow(icon: "person.2.fill", title: app.t("switchProfile"), subtitle: prof.name) }
+            }
+            Section {
+                NavigationLink { Form { profilePage(prof) }.navigationTitle(app.t("profile")) } label: {
+                    SettingsRow(icon: "person.crop.square", title: app.t("profile"), subtitle: app.t("profileSub"))
+                }
+                NavigationLink { HomeRowsView(profileID: profileID) } label: {
+                    SettingsRow(icon: "square.grid.2x2.fill", title: app.t("layout"), subtitle: app.t("homeRows"))
+                }
+            }
+            Section {
+                NavigationLink { Form { addonsSection(prof) }.navigationTitle(app.t("contentDiscovery")) } label: {
+                    SettingsRow(icon: "safari.fill", title: app.t("contentDiscovery"), subtitle: app.t("contentSub"))
+                }
+                NavigationLink { Form { subtitlesSection(prof); streamSection(prof) }.navigationTitle(app.t("playback")) } label: {
+                    SettingsRow(icon: "play.fill", title: app.t("playback"), subtitle: app.t("playbackSub"))
+                }
+            }
+            Section {
+                NavigationLink { Form { integrationsSection(prof) }.navigationTitle(app.t("integrations")) } label: {
+                    SettingsRow(icon: "link", title: app.t("integrations"), subtitle: app.t("integrationsSub"))
+                }
+                NavigationLink { Form { trackingSection(prof) }.navigationTitle(app.t("tracking")) } label: {
+                    SettingsRow(icon: "arrow.triangle.2.circlepath", title: app.t("tracking"), subtitle: app.t("trackingSub"))
+                }
+            }
+            Section {
+                NavigationLink { Form { notificationsSection }.navigationTitle(app.t("notifications")) } label: {
+                    SettingsRow(icon: "bell.fill", title: app.t("notifications"), subtitle: app.t("notificationsSub"))
+                }
+                NavigationLink { Form { advancedSection(prof) }.navigationTitle(app.t("advanced")) } label: {
+                    SettingsRow(icon: "wrench.and.screwdriver.fill", title: app.t("advanced"), subtitle: app.t("advancedSub"))
+                }
+                NavigationLink { Form { aboutSection }.navigationTitle(app.t("about")) } label: {
+                    SettingsRow(icon: "info.circle.fill", title: app.t("about"))
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.bg.ignoresSafeArea())
+    }
+
+    // MARK: pages
+
+    @ViewBuilder private var accountSection: some View {
+        Section {
+            LabeledContent(app.t("email"), value: app.email ?? "-")
+            LabeledContent("Sync", value: app.backend.isRemote ? "Supabase" : app.t("localOnly"))
+            LabeledContent(app.t("profile"), value: "\(app.profiles.count)/\(AppState.maxProfiles)")
+        }
+        Section { Button(app.t("signOut"), role: .destructive) { Task { await app.signOut() } } }
+    }
+
+    @ViewBuilder private func profilePage(_ prof: Profile) -> some View {
+        Section {
+            TextField(app.t("name"), text: bind({ $0.name }, { $0.name = $1 }, fallback: ""))
+            Picker(app.t("language"), selection: Binding(get: { prof.language }, set: { c in
+                app.edit(profileID) { $0.language = c }
+                if profileID == app.currentID { app.lastLang = c }
+                if let t = prof.cinesenseToken { Task { await Cinesense.saveLang(token: t, lang: c) } }
+            })) { ForEach(Langs.all) { Text($0.name).tag($0.code) } }
+        }
+        Section(app.t("kidProfile")) {
+            Toggle(app.t("kidProfile"), isOn: bind({ $0.kid }, { $0.kid = $1 }, fallback: false))
+            if prof.kid {
+                Picker(app.t("kidAge"), selection: bind({ $0.kidMaxAge }, { $0.kidMaxAge = $1 }, fallback: 12)) {
+                    Text(app.t("age7")).tag(7); Text(app.t("age12")).tag(12); Text(app.t("age16")).tag(16)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func subtitlesSection(_ prof: Profile) -> some View {
+        Section(app.t("subtitles")) {
+            Picker(app.t("primarySub"), selection: bind({ $0.primarySub }, { $0.primarySub = $1 }, fallback: "en")) {
+                ForEach(Langs.all) { Text($0.name).tag($0.code) }
+            }
+            Picker(app.t("secondarySub"), selection: bind({ $0.secondarySub ?? "" }, { $0.secondarySub = $1.isEmpty ? nil : $1 }, fallback: "")) {
+                Text(app.t("none")).tag("")
+                ForEach(Langs.all) { Text($0.name).tag($0.code) }
+            }
+            NavigationLink(app.t("preferredSubs")) {
+                List(Langs.all) { l in
+                    Button {
+                        app.edit(profileID) { x in
+                            if let i = x.preferredSubs.firstIndex(of: l.code) { x.preferredSubs.remove(at: i) } else { x.preferredSubs.append(l.code) }
+                        }
+                    } label: {
+                        HStack { Text(l.name).foregroundColor(.primary); Spacer()
+                            if prof.preferredSubs.contains(l.code) { Image(systemName: "checkmark") } }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func streamSection(_ prof: Profile) -> some View {
+        Section(app.t("streamSelection")) {
+            Toggle(isOn: bind({ $0.stream.reuseLast }, { $0.stream.reuseLast = $1 }, fallback: false)) {
+                VStack(alignment: .leading) { Text(app.t("reuseLast")); Text(app.t("reuseLastDesc")).font(.caption).foregroundColor(.secondary) }
+            }
+            Picker(app.t("autoSelect"), selection: bind({ $0.stream.mode }, { $0.stream.mode = $1 }, fallback: "highest")) {
+                Text(app.t("modeManual")).tag("manual")
+                Text(app.t("modeFirst")).tag("first")
+                Text(app.t("modeHighest")).tag("highest")
+                Text(app.t("modeRegex")).tag("regex")
+            }
+            if prof.stream.mode == "regex" {
+                TextField(app.t("regexPattern"), text: bind({ $0.stream.regex }, { $0.stream.regex = $1 }, fallback: ""))
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+            Toggle(app.t("fallbackOpt"), isOn: bind({ $0.stream.fallback }, { $0.stream.fallback = $1 }, fallback: true))
+            VStack(alignment: .leading) {
+                HStack { Text(app.t("selTimeout")); Spacer(); Text("\(Int(prof.stream.timeout))s").foregroundColor(.secondary) }
+                Slider(value: bind({ $0.stream.timeout }, { $0.stream.timeout = $1 }, fallback: 3), in: 1...15, step: 1)
+            }
+            Toggle(isOn: bind({ $0.stream.allowP2P }, { $0.stream.allowP2P = $1 }, fallback: false)) {
+                VStack(alignment: .leading) { Text(app.t("p2p")); Text(app.t("p2pDesc")).font(.caption).foregroundColor(.secondary) }
+            }
+            Picker(app.t("scopeOpt"), selection: bind({ $0.stream.scope }, { $0.stream.scope = $1 }, fallback: "all")) {
+                Text(app.t("scopeAll")).tag("all")
+                Text(app.t("scopeMovies")).tag("movies")
+                Text(app.t("scopeSeries")).tag("series")
+            }
+            NavigationLink {
+                List(prof.addons.filter { $0.has("stream") }) { a in
+                    Button {
+                        app.edit(profileID) { x in
+                            if let i = x.stream.allowedAddons.firstIndex(of: a.id) { x.stream.allowedAddons.remove(at: i) } else { x.stream.allowedAddons.append(a.id) }
+                        }
+                    } label: {
+                        HStack { Text(a.name).foregroundColor(.primary); Spacer()
+                            if prof.stream.allowedAddons.isEmpty || prof.stream.allowedAddons.contains(a.id) { Image(systemName: "checkmark") } }
+                    }
+                }
+            } label: {
+                VStack(alignment: .leading) {
+                    Text(app.t("allowedAddons"))
+                    Text(prof.stream.allowedAddons.isEmpty ? app.t("allAddons") : "\(prof.stream.allowedAddons.count)").font(.caption).foregroundColor(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func addonsSection(_ prof: Profile) -> some View {
+        Section(app.t("addons")) {
+            ForEach(prof.addons) { a in
+                VStack(alignment: .leading) {
+                    Text(a.name)
+                    Text(a.provides.joined(separator: ", ")).font(.caption).foregroundColor(.secondary)
+                }
+                .swipeActions {
+                    if !a.builtin { Button(app.t("delete"), role: .destructive) { app.edit(profileID) { x in x.addons.removeAll { $0.id == a.id } } } }
+                }
+            }
+            TextField(app.t("addAddon"), text: $addonURL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            if let e = addonError { Text(e).font(.caption).foregroundColor(.red) }
+            Button(app.t("add")) {
+                Task {
+                    do {
+                        let a = try await AddonClient.loadAddon(url: addonURL)
+                        app.edit(profileID) { x in x.addons.removeAll { $0.base == a.base }; x.addons.append(a) }
+                        addonURL = ""; addonError = nil
+                    } catch { addonError = error.localizedDescription }
+                }
+            }.disabled(addonURL.isEmpty)
+        }
+        if let t = prof.cinesenseToken, let u = Cinesense.configURL(token: t, lang: prof.language) {
+            Section("Cinesense") {
+                Link(destination: u) { Label(app.t("configure"), systemImage: "slider.horizontal.3") }
+            }
+        }
+    }
+
+    @ViewBuilder private func integrationsSection(_ prof: Profile) -> some View {
+        Section("Cinesense") {
+            if prof.cinesenseToken != nil {
+                Label(app.t("cinesenseLinked"), systemImage: "checkmark.seal")
+            } else {
+                Label(app.t("cinesenseMissing"), systemImage: "exclamationmark.triangle")
+                if let n = prof.cinesenseNote, n != "no_account" { Text(n).font(.caption).foregroundColor(.red) }
+                Button(app.t("retryLink")) {
+                    linkingNow = true
+                    Task {
+                        if var x = app.profiles.first(where: { $0.id == profileID }) { await app.link(&x); app.update(x) }
+                        linkingNow = false
+                    }
+                }.disabled(app.backend.accessToken == nil || linkingNow)
+            }
+        }
+        Section {
+            LabeledContent("Supabase", value: app.backend.isRemote ? app.t("linked") : app.t("localOnly"))
+            LabeledContent("TMDB", value: Config.tmdbKey.isEmpty ? app.t("off") : app.t("linked"))
+        }
+    }
+
+    @ViewBuilder private func trackingSection(_ prof: Profile) -> some View {
+        Section {
+            if prof.cinesenseToken != nil {
+                Button(app.t("linkTrakt")) { linkService = "trakt" }
+                Button(app.t("linkSimkl")) { linkService = "simkl" }
+            } else {
+                Text(app.t("cinesenseMissing")).foregroundColor(.secondary)
+            }
+        } footer: { Text(app.t("trackingNote")) }
+    }
+
+    @ViewBuilder private var notificationsSection: some View {
+        Section {
+            Button(app.t("testNotification")) {
+                let c = UNUserNotificationCenter.current()
+                c.requestAuthorization(options: [.alert, .sound]) { ok, _ in
+                    guard ok else { DispatchQueue.main.async { notifStatus = app.t("off") }; return }
+                    let m = UNMutableNotificationContent()
+                    m.title = "Orbo"; m.body = app.t("testNotificationBody")
+                    c.add(UNNotificationRequest(identifier: UUID().uuidString, content: m, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)))
+                    DispatchQueue.main.async { notifStatus = "OK" }
+                }
+            }
+            if !notifStatus.isEmpty { Text(notifStatus).font(.caption).foregroundColor(.secondary) }
+        }
+    }
+
+    @ViewBuilder private func advancedSection(_ prof: Profile) -> some View {
+        Section {
+            NavigationLink(app.t("downloads")) { DownloadsView() }
+            Button(app.t("clearCache")) { URLCache.shared.removeAllCachedResponses(); Task { await ResponseCache.shared.clear() } }
+            Button(app.t("resetHomeRows")) { app.edit(profileID) { $0.homeRows = HomeRow.defaults } }
+        }
+        Section { dangerButton }
+    }
+
+    private var dangerSection: some View { Section { dangerButton } }
+
+    private var dangerButton: some View {
+        Button(app.t("deleteProfile"), role: .destructive) { confirmDelete = true }
+            .confirmationDialog(app.t("deleteProfile"), isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button(app.t("delete"), role: .destructive) {
+                    let wasCurrent = profileID == app.currentID
+                    app.deleteProfile(profileID)
+                    if wasCurrent { app.currentID = nil }
+                    if standalone { dismiss() }
+                }
+            } message: { Text(app.t("deleteProfileNote")) }
+    }
+
+    @ViewBuilder private var aboutSection: some View {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-"
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "-"
+        Section {
+            LabeledContent("Orbo", value: "\(v) (\(b))")
+            LabeledContent(app.t("player"), value: "AVPlayer")
+            Link("GitHub", destination: URL(string: "https://github.com/tqanh12/orbo")!)
+        }
+    }
+
     private struct LinkID: Identifiable { let id: String }
 
-    private func syncKid(_ p: Profile) {
-        guard let t = p.cinesenseToken else { return }
-        Task { await Cinesense.saveMaxAge(token: t, age: p.kid ? p.kidMaxAge : nil) }
+    private func syncKid(_ pr: Profile) {
+        guard let t = pr.cinesenseToken else { return }
+        Task { await Cinesense.saveMaxAge(token: t, age: pr.kid ? pr.kidMaxAge : nil) }
     }
 }
 

@@ -51,6 +51,8 @@ final class PlayerModel: ObservableObject {
     @Published var primaryCues: [Cue] = []
     @Published var secondaryCues: [Cue] = []
     @Published var sources: [StreamItem] = []
+    @Published var subOffset = 0.0
+    var userPickedSub = false
     @Published var currentURL: URL
     private var statusSub: AnyCancellable?
     private var obs: Any?
@@ -127,8 +129,8 @@ final class PlayerModel: ObservableObject {
         if let o = obs { player.removeTimeObserver(o); obs = nil }
     }
 
-    func loadSubs(addons: [Addon], profile: Profile?) async {
-        let net = request.offline ? [] : await AddonClient.subtitles(addons, type: request.meta.type, id: request.videoID)
+    func loadSubs(addons: [Addon], profile: Profile?, extra: [String: String] = [:]) async {
+        let net = request.offline ? [] : await AddonClient.subtitles(addons, type: request.meta.type, id: request.videoID, extra: extra)
         let all = request.extraSubs + net
         subs = all
         guard let p = profile else { return }
@@ -147,7 +149,25 @@ final class PlayerModel: ObservableObject {
         secondaryCues = s == nil ? [] : await SubtitleParser.load(s!.url)
     }
 
-    func text(_ cues: [Cue]) -> String? { cues.first { $0.start <= time && time <= $0.end }?.text }
+    func text(_ cues: [Cue]) -> String? {
+        let t = time - subOffset
+        return cues.first { $0.start <= t && t <= $0.end }?.text
+    }
+
+    /// Release matching: ask the subtitle addons again with videoHash/videoSize/filename (as Stremio does).
+    func matchRelease(addons: [Addon], profile: Profile?) async {
+        guard !request.offline else { return }
+        let cur = sources.first { $0.url == currentURL } ?? request.chosen
+        var hash = cur?.videoHash, size = cur?.videoSize
+        let fname = cur?.filename ?? currentURL.lastPathComponent
+        if hash == nil || size == nil, let c = await OSHash.compute(currentURL) { hash = c.hash; size = c.size }
+        var extra: [String: String] = [:]
+        if let h = hash { extra["videoHash"] = h }
+        if let s = size { extra["videoSize"] = String(s) }
+        if !fname.isEmpty { extra["filename"] = fname }
+        guard extra["videoHash"] != nil || cur?.filename != nil, !userPickedSub else { return }
+        await loadSubs(addons: addons, profile: profile, extra: extra)
+    }
 }
 
 struct PlayerScreen: View {
@@ -155,6 +175,7 @@ struct PlayerScreen: View {
     @Environment(\.dismiss) private var dismiss
     let request: PlayRequest
     @StateObject private var model: PlayerModel
+    @State private var showSync = false
 
     init(request: PlayRequest) {
         self.request = request
@@ -171,6 +192,18 @@ struct PlayerScreen: View {
                 if let p = model.text(model.primaryCues) { cueText(p, size: 20, color: .white) }
             }
             .padding(.bottom, 70).padding(.horizontal, 30).allowsHitTesting(false)
+            if showSync {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        ForEach([-0.5, -0.1], id: \.self) { d in syncButton(d) }
+                        Text(String(format: "%+.1fs", model.subOffset)).font(.footnote.monospacedDigit()).foregroundColor(.white).frame(minWidth: 52)
+                        ForEach([0.1, 0.5], id: \.self) { d in syncButton(d) }
+                        Button(app.t("reset")) { model.subOffset = 0 }.font(.footnote).foregroundColor(.yellow)
+                    }
+                    .padding(10).background(.black.opacity(0.65)).cornerRadius(12).padding(.bottom, 120)
+                }
+            }
             VStack {
                 HStack {
                     Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title).foregroundColor(.white.opacity(0.85)) }
@@ -187,9 +220,10 @@ struct PlayerScreen: View {
                             }
                         } label: { Image(systemName: "rectangle.stack.badge.play").font(.title2).foregroundColor(.white.opacity(0.85)) }
                     }
+                    Button { showSync.toggle() } label: { Image(systemName: "clock.arrow.2.circlepath").font(.title2).foregroundColor(.white.opacity(0.85)) }
                     Menu {
-                        Menu(app.t("primarySub")) { subMenu(selected: model.primary) { s in Task { await model.choose(primary: s, secondary: model.secondary) } } }
-                        Menu(app.t("secondarySub")) { subMenu(selected: model.secondary) { s in Task { await model.choose(primary: model.primary, secondary: s) } } }
+                        Menu(app.t("primarySub")) { subMenu(selected: model.primary) { s in model.userPickedSub = true; Task { await model.choose(primary: s, secondary: model.secondary) } } }
+                        Menu(app.t("secondarySub")) { subMenu(selected: model.secondary) { s in model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: s) } } }
                     } label: { Image(systemName: "captions.bubble.fill").font(.title2).foregroundColor(.white.opacity(0.85)) }
                 }.padding()
                 if model.failed {
@@ -201,7 +235,15 @@ struct PlayerScreen: View {
             }
         }
         .statusBarHidden(true)
-        .task { await model.loadSubs(addons: app.addons, profile: app.current) }
+        .task {
+            model.subOffset = app.current?.subOffsets[request.videoID] ?? 0
+            await model.loadSubs(addons: app.addons, profile: app.current)
+            await model.matchRelease(addons: app.addons, profile: app.current)
+        }
+        .onChange(of: model.subOffset) { v in
+            let vid = request.videoID
+            app.mutateCurrent { if v == 0 { $0.subOffsets.removeValue(forKey: vid) } else { $0.subOffsets[vid] = v } }
+        }
         .onAppear {
             let meta = request.meta, vid = request.videoID
             model.onProgress = { pos, dur in
@@ -221,6 +263,13 @@ struct PlayerScreen: View {
         .onDisappear {
             model.stop()
             Task { await app.flushHistory() }
+        }
+    }
+
+    private func syncButton(_ d: Double) -> some View {
+        Button { model.subOffset = ((model.subOffset + d) * 10).rounded() / 10 } label: {
+            Text(String(format: "%+.1f", d)).font(.footnote.bold()).padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Color.white.opacity(0.2)).foregroundColor(.white).cornerRadius(8)
         }
     }
 

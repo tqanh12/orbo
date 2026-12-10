@@ -13,7 +13,8 @@ private struct RowDef: Identifiable {
 
 struct HomeView: View {
     @EnvironmentObject var app: AppState
-    @State private var barVisible = true
+    @State private var showPills = true
+    @State private var offsetY: CGFloat = 0
     @State private var lastY: CGFloat = 0
     @State private var filter: String?
     @State private var hero: Meta?
@@ -53,14 +54,13 @@ struct HomeView: View {
                     .ignoresSafeArea(edges: .top)
                     .onPreferenceChange(ScrollKey.self) { y in
                         let delta = y - lastY
-                        if y > -40 { barVisible = true }
-                        else if delta < -4 { barVisible = false }
-                        else if delta > 4 { barVisible = true }
+                        offsetY = y
+                        if y > -40 { showPills = true }
+                        else if delta < -4 { showPills = false }
+                        else if delta > 4 { showPills = true }
                         lastY = y
                     }
                     topBar
-                        .offset(y: barVisible ? 0 : -220)
-                        .animation(.easeInOut(duration: 0.25), value: barVisible)
                 }
             }
             .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
@@ -110,6 +110,8 @@ struct HomeView: View {
         if let full = await AddonClient.meta(app.addons, type: pick.type, id: pick.id) { hero = pick.merged(with: full) }
     }
 
+    private var barOpacity: Double { min(1, max(0, Double(-offsetY) / 120)) }
+
     private var topBar: some View {
         VStack(spacing: 10) {
             HStack(spacing: 18) {
@@ -118,15 +120,23 @@ struct HomeView: View {
                 Button { showDownloads = true } label: { Image(systemName: "arrow.down.to.line") }
                 Button { showNotifs = true } label: { Image(systemName: "bell") }
             }.foregroundColor(.white).padding(.horizontal)
-            HStack(spacing: 8) {
-                pill(app.t("series"), "series")
-                pill(app.t("films"), "movie")
-                Spacer()
-            }.padding(.horizontal)
+            if showPills {
+                HStack(spacing: 8) {
+                    pill(app.t("series"), "series")
+                    pill(app.t("films"), "movie")
+                    Spacer()
+                }.padding(.horizontal).transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
         .padding(.top, 6).padding(.bottom, 10)
+        .animation(.easeInOut(duration: 0.25), value: showPills)
+        // Netflix-style: transparent over the hero, turning into blurred dark glass as content scrolls under it.
         .background(
-            ZStack { Rectangle().fill(.ultraThinMaterial); Theme.bg.opacity(0.78) }.ignoresSafeArea(edges: .top)
+            ZStack {
+                LinearGradient(colors: [Theme.bg.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom).opacity(1 - barOpacity)
+                Rectangle().fill(.ultraThinMaterial).opacity(barOpacity)
+                Theme.bg.opacity(0.55 * barOpacity)
+            }.ignoresSafeArea(edges: .top)
         )
     }
 

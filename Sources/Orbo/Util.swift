@@ -62,6 +62,7 @@ actor ResponseCache {
     private var store: [String: Data] = [:]
     func get(_ k: String) -> Data? { store[k] }
     func set(_ k: String, _ d: Data) { store[k] = d }
+    func clear() { store.removeAll() }
 }
 
 extension String {
