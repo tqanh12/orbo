@@ -39,27 +39,27 @@ struct HomeView: View {
                     Theme.bg.ignoresSafeArea()
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            GeometryReader { g in
-                                Color.clear.preference(key: ScrollKey.self, value: g.frame(in: .named("scroll")).minY)
-                            }.frame(height: 0)
                         LazyVStack(alignment: .leading, spacing: 22) {
                             HeroView(meta: hero, size: geo.size)
                             ForEach(app.current?.homeRows.filter { $0.on } ?? []) { r in homeRow(r) }
                             Color.clear.frame(height: 30)
                         }
                         }
+                        .background(GeometryReader { g in
+                            Color.clear.preference(key: ScrollKey.self, value: g.frame(in: .named("scroll")).minY)
+                        })
                     }
                     .coordinateSpace(name: "scroll")
                     .ignoresSafeArea(edges: .top)
                     .onPreferenceChange(ScrollKey.self) { y in
                         let delta = y - lastY
-                        if y > -20 { barVisible = true }
-                        else if delta < -6 { barVisible = false }
-                        else if delta > 6 { barVisible = true }
+                        if y > -40 { barVisible = true }
+                        else if delta < -4 { barVisible = false }
+                        else if delta > 4 { barVisible = true }
                         lastY = y
                     }
                     topBar
-                        .offset(y: barVisible ? 0 : -180)
+                        .offset(y: barVisible ? 0 : -220)
                         .animation(.easeInOut(duration: 0.25), value: barVisible)
                 }
             }
@@ -124,8 +124,10 @@ struct HomeView: View {
                 Spacer()
             }.padding(.horizontal)
         }
-        .padding(.top, 58).padding(.bottom, 10)
-        .background(LinearGradient(colors: [Theme.bg.opacity(0.92), Theme.bg.opacity(0)], startPoint: .top, endPoint: .bottom))
+        .padding(.top, 6).padding(.bottom, 10)
+        .background(
+            ZStack { Rectangle().fill(.ultraThinMaterial); Theme.bg.opacity(0.78) }.ignoresSafeArea(edges: .top)
+        )
     }
 
     private func pill(_ title: String, _ type: String) -> some View {

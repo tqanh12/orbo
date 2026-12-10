@@ -62,10 +62,10 @@ enum Top10 {
 private struct OutlinedNumber: View {
     let n: Int
     var body: some View {
-        let size: CGFloat = n >= 10 ? 112 : 150
-        let t = Text("\(n)").font(.custom("SFProDisplay-Bold", size: size)).tracking(n >= 10 ? -8 : 0)
+        let size: CGFloat = n >= 10 ? 80 : 104
+        let t = Text("\(n)").font(.custom("SFProDisplay-Bold", size: size)).tracking(n >= 10 ? -6 : 0)
         ZStack {
-            ForEach(Array([(-3, 0), (3, 0), (0, -3), (0, 3), (-2, -2), (2, 2), (-2, 2), (2, -2)].enumerated()), id: \.offset) { _, o in
+            ForEach(Array([(-2, 0), (2, 0), (0, -2), (0, 2), (-1.5, -1.5), (1.5, 1.5), (-1.5, 1.5), (1.5, -1.5)].enumerated()), id: \.offset) { _, o in
                 t.foregroundColor(.white).offset(x: CGFloat(o.0), y: CGFloat(o.1))
             }
             t.foregroundColor(Theme.bg)
@@ -89,12 +89,12 @@ struct Top10Row: View {
             if !items.isEmpty {
                 Text(title).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 6) {
+                    LazyHStack(spacing: 2) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
                             NavigationLink(value: m) {
-                                HStack(spacing: -30) {
-                                    OutlinedNumber(n: i + 1).frame(width: i == 9 ? 118 : 96, height: 165)
-                                    PosterCard(meta: m)
+                                HStack(spacing: -16) {
+                                    OutlinedNumber(n: i + 1).frame(width: i == 9 ? 76 : 56, height: 126)
+                                    PosterCard(meta: m, width: 84)
                                 }
                             }
                         }
