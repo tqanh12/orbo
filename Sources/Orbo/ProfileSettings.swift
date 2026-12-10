@@ -56,6 +56,9 @@ struct ProfileSettingsView: View {
                         }
                     }
                 }
+                Section {
+                    NavigationLink(app.t("homeRows")) { HomeRowsView(profileID: profileID) }
+                }
                 Section(app.t("kidProfile")) {
                     Toggle(app.t("kidProfile"), isOn: bind({ $0.kid }, { $0.kid = $1 }, fallback: false))
                     if prof.kid {
@@ -226,4 +229,37 @@ struct LinkServiceView: View {
     }
 
     private func done(_ n: Int) { finished = true; status = "\(app.t("linked")) · \(n)" }
+}
+
+struct HomeRowsView: View {
+    @EnvironmentObject var app: AppState
+    let profileID: UUID
+
+    private var rows: [HomeRow] { app.profiles.first { $0.id == profileID }?.homeRows ?? [] }
+
+    private func label(_ r: HomeRow) -> String {
+        switch r.key {
+        case "topMovies": return app.t("top10MoviesToday")
+        case "topSeries": return app.t("top10SeriesToday")
+        case "addonRows": return app.t("rowAddons")
+        case "netflixMovies": return app.t("top10Movies") + " (Netflix)"
+        case "netflixSeries": return app.t("top10Series") + " (Netflix)"
+        default:
+            if let id = Int(r.key.dropFirst(5)), let p = Tmdb.providers.first(where: { $0.id == id }) { return String(format: app.t("topOn"), p.name) }
+            return r.key
+        }
+    }
+
+    var body: some View {
+        List {
+            ForEach(rows) { r in
+                Toggle(label(r), isOn: Binding(get: { r.on }, set: { v in
+                    app.edit(profileID) { p in if let i = p.homeRows.firstIndex(where: { $0.key == r.key }) { p.homeRows[i].on = v } }
+                }))
+            }
+            .onMove { from, to in app.edit(profileID) { $0.homeRows.move(fromOffsets: from, toOffset: to) } }
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle(app.t("homeRows"))
+    }
 }

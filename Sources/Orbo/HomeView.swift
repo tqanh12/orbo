@@ -44,10 +44,7 @@ struct HomeView: View {
                             }.frame(height: 0)
                         LazyVStack(alignment: .leading, spacing: 22) {
                             HeroView(meta: hero, size: geo.size)
-                            if filter != "series" { Top10Row(series: false) }
-                            if filter != "movie" { Top10Row(series: true) }
-                            if !Config.tmdbKey.isEmpty { tmdbRows }
-                            ForEach(rows) { r in CatalogRow(def: r) }
+                            ForEach(app.current?.homeRows.filter { $0.on } ?? []) { r in homeRow(r) }
                             Color.clear.frame(height: 30)
                         }
                         }
@@ -80,11 +77,25 @@ struct HomeView: View {
         .task(id: app.currentID) { await loadHero() }
     }
 
-    @ViewBuilder private var tmdbRows: some View {
+    @ViewBuilder private func homeRow(_ r: HomeRow) -> some View {
         let lang = app.lang
-        Top10Row(title: app.t("trending")) { await Tmdb.trending(lang: lang) }
-        ForEach(Tmdb.providers, id: \.id) { p in
-            Top10Row(title: String(format: app.t("topOn"), p.name)) { await Tmdb.topOn(provider: p.id, lang: lang) }
+        let hasKey = !Config.tmdbKey.isEmpty
+        switch r.key {
+        case "topMovies":
+            if filter != "series" {
+                Top10Row(title: app.t("top10MoviesToday")) { hasKey ? await Tmdb.trendingKind("movie", lang: lang) : await Top10.load(series: false) }
+            }
+        case "topSeries":
+            if filter != "movie" {
+                Top10Row(title: app.t("top10SeriesToday")) { hasKey ? await Tmdb.trendingKind("tv", lang: lang) : await Top10.load(series: true) }
+            }
+        case "netflixMovies": if filter != "series" { Top10Row(series: false) }
+        case "netflixSeries": if filter != "movie" { Top10Row(series: true) }
+        case "addonRows": ForEach(rows) { r in CatalogRow(def: r) }
+        default:
+            if r.key.hasPrefix("prov:"), hasKey, let id = Int(r.key.dropFirst(5)), let p = Tmdb.providers.first(where: { $0.id == id }) {
+                Top10Row(title: String(format: app.t("topOn"), p.name)) { await Tmdb.topOn(provider: id, lang: lang) }
+            }
         }
     }
 

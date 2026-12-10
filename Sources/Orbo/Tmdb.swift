@@ -49,6 +49,13 @@ enum Tmdb {
         return Array(found.prefix(limit))
     }
 
+    /// Worldwide daily trending across all platforms; kind is "movie" or "tv".
+    static func trendingKind(_ kind: String, lang: String) async -> [Meta] {
+        guard let d = await get("/trending/\(kind)/day", ["language=\(lang)"]),
+              let p = try? JSONDecoder().decode(Page.self, from: d) else { return [] }
+        return await resolve(p.results.compactMap { $0.value }, defaultType: kind)
+    }
+
     static func trending(lang: String) async -> [Meta] {
         guard let d = await get("/trending/all/day", ["language=\(lang)"]),
               let p = try? JSONDecoder().decode(Page.self, from: d) else { return [] }
