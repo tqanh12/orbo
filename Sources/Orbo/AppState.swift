@@ -5,7 +5,6 @@ final class AppState: ObservableObject {
     @Published var email: String?
     @Published var profiles: [Profile] = []
     @Published var currentID: UUID?
-    @Published var adminSecret: String { didSet { Keychain.set(adminSecret, "adminSecret") } }
     @Published var recoveryToken: String?
     @Published var lastLang: String { didSet { UserDefaults.standard.set(lastLang, forKey: "lastLang") } }
     @Published var booting = true
@@ -14,7 +13,7 @@ final class AppState: ObservableObject {
     private let d = UserDefaults.standard
 
     init() {
-        adminSecret = Keychain.get("adminSecret") ?? UserDefaults.standard.string(forKey: "adminSecret") ?? ""
+        Keychain.set(nil, "adminSecret")
         UserDefaults.standard.removeObject(forKey: "adminSecret")
         lastLang = UserDefaults.standard.string(forKey: "lastLang") ?? Langs.deviceDefault()
         if let data = d.data(forKey: "profiles"), let p = try? JSONDecoder().decode([Profile].self, from: data) { profiles = p }
@@ -101,15 +100,22 @@ final class AppState: ObservableObject {
         if let p = current { lastLang = p.language }
         Task { await refreshAddons(); await flushHistory() }
     }
+    static let maxProfiles = 5
+
     func deleteProfile(_ id: UUID) {
+        if let t = profiles.first(where: { $0.id == id })?.cinesenseToken, let b = backend.accessToken {
+            Task { await Cinesense.deleteProfile(token: t, bearer: b) }
+        }
         profiles.removeAll { $0.id == id }
         persistLocal()
         let b = backend
         Task { try? await b.remove(id) }
     }
 
-    func createProfile(name: String, language: String) async {
+    func createProfile(name: String, language: String, kid: Bool = false, kidMaxAge: Int = 12) async {
+        guard profiles.count < Self.maxProfiles else { return }
         var p = Profile(name: name, language: language)
+        p.kid = kid; p.kidMaxAge = kidMaxAge
         await link(&p)
         update(p)
     }
@@ -117,9 +123,15 @@ final class AppState: ObservableObject {
     /// Create the linked Cinesense config for a profile (needs the admin secret).
     func link(_ p: inout Profile) async {
         guard p.cinesenseToken == nil else { return }
-        guard !adminSecret.isEmpty else { p.cinesenseNote = "no_secret"; return }
+        guard backend.accessToken != nil else { p.cinesenseNote = "no_account"; return }
         do {
-            let r = try await Cinesense.createProfile(name: p.name, lang: p.language, secret: adminSecret)
+            var res: (token: String, appKey: String)?
+            for attempt in 0..<2 {
+                guard let bearer = backend.accessToken else { break }
+                do { res = try await Cinesense.createProfile(name: p.name, lang: p.language, bearer: bearer); break }
+                catch where attempt == 0 { _ = await backend.restore() }   // expired token: refresh once
+            }
+            guard let r = res else { throw CinesenseError(message: "auth") }
             p.cinesenseToken = r.token; p.appKey = r.appKey; p.cinesenseNote = nil
             if let a = try? await AddonClient.loadAddon(url: Cinesense.base + "/" + r.token, builtin: true) {
                 p.addons.removeAll { $0.base.hasPrefix(Cinesense.base) }

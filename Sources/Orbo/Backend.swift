@@ -7,6 +7,7 @@ enum AuthFailure: Error {
 
 protocol Backend {
     var isRemote: Bool { get }
+    var accessToken: String? { get }
     func restore() async -> String?
     func signIn(email: String, password: String) async throws -> String
     /// Returns the email when signed in straight away, nil when an email confirmation is required.
@@ -25,6 +26,7 @@ protocol Backend {
 
 final class LocalBackend: Backend {
     var isRemote: Bool { false }
+    var accessToken: String? { nil }
     private let d = UserDefaults.standard
     private func hash(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
 
@@ -54,6 +56,7 @@ final class LocalBackend: Backend {
 
 final class SupabaseBackend: Backend {
     var isRemote: Bool { true }
+    var accessToken: String? { access }
     static let redirect = "orbo://auth"
     private let url = Config.supabaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
     private let anon = Config.supabaseAnonKey

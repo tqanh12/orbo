@@ -44,10 +44,10 @@ enum Net {
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw URLError(.badServerResponse) }
         return d
     }
-    static func post(_ s: String, json: [String: Any], headers: [String: String] = [:], timeout: TimeInterval = 30) async throws -> (Int, Data) {
+    static func post(_ s: String, json: [String: Any], headers: [String: String] = [:], timeout: TimeInterval = 30, method: String = "POST") async throws -> (Int, Data) {
         guard let u = URL(string: s) else { throw URLError(.badURL) }
         var r = URLRequest(url: u)
-        r.httpMethod = "POST"
+        r.httpMethod = method
         r.timeoutInterval = timeout
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }

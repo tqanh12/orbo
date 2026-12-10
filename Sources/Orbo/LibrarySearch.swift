@@ -84,6 +84,7 @@ struct SearchView: View {
                     }
                 }
                 if Task.isCancelled { return }
+                if let p = app.current, p.kid { out = await Kids.filter(out, maxAge: p.kidMaxAge) }
                 results = out; searched = true
             }
         }

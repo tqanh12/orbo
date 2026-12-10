@@ -13,13 +13,20 @@ enum Cinesense {
         return "HTTP \(code)"
     }
 
-    /// POST /api/app/profiles (needs X-Admin-Secret) -> config token + app key.
-    static func createProfile(name: String, lang: String, secret: String) async throws -> (token: String, appKey: String) {
-        let (code, d) = try await Net.post(base + "/api/app/profiles", json: ["name": name, "lang": lang], headers: ["X-Admin-Secret": secret])
+    /// POST /api/app/profiles, authorised with the user's Supabase access token -> config token + app key.
+    static func createProfile(name: String, lang: String, bearer: String) async throws -> (token: String, appKey: String) {
+        let (code, d) = try await Net.post(base + "/api/app/profiles", json: ["name": name, "lang": lang], headers: ["Authorization": "Bearer " + bearer])
         guard code == 200, let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let t = o["token"] as? String, let k = o["appKey"] as? String else { throw CinesenseError(message: message(d, code)) }
         return (t, k)
     }
+
+    /// Best effort: drop the Cinesense link of a deleted profile (endpoint shape to be confirmed with the Cinesense side).
+    static func deleteProfile(token: String, bearer: String) async {
+        _ = try? await Net.post("\(base)/api/app/profiles/\(token)", json: [:], headers: ["Authorization": "Bearer " + bearer], method: "DELETE")
+    }
+
+    static func configURL(token: String, lang: String) -> URL? { URL(string: "\(base)/\(token)/configure?lang=\(lang)") }
 
     static func saveLang(token: String, lang: String) async {
         _ = try? await Net.post("\(base)/api/\(token)/save", json: ["lang": lang])
