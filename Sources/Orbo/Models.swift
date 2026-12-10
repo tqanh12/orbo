@@ -158,6 +158,25 @@ struct HistItem: Codable, Hashable {
     var progress: Double { duration > 0 ? min(1, position / duration) : 0 }
 }
 
+struct HomeRow: Codable, Hashable, Identifiable {
+    var key: String
+    var on: Bool
+    var id: String { key }
+
+    static let defaults: [HomeRow] = [
+        HomeRow(key: "topMovies", on: true), HomeRow(key: "topSeries", on: true),
+        HomeRow(key: "addonRows", on: true),
+        HomeRow(key: "prov:337", on: true), HomeRow(key: "prov:9", on: true), HomeRow(key: "prov:1899", on: true), HomeRow(key: "prov:350", on: true),
+        HomeRow(key: "netflixMovies", on: false), HomeRow(key: "netflixSeries", on: false),
+    ]
+    /// Keep the user's order and add rows introduced by newer versions.
+    static func merged(_ saved: [HomeRow]) -> [HomeRow] {
+        var out = saved.filter { s in defaults.contains { $0.key == s.key } }
+        for d in defaults where !out.contains(where: { $0.key == d.key }) { out.append(d) }
+        return out
+    }
+}
+
 struct Profile: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
@@ -178,10 +197,11 @@ struct Profile: Codable, Identifiable, Hashable {
     var hue: Double = Double.random(in: 0.55...0.8)
     var kid = false
     var kidMaxAge = 12
+    var homeRows: [HomeRow] = HomeRow.defaults
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
-        case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge
+        case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows
     }
 
     init(from d: Decoder) throws {
@@ -205,6 +225,7 @@ struct Profile: Codable, Identifiable, Hashable {
         hue = (try? c.decode(Double.self, forKey: .hue)) ?? 0.65
         kid = (try? c.decode(Bool.self, forKey: .kid)) ?? false
         kidMaxAge = (try? c.decode(Int.self, forKey: .kidMaxAge)) ?? 12
+        homeRows = HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
     }
 
     init(name: String, language: String) {
