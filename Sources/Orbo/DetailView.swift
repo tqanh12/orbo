@@ -49,6 +49,11 @@ struct DetailView: View {
                             Label(app.t("play"), systemImage: "play.fill").font(.subheadline.bold())
                                 .padding(.horizontal, 26).padding(.vertical, 10).background(Color.white).foregroundColor(.black).cornerRadius(8)
                         }
+                        Button { app.toggleFavorite(meta) } label: {
+                            Image(systemName: app.isFavorite(meta) ? "heart.fill" : "heart").font(.subheadline)
+                                .padding(.horizontal, 14).padding(.vertical, 10).background(Color.white.opacity(0.18))
+                                .foregroundColor(app.isFavorite(meta) ? .pink : .white).cornerRadius(8)
+                        }
                         Button { app.toggleWatchlist(meta) } label: {
                             Label(app.t("myList"), systemImage: app.inWatchlist(meta) ? "checkmark" : "plus").font(.subheadline)
                                 .padding(.horizontal, 18).padding(.vertical, 10).background(Color.white.opacity(0.18)).foregroundColor(.white).cornerRadius(8)

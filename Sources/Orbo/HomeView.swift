@@ -149,6 +149,11 @@ struct HeroView: View {
                                 .padding(.horizontal, 24).padding(.vertical, 10)
                                 .background(Color.white).foregroundColor(.black).cornerRadius(8)
                         }
+                        Button { app.toggleFavorite(m) } label: {
+                            Image(systemName: app.isFavorite(m) ? "heart.fill" : "heart").font(.subheadline)
+                                .padding(.horizontal, 14).padding(.vertical, 10).background(Color.white.opacity(0.22))
+                                .foregroundColor(app.isFavorite(m) ? .pink : .white).cornerRadius(8)
+                        }
                         Button { app.toggleWatchlist(m) } label: {
                             Label(app.t("myList"), systemImage: app.inWatchlist(m) ? "checkmark" : "plus").font(.subheadline)
                                 .padding(.horizontal, 18).padding(.vertical, 10)
