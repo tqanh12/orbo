@@ -48,10 +48,11 @@ struct DetailView: View {
                         .font(.footnote).foregroundColor(Theme.text.opacity(0.8))
                     if let g = meta.genres, !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
                     HStack(spacing: 10) {
-                        Button { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) } label: {
-                            Label(app.t("play"), systemImage: "play.fill").font(.subheadline.bold())
-                                .padding(.horizontal, 26).padding(.vertical, 10).background(Color.white).foregroundColor(.black).cornerRadius(8)
-                        }
+                        Label(app.t("play"), systemImage: "play.fill").font(.subheadline.bold())
+                            .padding(.horizontal, 26).padding(.vertical, 10).background(Color.white).foregroundColor(.black).cornerRadius(8)
+                            .contentShape(Rectangle())
+                            .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
+                            .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
                         Button { app.toggleFavorite(meta) } label: {
                             Image(systemName: app.isFavorite(meta) ? "heart.fill" : "heart").font(.subheadline)
                                 .padding(.horizontal, 14).padding(.vertical, 10).background(Color.white.opacity(0.18))
@@ -68,13 +69,16 @@ struct DetailView: View {
                             ForEach(seasons, id: \.self) { Text("\(app.t("season")) \($0)").tag($0) }
                         }.pickerStyle(.menu).tint(Theme.light)
                         ForEach((meta.videos ?? []).filter { $0.season == season }.sorted { ($0.episode ?? 0) < ($1.episode ?? 0) }) { v in
-                            Button { startPick(v.id, title: "\(meta.name) S\(v.season ?? 0)E\(v.episode ?? 0)") } label: {
-                                HStack {
-                                    Text("\(v.episode ?? 0). \(v.title ?? "")").foregroundColor(Theme.text).lineLimit(1)
-                                    Spacer()
-                                    Image(systemName: "play.circle").foregroundColor(Theme.light)
-                                }.padding(.vertical, 8)
+                            let epTitle = "\(meta.name) S\(v.season ?? 0)E\(v.episode ?? 0)"
+                            HStack {
+                                Text("\(v.episode ?? 0). \(v.title ?? "")").foregroundColor(Theme.text).lineLimit(1)
+                                Spacer()
+                                Image(systemName: "play.circle").foregroundColor(Theme.light)
                             }
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                            .onTapGesture { startPick(v.id, title: epTitle) }
+                            .onLongPressGesture(minimumDuration: 0.5) { startPick(v.id, title: epTitle, manual: true) }
                             Divider().background(Color.white.opacity(0.1))
                         }
                     }
@@ -103,12 +107,12 @@ struct DetailView: View {
         return v.first?.id ?? meta.id
     }
 
-    private func startPick(_ videoID: String, title: String) {
+    private func startPick(_ videoID: String, title: String, manual: Bool = false) {
         let prefs = app.current?.stream ?? StreamPrefs()
         pickTitle = title
         let start = app.current?.history.first { $0.videoID == videoID }.map { $0.progress < 0.95 ? $0.position : 0 } ?? 0
-        let auto = prefs.mode != "manual" && (prefs.scope == "all" || (prefs.scope == "movies" && !meta.isSeries) || (prefs.scope == "series" && meta.isSeries))
-        if prefs.reuseLast, let link = app.current?.lastLinks[videoID], let u = URL(string: link) {
+        let auto = !manual && prefs.mode != "manual" && (prefs.scope == "all" || (prefs.scope == "movies" && !meta.isSeries) || (prefs.scope == "series" && meta.isSeries))
+        if !manual, prefs.reuseLast, let link = app.current?.lastLinks[videoID], let u = URL(string: link) {
             play = PlayRequest(meta: meta, videoID: videoID, title: title, url: u, start: start, streams: [], fallback: prefs.fallback)
             return
         }
