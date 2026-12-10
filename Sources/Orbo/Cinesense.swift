@@ -28,6 +28,11 @@ enum Cinesense {
 
     static func configURL(token: String, lang: String) -> URL? { URL(string: "\(base)/\(token)/configure?lang=\(lang)") }
 
+    /// Kid profiles: Cinesense filters catalogs/search/meta by TMDB certification up to this age (null = no limit).
+    static func saveMaxAge(token: String, age: Int?) async {
+        _ = try? await Net.post("\(base)/api/\(token)/save", json: ["maxAge": age as Any? ?? NSNull()])
+    }
+
     static func saveLang(token: String, lang: String) async {
         _ = try? await Net.post("\(base)/api/\(token)/save", json: ["lang": lang])
     }
