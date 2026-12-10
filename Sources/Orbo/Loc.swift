@@ -1,0 +1,111 @@
+import Foundation
+
+struct Lang: Identifiable, Hashable {
+    let code: String
+    let name: String
+    let iso3: [String]
+    var id: String { code }
+}
+
+enum Langs {
+    static let all: [Lang] = [
+        Lang(code: "en", name: "English", iso3: ["eng"]),
+        Lang(code: "vi", name: "Tiếng Việt", iso3: ["vie"]),
+        Lang(code: "de", name: "Deutsch", iso3: ["ger", "deu"]),
+        Lang(code: "fr", name: "Français", iso3: ["fre", "fra"]),
+        Lang(code: "es", name: "Español", iso3: ["spa"]),
+        Lang(code: "it", name: "Italiano", iso3: ["ita"]),
+        Lang(code: "pt", name: "Português", iso3: ["por", "pob"]),
+        Lang(code: "nl", name: "Nederlands", iso3: ["dut", "nld"]),
+        Lang(code: "pl", name: "Polski", iso3: ["pol"]),
+        Lang(code: "tr", name: "Türkçe", iso3: ["tur"]),
+        Lang(code: "ru", name: "Русский", iso3: ["rus"]),
+        Lang(code: "ja", name: "日本語", iso3: ["jpn"]),
+        Lang(code: "ko", name: "한국어", iso3: ["kor"]),
+        Lang(code: "zh", name: "中文", iso3: ["chi", "zho", "zht"]),
+        Lang(code: "th", name: "ไทย", iso3: ["tha"]),
+        Lang(code: "id", name: "Indonesia", iso3: ["ind"]),
+        Lang(code: "ar", name: "العربية", iso3: ["ara"]),
+        Lang(code: "hi", name: "हिन्दी", iso3: ["hin"]),
+    ]
+
+    static func name(_ code: String) -> String { all.first { $0.code == code }?.name ?? code }
+
+    static func deviceDefault() -> String {
+        let pref = Locale.preferredLanguages.first ?? "en"
+        let c = String(pref.prefix(2)).lowercased()
+        return all.contains { $0.code == c } ? c : "en"
+    }
+
+    /// Does a subtitle language tag (e.g. "eng", "en", "pt-BR") belong to the app language code?
+    static func matches(_ tag: String, _ code: String) -> Bool {
+        let t = tag.lowercased()
+        guard let l = all.first(where: { $0.code == code }) else { return t == code }
+        return t == l.code || t.hasPrefix(l.code + "-") || l.iso3.contains(t)
+    }
+}
+
+enum Strings {
+    // key -> [lang: text]; missing languages fall back to English.
+    static let table: [String: [String: String]] = [
+        "signIn": ["en": "Sign in", "vi": "Đăng nhập", "de": "Anmelden"],
+        "email": ["en": "Email", "vi": "Email", "de": "E-Mail"],
+        "password": ["en": "Password", "vi": "Mật khẩu", "de": "Passwort"],
+        "wrongPassword": ["en": "Wrong email or password", "vi": "Sai email hoặc mật khẩu", "de": "E-Mail oder Passwort falsch"],
+        "whoIsWatching": ["en": "Who's watching?", "vi": "Ai đang xem?", "de": "Wer schaut?"],
+        "addProfile": ["en": "Add profile", "vi": "Thêm profile", "de": "Profil hinzufügen"],
+        "name": ["en": "Name", "vi": "Tên", "de": "Name"],
+        "language": ["en": "Language", "vi": "Ngôn ngữ", "de": "Sprache"],
+        "home": ["en": "Home", "vi": "Trang chủ", "de": "Start"],
+        "library": ["en": "Library", "vi": "Thư viện", "de": "Bibliothek"],
+        "search": ["en": "Search", "vi": "Tìm kiếm", "de": "Suche"],
+        "profile": ["en": "Profile", "vi": "Profile", "de": "Profil"],
+        "play": ["en": "Play", "vi": "Phát", "de": "Abspielen"],
+        "myList": ["en": "My List", "vi": "Danh sách", "de": "Meine Liste"],
+        "series": ["en": "Series", "vi": "Phim bộ", "de": "Serien"],
+        "films": ["en": "Films", "vi": "Phim lẻ", "de": "Filme"],
+        "watchlist": ["en": "My List", "vi": "Danh sách của tôi", "de": "Meine Liste"],
+        "history": ["en": "Continue watching", "vi": "Xem tiếp", "de": "Weiterschauen"],
+        "downloads": ["en": "Downloads", "vi": "Tải xuống", "de": "Downloads"],
+        "notifications": ["en": "Notifications", "vi": "Thông báo", "de": "Mitteilungen"],
+        "noNotifications": ["en": "Nothing new", "vi": "Chưa có gì mới", "de": "Nichts Neues"],
+        "noStreams": ["en": "No playable streams. Add a stream addon in Profile.", "vi": "Không có luồng phát được. Hãy thêm addon stream trong Profile.", "de": "Keine abspielbaren Streams. Füge ein Stream-Addon im Profil hinzu."],
+        "subtitles": ["en": "Subtitles", "vi": "Phụ đề", "de": "Untertitel"],
+        "primarySub": ["en": "Primary subtitle", "vi": "Phụ đề chính", "de": "Haupt-Untertitel"],
+        "secondarySub": ["en": "Secondary subtitle", "vi": "Phụ đề phụ", "de": "Zweiter Untertitel"],
+        "preferredSubs": ["en": "Preferred subtitle languages", "vi": "Danh sách phụ đề ưu tiên", "de": "Bevorzugte Untertitelsprachen"],
+        "none": ["en": "None", "vi": "Không", "de": "Keine"],
+        "addons": ["en": "Addons", "vi": "Addon", "de": "Addons"],
+        "addAddon": ["en": "Add addon (manifest URL)", "vi": "Thêm addon (link manifest)", "de": "Addon hinzufügen (Manifest-URL)"],
+        "add": ["en": "Add", "vi": "Thêm", "de": "Hinzufügen"],
+        "linkTrakt": ["en": "Link Trakt", "vi": "Liên kết Trakt", "de": "Trakt verbinden"],
+        "linkSimkl": ["en": "Link Simkl", "vi": "Liên kết Simkl", "de": "Simkl verbinden"],
+        "cinesenseLinked": ["en": "Cinesense linked", "vi": "Đã liên kết Cinesense", "de": "Cinesense verbunden"],
+        "cinesenseMissing": ["en": "Cinesense not linked", "vi": "Chưa liên kết Cinesense", "de": "Cinesense nicht verbunden"],
+        "retryLink": ["en": "Link now", "vi": "Liên kết ngay", "de": "Jetzt verbinden"],
+        "switchProfile": ["en": "Switch profile", "vi": "Đổi profile", "de": "Profil wechseln"],
+        "signOut": ["en": "Sign out", "vi": "Đăng xuất", "de": "Abmelden"],
+        "adminSecret": ["en": "Cinesense admin secret", "vi": "Admin secret của Cinesense", "de": "Cinesense Admin-Secret"],
+        "save": ["en": "Save", "vi": "Lưu", "de": "Speichern"],
+        "cancel": ["en": "Cancel", "vi": "Hủy", "de": "Abbrechen"],
+        "create": ["en": "Create", "vi": "Tạo", "de": "Erstellen"],
+        "delete": ["en": "Delete", "vi": "Xóa", "de": "Löschen"],
+        "episodes": ["en": "Episodes", "vi": "Tập", "de": "Folgen"],
+        "season": ["en": "Season", "vi": "Mùa", "de": "Staffel"],
+        "searchPlaceholder": ["en": "Movies, series…", "vi": "Phim, series…", "de": "Filme, Serien…"],
+        "noResults": ["en": "No results", "vi": "Không có kết quả", "de": "Keine Ergebnisse"],
+        "edit": ["en": "Edit", "vi": "Sửa", "de": "Bearbeiten"],
+        "done": ["en": "Done", "vi": "Xong", "de": "Fertig"],
+        "streams": ["en": "Streams", "vi": "Nguồn phát", "de": "Streams"],
+        "download": ["en": "Download", "vi": "Tải xuống", "de": "Herunterladen"],
+        "waiting": ["en": "Waiting for authorization…", "vi": "Đang chờ xác nhận…", "de": "Warte auf Bestätigung…"],
+        "linked": ["en": "Linked", "vi": "Đã liên kết", "de": "Verbunden"],
+        "playerFailed": ["en": "This stream can't be played by the system player.", "vi": "Player hệ thống không phát được luồng này.", "de": "Dieser Stream lässt sich nicht abspielen."],
+        "tryAlt": ["en": "Try alternative player", "vi": "Thử player dự phòng", "de": "Alternativen Player versuchen"],
+        "empty": ["en": "Nothing here yet", "vi": "Chưa có gì", "de": "Noch nichts da"],
+    ]
+
+    static func t(_ key: String, _ lang: String) -> String {
+        table[key]?[lang] ?? table[key]?["en"] ?? key
+    }
+}

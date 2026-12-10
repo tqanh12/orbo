@@ -1,0 +1,63 @@
+import Foundation
+
+struct CinesenseError: LocalizedError {
+    var message: String
+    var errorDescription: String? { message }
+}
+
+enum Cinesense {
+    static let base = "https://cinesense-eta.vercel.app"
+
+    private static func message(_ d: Data, _ code: Int) -> String {
+        if let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let e = o["error"] as? String { return e }
+        return "HTTP \(code)"
+    }
+
+    /// POST /api/app/profiles (needs X-Admin-Secret) -> config token + app key.
+    static func createProfile(name: String, lang: String, secret: String) async throws -> (token: String, appKey: String) {
+        let (code, d) = try await Net.post(base + "/api/app/profiles", json: ["name": name, "lang": lang], headers: ["X-Admin-Secret": secret])
+        guard code == 200, let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let t = o["token"] as? String, let k = o["appKey"] as? String else { throw CinesenseError(message: message(d, code)) }
+        return (t, k)
+    }
+
+    static func saveLang(token: String, lang: String) async {
+        _ = try? await Net.post("\(base)/api/\(token)/save", json: ["lang": lang])
+    }
+
+    static func postHistory(token: String, appKey: String, events: [HistItem]) async throws {
+        let batch = events.prefix(500).map { e -> [String: Any] in
+            ["imdb": e.imdb, "type": e.type, "watchedAt": Int(e.watchedAt), "progress": e.progress, "completed": e.completed]
+        }
+        let (code, d) = try await Net.post("\(base)/api/\(token)/history", json: ["events": Array(batch), "sync": true], headers: ["Authorization": "Bearer \(appKey)"])
+        guard code == 200 else { throw CinesenseError(message: message(d, code)) }
+    }
+
+    // Trakt (PKCE handled by Cinesense): returns the authorize URL, then poll `traktCheck`.
+    static func traktStart(token: String) async throws -> URL {
+        let (code, d) = try await Net.post("\(base)/api/\(token)/import/trakt/start", json: [:])
+        guard code == 200, let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let s = o["url"] as? String, let u = URL(string: s) else { throw CinesenseError(message: message(d, code)) }
+        return u
+    }
+    static func traktCheck(token: String) async throws -> Int? {
+        let (code, d) = try await Net.post("\(base)/api/\(token)/import/trakt/check", json: [:])
+        if code >= 400 { throw CinesenseError(message: message(d, code)) }
+        let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        return (o?["ok"] as? Bool) == true ? (o?["count"] as? Int ?? 0) : nil
+    }
+
+    struct SimklPin { var code: String; var flow: String; var userCode: String; var url: URL? }
+    static func simklStart(token: String) async throws -> SimklPin {
+        let (code, d) = try await Net.post("\(base)/api/\(token)/import/simkl/start", json: [:])
+        guard code == 200, let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { throw CinesenseError(message: message(d, code)) }
+        return SimklPin(code: o["code"] as? String ?? "", flow: o["flow"] as? String ?? "device",
+                        userCode: o["user_code"] as? String ?? "", url: (o["verification_url"] as? String).flatMap { URL(string: $0) })
+    }
+    static func simklCheck(token: String, pin: SimklPin) async throws -> Int? {
+        let (code, d) = try await Net.post("\(base)/api/\(token)/import/simkl/check", json: ["code": pin.code, "flow": pin.flow])
+        if code >= 400 { throw CinesenseError(message: message(d, code)) }
+        let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        return (o?["ok"] as? Bool) == true ? (o?["count"] as? Int ?? 0) : nil
+    }
+}

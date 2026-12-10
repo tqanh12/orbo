@@ -1,0 +1,170 @@
+import SwiftUI
+import AVKit
+import Combine
+
+struct Cue { var start: Double; var end: Double; var text: String }
+
+enum SubtitleParser {
+    static func parse(_ raw: String) -> [Cue] {
+        let text = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        var cues: [Cue] = []
+        for block in text.components(separatedBy: "\n\n") {
+            let lines = block.components(separatedBy: "\n")
+            guard let i = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
+            let parts = lines[i].components(separatedBy: "-->")
+            guard parts.count == 2, let s = time(parts[0]), let e = time(parts[1]) else { continue }
+            var body = lines[(i + 1)...].joined(separator: "\n")
+            body = body.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            body = body.replacingOccurrences(of: "\\{[^}]*\\}", with: "", options: .regularExpression)
+            body = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !body.isEmpty { cues.append(Cue(start: s, end: e, text: body)) }
+        }
+        return cues
+    }
+
+    private static func time(_ s: String) -> Double? {
+        let t = s.trimmingCharacters(in: .whitespaces).components(separatedBy: " ").first ?? ""
+        let p = t.replacingOccurrences(of: ",", with: ".").components(separatedBy: ":")
+        guard p.count >= 2 else { return nil }
+        let nums = p.compactMap { Double($0) }
+        guard nums.count == p.count else { return nil }
+        return nums.reduce(0) { $0 * 60 + $1 }
+    }
+
+    static func load(_ url: String) async -> [Cue] {
+        guard let d = try? await Net.data(url, timeout: 20) else { return [] }
+        let s = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .isoLatin1) ?? ""
+        return parse(s)
+    }
+}
+
+@MainActor
+final class PlayerModel: ObservableObject {
+    let player: AVPlayer
+    let request: PlayRequest
+    @Published var time = 0.0
+    @Published var duration = 0.0
+    @Published var failed = false
+    @Published var subs: [SubItem] = []
+    @Published var primary: SubItem?
+    @Published var secondary: SubItem?
+    @Published var primaryCues: [Cue] = []
+    @Published var secondaryCues: [Cue] = []
+    private var bag = Set<AnyCancellable>()
+    private var obs: Any?
+    private var lastSave = 0.0
+    var onProgress: ((Double, Double) -> Void)?
+
+    init(request: PlayRequest) {
+        self.request = request
+        let item = AVPlayerItem(url: request.url)
+        player = AVPlayer(playerItem: item)
+        item.publisher(for: \.status).receive(on: DispatchQueue.main).sink { [weak self] s in
+            guard let self else { return }
+            if s == .failed { self.failed = true }
+            if s == .readyToPlay {
+                let d = item.duration.seconds
+                if d.isFinite { self.duration = d }
+                if request.start > 5 { self.player.seek(to: CMTime(seconds: request.start, preferredTimescale: 600)) }
+            }
+        }.store(in: &bag)
+        obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
+            guard let self else { return }
+            self.time = t.seconds
+            if let d = self.player.currentItem?.duration.seconds, d.isFinite { self.duration = d }
+            if self.time - self.lastSave > 20 { self.lastSave = self.time; self.onProgress?(self.time, self.duration) }
+        }
+        player.play()
+    }
+
+    func stop() {
+        onProgress?(time, duration)
+        player.pause()
+        if let o = obs { player.removeTimeObserver(o); obs = nil }
+    }
+
+    func loadSubs(addons: [Addon], profile: Profile?) async {
+        let all = await AddonClient.subtitles(addons, type: request.meta.type, id: request.videoID)
+        subs = all
+        guard let p = profile else { return }
+        func best(_ code: String?) -> SubItem? {
+            guard let c = code else { return nil }
+            return all.first { Langs.matches($0.lang, c) }
+        }
+        var first = best(p.primarySub)
+        if first == nil { for c in p.preferredSubs { if let s = best(c) { first = s; break } } }
+        await choose(primary: first, secondary: best(p.secondarySub).flatMap { $0 == first ? nil : $0 })
+    }
+
+    func choose(primary p: SubItem?, secondary s: SubItem?) async {
+        primary = p; secondary = s
+        primaryCues = p == nil ? [] : await SubtitleParser.load(p!.url)
+        secondaryCues = s == nil ? [] : await SubtitleParser.load(s!.url)
+    }
+
+    func text(_ cues: [Cue]) -> String? { cues.first { $0.start <= time && time <= $0.end }?.text }
+}
+
+struct PlayerScreen: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    let request: PlayRequest
+    @StateObject private var model: PlayerModel
+
+    init(request: PlayRequest) {
+        self.request = request
+        _model = StateObject(wrappedValue: PlayerModel(request: request))
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VideoPlayer(player: model.player).ignoresSafeArea()
+            VStack(spacing: 4) {
+                Spacer()
+                if let s = model.text(model.secondaryCues) { cueText(s, size: 16, color: .yellow) }
+                if let p = model.text(model.primaryCues) { cueText(p, size: 20, color: .white) }
+            }
+            .padding(.bottom, 70).padding(.horizontal, 30).allowsHitTesting(false)
+            VStack {
+                HStack {
+                    Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title).foregroundColor(.white.opacity(0.85)) }
+                    Spacer()
+                    Menu {
+                        Menu(app.t("primarySub")) { subMenu(selected: model.primary) { s in Task { await model.choose(primary: s, secondary: model.secondary) } } }
+                        Menu(app.t("secondarySub")) { subMenu(selected: model.secondary) { s in Task { await model.choose(primary: model.primary, secondary: s) } } }
+                    } label: { Image(systemName: "captions.bubble.fill").font(.title2).foregroundColor(.white.opacity(0.85)) }
+                }.padding()
+                if model.failed {
+                    VStack(spacing: 8) {
+                        Text(app.t("playerFailed")).foregroundColor(.white)
+                    }.padding().background(.black.opacity(0.7)).cornerRadius(10)
+                }
+                Spacer()
+            }
+        }
+        .statusBarHidden(true)
+        .task { await model.loadSubs(addons: app.addons, profile: app.current) }
+        .onAppear {
+            let meta = request.meta, vid = request.videoID
+            model.onProgress = { pos, dur in app.record(meta: meta, videoID: vid, position: pos, duration: dur) }
+        }
+        .onDisappear {
+            model.stop()
+            Task { await app.flushHistory() }
+        }
+    }
+
+    private func cueText(_ s: String, size: CGFloat, color: Color) -> some View {
+        Text(s).font(.system(size: size, weight: .semibold)).foregroundColor(color).multilineTextAlignment(.center)
+            .shadow(color: .black, radius: 2).padding(.horizontal, 8).padding(.vertical, 2).background(Color.black.opacity(0.35)).cornerRadius(4)
+    }
+
+    @ViewBuilder
+    private func subMenu(selected: SubItem?, pick: @escaping (SubItem?) -> Void) -> some View {
+        Button(app.t("none")) { pick(nil) }
+        ForEach(model.subs.prefix(60)) { s in
+            Button("\(Langs.all.first { Langs.matches(s.lang, $0.code) }?.name ?? s.lang) · \(s.addon)") { pick(s) }
+        }
+    }
+}

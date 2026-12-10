@@ -1,22 +1,29 @@
 import SwiftUI
 
 struct RootTabView: View {
-    let profile: String
-
+    @EnvironmentObject var app: AppState
     var body: some View {
         TabView {
-            HomeView().tabItem { Label("Home", systemImage: "house.fill") }
-            PlaceholderView(title: "Library").tabItem { Label("Library", systemImage: "books.vertical.fill") }
-            PlaceholderView(title: "Search").tabItem { Label("Search", systemImage: "magnifyingglass") }
-            PlaceholderView(title: "Profile: \(profile)").tabItem { Label("Profile", systemImage: "person.crop.circle") }
+            HomeView().tabItem { Label(app.t("home"), systemImage: "house.fill") }
+            LibraryView().tabItem { Label(app.t("library"), systemImage: "books.vertical.fill") }
+            SearchView().tabItem { Label(app.t("search"), systemImage: "magnifyingglass") }
+            NavigationStack { ProfileSettingsView(profileID: app.currentID ?? UUID(), standalone: false) }
+                .tabItem { Label(app.t("profile"), systemImage: "person.crop.circle") }
         }
-        .tint(.white)
+        .tint(Theme.light)
     }
 }
 
-struct PlaceholderView: View {
-    let title: String
+struct PosterCard: View {
+    let meta: Meta
+    var width: CGFloat = 110
     var body: some View {
-        ZStack { Theme.bg.ignoresSafeArea(); Text(title).foregroundColor(.white).font(.title2) }
+        AsyncImage(url: URL(string: meta.poster ?? "")) { img in
+            img.resizable().scaledToFill()
+        } placeholder: {
+            ZStack { Theme.surface; Text(meta.name).font(.caption2).foregroundColor(Theme.text).padding(4) }
+        }
+        .frame(width: width, height: width * 1.5)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }

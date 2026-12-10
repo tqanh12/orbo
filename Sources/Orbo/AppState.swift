@@ -1,0 +1,156 @@
+import SwiftUI
+
+@MainActor
+final class AppState: ObservableObject {
+    @Published var email: String?
+    @Published var profiles: [Profile] = []
+    @Published var currentID: UUID?
+    @Published var adminSecret: String { didSet { UserDefaults.standard.set(adminSecret, forKey: "adminSecret") } }
+    @Published var lastLang: String { didSet { UserDefaults.standard.set(lastLang, forKey: "lastLang") } }
+    @Published var booting = true
+
+    let backend: Backend = Config.supabaseURL.isEmpty ? LocalBackend() : SupabaseBackend()
+    private let d = UserDefaults.standard
+
+    init() {
+        adminSecret = UserDefaults.standard.string(forKey: "adminSecret") ?? ""
+        lastLang = UserDefaults.standard.string(forKey: "lastLang") ?? Langs.deviceDefault()
+        if let data = d.data(forKey: "profiles"), let p = try? JSONDecoder().decode([Profile].self, from: data) { profiles = p }
+    }
+
+    var lang: String { current?.language ?? lastLang }
+    func t(_ key: String) -> String { Strings.t(key, lang) }
+    var current: Profile? { profiles.first { $0.id == currentID } }
+    var addons: [Addon] { (current?.addons ?? [Addon.openSubtitles]) + [Addon.cinemeta] }
+
+    // MARK: session
+    func boot() async {
+        if let e = await backend.restore() { email = e; await pull() }
+        booting = false
+    }
+    func signIn(email e: String, password: String) async throws {
+        do { email = try await backend.signIn(email: e, password: password, create: false) }
+        catch {
+            // unknown account on a remote backend -> create it; local backend creates on first use
+            email = try await backend.signIn(email: e, password: password, create: true)
+        }
+        await pull()
+    }
+    func signOut() async {
+        await backend.signOut()
+        email = nil; currentID = nil
+    }
+    private func pull() async {
+        guard backend.isRemote, let remote = try? await backend.loadProfiles() else { return }
+        profiles = remote
+        persistLocal()
+    }
+
+    // MARK: profiles
+    private func persistLocal() {
+        if let data = try? JSONEncoder().encode(profiles) { d.set(data, forKey: "profiles") }
+    }
+    func update(_ p: Profile) {
+        if let i = profiles.firstIndex(where: { $0.id == p.id }) { profiles[i] = p } else { profiles.append(p) }
+        persistLocal()
+        let b = backend
+        Task { try? await b.save(p) }
+    }
+    func mutateCurrent(_ f: (inout Profile) -> Void) {
+        guard var p = current else { return }
+        f(&p)
+        update(p)
+    }
+    func select(_ id: UUID) {
+        currentID = id
+        if let p = current { lastLang = p.language }
+        Task { await refreshAddons(); await flushHistory() }
+    }
+    func deleteProfile(_ id: UUID) {
+        profiles.removeAll { $0.id == id }
+        persistLocal()
+        let b = backend
+        Task { try? await b.remove(id) }
+    }
+
+    func createProfile(name: String, language: String) async {
+        var p = Profile(name: name, language: language)
+        await link(&p)
+        update(p)
+    }
+
+    /// Create the linked Cinesense config for a profile (needs the admin secret).
+    func link(_ p: inout Profile) async {
+        guard p.cinesenseToken == nil else { return }
+        guard !adminSecret.isEmpty else { p.cinesenseNote = "no_secret"; return }
+        do {
+            let r = try await Cinesense.createProfile(name: p.name, lang: p.language, secret: adminSecret)
+            p.cinesenseToken = r.token; p.appKey = r.appKey; p.cinesenseNote = nil
+            if let a = try? await AddonClient.loadAddon(url: Cinesense.base + "/" + r.token, builtin: true) {
+                p.addons.removeAll { $0.base.hasPrefix(Cinesense.base) }
+                p.addons.insert(a, at: 0)
+            }
+        } catch { p.cinesenseNote = error.localizedDescription }
+    }
+    func retryLink() async {
+        guard var p = current else { return }
+        await link(&p)
+        update(p)
+    }
+
+    func setLanguage(_ code: String) {
+        mutateCurrent { $0.language = code }
+        lastLang = code
+        if let t = current?.cinesenseToken { Task { await Cinesense.saveLang(token: t, lang: code) } }
+    }
+
+    func refreshAddons() async {
+        guard var p = current else { return }
+        var changed = false
+        for (i, a) in p.addons.enumerated() where !a.builtin || a.base.hasPrefix(Cinesense.base) {
+            if let n = try? await AddonClient.loadAddon(url: a.base, builtin: a.builtin), n != a { p.addons[i] = n; changed = true }
+        }
+        if changed { update(p) }
+    }
+
+    func addAddon(url: String) async throws {
+        let a = try await AddonClient.loadAddon(url: url)
+        mutateCurrent { p in
+            p.addons.removeAll { $0.base == a.base }
+            p.addons.append(a)
+        }
+    }
+
+    // MARK: library & history
+    func toggleWatchlist(_ m: Meta) {
+        mutateCurrent { p in
+            if let i = p.watchlist.firstIndex(where: { $0.id == m.id }) { p.watchlist.remove(at: i) }
+            else { p.watchlist.insert(Saved(id: m.id, type: m.type, name: m.name, poster: m.poster), at: 0) }
+        }
+    }
+    func inWatchlist(_ m: Meta) -> Bool { current?.watchlist.contains { $0.id == m.id } ?? false }
+
+    func record(meta: Meta, videoID: String, position: Double, duration: Double) {
+        guard duration > 0 else { return }
+        let prog = position / duration
+        let done = prog >= 0.9
+        let item = HistItem(videoID: videoID, imdb: meta.imdbID, type: meta.type == "series" ? "series" : "movie", name: meta.name,
+                            poster: meta.poster, watchedAt: Date().timeIntervalSince1970 * 1000, position: position, duration: duration, completed: done)
+        mutateCurrent { p in
+            p.history.removeAll { $0.videoID == videoID }
+            p.history.insert(item, at: 0)
+            if p.history.count > 200 { p.history = Array(p.history.prefix(200)) }
+            p.pending.removeAll { $0.imdb == item.imdb }
+            p.pending.append(item)
+        }
+    }
+
+    func flushHistory() async {
+        guard let p = current, let t = p.cinesenseToken, let k = p.appKey, !p.pending.isEmpty else { return }
+        let sent = p.pending
+        do {
+            try await Cinesense.postHistory(token: t, appKey: k, events: sent)
+            mutateCurrent { cur in cur.pending.removeAll { s in sent.contains { $0.imdb == s.imdb && $0.watchedAt == s.watchedAt } } }
+        } catch {}
+    }
+}

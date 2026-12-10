@@ -1,0 +1,135 @@
+import SwiftUI
+
+struct PlayRequest: Identifiable {
+    let id = UUID()
+    var meta: Meta
+    var videoID: String
+    var title: String
+    var url: URL
+    var start: Double
+}
+
+struct DetailView: View {
+    @EnvironmentObject var app: AppState
+    @EnvironmentObject var downloads: DownloadManager
+    @State var meta: Meta
+    @State private var season = 1
+    @State private var pickVideo: String?
+    @State private var pickTitle = ""
+    @State private var streams: [StreamItem] = []
+    @State private var loadingStreams = false
+    @State private var play: PlayRequest?
+
+    init(meta: Meta) { _meta = State(initialValue: meta) }
+
+    private var seasons: [Int] {
+        Array(Set((meta.videos ?? []).compactMap { $0.season }.filter { $0 > 0 })).sorted()
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ZStack(alignment: .bottomLeading) {
+                    AsyncImage(url: URL(string: meta.background ?? meta.poster ?? "")) { $0.resizable().scaledToFill() } placeholder: { Theme.deep }
+                        .frame(height: 300).frame(maxWidth: .infinity).clipped()
+                    LinearGradient(colors: [.clear, Theme.bg], startPoint: .center, endPoint: .bottom)
+                    if let l = meta.logo, let u = URL(string: l) {
+                        AsyncImage(url: u) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
+                            .frame(maxWidth: 240, maxHeight: 80, alignment: .leading).padding()
+                    } else {
+                        Text(meta.name).font(.title.bold()).foregroundColor(.white).padding()
+                    }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    Text([meta.yearText, meta.runtime, meta.imdbRating.map { "★ \($0)" }].compactMap { $0 }.joined(separator: "  •  "))
+                        .font(.footnote).foregroundColor(Theme.text.opacity(0.8))
+                    if let g = meta.genres, !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
+                    HStack(spacing: 10) {
+                        Button { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) } label: {
+                            Label(app.t("play"), systemImage: "play.fill").font(.subheadline.bold())
+                                .padding(.horizontal, 26).padding(.vertical, 10).background(Color.white).foregroundColor(.black).cornerRadius(8)
+                        }
+                        Button { app.toggleWatchlist(meta) } label: {
+                            Label(app.t("myList"), systemImage: app.inWatchlist(meta) ? "checkmark" : "plus").font(.subheadline)
+                                .padding(.horizontal, 18).padding(.vertical, 10).background(Color.white.opacity(0.18)).foregroundColor(.white).cornerRadius(8)
+                        }
+                    }
+                    if let d = meta.description { Text(d).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)) }
+                    if meta.isSeries, !seasons.isEmpty {
+                        Picker(app.t("season"), selection: $season) {
+                            ForEach(seasons, id: \.self) { Text("\(app.t("season")) \($0)").tag($0) }
+                        }.pickerStyle(.menu).tint(Theme.light)
+                        ForEach((meta.videos ?? []).filter { $0.season == season }.sorted { ($0.episode ?? 0) < ($1.episode ?? 0) }) { v in
+                            Button { startPick(v.id, title: "\(meta.name) S\(v.season ?? 0)E\(v.episode ?? 0)") } label: {
+                                HStack {
+                                    Text("\(v.episode ?? 0). \(v.title ?? "")").foregroundColor(Theme.text).lineLimit(1)
+                                    Spacer()
+                                    Image(systemName: "play.circle").foregroundColor(Theme.light)
+                                }.padding(.vertical, 8)
+                            }
+                            Divider().background(Color.white.opacity(0.1))
+                        }
+                    }
+                }.padding(.horizontal)
+            }
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .ignoresSafeArea(edges: .top)
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if let full = await AddonClient.meta(app.addons, type: meta.type, id: meta.imdbID) { meta = meta.merged(with: full) }
+            if let s = seasons.first, !seasons.contains(season) { season = s }
+        }
+        .sheet(item: Binding(get: { pickVideo.map { PickID(id: $0) } }, set: { if $0 == nil { pickVideo = nil } })) { _ in
+            NavigationStack { streamList }
+        }
+        .fullScreenCover(item: $play) { r in PlayerScreen(request: r) }
+    }
+
+    private struct PickID: Identifiable { let id: String }
+
+    private func firstEpisode() -> String {
+        let v = (meta.videos ?? []).filter { ($0.season ?? 0) > 0 }.sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }
+        if let h = app.current?.history.first(where: { $0.imdb == meta.imdbID }) { return h.videoID }
+        return v.first?.id ?? meta.id
+    }
+
+    private func startPick(_ videoID: String, title: String) {
+        pickVideo = videoID; pickTitle = title; streams = []; loadingStreams = true
+        Task {
+            let s = await AddonClient.streams(app.addons, type: meta.type, id: videoID)
+            streams = s; loadingStreams = false
+        }
+    }
+
+    private var streamList: some View {
+        List {
+            if loadingStreams { ProgressView() }
+            if !loadingStreams && streams.filter({ $0.url != nil }).isEmpty {
+                Text(app.t("noStreams")).foregroundColor(.secondary)
+            }
+            ForEach(streams.filter { $0.url != nil }) { s in
+                HStack {
+                    Button {
+                        let vid = pickVideo ?? meta.id
+                        let start = app.current?.history.first { $0.videoID == vid }.map { $0.progress < 0.95 ? $0.position : 0 } ?? 0
+                        pickVideo = nil
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                            play = PlayRequest(meta: meta, videoID: vid, title: pickTitle, url: s.url!, start: start)
+                        }
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(s.name).bold()
+                            Text(s.detail).font(.caption).foregroundColor(.secondary).lineLimit(3)
+                        }
+                    }
+                    Spacer()
+                    Button { downloads.start(title: pickTitle, url: s.url!) } label: { Image(systemName: "arrow.down.circle") }
+                        .buttonStyle(.borderless)
+                }
+            }
+        }
+        .navigationTitle(app.t("streams"))
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { pickVideo = nil } } }
+    }
+}

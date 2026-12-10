@@ -1,0 +1,177 @@
+import Foundation
+
+struct Video: Decodable, Hashable, Identifiable {
+    var id: String
+    var season: Int?
+    var episode: Int?
+    var title: String?
+    var released: String?
+    var thumbnail: String?
+    enum K: String, CodingKey { case id, season, episode, title, name, released, thumbnail }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        guard let i = c.lenientString(.id) else { throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "id") }
+        id = i
+        season = c.lenientInt(.season)
+        episode = c.lenientInt(.episode)
+        title = c.lenientString(.title) ?? c.lenientString(.name)
+        released = c.lenientString(.released)
+        thumbnail = c.lenientString(.thumbnail)
+    }
+}
+
+struct Meta: Decodable, Hashable, Identifiable {
+    var id: String
+    var type: String
+    var name: String
+    var poster: String?
+    var background: String?
+    var logo: String?
+    var description: String?
+    var releaseInfo: String?
+    var imdbRating: String?
+    var runtime: String?
+    var year: String?
+    var genres: [String]?
+    var videos: [Video]?
+
+    enum K: String, CodingKey { case id, type, name, poster, background, logo, description, releaseInfo, imdbRating, runtime, year, genres, videos }
+
+    init(id: String, type: String, name: String, poster: String? = nil) {
+        self.id = id; self.type = type; self.name = name; self.poster = poster
+    }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        guard let i = c.lenientString(.id) else { throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "id") }
+        id = i
+        type = c.lenientString(.type) ?? "movie"
+        name = c.lenientString(.name) ?? ""
+        poster = c.lenientString(.poster)
+        background = c.lenientString(.background)
+        logo = c.lenientString(.logo)
+        description = c.lenientString(.description)
+        releaseInfo = c.lenientString(.releaseInfo)
+        imdbRating = c.lenientString(.imdbRating)
+        runtime = c.lenientString(.runtime)
+        year = c.lenientString(.year)
+        genres = try? c.decode([String].self, forKey: .genres)
+        videos = (try? c.decode([Lossy<Video>].self, forKey: .videos))?.compactMap { $0.value }
+    }
+
+    static func == (a: Meta, b: Meta) -> Bool { a.id == b.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
+
+    var imdbID: String { String(id.split(separator: ":").first ?? Substring(id)) }
+    var isSeries: Bool { type == "series" }
+    var yearText: String? { year ?? releaseInfo }
+
+    /// Fill gaps with data from other addons' metadata for the same title.
+    func merged(with o: Meta) -> Meta {
+        var m = self
+        m.poster = m.poster ?? o.poster
+        m.background = m.background ?? o.background
+        m.logo = m.logo ?? o.logo
+        if (m.description ?? "").isEmpty { m.description = o.description }
+        m.releaseInfo = m.releaseInfo ?? o.releaseInfo
+        m.imdbRating = m.imdbRating ?? o.imdbRating
+        m.runtime = m.runtime ?? o.runtime
+        m.year = m.year ?? o.year
+        m.genres = m.genres ?? o.genres
+        if (o.videos?.count ?? 0) > (m.videos?.count ?? 0) { m.videos = o.videos }
+        return m
+    }
+}
+
+struct CatalogDef: Codable, Hashable {
+    var type: String
+    var id: String
+    var name: String?
+    var searchable: Bool
+    var searchOnly: Bool
+    var requiresExtra: Bool
+}
+
+struct Addon: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var base: String
+    var catalogs: [CatalogDef]
+    var provides: [String]
+    var builtin: Bool = false
+
+    func has(_ r: String) -> Bool { provides.contains(r) }
+
+    static let openSubtitles = Addon(id: "org.stremio.opensubtitlesv3", name: "OpenSubtitles", base: "https://opensubtitles-v3.strem.io", catalogs: [], provides: ["subtitles"], builtin: true)
+    static let cinemeta = Addon(
+        id: "com.linvo.cinemeta", name: "Cinemeta", base: "https://v3-cinemeta.strem.io",
+        catalogs: [
+            CatalogDef(type: "movie", id: "top", name: "Popular movies", searchable: true, searchOnly: false, requiresExtra: false),
+            CatalogDef(type: "series", id: "top", name: "Popular series", searchable: true, searchOnly: false, requiresExtra: false),
+        ],
+        provides: ["catalog", "meta"], builtin: true)
+}
+
+struct StreamItem: Identifiable {
+    let id = UUID()
+    var addon: String
+    var name: String
+    var detail: String
+    var url: URL?
+    var infoHash: String?
+}
+
+struct SubItem: Identifiable, Hashable {
+    let id: String
+    var url: String
+    var lang: String
+    var addon: String
+}
+
+// MARK: - Per-profile data
+
+struct Saved: Codable, Hashable, Identifiable {
+    var id: String
+    var type: String
+    var name: String
+    var poster: String?
+    var meta: Meta { Meta(id: id, type: type, name: name, poster: poster) }
+}
+
+struct HistItem: Codable, Hashable {
+    var videoID: String   // tt123 or tt123:1:2
+    var imdb: String
+    var type: String
+    var name: String
+    var poster: String?
+    var watchedAt: Double // ms
+    var position: Double  // seconds
+    var duration: Double
+    var completed: Bool
+    var progress: Double { duration > 0 ? min(1, position / duration) : 0 }
+}
+
+struct Profile: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var language: String
+    var primarySub: String
+    var secondarySub: String?
+    var preferredSubs: [String] = []
+    var cinesenseToken: String?
+    var appKey: String?
+    var cinesenseNote: String?
+    var addons: [Addon] = []
+    var watchlist: [Saved] = []
+    var history: [HistItem] = []
+    var pending: [HistItem] = []
+    var hue: Double = Double.random(in: 0.55...0.8)
+
+    init(name: String, language: String) {
+        self.name = name
+        self.language = language
+        self.primarySub = language
+        self.secondarySub = language == "en" ? nil : "en"
+        self.addons = [Addon.openSubtitles]
+    }
+}

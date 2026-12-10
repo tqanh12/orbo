@@ -1,24 +1,37 @@
 import SwiftUI
+import AVFoundation
 
 @main
 struct OrboApp: App {
-    @State private var stage: Stage = .intro
-    @State private var profile: String?
+    @StateObject private var app = AppState()
+    @StateObject private var downloads = DownloadManager.shared
+    @State private var introDone = false
+    @Environment(\.scenePhase) private var phase
 
-    enum Stage { case intro, login, profiles, main }
+    init() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+    }
 
     var body: some Scene {
         WindowGroup {
             ZStack {
                 Theme.bg.ignoresSafeArea()
-                switch stage {
-                case .intro: IntroView { stage = .login }
-                case .login: LoginView { stage = .profiles }
-                case .profiles: ProfilePickerView { profile = $0; stage = .main }
-                case .main: RootTabView(profile: profile ?? "")
+                if !introDone || app.booting {
+                    IntroView { withAnimation(.easeInOut(duration: 0.6)) { introDone = true } }
+                        .transition(.opacity)
+                } else if app.current == nil {
+                    GateView().transition(.opacity)
+                } else {
+                    RootTabView().transition(.opacity)
                 }
             }
+            .environmentObject(app)
+            .environmentObject(downloads)
             .preferredColorScheme(.dark)
+            .task { await app.boot() }
+            .onChange(of: phase) { p in
+                if p != .active { Task { await app.flushHistory() } }
+            }
         }
     }
 }
