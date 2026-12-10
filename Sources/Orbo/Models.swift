@@ -163,6 +163,8 @@ struct Profile: Codable, Identifiable, Hashable {
     var appKey: String?
     var cinesenseNote: String?
     var addons: [Addon] = []
+    var stream = StreamPrefs()
+    var lastLinks: [String: String] = [:]
     var watchlist: [Saved] = []
     var favorites: [Saved] = []
     var history: [HistItem] = []

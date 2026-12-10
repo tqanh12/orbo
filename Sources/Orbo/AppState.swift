@@ -142,6 +142,13 @@ final class AppState: ObservableObject {
         }
         Task { await flushHistory() }
     }
+    func rememberLink(_ videoID: String, _ url: URL) {
+        guard current?.stream.reuseLast == true, url.isFileURL == false else { return }
+        mutateCurrent { p in
+            p.lastLinks[videoID] = url.absoluteString
+            if p.lastLinks.count > 60, let k = p.lastLinks.keys.first { p.lastLinks.removeValue(forKey: k) }
+        }
+    }
     func isFavorite(_ m: Meta) -> Bool { current?.favorites.contains { $0.id == m.id } ?? false }
 
     func record(meta: Meta, videoID: String, position: Double, duration: Double) {

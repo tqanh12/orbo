@@ -40,7 +40,7 @@ enum SubtitleParser {
 
 @MainActor
 final class PlayerModel: ObservableObject {
-    let player: AVPlayer
+    let player = AVPlayer()
     let request: PlayRequest
     @Published var time = 0.0
     @Published var duration = 0.0
@@ -50,35 +50,75 @@ final class PlayerModel: ObservableObject {
     @Published var secondary: SubItem?
     @Published var primaryCues: [Cue] = []
     @Published var secondaryCues: [Cue] = []
-    private var bag = Set<AnyCancellable>()
+    @Published var sources: [StreamItem] = []
+    @Published var currentURL: URL
+    private var statusSub: AnyCancellable?
     private var obs: Any?
     private var lastSave = 0.0
+    private var tried: Set<URL> = []
+    private var startWatch: Task<Void, Never>?
+    private var pendingSeek = 0.0
+    private var ready = false
+    var fallback: Bool
     var onProgress: ((Double, Double) -> Void)?
 
     init(request: PlayRequest) {
         self.request = request
-        let item = AVPlayerItem(url: request.url)
-        player = AVPlayer(playerItem: item)
-        item.publisher(for: \.status).receive(on: DispatchQueue.main).sink { [weak self] s in
-            guard let self else { return }
-            if s == .failed { self.failed = true }
-            if s == .readyToPlay {
-                let d = item.duration.seconds
-                if d.isFinite { self.duration = d }
-                if request.start > 5 { self.player.seek(to: CMTime(seconds: request.start, preferredTimescale: 600)) }
-            }
-        }.store(in: &bag)
+        sources = request.streams
+        fallback = request.fallback
+        currentURL = request.url
         obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
             guard let self else { return }
-            self.time = t.seconds
+            if self.ready { self.time = t.seconds }
             if let d = self.player.currentItem?.duration.seconds, d.isFinite { self.duration = d }
-            if self.time - self.lastSave > 20 { self.lastSave = self.time; self.onProgress?(self.time, self.duration) }
+            if self.ready && self.time - self.lastSave > 20 { self.lastSave = self.time; self.onProgress?(self.time, self.duration) }
         }
+        load(request.url, seek: request.start)
+    }
+
+    func load(_ url: URL, seek: Double) {
+        tried.insert(url)
+        currentURL = url
+        failed = false; ready = false
+        pendingSeek = seek
+        let item = AVPlayerItem(url: url)
+        statusSub = item.publisher(for: \.status).receive(on: DispatchQueue.main).sink { [weak self] s in
+            guard let self else { return }
+            if s == .failed { self.handleFailure() }
+            if s == .readyToPlay {
+                self.ready = true
+                self.startWatch?.cancel()
+                let d = item.duration.seconds
+                if d.isFinite { self.duration = d }
+                if self.pendingSeek > 5 { self.player.seek(to: CMTime(seconds: self.pendingSeek, preferredTimescale: 600)) }
+            }
+        }
+        player.replaceCurrentItem(with: item)
         player.play()
+        startWatch?.cancel()
+        startWatch = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            if !Task.isCancelled { self?.handleFailure(onlyIfNotReady: true) }
+        }
+    }
+
+    private func handleFailure(onlyIfNotReady: Bool = false) {
+        if onlyIfNotReady && ready { return }
+        if fallback, let next = sources.first(where: { $0.url != nil && !tried.contains($0.url!) }) {
+            load(next.url!, seek: max(time, pendingSeek))
+        } else if !ready { failed = true }
+        else { failed = true }
+    }
+
+    /// Switch source/quality keeping the current position.
+    func switchTo(_ s: StreamItem) {
+        guard let u = s.url, u != currentURL else { return }
+        load(u, seek: time)
     }
 
     func stop() {
         onProgress?(time, duration)
+        startWatch?.cancel()
         player.pause()
         if let o = obs { player.removeTimeObserver(o); obs = nil }
     }
@@ -130,6 +170,18 @@ struct PlayerScreen: View {
                 HStack {
                     Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title).foregroundColor(.white.opacity(0.85)) }
                     Spacer()
+                    if model.sources.count > 1 {
+                        Menu {
+                            ForEach(model.sources.filter { $0.url != nil }.prefix(40)) { src in
+                                Button {
+                                    model.switchTo(src)
+                                } label: {
+                                    let l = src.info.label
+                                    Text("\(src.url == model.currentURL ? "✓ " : "")\(src.addon) · \(l.isEmpty ? src.name : l)")
+                                }
+                            }
+                        } label: { Image(systemName: "rectangle.stack.badge.play").font(.title2).foregroundColor(.white.opacity(0.85)) }
+                    }
                     Menu {
                         Menu(app.t("primarySub")) { subMenu(selected: model.primary) { s in Task { await model.choose(primary: s, secondary: model.secondary) } } }
                         Menu(app.t("secondarySub")) { subMenu(selected: model.secondary) { s in Task { await model.choose(primary: model.primary, secondary: s) } } }
@@ -147,7 +199,19 @@ struct PlayerScreen: View {
         .task { await model.loadSubs(addons: app.addons, profile: app.current) }
         .onAppear {
             let meta = request.meta, vid = request.videoID
-            model.onProgress = { pos, dur in app.record(meta: meta, videoID: vid, position: pos, duration: dur) }
+            model.onProgress = { pos, dur in
+                app.record(meta: meta, videoID: vid, position: pos, duration: dur)
+                app.rememberLink(vid, model.currentURL)
+            }
+        }
+        .task {
+            if model.sources.isEmpty {
+                let prefs = app.current?.stream ?? StreamPrefs()
+                let list = app.addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
+                let all = await AddonClient.collectStreams(list, type: request.meta.type, id: request.videoID, wait: 6)
+                model.sources = StreamPicker.order(all, StreamPrefs())
+                model.fallback = prefs.fallback
+            }
         }
         .onDisappear {
             model.stop()

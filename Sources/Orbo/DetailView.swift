@@ -7,6 +7,8 @@ struct PlayRequest: Identifiable {
     var title: String
     var url: URL
     var start: Double
+    var streams: [StreamItem] = []
+    var fallback = false
 }
 
 struct DetailView: View {
@@ -19,6 +21,7 @@ struct DetailView: View {
     @State private var streams: [StreamItem] = []
     @State private var loadingStreams = false
     @State private var play: PlayRequest?
+    @State private var resolving = false
 
     init(meta: Meta) { _meta = State(initialValue: meta) }
 
@@ -88,6 +91,7 @@ struct DetailView: View {
         .sheet(item: Binding(get: { pickVideo.map { PickID(id: $0) } }, set: { if $0 == nil { pickVideo = nil } })) { _ in
             NavigationStack { streamList }
         }
+        .overlay { if resolving { ZStack { Color.black.opacity(0.6); VStack(spacing: 10) { ProgressView(); Text(app.t("findingSources")).font(.footnote) } }.ignoresSafeArea() } }
         .fullScreenCover(item: $play) { r in PlayerScreen(request: r) }
     }
 
@@ -100,10 +104,33 @@ struct DetailView: View {
     }
 
     private func startPick(_ videoID: String, title: String) {
-        pickVideo = videoID; pickTitle = title; streams = []; loadingStreams = true
-        Task {
-            let s = await AddonClient.streams(app.addons, type: meta.type, id: videoID)
-            streams = s; loadingStreams = false
+        let prefs = app.current?.stream ?? StreamPrefs()
+        pickTitle = title
+        let start = app.current?.history.first { $0.videoID == videoID }.map { $0.progress < 0.95 ? $0.position : 0 } ?? 0
+        let auto = prefs.mode != "manual" && (prefs.scope == "all" || (prefs.scope == "movies" && !meta.isSeries) || (prefs.scope == "series" && meta.isSeries))
+        if prefs.reuseLast, let link = app.current?.lastLinks[videoID], let u = URL(string: link) {
+            play = PlayRequest(meta: meta, videoID: videoID, title: title, url: u, start: start, streams: [], fallback: prefs.fallback)
+            return
+        }
+        let addons = app.addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
+        if auto {
+            resolving = true
+            Task {
+                let all = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: prefs.timeout)
+                resolving = false
+                let ranked = StreamPicker.order(all, prefs)
+                if let first = ranked.first, let u = first.url {
+                    play = PlayRequest(meta: meta, videoID: videoID, title: title, url: u, start: start, streams: ranked, fallback: prefs.fallback)
+                } else {
+                    streams = all; loadingStreams = false; pickVideo = videoID
+                }
+            }
+        } else {
+            pickVideo = videoID; streams = []; loadingStreams = true
+            Task {
+                streams = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: 25)
+                loadingStreams = false
+            }
         }
     }
 
@@ -120,11 +147,15 @@ struct DetailView: View {
                         let start = app.current?.history.first { $0.videoID == vid }.map { $0.progress < 0.95 ? $0.position : 0 } ?? 0
                         pickVideo = nil
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                            play = PlayRequest(meta: meta, videoID: vid, title: pickTitle, url: s.url!, start: start)
+                            let ranked = StreamPicker.order(streams, StreamPrefs())
+                            play = PlayRequest(meta: meta, videoID: vid, title: pickTitle, url: s.url!, start: start, streams: ranked,
+                                               fallback: app.current?.stream.fallback ?? false)
                         }
                     } label: {
                         VStack(alignment: .leading) {
                             Text(s.name).bold()
+                            let l = s.info.label
+                            if !l.isEmpty { Text(l).font(.caption.bold()).foregroundColor(Theme.accent) }
                             Text(s.detail).font(.caption).foregroundColor(.secondary).lineLimit(3)
                         }
                     }

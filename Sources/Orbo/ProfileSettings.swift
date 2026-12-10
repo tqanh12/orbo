@@ -56,6 +56,48 @@ struct ProfileSettingsView: View {
                         }
                     }
                 }
+                Section(app.t("streamSelection")) {
+                    Toggle(isOn: bind({ $0.stream.reuseLast }, { $0.stream.reuseLast = $1 }, fallback: false)) {
+                        VStack(alignment: .leading) { Text(app.t("reuseLast")); Text(app.t("reuseLastDesc")).font(.caption).foregroundColor(.secondary) }
+                    }
+                    Picker(app.t("autoSelect"), selection: bind({ $0.stream.mode }, { $0.stream.mode = $1 }, fallback: "highest")) {
+                        Text(app.t("modeManual")).tag("manual")
+                        Text(app.t("modeFirst")).tag("first")
+                        Text(app.t("modeHighest")).tag("highest")
+                        Text(app.t("modeRegex")).tag("regex")
+                    }
+                    if prof.stream.mode == "regex" {
+                        TextField(app.t("regexPattern"), text: bind({ $0.stream.regex }, { $0.stream.regex = $1 }, fallback: ""))
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                    Toggle(app.t("fallbackOpt"), isOn: bind({ $0.stream.fallback }, { $0.stream.fallback = $1 }, fallback: true))
+                    VStack(alignment: .leading) {
+                        HStack { Text(app.t("selTimeout")); Spacer(); Text("\(Int(prof.stream.timeout))s").foregroundColor(.secondary) }
+                        Slider(value: bind({ $0.stream.timeout }, { $0.stream.timeout = $1 }, fallback: 3), in: 1...15, step: 1)
+                    }
+                    Picker(app.t("scopeOpt"), selection: bind({ $0.stream.scope }, { $0.stream.scope = $1 }, fallback: "all")) {
+                        Text(app.t("scopeAll")).tag("all")
+                        Text(app.t("scopeMovies")).tag("movies")
+                        Text(app.t("scopeSeries")).tag("series")
+                    }
+                    NavigationLink {
+                        List(prof.addons.filter { $0.has("stream") }) { a in
+                            Button {
+                                app.edit(profileID) { x in
+                                    if let i = x.stream.allowedAddons.firstIndex(of: a.id) { x.stream.allowedAddons.remove(at: i) } else { x.stream.allowedAddons.append(a.id) }
+                                }
+                            } label: {
+                                HStack { Text(a.name).foregroundColor(.primary); Spacer()
+                                    if prof.stream.allowedAddons.isEmpty || prof.stream.allowedAddons.contains(a.id) { Image(systemName: "checkmark") } }
+                            }
+                        }
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(app.t("allowedAddons"))
+                            Text(prof.stream.allowedAddons.isEmpty ? app.t("allAddons") : "\(prof.stream.allowedAddons.count)").font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                }
                 Section("Cinesense") {
                     if prof.cinesenseToken != nil {
                         Label(app.t("cinesenseLinked"), systemImage: "checkmark.seal")
