@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-latest
@@ -26,3 +28,10 @@ jobs:
         with:
           name: Orbo-unsigned-ipa
           path: Orbo.ipa
+      - name: Publish to GitHub Release (tag latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest Orbo.ipa --target "$GITHUB_SHA" --title "Orbo (latest build)" \
+            --notes "Unsigned IPA from commit $GITHUB_SHA. Re-sign with Feather/KSign."
