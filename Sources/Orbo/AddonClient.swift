@@ -1,0 +1,152 @@
+import Foundation
+
+private struct RawResource: Decodable {
+    var name: String
+    init(from d: Decoder) throws {
+        if let s = try? d.singleValueContainer().decode(String.self) { name = s; return }
+        struct O: Decodable { var name: String }
+        name = try O(from: d).name
+    }
+}
+private struct RawExtra: Decodable { var name: String; var isRequired: Bool? }
+private struct RawCat: Decodable {
+    var type: String
+    var id: String
+    var name: String?
+    var extra: [RawExtra]?
+    var extraRequired: [String]?
+}
+private struct RawManifest: Decodable {
+    var id: String
+    var name: String?
+    var resources: [Lossy<RawResource>]?
+    var catalogs: [Lossy<RawCat>]?
+}
+private struct MetasResponse: Decodable { var metas: [Lossy<Meta>]? }
+private struct MetaResponse: Decodable { var meta: Meta? }
+private struct StreamRaw: Decodable {
+    var name: String?, title: String?, description: String?, url: String?, infoHash: String?
+    enum K: String, CodingKey { case name, title, description, url, infoHash }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        name = c.lenientString(.name); title = c.lenientString(.title)
+        description = c.lenientString(.description); url = c.lenientString(.url); infoHash = c.lenientString(.infoHash)
+    }
+}
+private struct StreamsResponse: Decodable { var streams: [Lossy<StreamRaw>]? }
+private struct SubRaw: Decodable {
+    var id: String?, url: String?, lang: String?
+    enum K: String, CodingKey { case id, url, lang }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        id = c.lenientString(.id); url = c.lenientString(.url); lang = c.lenientString(.lang)
+    }
+}
+private struct SubsResponse: Decodable { var subtitles: [Lossy<SubRaw>]? }
+
+enum AddonClient {
+    static func normalize(_ url: String) -> String {
+        var s = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("stremio://") { s = "https://" + s.dropFirst("stremio://".count) }
+        if s.hasSuffix("/manifest.json") { s = String(s.dropLast("/manifest.json".count)) }
+        while s.hasSuffix("/") { s.removeLast() }
+        return s
+    }
+
+    private static func enc(_ s: String) -> String {
+        s.addingPercentEncoding(withAllowedCharacters: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? s
+    }
+
+    static func loadAddon(url: String, builtin: Bool = false) async throws -> Addon {
+        let base = normalize(url)
+        let data = try await Net.data(base + "/manifest.json")
+        let m = try JSONDecoder().decode(RawManifest.self, from: data)
+        let cats: [CatalogDef] = (m.catalogs ?? []).compactMap { $0.value }.map { c in
+            let extras = c.extra ?? []
+            let search = extras.first { $0.name == "search" }
+            let reqOther = extras.contains { $0.isRequired == true && $0.name != "search" } || (c.extraRequired ?? []).contains { $0 != "search" }
+            return CatalogDef(type: c.type, id: c.id, name: c.name, searchable: search != nil,
+                              searchOnly: search?.isRequired == true || (c.extraRequired ?? []).contains("search"),
+                              requiresExtra: reqOther)
+        }
+        let res = (m.resources ?? []).compactMap { $0.value?.name }
+        return Addon(id: m.id, name: m.name ?? m.id, base: base, catalogs: cats, provides: res, builtin: builtin)
+    }
+
+    private static func getCached(_ url: String) async -> Data? {
+        if let d = await ResponseCache.shared.get(url) { return d }
+        guard let d = try? await Net.data(url) else { return nil }
+        await ResponseCache.shared.set(url, d)
+        return d
+    }
+
+    static func catalog(_ a: Addon, _ c: CatalogDef, search: String? = nil, skip: Int = 0) async -> [Meta] {
+        var extra: [String] = []
+        if let s = search { extra.append("search=" + enc(s)) }
+        if skip > 0 { extra.append("skip=\(skip)") }
+        let path = "\(a.base)/catalog/\(c.type)/\(enc(c.id))" + (extra.isEmpty ? "" : "/" + extra.joined(separator: "&")) + ".json"
+        guard let d = search == nil ? await getCached(path) : try? await Net.data(path),
+              let r = try? JSONDecoder().decode(MetasResponse.self, from: d) else { return [] }
+        return (r.metas ?? []).compactMap { $0.value }
+    }
+
+    /// Metadata from every addon that offers it, merged in addon order.
+    static func meta(_ addons: [Addon], type: String, id: String) async -> Meta? {
+        let list = addons.filter { $0.has("meta") }
+        let results: [Meta?] = await withTaskGroup(of: (Int, Meta?).self) { g in
+            for (i, a) in list.enumerated() {
+                g.addTask {
+                    let url = "\(a.base)/meta/\(type)/\(enc(id)).json"
+                    guard let d = await getCached(url), let r = try? JSONDecoder().decode(MetaResponse.self, from: d) else { return (i, nil) }
+                    return (i, r.meta)
+                }
+            }
+            var out = [Meta?](repeating: nil, count: list.count)
+            for await (i, m) in g { out[i] = m }
+            return out
+        }
+        let found = results.compactMap { $0 }
+        guard var m = found.first else { return nil }
+        for o in found.dropFirst() { m = m.merged(with: o) }
+        return m
+    }
+
+    static func streams(_ addons: [Addon], type: String, id: String) async -> [StreamItem] {
+        let list = addons.filter { $0.has("stream") }
+        return await withTaskGroup(of: (Int, [StreamItem]).self) { g in
+            for (i, a) in list.enumerated() {
+                g.addTask {
+                    let url = "\(a.base)/stream/\(type)/\(enc(id)).json"
+                    guard let d = try? await Net.data(url, timeout: 25), let r = try? JSONDecoder().decode(StreamsResponse.self, from: d) else { return (i, []) }
+                    let items = (r.streams ?? []).compactMap { $0.value }.map { s in
+                        StreamItem(addon: a.name, name: (s.name ?? a.name).replacingOccurrences(of: "\n", with: " "),
+                                   detail: s.title ?? s.description ?? "", url: s.url.flatMap { URL(string: $0) }, infoHash: s.infoHash)
+                    }
+                    return (i, items)
+                }
+            }
+            var out: [(Int, [StreamItem])] = []
+            for await x in g { out.append(x) }
+            return out.sorted { $0.0 < $1.0 }.flatMap { $0.1 }
+        }
+    }
+
+    static func subtitles(_ addons: [Addon], type: String, id: String) async -> [SubItem] {
+        let list = addons.filter { $0.has("subtitles") }
+        return await withTaskGroup(of: [SubItem].self) { g in
+            for a in list {
+                g.addTask {
+                    let url = "\(a.base)/subtitles/\(type)/\(enc(id)).json"
+                    guard let d = try? await Net.data(url, timeout: 20), let r = try? JSONDecoder().decode(SubsResponse.self, from: d) else { return [] }
+                    return (r.subtitles ?? []).compactMap { $0.value }.compactMap { s in
+                        guard let u = s.url, let l = s.lang else { return nil }
+                        return SubItem(id: s.id ?? u, url: u, lang: l, addon: a.name)
+                    }
+                }
+            }
+            var out: [SubItem] = []
+            for await x in g { out += x }
+            return out
+        }
+    }
+}

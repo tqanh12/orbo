@@ -1,21 +1,95 @@
 import SwiftUI
 
+/// Port of the approved intro (artifact "Orbo – logo và intro"): 600x300 canvas.
 struct IntroView: View {
     var done: () -> Void
-    @State private var glow = false
+
+    @State private var orbScale: CGFloat = 0.03
+    @State private var orbX: CGFloat = 0
+    @State private var orbOpacity = 0.0
+    @State private var pulse = false
+    @State private var rippleOn = false
+    @State private var rippleEnd = false
+    @State private var letters = [false, false, false]
+    @State private var fadeOut = false
+
+    private var orbGradient: RadialGradient {
+        RadialGradient(stops: [
+            .init(color: Color(hex: 0x05061A), location: 0),
+            .init(color: Color(hex: 0x10165A), location: 0.55),
+            .init(color: Color(hex: 0x4658F0), location: 0.86),
+            .init(color: Color(hex: 0xCFE0FF), location: 1),
+        ], center: .center, startRadius: 0, endRadius: 70)
+    }
+
+    private func letter(_ s: String, x: CGFloat, i: Int) -> some View {
+        Text(s)
+            .font(.system(size: 96, weight: .ultraLight))
+            .foregroundColor(Theme.text)
+            .position(x: x, y: 150)
+            .opacity(letters[i] ? 1 : 0)
+            .offset(x: letters[i] ? 0 : -14)
+    }
 
     var body: some View {
-        VStack(spacing: 16) {
-            Circle()
-                .fill(RadialGradient(colors: [Theme.accent, Theme.accent2, Theme.bg], center: .center, startRadius: 2, endRadius: 70))
-                .frame(width: 120, height: 120)
-                .scaleEffect(glow ? 1.1 : 0.85)
-                .shadow(color: Theme.accent.opacity(0.8), radius: glow ? 40 : 10)
-            Text("Orbo").font(.system(size: 34, weight: .bold)).foregroundColor(.white)
+        GeometryReader { geo in
+            ZStack {
+                RadialGradient(colors: [Theme.deep, Theme.bg], center: .center, startRadius: 0, endRadius: max(geo.size.width, geo.size.height) * 0.7)
+                    .ignoresSafeArea()
+                ZStack {
+                    Circle().stroke(Theme.light, lineWidth: 3).frame(width: 140, height: 140)
+                        .scaleEffect(rippleEnd ? 2.3 : 1)
+                        .opacity(!rippleOn ? 0 : (rippleEnd ? 0 : 0.7))
+                        .position(x: 300, y: 150)
+                    ZStack {
+                        Circle()
+                            .fill(RadialGradient(colors: [Color(hex: 0x6A7BFF).opacity(0.7), Color(hex: 0x6A7BFF).opacity(0)], center: .center, startRadius: 0, endRadius: 130))
+                            .frame(width: 260, height: 260)
+                            .opacity(pulse ? 0.55 : 1)
+                        Circle().fill(orbGradient).frame(width: 140, height: 140)
+                        Circle().stroke(Color(hex: 0xCFE0FF).opacity(0.6), lineWidth: 2).frame(width: 138, height: 138)
+                    }
+                    .scaleEffect(orbScale)
+                    .opacity(orbOpacity)
+                    .offset(x: orbX)
+                    .position(x: 300, y: 150)
+                    letter("R", x: 262, i: 0)
+                    letter("B", x: 338, i: 1)
+                    Circle().stroke(Theme.text, lineWidth: 4).frame(width: 60, height: 60)
+                        .position(x: 394, y: 150)
+                        .opacity(letters[2] ? 1 : 0)
+                        .offset(x: letters[2] ? 0 : -14)
+                }
+                .frame(width: 600, height: 300)
+                .scaleEffect(min(geo.size.width * 0.96 / 600, geo.size.height / 300))
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .opacity(fadeOut ? 0 : 1)
         }
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.4)) { glow = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { done() }
+        .onAppear(perform: run)
+    }
+
+    private func after(_ s: Double, _ f: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f)
+    }
+
+    private func run() {
+        after(0.3) {
+            withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 1)) { orbScale = 1 }
+            withAnimation(.easeOut(duration: 0.15)) { orbOpacity = 1 }
         }
+        after(1.6) { withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true)) { pulse = true } }
+        after(1.2) {
+            rippleOn = true
+            withAnimation(.easeOut(duration: 1)) { rippleEnd = true }
+        }
+        after(2.0) {
+            withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: 0.9)) { orbScale = 0.514; orbX = -105 }
+        }
+        for i in 0..<3 {
+            after(2.5 + Double(i) * 0.18) { withAnimation(.easeOut(duration: 0.55)) { letters[i] = true } }
+        }
+        after(4.3) { withAnimation(.easeIn(duration: 0.4)) { fadeOut = true } }
+        after(4.7) { done() }
     }
 }
