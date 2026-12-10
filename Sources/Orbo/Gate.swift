@@ -10,21 +10,21 @@ struct PosterSlideshow: View {
                 Theme.bg
                 if !urls.isEmpty {
                     let u = urls[idx % urls.count]
-                    let landscape = g.size.width > g.size.height
-                    SlideImage(url: URL(string: landscape ? (u.bg ?? u.poster) : u.poster))
+                    SlideImage(url: URL(string: (u.bg ?? u.poster).hiRes))
                         .frame(width: g.size.width, height: g.size.height)
                         .clipped()
                         .id(idx)
                         .transition(.opacity)
                 }
-                LinearGradient(colors: [Theme.bg.opacity(0.55), .clear, Theme.bg.opacity(0.95)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: [.init(color: Theme.bg.opacity(0.35), location: 0), .init(color: .clear, location: 0.25),
+                                       .init(color: .clear, location: 0.6), .init(color: Theme.bg.opacity(0.9), location: 1)], startPoint: .top, endPoint: .bottom)
             }
             .frame(width: g.size.width, height: g.size.height)
         }
         .ignoresSafeArea()
         .task {
             let metas = await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0])
-            let list = metas.filter { $0.poster != nil }.shuffled().prefix(15).map { ($0.poster!, $0.background) }
+            let list = metas.filter { $0.background != nil || $0.poster != nil }.shuffled().prefix(15).map { ($0.poster ?? $0.background!, $0.background) }
             urls = Array(list)
             while !Task.isCancelled && !urls.isEmpty {
                 try? await Task.sleep(nanoseconds: 6_500_000_000)
@@ -103,34 +103,104 @@ struct GateView: View {
 
 struct LoginCard: View {
     @EnvironmentObject var app: AppState
+    enum Mode { case signIn, signUp, forgot }
+    @State private var mode: Mode = .signIn
     @State private var email = ""
     @State private var password = ""
-    @State private var error: String?
+    @State private var confirm = ""
+    @State private var message: String?
+    @State private var isError = false
     @State private var busy = false
 
     var body: some View {
         VStack(spacing: 12) {
             Text("ORBO").font(.system(size: 34, weight: .ultraLight)).tracking(6).foregroundColor(Theme.text)
             TextField(app.t("email"), text: $email)
-                .textInputAutocapitalization(.never).keyboardType(.emailAddress).autocorrectionDisabled()
+                .textInputAutocapitalization(.never).keyboardType(.emailAddress).autocorrectionDisabled().textContentType(.emailAddress)
                 .padding().background(Color.white.opacity(0.1)).cornerRadius(10)
-            SecureField(app.t("password"), text: $password)
-                .padding().background(Color.white.opacity(0.1)).cornerRadius(10)
-            if let e = error { Text(e).font(.footnote).foregroundColor(.red) }
-            Button {
-                busy = true; error = nil
-                Task {
-                    do { try await app.signIn(email: email.trimmingCharacters(in: .whitespaces), password: password) }
-                    catch { self.error = app.t("wrongPassword") }
-                    busy = false
-                }
-            } label: {
-                Group { if busy { ProgressView() } else { Text(app.t("signIn")).bold() } }
+            if mode != .forgot {
+                SecureField(app.t("password"), text: $password)
+                    .textContentType(mode == .signUp ? .newPassword : .password)
+                    .padding().background(Color.white.opacity(0.1)).cornerRadius(10)
+            }
+            if mode == .signUp {
+                SecureField(app.t("confirmPassword"), text: $confirm)
+                    .padding().background(Color.white.opacity(0.1)).cornerRadius(10)
+            }
+            if let m = message { Text(m).font(.footnote).foregroundColor(isError ? .red : Theme.light).multilineTextAlignment(.center) }
+            Button(action: submit) {
+                Group { if busy { ProgressView() } else { Text(title).bold() } }
                     .frame(maxWidth: .infinity).padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10)
-            }.disabled(email.isEmpty || password.count < 6 || busy)
+            }.disabled(!valid || busy)
+            VStack(spacing: 8) {
+                switch mode {
+                case .signIn:
+                    Button(app.t("forgotPassword")) { go(.forgot) }
+                    Button(app.t("noAccount")) { go(.signUp) }
+                case .signUp:
+                    Button(app.t("haveAccount")) { go(.signIn) }
+                case .forgot:
+                    Button(app.t("back")) { go(.signIn) }
+                }
+            }.font(.footnote).foregroundColor(Theme.light)
         }
         .frame(maxWidth: 380).padding(24)
         .background(.ultraThinMaterial).cornerRadius(18).padding(.horizontal, 20)
+    }
+
+    private var title: String {
+        switch mode { case .signIn: return app.t("signIn"); case .signUp: return app.t("signUp"); case .forgot: return app.t("sendReset") }
+    }
+    private var valid: Bool {
+        let e = email.contains("@") && email.contains(".")
+        switch mode {
+        case .forgot: return e
+        case .signIn: return e && password.count >= 6
+        case .signUp: return e && password.count >= 6 && !confirm.isEmpty
+        }
+    }
+    private func go(_ m: Mode) { mode = m; message = nil; password = ""; confirm = "" }
+
+    private func submit() {
+        let e = email.trimmingCharacters(in: .whitespaces)
+        message = nil; busy = true
+        Task {
+            defer { busy = false }
+            do {
+                switch mode {
+                case .signIn: try await app.signIn(email: e, password: password)
+                case .signUp:
+                    guard password == confirm else { isError = true; message = app.t("passwordsDiffer"); return }
+                    if try await app.signUp(email: e, password: password) == false { isError = false; message = app.t("confirmSent"); mode = .signIn; password = ""; confirm = "" }
+                case .forgot:
+                    try await app.resetPassword(email: e); isError = false; message = app.t("resetSent")
+                }
+            } catch { isError = true; message = app.authMessage(error) }
+        }
+    }
+}
+
+struct NewPasswordSheet: View {
+    @EnvironmentObject var app: AppState
+    @State private var pw = ""
+    @State private var error: String?
+    @State private var busy = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                SecureField(app.t("newPassword"), text: $pw)
+                if let e = error { Text(e).foregroundColor(.red).font(.footnote) }
+                Button(app.t("setPassword")) {
+                    busy = true
+                    Task {
+                        do { try await app.updatePassword(pw) } catch { self.error = app.authMessage(error) }
+                        busy = false
+                    }
+                }.disabled(pw.count < 6 || busy)
+            }
+            .navigationTitle(app.t("setPassword"))
+        }
     }
 }
 

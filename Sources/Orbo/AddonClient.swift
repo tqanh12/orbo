@@ -82,8 +82,9 @@ enum AddonClient {
         return d
     }
 
-    static func catalog(_ a: Addon, _ c: CatalogDef, search: String? = nil, skip: Int = 0) async -> [Meta] {
+    static func catalog(_ a: Addon, _ c: CatalogDef, search: String? = nil, skip: Int = 0, genre: String? = nil) async -> [Meta] {
         var extra: [String] = []
+        if let g = genre { extra.append("genre=" + enc(g)) }
         if let s = search { extra.append("search=" + enc(s)) }
         if skip > 0 { extra.append("skip=\(skip)") }
         let path = "\(a.base)/catalog/\(c.type)/\(enc(c.id))" + (extra.isEmpty ? "" : "/" + extra.joined(separator: "&")) + ".json"

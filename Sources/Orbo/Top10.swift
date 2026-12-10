@@ -63,7 +63,7 @@ private struct OutlinedNumber: View {
     let n: Int
     var body: some View {
         let size: CGFloat = n >= 10 ? 112 : 150
-        let t = Text("\(n)").font(.system(size: size, weight: .black)).tracking(n >= 10 ? -10 : 0)
+        let t = Text("\(n)").font(.custom("SFProDisplay-Bold", size: size)).tracking(n >= 10 ? -8 : 0)
         ZStack {
             ForEach(Array([(-3, 0), (3, 0), (0, -3), (0, 3), (-2, -2), (2, 2), (-2, 2), (2, -2)].enumerated()), id: \.offset) { _, o in
                 t.foregroundColor(.white).offset(x: CGFloat(o.0), y: CGFloat(o.1))

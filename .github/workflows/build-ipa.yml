@@ -12,11 +12,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Inject TMDB key
+      - name: Inject keys
         env:
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           if [ -n "$TMDB_KEY" ]; then sed -i '' "s|__TMDB_KEY__|$TMDB_KEY|" Sources/Orbo/Config.swift; fi
+          if [ -n "$SUPABASE_URL" ]; then sed -i '' "s|__SUPABASE_URL__|$SUPABASE_URL|" Sources/Orbo/Config.swift; fi
+          if [ -n "$SUPABASE_ANON_KEY" ]; then sed -i '' "s|__SUPABASE_ANON_KEY__|$SUPABASE_ANON_KEY|" Sources/Orbo/Config.swift; fi
       - name: Generate project
         run: xcodegen generate
       - name: Build (no signing)

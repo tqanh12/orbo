@@ -21,6 +21,10 @@ targets:
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
         UIFileSharingEnabled: true
+        UIAppFonts: [cinesence.otf]
+        CFBundleURLTypes:
+          - CFBundleURLName: app.orbo.Orbo
+            CFBundleURLSchemes: [orbo]
         LSSupportsOpeningDocumentsInPlace: true
         UIBackgroundModes: [audio]
         NSAppTransportSecurity:

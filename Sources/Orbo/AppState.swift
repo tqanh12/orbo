@@ -5,7 +5,8 @@ final class AppState: ObservableObject {
     @Published var email: String?
     @Published var profiles: [Profile] = []
     @Published var currentID: UUID?
-    @Published var adminSecret: String { didSet { UserDefaults.standard.set(adminSecret, forKey: "adminSecret") } }
+    @Published var adminSecret: String { didSet { Keychain.set(adminSecret, "adminSecret") } }
+    @Published var recoveryToken: String?
     @Published var lastLang: String { didSet { UserDefaults.standard.set(lastLang, forKey: "lastLang") } }
     @Published var booting = true
 
@@ -13,7 +14,8 @@ final class AppState: ObservableObject {
     private let d = UserDefaults.standard
 
     init() {
-        adminSecret = UserDefaults.standard.string(forKey: "adminSecret") ?? ""
+        adminSecret = Keychain.get("adminSecret") ?? UserDefaults.standard.string(forKey: "adminSecret") ?? ""
+        UserDefaults.standard.removeObject(forKey: "adminSecret")
         lastLang = UserDefaults.standard.string(forKey: "lastLang") ?? Langs.deviceDefault()
         if let data = d.data(forKey: "profiles"), let p = try? JSONDecoder().decode([Profile].self, from: data) { profiles = p }
     }
@@ -29,12 +31,45 @@ final class AppState: ObservableObject {
         booting = false
     }
     func signIn(email e: String, password: String) async throws {
-        do { email = try await backend.signIn(email: e, password: password, create: false) }
-        catch {
-            // unknown account on a remote backend -> create it; local backend creates on first use
-            email = try await backend.signIn(email: e, password: password, create: true)
-        }
+        email = try await backend.signIn(email: e, password: password)
         await pull()
+    }
+    /// true = signed in, false = email confirmation required.
+    func signUp(email e: String, password: String) async throws -> Bool {
+        if let got = try await backend.signUp(email: e, password: password) { email = got; await pull(); return true }
+        return false
+    }
+    func resetPassword(email e: String) async throws { try await backend.resetPassword(email: e) }
+    func updatePassword(_ pw: String) async throws {
+        guard let t = recoveryToken else { return }
+        try await backend.updatePassword(access: t, newPassword: pw)
+        if let e = await backend.adopt(access: t, refresh: nil) { email = e; await pull() }
+        recoveryToken = nil
+    }
+    /// orbo://auth#access_token=...&refresh_token=...&type=recovery|signup
+    func handleAuthURL(_ url: URL) {
+        guard url.scheme == "orbo", let frag = url.fragment else { return }
+        var p: [String: String] = [:]
+        for kv in frag.split(separator: "&") {
+            let parts = kv.split(separator: "=", maxSplits: 1).map(String.init)
+            if parts.count == 2 { p[parts[0]] = parts[1].removingPercentEncoding ?? parts[1] }
+        }
+        guard let a = p["access_token"] else { return }
+        if p["type"] == "recovery" { recoveryToken = a; return }
+        Task { if let e = await backend.adopt(access: a, refresh: p["refresh_token"]) { email = e; await pull() } }
+    }
+    func authMessage(_ error: Error) -> String {
+        switch error as? AuthFailure {
+        case .invalidCredentials: return t("errInvalid")
+        case .notConfirmed: return t("errNotConfirmed")
+        case .exists: return t("errExists")
+        case .weakPassword: return t("errWeak")
+        case .rateLimited: return t("errRate")
+        case .network: return t("errNetwork")
+        case .unavailable: return t("errUnavailable")
+        case .other(let m): return t("errGeneric") + " (" + m + ")"
+        case nil: return t("errGeneric")
+        }
     }
     func signOut() async {
         await backend.signOut()

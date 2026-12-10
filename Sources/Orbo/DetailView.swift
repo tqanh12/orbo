@@ -25,6 +25,7 @@ struct DetailView: View {
     @State private var play: PlayRequest?
     @State private var resolving = false
     @State private var downloadMode = false
+    @State private var similar: [Meta] = []
 
     init(meta: Meta) { _meta = State(initialValue: meta) }
 
@@ -35,17 +36,22 @@ struct DetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ZStack(alignment: .bottomLeading) {
-                    AsyncImage(url: URL(string: meta.background ?? meta.poster ?? "")) { $0.resizable().scaledToFill() } placeholder: { Theme.deep }
-                        .frame(height: 300).frame(maxWidth: .infinity).clipped()
-                    LinearGradient(colors: [.clear, Theme.bg], startPoint: .center, endPoint: .bottom)
-                    if let l = meta.logo, let u = URL(string: l) {
-                        AsyncImage(url: u) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
-                            .frame(maxWidth: 240, maxHeight: 80, alignment: .leading).padding()
-                    } else {
-                        Text(meta.name).font(.title.bold()).foregroundColor(.white).padding()
+                Theme.deep.frame(height: 340).frame(maxWidth: .infinity)
+                    .overlay {
+                        AsyncImage(url: URL(string: (meta.background ?? meta.poster ?? "").hiRes)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
                     }
-                }
+                    .clipped()
+                    .overlay { LinearGradient(colors: [.clear, Theme.bg], startPoint: .center, endPoint: .bottom) }
+                    .overlay(alignment: .bottomLeading) {
+                        Group {
+                            if let l = meta.logo, let u = URL(string: l) {
+                                AsyncImage(url: u) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
+                                    .frame(maxWidth: 240, maxHeight: 80, alignment: .leading)
+                            } else {
+                                Text(meta.name).font(.title.bold()).foregroundColor(.white)
+                            }
+                        }.padding(.horizontal, 16).padding(.bottom, 8)
+                    }
                 VStack(alignment: .leading, spacing: 12) {
                     Text([meta.yearText, meta.runtime, meta.imdbRating.map { "★ \($0)" }].compactMap { $0 }.joined(separator: "  •  "))
                         .font(.footnote).foregroundColor(Theme.text.opacity(0.8))
@@ -66,7 +72,10 @@ struct DetailView: View {
                                 .padding(.horizontal, 18).padding(.vertical, 10).background(Color.white.opacity(0.18)).foregroundColor(.white).cornerRadius(8)
                         }
                     }
-                    if let d = meta.description { Text(d).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)) }
+                    if let d = meta.description { Text(d).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)).fixedSize(horizontal: false, vertical: true) }
+                    if let c = meta.cast, !c.isEmpty {
+                        Text("\(app.t("cast")): \(c.prefix(8).joined(separator: ", "))").font(.footnote).foregroundColor(Theme.text.opacity(0.7))
+                    }
                     if !meta.isSeries {
                         Button { startPick(meta.id, title: meta.name, download: true) } label: {
                             Label(app.t("download"), systemImage: "arrow.down.circle").font(.footnote).foregroundColor(Theme.light)
@@ -92,8 +101,16 @@ struct DetailView: View {
                             Divider().background(Color.white.opacity(0.1))
                         }
                     }
+                    if !similar.isEmpty {
+                        Text(app.t("moreLikeThis")).font(.headline).foregroundColor(Theme.text).padding(.top, 8)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 10) { ForEach(similar) { m in NavigationLink(value: m) { PosterCard(meta: m) } } }
+                        }
+                    }
+                    Color.clear.frame(height: 30)
                 }.padding(.horizontal)
             }
+            .frame(maxWidth: .infinity)
         }
         .background(Theme.bg.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
@@ -101,6 +118,9 @@ struct DetailView: View {
         .task {
             if let full = await AddonClient.meta(app.addons, type: meta.type, id: meta.imdbID) { meta = meta.merged(with: full) }
             if let s = seasons.first, !seasons.contains(season) { season = s }
+            if let g = meta.genres?.first, let cat = Addon.cinemeta.catalogs.first(where: { $0.type == meta.type }) {
+                similar = await AddonClient.catalog(Addon.cinemeta, cat, genre: g).filter { $0.id != meta.id }
+            }
         }
         .sheet(item: Binding(get: { pickVideo.map { PickID(id: $0) } }, set: { if $0 == nil { pickVideo = nil } })) { _ in
             NavigationStack { streamList }

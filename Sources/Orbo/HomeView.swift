@@ -38,16 +38,18 @@ struct HomeView: View {
                 ZStack(alignment: .top) {
                     Theme.bg.ignoresSafeArea()
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 22) {
+                        VStack(alignment: .leading, spacing: 0) {
                             GeometryReader { g in
                                 Color.clear.preference(key: ScrollKey.self, value: g.frame(in: .named("scroll")).minY)
                             }.frame(height: 0)
+                        LazyVStack(alignment: .leading, spacing: 22) {
                             HeroView(meta: hero, size: geo.size)
                             if filter != "series" { Top10Row(series: false) }
                             if filter != "movie" { Top10Row(series: true) }
                             if !Config.tmdbKey.isEmpty { tmdbRows }
                             ForEach(rows) { r in CatalogRow(def: r) }
                             Color.clear.frame(height: 30)
+                        }
                         }
                     }
                     .coordinateSpace(name: "scroll")
@@ -134,7 +136,7 @@ struct HeroView: View {
         ZStack(alignment: .bottomLeading) {
             Theme.deep
             if let m = meta {
-                AsyncImage(url: URL(string: (landscape ? (m.background ?? m.poster) : (m.poster ?? m.background)) ?? "")) { img in
+                AsyncImage(url: URL(string: ((landscape ? (m.background ?? m.poster) : (m.poster ?? m.background)) ?? "").hiRes)) { img in
                     img.resizable().scaledToFill()
                 } placeholder: { Color.clear }
                 .frame(width: size.width, height: h).clipped()

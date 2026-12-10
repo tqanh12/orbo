@@ -1,11 +1,18 @@
 import SwiftUI
 
 /// Port of the approved intro (artifact "Orbo – logo và intro"): 600x300 canvas.
+private struct SlotKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { let n = nextValue(); if n != .zero { value = n } }
+}
+
 struct IntroView: View {
     var done: () -> Void
 
     @State private var orbScale: CGFloat = 0.03
     @State private var orbX: CGFloat = 0
+    @State private var orbY: CGFloat = 0
+    @State private var slot: CGRect = .zero
     @State private var orbOpacity = 0.0
     @State private var pulse = false
     @State private var rippleOn = false
@@ -22,11 +29,10 @@ struct IntroView: View {
         ], center: .center, startRadius: 0, endRadius: 70)
     }
 
-    private func letter(_ s: String, x: CGFloat, i: Int) -> some View {
+    private func letter(_ s: String, i: Int) -> some View {
         Text(s)
             .font(.system(size: 96, weight: .ultraLight))
             .foregroundColor(Theme.text)
-            .position(x: x, y: 150)
             .opacity(letters[i] ? 1 : 0)
             .offset(x: letters[i] ? 0 : -14)
     }
@@ -51,15 +57,21 @@ struct IntroView: View {
                     }
                     .scaleEffect(orbScale)
                     .opacity(orbOpacity)
-                    .offset(x: orbX)
+                    .offset(x: orbX, y: orbY)
                     .position(x: 300, y: 150)
-                    letter("R", x: 262, i: 0)
-                    letter("B", x: 338, i: 1)
-                    Circle().stroke(Theme.text, lineWidth: 4).frame(width: 60, height: 60)
-                        .position(x: 394, y: 150)
-                        .opacity(letters[2] ? 1 : 0)
-                        .offset(x: letters[2] ? 0 : -14)
+                    // Word layout is measured, not guessed: the orb slides into the first slot of ORBO.
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Color.clear.frame(width: 72, height: 72)
+                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2.5 }
+                            .background(GeometryReader { g in Color.clear.preference(key: SlotKey.self, value: g.frame(in: .named("canvas"))) })
+                        letter("R", i: 0)
+                        letter("B", i: 1)
+                        letter("O", i: 2)
+                    }
+                    .position(x: 300, y: 150)
                 }
+                .coordinateSpace(name: "canvas")
+                .onPreferenceChange(SlotKey.self) { slot = $0 }
                 .frame(width: 600, height: 300)
                 .scaleEffect(min(geo.size.width * 0.96 / 600, geo.size.height / 300))
             }
@@ -84,7 +96,7 @@ struct IntroView: View {
             withAnimation(.easeOut(duration: 1)) { rippleEnd = true }
         }
         after(2.0) {
-            withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: 0.9)) { orbScale = 0.514; orbX = -105 }
+            withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: 0.9)) { orbScale = 0.514; orbX = slot.midX - 300; orbY = slot.midY - 150 }
         }
         for i in 0..<3 {
             after(2.5 + Double(i) * 0.18) { withAnimation(.easeOut(duration: 0.55)) { letters[i] = true } }

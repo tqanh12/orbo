@@ -33,9 +33,10 @@ struct Meta: Decodable, Hashable, Identifiable {
     var runtime: String?
     var year: String?
     var genres: [String]?
+    var cast: [String]?
     var videos: [Video]?
 
-    enum K: String, CodingKey { case id, type, name, poster, background, logo, description, releaseInfo, imdbRating, runtime, year, genres, videos }
+    enum K: String, CodingKey { case id, type, name, poster, background, logo, description, releaseInfo, imdbRating, runtime, year, genres, cast, videos }
 
     init(id: String, type: String, name: String, poster: String? = nil) {
         self.id = id; self.type = type; self.name = name; self.poster = poster
@@ -56,6 +57,7 @@ struct Meta: Decodable, Hashable, Identifiable {
         runtime = c.lenientString(.runtime)
         year = c.lenientString(.year)
         genres = try? c.decode([String].self, forKey: .genres)
+        cast = try? c.decode([String].self, forKey: .cast)
         videos = (try? c.decode([Lossy<Video>].self, forKey: .videos))?.compactMap { $0.value }
     }
 
@@ -78,6 +80,7 @@ struct Meta: Decodable, Hashable, Identifiable {
         m.runtime = m.runtime ?? o.runtime
         m.year = m.year ?? o.year
         m.genres = m.genres ?? o.genres
+        m.cast = m.cast ?? o.cast
         if (o.videos?.count ?? 0) > (m.videos?.count ?? 0) { m.videos = o.videos }
         return m
     }
