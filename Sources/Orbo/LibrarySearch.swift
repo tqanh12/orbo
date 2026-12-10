@@ -10,15 +10,16 @@ struct LibraryView: View {
             VStack {
                 Picker("", selection: $tab) {
                     Text(app.t("watchlist")).tag(0)
-                    Text(app.t("history")).tag(1)
-                    Text(app.t("downloads")).tag(2)
+                    Text(app.t("favorites")).tag(1)
+                    Text(app.t("history")).tag(2)
+                    Text(app.t("downloads")).tag(3)
                 }.pickerStyle(.segmented).padding()
-                if tab == 2 {
+                if tab == 3 {
                     DownloadsView(embedded: true)
                 } else {
                     let items: [Meta] = tab == 0
                         ? (app.current?.watchlist.map { $0.meta } ?? [])
-                        : uniqueHistory()
+                        : tab == 1 ? (app.current?.favorites.map { $0.meta } ?? []) : uniqueHistory()
                     if items.isEmpty {
                         Spacer(); Text(app.t("empty")).foregroundColor(Theme.text.opacity(0.6)); Spacer()
                     } else {

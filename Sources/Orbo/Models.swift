@@ -148,6 +148,7 @@ struct HistItem: Codable, Hashable {
     var position: Double  // seconds
     var duration: Double
     var completed: Bool
+    var favorite: Bool? = nil
     var progress: Double { duration > 0 ? min(1, position / duration) : 0 }
 }
 
@@ -163,6 +164,7 @@ struct Profile: Codable, Identifiable, Hashable {
     var cinesenseNote: String?
     var addons: [Addon] = []
     var watchlist: [Saved] = []
+    var favorites: [Saved] = []
     var history: [HistItem] = []
     var pending: [HistItem] = []
     var hue: Double = Double.random(in: 0.55...0.8)

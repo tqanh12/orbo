@@ -66,6 +66,7 @@ enum Strings {
         "films": ["en": "Films", "vi": "Phim lẻ", "de": "Filme"],
         "watchlist": ["en": "My List", "vi": "Danh sách của tôi", "de": "Meine Liste"],
         "history": ["en": "Continue watching", "vi": "Xem tiếp", "de": "Weiterschauen"],
+        "favorites": ["en": "Favorites", "vi": "Yêu thích", "de": "Favoriten"],
         "downloads": ["en": "Downloads", "vi": "Tải xuống", "de": "Downloads"],
         "notifications": ["en": "Notifications", "vi": "Thông báo", "de": "Mitteilungen"],
         "noNotifications": ["en": "Nothing new", "vi": "Chưa có gì mới", "de": "Nichts Neues"],

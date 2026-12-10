@@ -130,6 +130,20 @@ final class AppState: ObservableObject {
     }
     func inWatchlist(_ m: Meta) -> Bool { current?.watchlist.contains { $0.id == m.id } ?? false }
 
+    func toggleFavorite(_ m: Meta) {
+        let on = !isFavorite(m)
+        let ev = HistItem(videoID: m.imdbID, imdb: m.imdbID, type: m.type == "series" ? "series" : "movie", name: m.name, poster: m.poster,
+                          watchedAt: Date().timeIntervalSince1970 * 1000, position: 0, duration: 0, completed: false, favorite: on)
+        mutateCurrent { p in
+            if on { p.favorites.insert(Saved(id: m.id, type: m.type, name: m.name, poster: m.poster), at: 0) }
+            else { p.favorites.removeAll { $0.id == m.id } }
+            p.pending.removeAll { $0.imdb == ev.imdb && $0.favorite != nil }
+            p.pending.append(ev)
+        }
+        Task { await flushHistory() }
+    }
+    func isFavorite(_ m: Meta) -> Bool { current?.favorites.contains { $0.id == m.id } ?? false }
+
     func record(meta: Meta, videoID: String, position: Double, duration: Double) {
         guard duration > 0 else { return }
         let prog = position / duration
@@ -140,7 +154,7 @@ final class AppState: ObservableObject {
             p.history.removeAll { $0.videoID == videoID }
             p.history.insert(item, at: 0)
             if p.history.count > 200 { p.history = Array(p.history.prefix(200)) }
-            p.pending.removeAll { $0.imdb == item.imdb }
+            p.pending.removeAll { $0.imdb == item.imdb && $0.favorite == nil }
             p.pending.append(item)
         }
     }

@@ -27,7 +27,9 @@ enum Cinesense {
 
     static func postHistory(token: String, appKey: String, events: [HistItem]) async throws {
         let batch = events.prefix(500).map { e -> [String: Any] in
-            ["imdb": e.imdb, "type": e.type, "watchedAt": Int(e.watchedAt), "progress": e.progress, "completed": e.completed]
+            var o: [String: Any] = ["imdb": e.imdb, "type": e.type, "watchedAt": Int(e.watchedAt), "progress": e.progress, "completed": e.completed]
+            if let f = e.favorite { o["favorite"] = f }
+            return o
         }
         let (code, d) = try await Net.post("\(base)/api/\(token)/history", json: ["events": Array(batch), "sync": true], headers: ["Authorization": "Bearer \(appKey)"])
         guard code == 200 else { throw CinesenseError(message: message(d, code)) }
