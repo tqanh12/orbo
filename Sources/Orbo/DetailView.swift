@@ -26,6 +26,7 @@ struct DetailView: View {
     @State private var resolving = false
     @State private var downloadMode = false
     @State private var similar: [Meta] = []
+    @State private var blocked = false
 
     init(meta: Meta) { _meta = State(initialValue: meta) }
 
@@ -116,6 +117,10 @@ struct DetailView: View {
         .ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            if let p = app.current, p.kid {
+                let a = await Kids.minAge(imdb: meta.imdbID, type: meta.type)
+                if a == nil || a! > p.kidMaxAge { blocked = true; return }
+            }
             if let full = await AddonClient.meta(app.addons, type: meta.type, id: meta.imdbID) { meta = meta.merged(with: full) }
             if let s = seasons.first, !seasons.contains(season) { season = s }
             if let g = meta.genres?.first, let cat = Addon.cinemeta.catalogs.first(where: { $0.type == meta.type }) {
@@ -125,6 +130,7 @@ struct DetailView: View {
         .sheet(item: Binding(get: { pickVideo.map { PickID(id: $0) } }, set: { if $0 == nil { pickVideo = nil } })) { _ in
             NavigationStack { streamList }
         }
+        .overlay { if blocked { ZStack { Theme.bg; Text(app.t("blockedKid")).foregroundColor(Theme.text) }.ignoresSafeArea() } }
         .overlay { if resolving { ZStack { Color.black.opacity(0.6); VStack(spacing: 10) { ProgressView(); Text(app.t("findingSources")).font(.footnote) } }.ignoresSafeArea() } }
         .fullScreenCover(item: $play) { r in PlayerScreen(request: r) }
     }

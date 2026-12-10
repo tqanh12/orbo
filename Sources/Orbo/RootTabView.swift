@@ -7,7 +7,13 @@ struct RootTabView: View {
             HomeView().tabItem { Label(app.t("home"), systemImage: "house.fill") }
             LibraryView().tabItem { Label(app.t("library"), systemImage: "books.vertical.fill") }
             SearchView().tabItem { Label(app.t("search"), systemImage: "magnifyingglass") }
-            NavigationStack { ProfileSettingsView(profileID: app.currentID ?? UUID(), standalone: false) }
+            Group {
+                if app.current?.kid == true {
+                    ZStack { Theme.bg.ignoresSafeArea(); Button(app.t("switchProfile")) { app.currentID = nil }.buttonStyle(.borderedProminent) }
+                } else {
+                    NavigationStack { ProfileSettingsView(profileID: app.currentID ?? UUID(), standalone: false) }
+                }
+            }
                 .tabItem { Label(app.t("profile"), systemImage: "person.crop.circle") }
         }
         .tint(Theme.light)

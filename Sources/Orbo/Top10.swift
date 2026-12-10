@@ -102,6 +102,9 @@ struct Top10Row: View {
                 }
             }
         }
-        .task(id: title) { items = await load() }
+        .task(id: title) {
+            let r = await load()
+            if let p = app.current, p.kid { items = await Kids.filter(r, maxAge: p.kidMaxAge) } else { items = r }
+        }
     }
 }

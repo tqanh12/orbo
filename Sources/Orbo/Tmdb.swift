@@ -17,7 +17,7 @@ enum Tmdb {
     }
     private struct Ext: Decodable { var imdb_id: String? }
 
-    private static func get(_ path: String, _ query: [String]) async -> Data? {
+    static func get(_ path: String, _ query: [String]) async -> Data? {
         let key = Config.tmdbKey
         guard !key.isEmpty else { return nil }
         var q = query

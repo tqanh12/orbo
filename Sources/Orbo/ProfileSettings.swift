@@ -56,6 +56,14 @@ struct ProfileSettingsView: View {
                         }
                     }
                 }
+                Section(app.t("kidProfile")) {
+                    Toggle(app.t("kidProfile"), isOn: bind({ $0.kid }, { $0.kid = $1 }, fallback: false))
+                    if prof.kid {
+                        Picker(app.t("kidAge"), selection: bind({ $0.kidMaxAge }, { $0.kidMaxAge = $1 }, fallback: 12)) {
+                            Text(app.t("age7")).tag(7); Text(app.t("age12")).tag(12); Text(app.t("age16")).tag(16)
+                        }
+                    }
+                }
                 Section(app.t("streamSelection")) {
                     Toggle(isOn: bind({ $0.stream.reuseLast }, { $0.stream.reuseLast = $1 }, fallback: false)) {
                         VStack(alignment: .leading) { Text(app.t("reuseLast")); Text(app.t("reuseLastDesc")).font(.caption).foregroundColor(.secondary) }
@@ -104,19 +112,21 @@ struct ProfileSettingsView: View {
                 Section("Cinesense") {
                     if prof.cinesenseToken != nil {
                         Label(app.t("cinesenseLinked"), systemImage: "checkmark.seal")
+                        if let t = prof.cinesenseToken, let u = Cinesense.configURL(token: t, lang: prof.language) {
+                            Link(destination: u) { Label(app.t("configure"), systemImage: "slider.horizontal.3") }
+                        }
                         Button(app.t("linkTrakt")) { linkService = "trakt" }
                         Button(app.t("linkSimkl")) { linkService = "simkl" }
                     } else {
                         Label(app.t("cinesenseMissing"), systemImage: "exclamationmark.triangle")
                         if let n = prof.cinesenseNote, n != "no_secret" { Text(n).font(.caption).foregroundColor(.red) }
-                        SecureField(app.t("adminSecret"), text: $app.adminSecret)
                         Button(app.t("retryLink")) {
                             linkingNow = true
                             Task {
                                 if var x = app.profiles.first(where: { $0.id == profileID }) { await app.link(&x); app.update(x) }
                                 linkingNow = false
                             }
-                        }.disabled(app.adminSecret.isEmpty || linkingNow)
+                        }.disabled(app.backend.accessToken == nil || linkingNow)
                     }
                 }
                 Section(app.t("addons")) {

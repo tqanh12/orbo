@@ -176,6 +176,36 @@ struct Profile: Codable, Identifiable, Hashable {
     var history: [HistItem] = []
     var pending: [HistItem] = []
     var hue: Double = Double.random(in: 0.55...0.8)
+    var kid = false
+    var kidMaxAge = 12
+
+    enum K: String, CodingKey {
+        case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
+        case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge
+    }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? c.decode(String.self, forKey: .name)) ?? "Profile"
+        language = (try? c.decode(String.self, forKey: .language)) ?? "en"
+        primarySub = (try? c.decode(String.self, forKey: .primarySub)) ?? language
+        secondarySub = try? c.decodeIfPresent(String.self, forKey: .secondarySub)
+        preferredSubs = (try? c.decode([String].self, forKey: .preferredSubs)) ?? []
+        cinesenseToken = try? c.decodeIfPresent(String.self, forKey: .cinesenseToken)
+        appKey = try? c.decodeIfPresent(String.self, forKey: .appKey)
+        cinesenseNote = try? c.decodeIfPresent(String.self, forKey: .cinesenseNote)
+        addons = (try? c.decode([Addon].self, forKey: .addons)) ?? [Addon.openSubtitles]
+        stream = (try? c.decode(StreamPrefs.self, forKey: .stream)) ?? StreamPrefs()
+        lastLinks = (try? c.decode([String: String].self, forKey: .lastLinks)) ?? [:]
+        watchlist = (try? c.decode([Saved].self, forKey: .watchlist)) ?? []
+        favorites = (try? c.decode([Saved].self, forKey: .favorites)) ?? []
+        history = (try? c.decode([HistItem].self, forKey: .history)) ?? []
+        pending = (try? c.decode([HistItem].self, forKey: .pending)) ?? []
+        hue = (try? c.decode(Double.self, forKey: .hue)) ?? 0.65
+        kid = (try? c.decode(Bool.self, forKey: .kid)) ?? false
+        kidMaxAge = (try? c.decode(Int.self, forKey: .kidMaxAge)) ?? 12
+    }
 
     init(name: String, language: String) {
         self.name = name

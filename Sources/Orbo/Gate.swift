@@ -67,13 +67,13 @@ struct GateView: View {
                                     if editing { editTarget = p } else { app.select(p.id) }
                                 } label: { avatar(p) }
                             }
-                            Button { showCreate = true } label: {
+                            if app.profiles.count < AppState.maxProfiles { Button { showCreate = true } label: {
                                 VStack {
                                     Circle().strokeBorder(Theme.light, lineWidth: 2).frame(width: 66, height: 66)
                                         .overlay(Image(systemName: "plus").foregroundColor(Theme.light))
                                     Text(app.t("addProfile")).font(.caption).foregroundColor(Theme.text)
                                 }
-                            }
+                            } }
                         }.padding(.horizontal, 24)
                     }
                     HStack(spacing: 24) {
@@ -209,6 +209,8 @@ struct NewProfileSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var lang = Langs.deviceDefault()
+    @State private var kid = false
+    @State private var age = 12
     @State private var busy = false
 
     var body: some View {
@@ -218,8 +220,13 @@ struct NewProfileSheet: View {
                 Picker(app.t("language"), selection: $lang) {
                     ForEach(Langs.all) { Text($0.name).tag($0.code) }
                 }
-                if app.adminSecret.isEmpty {
-                    SecureField(app.t("adminSecret"), text: $app.adminSecret)
+                Toggle(app.t("kidProfile"), isOn: $kid)
+                if kid {
+                    Picker(app.t("kidAge"), selection: $age) {
+                        Text(app.t("age7")).tag(7)
+                        Text(app.t("age12")).tag(12)
+                        Text(app.t("age16")).tag(16)
+                    }
                 }
             }
             .navigationTitle(app.t("addProfile"))
@@ -228,7 +235,7 @@ struct NewProfileSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(app.t("create")) {
                         busy = true
-                        Task { await app.createProfile(name: name, language: lang); dismiss() }
+                        Task { await app.createProfile(name: name, language: lang, kid: kid, kidMaxAge: age); dismiss() }
                     }.disabled(name.isEmpty || busy)
                 }
             }

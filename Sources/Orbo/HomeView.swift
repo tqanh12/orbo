@@ -92,7 +92,9 @@ struct HomeView: View {
         let first = app.addons.first { $0.has("catalog") && $0.catalogs.contains { !$0.searchOnly && !$0.requiresExtra } && ($0.base != Addon.cinemeta.base) } ?? Addon.cinemeta
         guard let c = first.catalogs.first(where: { !$0.searchOnly && !$0.requiresExtra }) else { return }
         let items = await AddonClient.catalog(first, c)
-        guard let pick = items.prefix(6).randomElement() else { return }
+        var pool = Array(items.prefix(12))
+        if let p = app.current, p.kid { pool = await Kids.filter(pool, maxAge: p.kidMaxAge) }
+        guard let pick = pool.prefix(6).randomElement() else { return }
         hero = pick
         if let full = await AddonClient.meta(app.addons, type: pick.type, id: pick.id) { hero = pick.merged(with: full) }
     }
@@ -181,6 +183,7 @@ struct HeroView: View {
 }
 
 private struct CatalogRow: View {
+    @EnvironmentObject var app: AppState
     let def: RowDef
     @State private var items: [Meta] = []
 
@@ -197,6 +200,9 @@ private struct CatalogRow: View {
                 }
             }
         }
-        .task { items = await AddonClient.catalog(def.addon, def.cat) }
+        .task {
+            let all = await AddonClient.catalog(def.addon, def.cat)
+            if let p = app.current, p.kid { items = await Kids.filter(all, maxAge: p.kidMaxAge) } else { items = all }
+        }
     }
 }
