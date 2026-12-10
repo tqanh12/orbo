@@ -52,6 +52,10 @@ final class PlayerModel: ObservableObject {
     @Published var secondaryCues: [Cue] = []
     @Published var sources: [StreamItem] = []
     @Published var subOffset = 0.0
+    @Published var useMPV = false
+    @Published var paused = false
+    let mpv = MPVHostView()
+    private var mpvTried: Set<URL> = []
     var userPickedSub = false
     @Published var currentURL: URL
     private var statusSub: AnyCancellable?
@@ -74,15 +78,54 @@ final class PlayerModel: ObservableObject {
         player.preventsDisplaySleepDuringVideoPlayback = true
         obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
             guard let self else { return }
+            guard !self.useMPV else { return }
             if self.ready { self.time = t.seconds }
             if let d = self.player.currentItem?.duration.seconds, d.isFinite { self.duration = d }
-            if self.ready && self.time - self.lastSave > 20 { self.lastSave = self.time; self.onProgress?(self.time, self.duration) }
+            self.tick()
         }
+        mpv.onTime = { [weak self] t in guard let self, self.useMPV else { return }; self.time = t; self.tick() }
+        mpv.onDuration = { [weak self] d in self?.duration = d }
+        mpv.onStarted = { [weak self] in guard let self, self.useMPV else { return }; self.ready = true; self.startWatch?.cancel() }
+        mpv.onFailed = { [weak self] in guard let self, self.useMPV else { return }; self.handleFailure() }
+        mpv.onPause = { [weak self] p in self?.paused = p }
         load(request.url, seek: request.start)
+    }
+
+    private func tick() {
+        if ready && time - lastSave > 20 { lastSave = time; onProgress?(time, duration) }
+    }
+
+    /// AVPlayer handles MP4/MOV/HLS (keeps Atmos EAC3 / HDR / Dolby Vision); mpv takes MKV and other containers.
+    private func needsMPV(_ url: URL) -> Bool {
+        ["mkv", "avi", "wmv", "flv", "webm", "ts", "m2ts", "ogm"].contains(url.pathExtension.lowercased())
+    }
+
+    func togglePause() {
+        if useMPV { mpv.setPaused(!paused) } else if player.timeControlStatus == .paused { player.play() } else { player.pause() }
+    }
+
+    func seek(to s: Double) {
+        if useMPV { mpv.seek(to: s) } else { player.seek(to: CMTime(seconds: s, preferredTimescale: 600)) }
+        time = s
+    }
+
+    private func loadMPV(_ url: URL, seek: Double) {
+        mpvTried.insert(url)
+        statusSub = nil
+        player.pause(); player.replaceCurrentItem(with: nil)
+        useMPV = true; ready = false; failed = false
+        mpv.load(url, start: seek)
+        startWatch?.cancel()
+        startWatch = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 25_000_000_000)
+            if !Task.isCancelled { self?.handleFailure(onlyIfNotReady: true) }
+        }
     }
 
     func load(_ url: URL, seek: Double) {
         tried.insert(url)
+        if needsMPV(url) { loadMPV(url, seek: seek); return }
+        if useMPV { mpv.setPaused(true); useMPV = false }
         currentURL = url
         failed = false; ready = false
         pendingSeek = seek
@@ -110,6 +153,8 @@ final class PlayerModel: ObservableObject {
 
     private func handleFailure(onlyIfNotReady: Bool = false) {
         if onlyIfNotReady && ready { return }
+        // AVPlayer could not play it -> try mpv at the same position before moving to another source
+        if !useMPV, !mpvTried.contains(currentURL) { loadMPV(currentURL, seek: max(time, pendingSeek)); return }
         if fallback, let next = sources.first(where: { $0.url != nil && !tried.contains($0.url!) }) {
             load(next.url!, seek: max(time, pendingSeek))
         } else if !ready { failed = true }
@@ -126,6 +171,7 @@ final class PlayerModel: ObservableObject {
         onProgress?(time, duration)
         startWatch?.cancel()
         player.pause()
+        mpv.stop()
         if let o = obs { player.removeTimeObserver(o); obs = nil }
     }
 
@@ -176,6 +222,7 @@ struct PlayerScreen: View {
     let request: PlayRequest
     @StateObject private var model: PlayerModel
     @State private var showSync = false
+    @State private var showMPVControls = true
 
     init(request: PlayRequest) {
         self.request = request
@@ -185,13 +232,37 @@ struct PlayerScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VideoPlayer(player: model.player).ignoresSafeArea()
+            if model.useMPV {
+                MPVRepresentable(host: model.mpv).ignoresSafeArea()
+                    .onTapGesture { showMPVControls.toggle() }
+            } else {
+                VideoPlayer(player: model.player).ignoresSafeArea()
+            }
             VStack(spacing: 4) {
                 Spacer()
                 if let s = model.text(model.secondaryCues) { cueText(s, size: 16, color: .yellow) }
                 if let p = model.text(model.primaryCues) { cueText(p, size: 20, color: .white) }
             }
             .padding(.bottom, 70).padding(.horizontal, 30).allowsHitTesting(false)
+            if model.useMPV && showMPVControls {
+                VStack {
+                    Spacer()
+                    VStack(spacing: 6) {
+                        Slider(value: Binding(get: { model.time }, set: { model.seek(to: $0) }), in: 0...max(model.duration, 1))
+                        HStack(spacing: 28) {
+                            Text(timeString(model.time)).font(.caption.monospacedDigit())
+                            Spacer()
+                            Button { model.seek(to: max(0, model.time - 10)) } label: { Image(systemName: "gobackward.10") }
+                            Button { model.togglePause() } label: { Image(systemName: model.paused ? "play.fill" : "pause.fill").font(.title2) }
+                            Button { model.seek(to: min(model.duration, model.time + 10)) } label: { Image(systemName: "goforward.10") }
+                            Spacer()
+                            Text(timeString(model.duration)).font(.caption.monospacedDigit())
+                        }
+                    }
+                    .foregroundColor(.white).tint(.white).padding(.horizontal, 24).padding(.bottom, 30).padding(.top, 10)
+                    .background(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
+                }
+            }
             if showSync {
                 VStack {
                     Spacer()
@@ -264,6 +335,11 @@ struct PlayerScreen: View {
             model.stop()
             Task { await app.flushHistory() }
         }
+    }
+
+    private func timeString(_ s: Double) -> String {
+        guard s.isFinite, s >= 0 else { return "0:00" }
+        let t = Int(s); return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
     }
 
     private func syncButton(_ d: Double) -> some View {

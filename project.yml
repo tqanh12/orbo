@@ -9,11 +9,18 @@ settings:
     SWIFT_VERSION: "5.9"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+packages:
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit
+    exactVersion: 1.0.0
 targets:
   Orbo:
     type: application
     platform: iOS
     sources: [Sources/Orbo]
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
     info:
       path: Sources/Orbo/Info.plist
       properties:
