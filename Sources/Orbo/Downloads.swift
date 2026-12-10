@@ -8,6 +8,16 @@ struct DownloadItem: Codable, Identifiable {
     var progress: Double = 0
     var done = false
     var failed = false
+    var metaID: String?
+    var metaType: String?
+    var videoID: String?
+    var poster: String?
+    var subs: [SavedSub]?
+}
+
+struct SavedSub: Codable, Hashable {
+    var lang: String
+    var file: String
 }
 
 @MainActor
@@ -35,8 +45,20 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         if let d = try? JSONEncoder().encode(items) { UserDefaults.standard.set(d, forKey: "downloads") }
     }
 
-    func start(title: String, url: URL) {
-        let item = DownloadItem(title: title, remote: url.absoluteString)
+    func start(title: String, url: URL, meta: Meta, videoID: String, subs: [SubItem]) {
+        var item = DownloadItem(title: title, remote: url.absoluteString)
+        item.metaID = meta.id; item.metaType = meta.type; item.videoID = videoID; item.poster = meta.poster
+        let itemID = item.id
+        let folder = dir
+        Task {
+            var saved: [SavedSub] = []
+            for (i, s) in subs.prefix(8).enumerated() {
+                guard let d = try? await Net.data(s.url, timeout: 25) else { continue }
+                let name = "\(itemID.uuidString).\(i).\(s.lang).srt"
+                if (try? d.write(to: folder.appendingPathComponent(name))) != nil { saved.append(SavedSub(lang: s.lang, file: name)) }
+            }
+            if let i = items.firstIndex(where: { $0.id == itemID }) { items[i].subs = saved; persist() }
+        }
         items.insert(item, at: 0)
         let t = session.downloadTask(with: url)
         tasks[t.taskIdentifier] = item.id
@@ -47,11 +69,13 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     func remove(_ id: UUID) {
         if let i = items.firstIndex(where: { $0.id == id }) {
             if let f = items[i].file { try? FileManager.default.removeItem(at: dir.appendingPathComponent(f)) }
+            for s in items[i].subs ?? [] { try? FileManager.default.removeItem(at: dir.appendingPathComponent(s.file)) }
             items.remove(at: i); persist()
         }
     }
 
     func localURL(_ item: DownloadItem) -> URL? { item.file.map { dir.appendingPathComponent($0) } }
+    func localURL(file: String) -> URL? { dir.appendingPathComponent(file) }
 
     nonisolated func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten w: Int64, totalBytesExpectedToWrite e: Int64) {
         let id = t.taskIdentifier
@@ -98,7 +122,9 @@ struct DownloadsView: View {
             ForEach(dl.items) { it in
                 Button {
                     if it.done, let u = dl.localURL(it) {
-                        play = PlayRequest(meta: Meta(id: it.id.uuidString, type: "movie", name: it.title), videoID: it.id.uuidString, title: it.title, url: u, start: 0)
+                        let m = Meta(id: it.metaID ?? it.id.uuidString, type: it.metaType ?? "movie", name: it.title, poster: it.poster)
+                        let subs = (it.subs ?? []).compactMap { s in dl.localURL(file: s.file).map { SubItem(id: s.file, url: $0.absoluteString, lang: s.lang, addon: "offline") } }
+                        play = PlayRequest(meta: m, videoID: it.videoID ?? it.id.uuidString, title: it.title, url: u, start: 0, extraSubs: subs, offline: true)
                     }
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {

@@ -67,6 +67,9 @@ final class PlayerModel: ObservableObject {
         sources = request.streams
         fallback = request.fallback
         currentURL = request.url
+        player.allowsExternalPlayback = true
+        player.usesExternalPlaybackWhileExternalScreenIsActive = true
+        player.preventsDisplaySleepDuringVideoPlayback = true
         obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
             guard let self else { return }
             if self.ready { self.time = t.seconds }
@@ -82,6 +85,7 @@ final class PlayerModel: ObservableObject {
         failed = false; ready = false
         pendingSeek = seek
         let item = AVPlayerItem(url: url)
+        item.allowedAudioSpatializationFormats = .monoStereoAndMultichannel
         statusSub = item.publisher(for: \.status).receive(on: DispatchQueue.main).sink { [weak self] s in
             guard let self else { return }
             if s == .failed { self.handleFailure() }
@@ -124,7 +128,8 @@ final class PlayerModel: ObservableObject {
     }
 
     func loadSubs(addons: [Addon], profile: Profile?) async {
-        let all = await AddonClient.subtitles(addons, type: request.meta.type, id: request.videoID)
+        let net = request.offline ? [] : await AddonClient.subtitles(addons, type: request.meta.type, id: request.videoID)
+        let all = request.extraSubs + net
         subs = all
         guard let p = profile else { return }
         func best(_ code: String?) -> SubItem? {
@@ -172,7 +177,7 @@ struct PlayerScreen: View {
                     Spacer()
                     if model.sources.count > 1 {
                         Menu {
-                            ForEach(model.sources.filter { $0.url != nil }.prefix(40)) { src in
+                            ForEach(model.sources.filter { $0.playable }.prefix(40)) { src in
                                 Button {
                                     model.switchTo(src)
                                 } label: {

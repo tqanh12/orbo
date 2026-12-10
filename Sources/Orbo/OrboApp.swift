@@ -9,7 +9,9 @@ struct OrboApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .moviePlayback)
+        try? session.setSupportsMultichannelContent(true)
     }
 
     var body: some Scene {

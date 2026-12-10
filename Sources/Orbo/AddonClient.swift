@@ -26,11 +26,13 @@ private struct MetasResponse: Decodable { var metas: [Lossy<Meta>]? }
 private struct MetaResponse: Decodable { var meta: Meta? }
 private struct StreamRaw: Decodable {
     var name: String?, title: String?, description: String?, url: String?, infoHash: String?
-    enum K: String, CodingKey { case name, title, description, url, infoHash }
+    var subtitles: [Lossy<SubRaw>]?
+    enum K: String, CodingKey { case name, title, description, url, infoHash, subtitles }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         name = c.lenientString(.name); title = c.lenientString(.title)
         description = c.lenientString(.description); url = c.lenientString(.url); infoHash = c.lenientString(.infoHash)
+        subtitles = try? c.decode([Lossy<SubRaw>].self, forKey: .subtitles)
     }
 }
 private struct StreamsResponse: Decodable { var streams: [Lossy<StreamRaw>]? }
@@ -119,8 +121,13 @@ enum AddonClient {
                     let url = "\(a.base)/stream/\(type)/\(enc(id)).json"
                     guard let d = try? await Net.data(url, timeout: 25), let r = try? JSONDecoder().decode(StreamsResponse.self, from: d) else { return (i, []) }
                     let items = (r.streams ?? []).compactMap { $0.value }.map { s in
-                        StreamItem(addon: a.name, name: (s.name ?? a.name).replacingOccurrences(of: "\n", with: " "),
+                        var it = StreamItem(addon: a.name, name: (s.name ?? a.name).replacingOccurrences(of: "\n", with: " "),
                                    detail: s.title ?? s.description ?? "", url: s.url.flatMap { URL(string: $0) }, infoHash: s.infoHash)
+                        it.subs = (s.subtitles ?? []).compactMap { $0.value }.compactMap { x in
+                            guard let u = x.url, let l = x.lang else { return nil }
+                            return SubItem(id: x.id ?? u, url: u, lang: l, addon: a.name)
+                        }
+                        return it
                     }
                     return (i, items)
                 }
