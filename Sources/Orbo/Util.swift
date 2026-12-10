@@ -63,3 +63,8 @@ actor ResponseCache {
     func get(_ k: String) -> Data? { store[k] }
     func set(_ k: String, _ d: Data) { store[k] = d }
 }
+
+extension String {
+    /// Metahub serves bigger renditions under /big/.
+    var hiRes: String { replacingOccurrences(of: "/medium/", with: "/big/").replacingOccurrences(of: "/small/", with: "/big/") }
+}
