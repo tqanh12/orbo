@@ -160,6 +160,8 @@ struct ProfileSettingsView: View {
                     }
                 }
             }
+            .onChange(of: prof.kid) { _ in syncKid(prof) }
+            .onChange(of: prof.kidMaxAge) { _ in syncKid(prof) }
             .navigationTitle(prof.name)
             .toolbar {
                 if standalone { ToolbarItem(placement: .confirmationAction) { Button(app.t("done")) { dismiss() } } }
@@ -171,6 +173,11 @@ struct ProfileSettingsView: View {
     }
 
     private struct LinkID: Identifiable { let id: String }
+
+    private func syncKid(_ p: Profile) {
+        guard let t = p.cinesenseToken else { return }
+        Task { await Cinesense.saveMaxAge(token: t, age: p.kid ? p.kidMaxAge : nil) }
+    }
 }
 
 struct LinkServiceView: View {

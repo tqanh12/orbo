@@ -117,6 +117,7 @@ final class AppState: ObservableObject {
         var p = Profile(name: name, language: language)
         p.kid = kid; p.kidMaxAge = kidMaxAge
         await link(&p)
+        if p.kid, let t = p.cinesenseToken { await Cinesense.saveMaxAge(token: t, age: p.kidMaxAge) }
         update(p)
     }
 
