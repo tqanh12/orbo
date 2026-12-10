@@ -69,7 +69,9 @@ final class SupabaseBackend: Backend {
         r.httpMethod = method
         r.timeoutInterval = 20
         r.setValue(anon, forHTTPHeaderField: "apikey")
-        r.setValue("Bearer " + (token ?? (anonymous ? anon : (access ?? anon))), forHTTPHeaderField: "Authorization")
+        // New-style publishable keys (sb_publishable_...) are not JWTs: send them only as `apikey`.
+        let bearer = token ?? (anonymous ? nil : access) ?? (anon.hasPrefix("eyJ") ? anon : nil)
+        if let b = bearer { r.setValue("Bearer " + b, forHTTPHeaderField: "Authorization") }
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         for (k, v) in extra { r.setValue(v, forHTTPHeaderField: k) }
         if let b = body { r.httpBody = try JSONSerialization.data(withJSONObject: b) }
