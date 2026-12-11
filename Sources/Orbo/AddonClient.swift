@@ -71,7 +71,8 @@ enum AddonClient {
 
     static func loadAddon(url: String, builtin: Bool = false) async throws -> Addon {
         let base = normalize(url)
-        let data = try await Net.data(base + "/manifest.json")
+        // Cinesense localizes catalog names: ask for the profile language explicitly (also sidesteps CDN/URLCache copies).
+        let data = try await Net.data(base + "/manifest.json" + (base.hasPrefix(Cinesense.base) ? "?lang=\(cineLang)&t=\(Int(Date().timeIntervalSince1970))" : ""))
         let m = try JSONDecoder().decode(RawManifest.self, from: data)
         let cats: [CatalogDef] = (m.catalogs ?? []).compactMap { $0.value }.map { c in
             let extras = c.extra ?? []
