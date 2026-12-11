@@ -59,6 +59,7 @@ extension Strings {
         "addLanguage": ["en": "Add language", "vi": "Thêm ngôn ngữ", "de": "Sprache hinzufügen"],
         "applyingLanguage": ["en": "Applying language…", "vi": "Đang áp dụng ngôn ngữ…", "de": "Sprache wird angewendet…"],
         "langSyncFailed": ["en": "Cinesense could not be updated – content may stay in the old language.", "vi": "Không cập nhật được Cinesense – nội dung có thể vẫn ở ngôn ngữ cũ.", "de": "Cinesense konnte nicht aktualisiert werden."],
+        "chooseAvatar": ["en": "Choose a picture", "vi": "Chọn hình đại diện", "de": "Bild wählen"],
         "details": ["en": "Details", "vi": "Chi tiết", "de": "Details"],
         "removeRow": ["en": "Remove from row", "vi": "Xóa khỏi hàng này", "de": "Aus Zeile entfernen"],
         "dislike": ["en": "Not for me", "vi": "Không thích", "de": "Nicht für mich"],

@@ -37,6 +37,7 @@ struct ProfileSettingsView: View {
     @State private var confirmDelete = false
     @State private var notifStatus = ""
     @State private var pinMode: PinMode?
+    @State private var showAvatars = false
     enum PinMode: Identifiable { case set, remove; var id: Int { self == .set ? 0 : 1 } }
 
     private var p: Profile? { app.profiles.first { $0.id == profileID } }
@@ -125,16 +126,30 @@ struct ProfileSettingsView: View {
 
     @ViewBuilder private func profilePage(_ prof: Profile) -> some View {
         Section {
-            HStack { Spacer(); MascotView(index: prof.avatar, size: 86); Spacer() }.listRowBackground(Color.clear)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(Mascot.pickerOrder, id: \.self) { i in
-                        Button { app.edit(profileID) { $0.avatar = i } } label: {
-                            MascotView(index: i, size: 46).overlay(Circle().stroke(Color.white, lineWidth: prof.avatar == i ? 3 : 0))
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(.vertical, 4)
+            VStack(spacing: 10) {
+                MascotView(index: prof.avatar, size: 86)
+                Button { showAvatars = true } label: {
+                    Label(app.t("edit"), systemImage: "pencil").font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 16).padding(.vertical, 7).background(Color.white.opacity(0.14), in: Capsule())
+                }.buttonStyle(.plain)
+            }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
+        }
+        .sheet(isPresented: $showAvatars) {
+            NavigationStack {
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
+                        ForEach(Mascot.pickerOrder, id: \.self) { i in
+                            Button { app.edit(profileID) { $0.avatar = i }; showAvatars = false } label: {
+                                MascotView(index: i, size: 74).overlay(Circle().stroke(Color.white, lineWidth: prof.avatar == i ? 3 : 0))
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding()
+                }
+                .background(Theme.bg.ignoresSafeArea())
+                .navigationTitle(app.t("chooseAvatar")).navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button(app.t("done")) { showAvatars = false } } }
             }
+            .presentationDetents([.medium, .large])
         }
         Section {
             Button { pinMode = prof.pin == nil ? .set : .remove } label: {
