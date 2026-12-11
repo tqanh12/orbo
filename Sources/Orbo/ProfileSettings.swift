@@ -438,7 +438,7 @@ struct HomeRowsView: View {
         List {
             Section(app.t("posterSize")) {
                 Picker(app.t("posterSize"), selection: Binding(get: { prof?.posterScale ?? 1.2 }, set: { v in app.edit(profileID) { $0.posterScale = v } })) {
-                    Text("S").tag(0.9); Text("M").tag(1.05); Text("L").tag(1.2); Text("XL").tag(1.4)
+                    Text("S").tag(1.05); Text("M").tag(1.2); Text("L").tag(1.4)
                 }.pickerStyle(.segmented)
             }
             Section(app.t("continueStyle")) {
