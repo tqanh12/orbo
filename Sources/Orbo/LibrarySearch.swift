@@ -127,8 +127,11 @@ struct SearchView: View {
                 let kid = app.current.flatMap { $0.kid ? $0.kidMaxAge : nil }
                 let lang = app.lang
                 var hot: [Meta] = []
-                var other: [Meta] = []
+                var byKey: [String: [Meta]] = [:]
+                let order = app.searchCats.filter { app.searchEnabled($0.key) }
                 func publish() {
+                    var sid = Set<String>()
+                    let other = order.flatMap { byKey[$0.key] ?? [] }.filter { sid.insert($0.id).inserted }
                     var seen = Set<String>()
                     let rest = other.filter { !hot.contains($0) }.sorted { a, b in
                         let ya = Int(a.yearText?.prefix(4) ?? "0") ?? 0, yb = Int(b.yearText?.prefix(4) ?? "0") ?? 0
@@ -136,12 +139,12 @@ struct SearchView: View {
                     }
                     results = (hot + rest).filter { seen.insert($0.id).inserted }
                 }
-                await withTaskGroup(of: (Bool, [Meta]).self) { g in
-                    g.addTask { (true, await Tmdb.search(term, lang: lang)) }
-                    for a in app.addons { for c in a.catalogs where c.searchable { g.addTask { (false, await AddonClient.catalog(a, c, search: term)) } } }
-                    for await (isHot, list) in g {
+                await withTaskGroup(of: (String, [Meta]).self) { g in
+                    g.addTask { ("tmdb", await Tmdb.search(term, lang: lang)) }
+                    for c in order { let a = c.addon, cat = c.cat, k = c.key; g.addTask { (k, await AddonClient.catalog(a, cat, search: term)) } }
+                    for await (k, list) in g {
                         if Task.isCancelled { return }
-                        if isHot { hot = list } else { other += list }
+                        if k == "tmdb" { hot = list } else { byKey[k] = list }
                         publish()
                         if !results.isEmpty { searching = false }
                     }

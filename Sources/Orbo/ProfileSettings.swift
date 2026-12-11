@@ -80,6 +80,9 @@ struct ProfileSettingsView: View {
                 NavigationLink { Form { profilePage(prof) }.navigationTitle(app.t("profile")) } label: {
                     SettingsRow(icon: "person.crop.square", title: app.t("profile"), subtitle: app.t("profileSub"))
                 }
+                NavigationLink { SearchRowsView(profileID: profileID) } label: {
+                    SettingsRow(icon: "magnifyingglass", title: app.t("searchSources"), subtitle: app.t("searchSourcesSub"))
+                }
                 NavigationLink { HomeRowsView(profileID: profileID) } label: {
                     SettingsRow(icon: "square.grid.2x2.fill", title: app.t("catalogs"), subtitle: app.t("catalogsSub"))
                 }
@@ -387,7 +390,7 @@ struct LinkServiceView: View {
         VStack(spacing: 16) {
             Text(service.capitalized).font(.title2.bold())
             if !userCode.isEmpty { Text(userCode).font(.system(size: 34, weight: .bold, design: .monospaced)) }
-            if let u = url { Link(destination: u) { Text("Open \(service.capitalized)").bold().padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10) } }
+            if let u = url { Link(destination: u) { Text(String(format: app.t("openService"), service.capitalized)).bold().padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10) } }
             if !finished { ProgressView() }
             Text(status).font(.footnote).multilineTextAlignment(.center)
         }
@@ -403,7 +406,7 @@ struct LinkServiceView: View {
                 status = app.t("waiting")
                 for _ in 0..<300 {
                     try await Task.sleep(nanoseconds: 3_000_000_000)
-                    if let n = try await Cinesense.traktCheck(token: token) { done(n); return }
+                    if let n = await retrying({ try await Cinesense.traktCheck(token: token) }) { done(n); return }
                 }
             } else {
                 let pin = try await Cinesense.simklStart(token: token)
@@ -411,11 +414,21 @@ struct LinkServiceView: View {
                 status = app.t("waiting")
                 for _ in 0..<300 {
                     try await Task.sleep(nanoseconds: 5_000_000_000)
-                    if let n = try await Cinesense.simklCheck(token: token, pin: pin) { done(n); return }
+                    if let n = await retrying({ try await Cinesense.simklCheck(token: token, pin: pin) }) { done(n); return }
                 }
             }
         } catch is CancellationError {
         } catch { status = error.localizedDescription; finished = true }
+    }
+
+    /// Network errors (e.g. the connection dropped while the app was in the background) are retried, not fatal.
+    private func retrying(_ f: () async throws -> Int?) async -> Int? {
+        for i in 0..<4 {
+            if let r = try? await f() { return r }
+            if Task.isCancelled { return nil }
+            try? await Task.sleep(nanoseconds: UInt64(1_000_000_000 * (i + 1)))
+        }
+        return nil
     }
 
     private func done(_ n: Int) { finished = true; status = "\(app.t("linked")) · \(n)" }
@@ -580,5 +593,33 @@ struct PinSetSheet: View {
                 }
             }
         }
+    }
+}
+
+/// Which addon catalogs are used for search, and in which order (higher = preferred when results duplicate).
+struct SearchRowsView: View {
+    @EnvironmentObject var app: AppState
+    let profileID: UUID
+    var body: some View {
+        let cats = app.searchCats
+        List {
+            Section { ForEach(cats, id: \.key) { c in
+                Toggle(isOn: Binding(get: { app.searchEnabled(c.key) }, set: { v in save(cats, toggle: c.key, v) })) {
+                    VStack(alignment: .leading) {
+                        Text(app.catalogLabel(c.addon, c.cat, suffix: true)); Text(c.addon.name).font(.caption).foregroundColor(.secondary)
+                    }
+                }
+            }
+            .onMove { from, to in
+                var keys = cats.map { $0.key }; keys.move(fromOffsets: from, toOffset: to)
+                app.edit(profileID) { p in p.searchRows = keys.map { k in HomeRow(key: k, on: p.searchRows.first { $0.key == k }?.on ?? true) } }
+            }
+            } footer: { Text(app.t("searchSourcesNote")) }
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle(app.t("searchSources"))
+    }
+    private func save(_ cats: [(key: String, addon: Addon, cat: CatalogDef)], toggle key: String, _ v: Bool) {
+        app.edit(profileID) { p in p.searchRows = cats.map { c in HomeRow(key: c.key, on: c.key == key ? v : (p.searchRows.first { $0.key == c.key }?.on ?? true)) } }
     }
 }
