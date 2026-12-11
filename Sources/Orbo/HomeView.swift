@@ -196,32 +196,7 @@ struct HomeView: View {
     /// profile watches most goes to about the 4th slot, the other to about the 10th, so they never sit side by side.
     private var rowKeys: [String] {
         guard let p = app.current else { return [] }
-        var keys = p.homeRows.filter { $0.on }.map { $0.key }
-        // Catalogs grouped by type (all films, then all series) are interleaved so the page alternates.
-        let types = Dictionary(app.catalogRows.map { ($0.key, $0.cat.type) }, uniquingKeysWith: { a, _ in a })
-        let slots = keys.indices.filter { keys[$0].hasPrefix("cat:") }
-        let tlist = slots.map { types[keys[$0]] ?? "" }
-        let switches = zip(tlist, tlist.dropFirst()).filter { $0 != $1 }.count
-        if Set(tlist).count > 1, switches == 1 {
-            var q: [String: [String]] = [:]
-            for i in slots { q[types[keys[i]] ?? "", default: []].append(keys[i]) }
-            var lists = Array(q.values).sorted { $0.count > $1.count }
-            var merged: [String] = []
-            while lists.contains(where: { !$0.isEmpty }) {
-                for i in lists.indices where !lists[i].isEmpty { merged.append(lists[i].removeFirst()) }
-            }
-            for (n, i) in slots.enumerated() { keys[i] = merged[n] }
-        }
-        if let a = keys.firstIndex(of: "topMovies"), let b = keys.firstIndex(of: "topSeries"), abs(a - b) == 1 {
-            let recent = p.history.prefix(60)
-            let seriesFirst = recent.filter { $0.type == "series" }.count > recent.filter { $0.type != "series" }.count
-            keys.removeAll { $0 == "topMovies" || $0 == "topSeries" }
-            let (first, second) = seriesFirst ? ("topSeries", "topMovies") : ("topMovies", "topSeries")
-            let lead = keys.first == "continue" ? 1 : 0
-            keys.insert(first, at: min(keys.count, lead + 3))
-            keys.insert(second, at: min(keys.count, lead + 10))
-        }
-        return keys
+        return app.arrangedKeys(p, keys: p.homeRows.filter { $0.on }.map { $0.key })
     }
 
     var body: some View {

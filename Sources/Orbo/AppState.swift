@@ -272,6 +272,36 @@ final class AppState: ObservableObject {
     }
 
     /// Adds newly appeared catalogs to the profile's row list (on while fewer than 12 are on) and drops vanished ones.
+    /// Order of the enabled rows as shown on Home: films/series catalogs interleaved, the two Top 10 rows split apart.
+    func arrangedKeys(_ p: Profile, keys: [String]) -> [String] {
+        var keys = keys
+        // Catalogs grouped by type (all films, then all series) are interleaved so the page alternates.
+        let types = Dictionary(catalogRows.map { ($0.key, $0.cat.type) }, uniquingKeysWith: { a, _ in a })
+        let slots = keys.indices.filter { keys[$0].hasPrefix("cat:") }
+        let tlist = slots.map { types[keys[$0]] ?? "" }
+        let switches = zip(tlist, tlist.dropFirst()).filter { $0 != $1 }.count
+        if Set(tlist).count > 1, switches == 1 {
+            var q: [String: [String]] = [:]
+            for i in slots { q[types[keys[i]] ?? "", default: []].append(keys[i]) }
+            var lists = Array(q.values).sorted { $0.count > $1.count }
+            var merged: [String] = []
+            while lists.contains(where: { !$0.isEmpty }) {
+                for i in lists.indices where !lists[i].isEmpty { merged.append(lists[i].removeFirst()) }
+            }
+            for (n, i) in slots.enumerated() { keys[i] = merged[n] }
+        }
+        if let a = keys.firstIndex(of: "topMovies"), let b = keys.firstIndex(of: "topSeries"), abs(a - b) == 1 {
+            let recent = p.history.prefix(60)
+            let seriesFirst = recent.filter { $0.type == "series" }.count > recent.filter { $0.type != "series" }.count
+            keys.removeAll { $0 == "topMovies" || $0 == "topSeries" }
+            let (first, second) = seriesFirst ? ("topSeries", "topMovies") : ("topMovies", "topSeries")
+            let lead = keys.first == "continue" ? 1 : 0
+            keys.insert(first, at: min(keys.count, lead + 3))
+            keys.insert(second, at: min(keys.count, lead + 10))
+        }
+        return keys
+    }
+
     func syncCatalogRows() {
         guard let p = current else { return }
         let cats = catalogRows
@@ -293,6 +323,14 @@ final class AppState: ObservableObject {
             autoHidden.insert(rows[i].key)
         }
         d.set(Array(autoHidden), forKey: hiddenKey)
+        // One-time: store the arranged order so Settings → Catalogs matches Home (enabled rows first, then disabled ones).
+        let arrKey = "rowsArranged1-\(p.id)-\(cats.count)"
+        if !d.bool(forKey: arrKey), !cats.isEmpty {
+            var tmp = p; tmp.homeRows = rows
+            let on = arrangedKeys(tmp, keys: rows.filter { $0.on }.map { $0.key })
+            rows = on.compactMap { k in rows.first { $0.key == k } } + rows.filter { !$0.on }
+            d.set(true, forKey: arrKey)
+        }
         if rows != p.homeRows { mutateCurrent { $0.homeRows = rows } }
     }
 
