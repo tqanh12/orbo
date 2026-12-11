@@ -13,16 +13,16 @@ struct ArcTop: Shape {
     }
 }
 
-struct SlideItem: Identifiable { let id = UUID(); var image: UIImage; var logo: URL? }
+struct SlideItem: Identifiable { let id = UUID(); var image: UIImage; var focal: CGPoint; var logo: URL? }
 
 private struct SlideLayer: View {
     let item: SlideItem
     let size: CGSize
     @State private var zoom: CGFloat = 1
     var body: some View {
-        Image(uiImage: item.image).resizable().scaledToFill()
+        FocusLayout(image: item.image, focal: item.focal, targetY: 0.4)
             .frame(width: size.width, height: size.height)
-            .scaleEffect(zoom, anchor: UnitPoint(x: 0.5, y: 0.3))
+            .scaleEffect(zoom, anchor: UnitPoint(x: 0.5, y: 0.4))
             .clipped()
             .onAppear { withAnimation(.linear(duration: 9)) { zoom = 1.14 } }
     }
@@ -56,14 +56,13 @@ struct PosterSlideshow: View {
     }
 
     private func fetch(_ m: Meta) async -> SlideItem? {
-        guard let u = m.poster ?? m.background, let url = URL(string: u.hiRes),
-              let (d, _) = try? await URLSession.shared.data(from: url), let img = UIImage(data: d) else { return nil }
+        guard let u = m.bgURL, let url = URL(string: u), let r = await FocusStore.shared.load(url) else { return nil }
         let logo = URL(string: m.logo ?? "https://images.metahub.space/logo/medium/\(m.id)/img")
-        return SlideItem(image: img, logo: logo)
+        return SlideItem(image: r.0, focal: r.1, logo: logo)
     }
 
     private func run() async {
-        let metas = (await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0])).filter { $0.poster != nil }.shuffled().prefix(20)
+        let metas = (await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0])).filter { $0.poster != nil || $0.background != nil }.shuffled().prefix(20)
         var first = true
         for m in metas {
             if Task.isCancelled { return }
@@ -89,11 +88,6 @@ struct GateView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             PosterSlideshow()
-            ArcTop().fill(.ultraThinMaterial)
-                .overlay(ArcTop().fill(Theme.bg.opacity(0.35)))
-                .overlay(ArcTop().stroke(Color.white.opacity(0.12), lineWidth: 1))
-                .frame(height: app.email == nil ? 520 : 300)
-                .ignoresSafeArea(edges: .bottom)
             if app.email == nil {
                 LoginCard().padding(.bottom, 60)
             } else {
@@ -119,7 +113,10 @@ struct GateView: View {
                         Button(editing ? app.t("done") : app.t("edit")) { editing.toggle() }
                         Button(app.t("signOut")) { Task { await app.signOut() } }
                     }.font(.footnote).foregroundColor(Theme.light)
-                }.padding(.bottom, 36)
+                }
+                .padding(.vertical, 20).frame(maxWidth: .infinity)
+                .background(.ultraThinMaterial).cornerRadius(18)
+                .padding(.horizontal, 20).padding(.bottom, 36)
             }
         }
         .sheet(isPresented: $showCreate) { NewProfileSheet() }

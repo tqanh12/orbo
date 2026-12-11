@@ -96,7 +96,7 @@ struct SearchView: View {
                         ForEach(shown) { m in
                             NavigationLink(value: m) {
                                 HStack(spacing: 12) {
-                                    AsyncImage(url: URL(string: (m.background ?? m.poster ?? "").hiRes)) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }
+                                    FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.4).background(Theme.surface)
                                         .frame(width: 138, height: 78).clipShape(RoundedRectangle(cornerRadius: 6))
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(m.name).font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(2).multilineTextAlignment(.leading)
