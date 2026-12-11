@@ -416,6 +416,11 @@ struct HomeRowsView: View {
     private var prof: Profile? { app.profiles.first { $0.id == profileID } }
     private var rows: [HomeRow] { prof?.homeRows ?? [] }
 
+    private func syncFlags() {
+        guard let p = prof, let t = p.cinesenseToken else { return }
+        Task { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: p.onlySourced) }
+    }
+
     private func label(_ r: HomeRow) -> String {
         switch r.key {
         case "continue": return app.t("history")
@@ -435,10 +440,10 @@ struct HomeRowsView: View {
     var body: some View {
         List {
             Section(app.t("contentFilters")) {
-                Toggle(isOn: Binding(get: { prof?.onlyReleased ?? true }, set: { v in app.edit(profileID) { $0.onlyReleased = v } })) {
+                Toggle(isOn: Binding(get: { prof?.onlyReleased ?? true }, set: { v in app.edit(profileID) { $0.onlyReleased = v }; syncFlags() })) {
                     VStack(alignment: .leading) { Text(app.t("onlyReleased")); Text(app.t("onlyReleasedDesc")).font(.caption).foregroundColor(.secondary) }
                 }
-                Toggle(isOn: Binding(get: { prof?.onlySourced ?? false }, set: { v in app.edit(profileID) { $0.onlySourced = v } })) {
+                Toggle(isOn: Binding(get: { prof?.onlySourced ?? false }, set: { v in app.edit(profileID) { $0.onlySourced = v }; syncFlags() })) {
                     VStack(alignment: .leading) { Text(app.t("onlySourced")); Text(app.t("onlySourcedDesc")).font(.caption).foregroundColor(.secondary) }
                 }
                 Toggle(app.t("showType"), isOn: Binding(get: { prof?.showTypeSuffix ?? false }, set: { v in app.edit(profileID) { $0.showTypeSuffix = v } }))

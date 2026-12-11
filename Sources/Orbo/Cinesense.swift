@@ -33,6 +33,11 @@ enum Cinesense {
         _ = try? await Net.post("\(base)/api/\(token)/save", json: ["maxAge": age as Any? ?? NSNull()])
     }
 
+    /// Server-side filters (config keys releasedOnly / streamableOnly) so Cinesense catalogs arrive already filtered.
+    static func saveFlags(token: String, releasedOnly: Bool, streamableOnly: Bool) async {
+        _ = try? await Net.post("\(base)/api/\(token)/save", json: ["releasedOnly": releasedOnly, "streamableOnly": streamableOnly])
+    }
+
     static func saveLang(token: String, lang: String) async {
         _ = try? await Net.post("\(base)/api/\(token)/save", json: ["lang": lang])
     }
