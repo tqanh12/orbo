@@ -61,9 +61,9 @@ enum Top10 {
 
 private struct OutlinedNumber: View {
     let n: Int
+    let size: CGFloat
     var body: some View {
-        let size: CGFloat = n >= 10 ? 96 : 128
-        let t = Text("\(n)").font(.custom("SFProDisplay-Bold", size: size)).tracking(n >= 10 ? -7 : 0)
+        let t = Text("\(n)").font(.custom("SFProDisplay-Bold", size: n >= 10 ? size * 0.78 : size)).tracking(n >= 10 ? -size * 0.05 : 0).fixedSize()
         ZStack {
             ForEach(Array([(-2, 0), (2, 0), (0, -2), (0, 2), (-1.5, -1.5), (1.5, 1.5), (-1.5, 1.5), (1.5, -1.5)].enumerated()), id: \.offset) { _, o in
                 t.foregroundColor(.white).offset(x: CGFloat(o.0), y: CGFloat(o.1))
@@ -85,22 +85,24 @@ struct Top10Row: View {
     init(title: String, load: @escaping () async -> [Meta]) { self.title = title; self.load = load }
 
     var body: some View {
+        // Netflix proportions: numeral height ~66% of the poster, tucked ~12% of the poster width under it,
+        // and a clear gap (~18% of the poster width) before the next numeral.
+        let w = 100 * (app.current?.posterScale ?? 1.2)
+        let size = w * 1.45
         VStack(alignment: .leading, spacing: 8) {
             if !items.isEmpty {
                 Text(title).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 16) {
+                    LazyHStack(alignment: .bottom, spacing: w * 0.2) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
                             NavigationLink(value: m) {
-                                // Netflix proportions: poster = regular row poster (~3.7 per screen), numeral ~60% of poster height,
-                                // sitting left and tucked ~12pt under the poster.
-                                HStack(spacing: -7) {
-                                    OutlinedNumber(n: i + 1).frame(width: i == 9 ? 78 : 48, height: 150, alignment: .bottom).offset(y: 16)
-                                    PosterCard(meta: m, width: 100)
+                                HStack(alignment: .bottom, spacing: -w * 0.14) {
+                                    OutlinedNumber(n: i + 1, size: size).offset(y: size * 0.17)
+                                    PosterCard(meta: m, width: w)
                                 }
                             }
                         }
-                    }.padding(.horizontal)
+                    }.padding(.horizontal).padding(.vertical, 6)
                 }
             }
         }
@@ -111,7 +113,7 @@ struct Top10Row: View {
                 if p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
                 if p.onlyReleased { r = await Released.filter(r) }
             }
-            items = r
+            items = Array(r.prefix(10))
         }
     }
 }

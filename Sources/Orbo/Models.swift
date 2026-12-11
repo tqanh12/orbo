@@ -73,9 +73,10 @@ struct Meta: Decodable, Hashable, Identifiable {
     /// Fill gaps with data from other addons' metadata for the same title.
     func merged(with o: Meta) -> Meta {
         var m = self
-        m.poster = m.poster ?? o.poster
-        m.background = m.background ?? o.background
-        m.logo = m.logo ?? o.logo
+        func empty(_ s: String?) -> Bool { s?.isEmpty ?? true }
+        if empty(m.poster) { m.poster = o.poster }
+        if empty(m.background) { m.background = o.background }
+        if empty(m.logo) { m.logo = o.logo }
         if (m.description ?? "").isEmpty { m.description = o.description }
         m.releaseInfo = m.releaseInfo ?? o.releaseInfo
         m.imdbRating = m.imdbRating ?? o.imdbRating
@@ -216,11 +217,13 @@ struct Profile: Codable, Identifiable, Hashable {
     var heroKeys: [String] = []
     var ratings: [String: Int] = [:]
     var libSort = "added"
+    var posterScale = 1.2
+    var onlyPreferredSubs = false
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
         case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
-        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort
+        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs
     }
 
     init(from d: Decoder) throws {
@@ -253,6 +256,8 @@ struct Profile: Codable, Identifiable, Hashable {
         heroKeys = (try? c.decode([String].self, forKey: .heroKeys)) ?? []
         ratings = (try? c.decode([String: Int].self, forKey: .ratings)) ?? [:]
         libSort = (try? c.decode(String.self, forKey: .libSort)) ?? "added"
+        posterScale = (try? c.decode(Double.self, forKey: .posterScale)) ?? 1.2
+        onlyPreferredSubs = (try? c.decode(Bool.self, forKey: .onlyPreferredSubs)) ?? false
         let ver = (try? c.decode(Int.self, forKey: .homeRowsV)) ?? 1
         homeRows = ver < 3 ? HomeRow.defaults : HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
     }

@@ -56,6 +56,10 @@ struct DetailView: View {
         }
     }
 
+    private var ratingIcon: String {
+        switch app.rating(meta) { case 1: return "hand.thumbsdown.fill"; case 3: return "heart.fill"; case 2: return "hand.thumbsup.fill"; default: return "hand.thumbsup" }
+    }
+
     private func rateButton(_ icon: String, _ v: Int) -> some View {
         Button { app.rate(meta, v) } label: {
             Image(systemName: icon).font(.system(size: 17))
@@ -75,12 +79,7 @@ struct DetailView: View {
                     .overlay { LinearGradient(colors: [.clear, Theme.bg], startPoint: .center, endPoint: .bottom) }
                     .overlay(alignment: .bottomLeading) {
                         Group {
-                            if let l = meta.logo, let u = URL(string: l) {
-                                AsyncImage(url: u) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
-                                    .frame(maxWidth: 240, maxHeight: 80, alignment: .leading)
-                            } else {
-                                Text(meta.name).font(.title.bold()).foregroundColor(.white)
-                            }
+                            LogoView(meta: meta, maxWidth: 240, maxHeight: 80, font: .title.bold())
                         }.padding(.horizontal, 16).padding(.bottom, 8)
                     }
                 VStack(alignment: .leading, spacing: 14) {
@@ -90,6 +89,7 @@ struct DetailView: View {
                         if let r = meta.imdbRating { imdbBadge(r) }
                     }
                     if let g = meta.genres, !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
+                    VStack(spacing: 8) {
                     Label(app.t("play"), systemImage: "play.fill").frame(maxWidth: .infinity).capsuleStyle(filled: true)
                         .contentShape(Capsule())
                         .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
@@ -98,6 +98,7 @@ struct DetailView: View {
                         Button { startPick(meta.id, title: meta.name, download: true) } label: {
                             Label(app.t("download"), systemImage: "arrow.down.to.line").frame(maxWidth: .infinity).capsuleStyle()
                         }
+                    }
                     }
                     if !overview.isEmpty { Text(overview).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)).fixedSize(horizontal: false, vertical: true) }
                     if let c = meta.cast, !c.isEmpty {
@@ -110,13 +111,15 @@ struct DetailView: View {
                                 Text(app.t("myList")).font(.caption2)
                             }.foregroundColor(.white)
                         }
-                        VStack(spacing: 2) {
-                            HStack(spacing: 0) {
-                                rateButton("hand.thumbsdown", 1)
-                                rateButton("hand.thumbsup", 2)
-                                rateButton(app.rating(meta) == 3 ? "heart.fill" : "heart", 3)
-                            }.background(.ultraThinMaterial, in: Capsule())
-                            Text(app.t("rate")).font(.caption2).foregroundColor(.white.opacity(0.7))
+                        Menu {
+                            Button { app.rate(meta, 1) } label: { Label(app.t("dislike"), systemImage: "hand.thumbsdown") }
+                            Button { app.rate(meta, 2) } label: { Label(app.t("like"), systemImage: "hand.thumbsup") }
+                            Button { app.rate(meta, 3) } label: { Label(app.t("love"), systemImage: "heart") }
+                        } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: ratingIcon).font(.system(size: 20)).foregroundColor(app.rating(meta) == 3 ? .pink : .white)
+                                Text(app.t("rate")).font(.caption2).foregroundColor(.white)
+                            }
                         }
                         Spacer()
                     }
@@ -154,6 +157,10 @@ struct DetailView: View {
 
 
     private func loadSimilar() async {
+        var r = await TmdbDetail.similar(imdb: meta.imdbID, series: meta.isSeries, lang: app.lang)
+        if let p = app.current, p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
+        r = r.filter { $0.id != meta.id }
+        if !r.isEmpty { similar = r; return }
         if let g = meta.genres?.first, let cat = Addon.cinemeta.catalogs.first(where: { $0.type == meta.type }) {
             similar = await AddonClient.catalog(Addon.cinemeta, cat, genre: g).filter { $0.id != meta.id }
         }
@@ -250,8 +257,13 @@ struct DetailView: View {
                         HStack(spacing: 10) {
                             ForEach(co) { c in
                                 NavigationLink(value: PersonRef(id: c.id, name: c.name, company: true, photo: c.logo)) {
-                                    Text(c.name).font(.footnote).foregroundColor(.white).padding(.horizontal, 14).padding(.vertical, 8)
-                                        .background(.ultraThinMaterial, in: Capsule())
+                                    Group {
+                                        if let l = c.logo, let u = URL(string: l) {
+                                            AsyncImage(url: u) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
+                                                .frame(width: 64, height: 26)
+                                        } else { Text(c.name).font(.caption.weight(.semibold)).foregroundColor(.black).lineLimit(1) }
+                                    }
+                                    .padding(.horizontal, 14).padding(.vertical, 10).background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 10))
                                 }
                             }
                         }

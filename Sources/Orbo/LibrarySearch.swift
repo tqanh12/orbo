@@ -122,17 +122,33 @@ struct SearchView: View {
                 let term = q.trimmingCharacters(in: .whitespaces)
                 guard term.count >= 2 else { results = []; searching = false; return }
                 searching = true
-                try? await Task.sleep(nanoseconds: 300_000_000)
+                try? await Task.sleep(nanoseconds: 180_000_000)
                 if Task.isCancelled { return }
-                var out: [Meta] = []
-                var seen = Set<String>()
-                await withTaskGroup(of: [Meta].self) { g in
-                    for a in app.addons { for c in a.catalogs where c.searchable { g.addTask { await AddonClient.catalog(a, c, search: term) } } }
-                    for await list in g { for m in list where seen.insert(m.id).inserted { out.append(m) } }
+                let kid = app.current.flatMap { $0.kid ? $0.kidMaxAge : nil }
+                let lang = app.lang
+                var hot: [Meta] = []
+                var other: [Meta] = []
+                func publish() {
+                    var seen = Set<String>()
+                    let rest = other.filter { !hot.contains($0) }.sorted { a, b in
+                        let ya = Int(a.yearText?.prefix(4) ?? "0") ?? 0, yb = Int(b.yearText?.prefix(4) ?? "0") ?? 0
+                        return ya > yb
+                    }
+                    results = (hot + rest).filter { seen.insert($0.id).inserted }
+                }
+                await withTaskGroup(of: (Bool, [Meta]).self) { g in
+                    g.addTask { (true, await Tmdb.search(term, lang: lang)) }
+                    for a in app.addons { for c in a.catalogs where c.searchable { g.addTask { (false, await AddonClient.catalog(a, c, search: term)) } } }
+                    for await (isHot, list) in g {
+                        if Task.isCancelled { return }
+                        if isHot { hot = list } else { other += list }
+                        publish()
+                        if !results.isEmpty { searching = false }
+                    }
                 }
                 if Task.isCancelled { return }
-                if let p = app.current, p.kid { out = await Kids.filter(out, maxAge: p.kidMaxAge) }
-                results = out; searching = false
+                if let age = kid { results = await Kids.filter(results, maxAge: age) }
+                searching = false
             }
         }
     }
