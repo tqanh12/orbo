@@ -28,7 +28,7 @@ final class MPVHostView: UIView {
     var onTime: ((Double) -> Void)?
     var onDuration: ((Double) -> Void)?
     var onStarted: (() -> Void)?
-    var onFailed: (() -> Void)?
+    var onFailed: ((String) -> Void)?
     var onPause: ((Bool) -> Void)?
 
     override init(frame: CGRect) {
@@ -73,9 +73,10 @@ final class MPVHostView: UIView {
         }, Unmanaged.passUnretained(self).toOpaque())
     }
 
-    func load(_ url: URL, start: Double) {
+    func load(_ url: URL, start: Double, headers: [String: String]? = nil) {
         setup()
         guard let h = mpv else { return }
+        mpv_set_property_string(h, "http-header-fields", (headers ?? [:]).map { "\($0.key): \($0.value)" }.joined(separator: ","))
         mpv_set_property_string(h, "start", start > 1 ? String(Int(start)) : "0")
         mpv_set_property_string(h, "pause", "no")
         run(["loadfile", url.absoluteString, "replace"])
@@ -113,7 +114,8 @@ final class MPVHostView: UIView {
                     DispatchQueue.main.async { self.onStarted?() }
                 case MPV_EVENT_END_FILE:
                     if let e = UnsafePointer<mpv_event_end_file>(OpaquePointer(ev.pointee.data))?.pointee, e.reason == MPV_END_FILE_REASON_ERROR {
-                        DispatchQueue.main.async { self.onFailed?() }
+                        let msg = String(cString: mpv_error_string(e.error))
+                        DispatchQueue.main.async { self.onFailed?(msg) }
                     }
                 default: break
                 }

@@ -29,8 +29,10 @@ private struct StreamRaw: Decodable {
     var name: String?, title: String?, description: String?, url: String?, infoHash: String?
     var subtitles: [Lossy<SubRaw>]?
     var filename: String?, videoHash: String?, videoSize: Int64?
+    var headers: [String: String]?
     enum K: String, CodingKey { case name, title, description, url, infoHash, subtitles, behaviorHints }
-    enum BH: String, CodingKey { case filename, videoHash, videoSize }
+    enum BH: String, CodingKey { case filename, videoHash, videoSize, proxyHeaders }
+    struct PH: Decodable { var request: [String: String]? }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         name = c.lenientString(.name); title = c.lenientString(.title)
@@ -39,6 +41,7 @@ private struct StreamRaw: Decodable {
         if let b = try? c.nestedContainer(keyedBy: BH.self, forKey: .behaviorHints) {
             filename = b.lenientString(.filename); videoHash = b.lenientString(.videoHash)
             videoSize = b.lenientString(.videoSize).flatMap { Int64($0) }
+            headers = (try? b.decode(PH.self, forKey: .proxyHeaders))?.request
         }
     }
 }
@@ -131,7 +134,7 @@ enum AddonClient {
                     let items = (r.streams ?? []).compactMap { $0.value }.map { s in
                         var it = StreamItem(addon: a.name, name: (s.name ?? a.name).replacingOccurrences(of: "\n", with: " "),
                                    detail: s.title ?? s.description ?? "", url: s.url.flatMap { URL(string: $0) }, infoHash: s.infoHash)
-                        it.filename = s.filename; it.videoHash = s.videoHash; it.videoSize = s.videoSize
+                        it.headers = s.headers; it.filename = s.filename; it.videoHash = s.videoHash; it.videoSize = s.videoSize
                         it.subs = (s.subtitles ?? []).compactMap { $0.value }.compactMap { x in
                             guard let u = x.url, let l = x.lang else { return nil }
                             return SubItem(id: x.id ?? u, url: u, lang: l, addon: a.name)
