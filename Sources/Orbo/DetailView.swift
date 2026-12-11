@@ -33,8 +33,19 @@ struct DetailView: View {
 
     init(meta: Meta) { _meta = State(initialValue: meta) }
 
+    /// Episodes shown: with "only released" on, only aired ones are hidden individually – a running season is never hidden.
+    private var shownVideos: [Video] {
+        let all = meta.videos ?? []
+        guard app.current?.onlyReleased ?? true else { return all }
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
+        let today = f.string(from: Date())
+        return all.filter { v in
+            guard let r = v.released, r.count >= 10 else { return true }
+            return String(r.prefix(10)) <= today
+        }
+    }
     private var seasons: [Int] {
-        Array(Set((meta.videos ?? []).compactMap { $0.season }.filter { $0 > 0 })).sorted()
+        Array(Set(shownVideos.compactMap { $0.season }.filter { $0 >= 0 })).sorted { ($0 == 0 ? 10_000 : $0) < ($1 == 0 ? 10_000 : $1) }
     }
 
     private var tabs: [(id: String, title: String)] {
@@ -228,9 +239,9 @@ struct DetailView: View {
     private var episodesList: some View {
         LazyVStack(alignment: .leading, spacing: 14) {
             Picker(app.t("season"), selection: $season) {
-                ForEach(seasons, id: \.self) { Text("\(app.t("season")) \($0)").tag($0) }
+                ForEach(seasons, id: \.self) { Text($0 == 0 ? app.t("specials") : "\(app.t("season")) \($0)").tag($0) }
             }.pickerStyle(.menu).tint(.white).padding(.horizontal, 12).padding(.vertical, 2).background(.ultraThinMaterial, in: Capsule())
-            ForEach((meta.videos ?? []).filter { $0.season == season }.sorted { ($0.episode ?? 0) < ($1.episode ?? 0) }) { v in
+            ForEach(shownVideos.filter { $0.season == season }.sorted { ($0.episode ?? 0) < ($1.episode ?? 0) }) { v in
                 let epTitle = "\(meta.name) S\(v.season ?? 0)E\(v.episode ?? 0)"
                 let extra = info?.episodeStills[v.season ?? 0]?[v.episode ?? 0]
                 let still = extra?.still ?? v.thumbnail

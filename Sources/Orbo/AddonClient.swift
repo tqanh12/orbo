@@ -125,6 +125,11 @@ enum AddonClient {
         }
         var found: [Meta] = []
         for (i, r) in results.enumerated() { if var x = r { x.fromCinesense = list[i].base.hasPrefix(Cinesense.base); found.append(x) } }
+        // Series: always ask Cinemeta for the episode list too, so new seasons and specials are never lost.
+        if type == "series", id.hasPrefix("tt"), !list.contains(where: { $0.base == Addon.cinemeta.base }),
+           let d = await getCached("\(Addon.cinemeta.base)/meta/series/\(enc(id)).json"), let r = try? JSONDecoder().decode(MetaResponse.self, from: d), let cm = r.meta {
+            found.append(cm)
+        }
         guard var m = found.first else { return nil }
         for o in found.dropFirst() { m = m.merged(with: o) }
         return m
