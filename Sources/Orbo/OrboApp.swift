@@ -11,6 +11,7 @@ struct OrboApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
+        URLCache.shared = URLCache(memoryCapacity: 64 << 20, diskCapacity: 600 << 20)   // posters/backdrops: fewer downloads
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .moviePlayback)
         try? session.setSupportsMultichannelContent(true)

@@ -3,9 +3,26 @@ import Vision
 
 /// Finds the subject of an image (faces first, then attention saliency) so landscape art can be cropped for a portrait screen.
 enum Focus {
+    /// One Vision job at a time on a private queue (parallel saliency jobs on full-size art could exhaust memory on first launch).
+    static let queue = DispatchQueue(label: "orbo.focus", qos: .userInitiated)
+
+    static func pointAsync(_ img: UIImage) async -> CGPoint {
+        await withCheckedContinuation { c in
+            queue.async { autoreleasepool { c.resume(returning: point(img)) } }
+        }
+    }
+
+    private static func small(_ img: UIImage) -> CGImage? {
+        let maxSide: CGFloat = 480
+        let s = min(1, maxSide / max(img.size.width, img.size.height, 1))
+        let size = CGSize(width: max(1, img.size.width * s), height: max(1, img.size.height * s))
+        let fmt = UIGraphicsImageRendererFormat.default(); fmt.scale = 1; fmt.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }.cgImage
+    }
+
     /// Normalised point, origin top-left.
     static func point(_ img: UIImage) -> CGPoint {
-        guard let cg = img.cgImage else { return CGPoint(x: 0.5, y: 0.4) }
+        guard let cg = small(img) else { return CGPoint(x: 0.5, y: 0.4) }
         let faces = VNDetectFaceRectanglesRequest()
         let sal = VNGenerateAttentionBasedSaliencyImageRequest()
         let h = VNImageRequestHandler(cgImage: cg, options: [:])
@@ -28,7 +45,7 @@ actor FocusStore {
     func load(_ url: URL) async -> (UIImage, CGPoint)? {
         if let c = cache[url] { return c }
         guard let (d, _) = try? await URLSession.shared.data(from: url), let img = UIImage(data: d) else { return nil }
-        let p = await Task.detached(priority: .userInitiated) { Focus.point(img) }.value
+        let p = await Focus.pointAsync(img)
         cache[url] = (img, p)
         if cache.count > 40 { cache.removeValue(forKey: cache.keys.first!) }
         return (img, p)

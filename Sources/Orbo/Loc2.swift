@@ -47,6 +47,8 @@ extension Strings {
 
 extension Strings {
     static let extra2: [String: [String: String]] = [
+        "details": ["en": "Details", "vi": "Chi tiết", "de": "Details"],
+        "removeRow": ["en": "Remove from row", "vi": "Xóa khỏi hàng này", "de": "Aus Zeile entfernen"],
         "dislike": ["en": "Not for me", "vi": "Không thích", "de": "Nicht für mich"],
         "like": ["en": "I like this", "vi": "Thích", "de": "Gefällt mir"],
         "love": ["en": "Love this!", "vi": "Rất thích", "de": "Liebe ich!"],
