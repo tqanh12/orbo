@@ -95,7 +95,7 @@ struct Top10Row: View {
                 Text(title).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
                 if items.isEmpty { skeleton(w) }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .bottom, spacing: w * 0.2) {
+                    LazyHStack(alignment: .bottom, spacing: w * 0.1) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
                             NavigationLink(value: m) {
                                 HStack(alignment: .bottom, spacing: -w * 0.27) {
