@@ -93,7 +93,13 @@ struct Meta: Decodable, Hashable, Identifiable {
         m.year = m.year ?? o.year
         m.genres = m.genres ?? o.genres
         m.cast = m.cast ?? o.cast
-        if (o.videos?.count ?? 0) > (m.videos?.count ?? 0) { m.videos = o.videos }
+        // union of episode lists (by id): one addon may lack new seasons / specials another one knows
+        if let ov = o.videos, !ov.isEmpty {
+            var seen = Set((m.videos ?? []).map { $0.id })
+            var all = m.videos ?? []
+            for v in ov where seen.insert(v.id).inserted { all.append(v) }
+            m.videos = all
+        }
         return m
     }
 }

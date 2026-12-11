@@ -83,6 +83,7 @@ extension Strings {
         "episodesDownloaded": ["en": "%d episodes downloaded", "vi": "Đã tải %d tập", "de": "%d Folgen geladen"],
         "episodesDownloading": ["en": "%d downloading", "vi": "%d tập đang tải", "de": "%d werden geladen"],
         "seasonEpisode": ["en": "Season %d · Episode %d", "vi": "Mùa %d · Tập %d", "de": "Staffel %d · Folge %d"],
+        "specials": ["en": "Specials", "vi": "Đặc biệt", "de": "Specials"],
         "dlPaused": ["en": "Paused", "vi": "Đã tạm dừng", "de": "Pausiert"],
         "dlCancel": ["en": "Cancel download", "vi": "Hủy tải xuống", "de": "Download abbrechen"],
         "dlCancelTitle": ["en": "Cancel this download?", "vi": "Hủy bản đang tải?", "de": "Download abbrechen?"],
