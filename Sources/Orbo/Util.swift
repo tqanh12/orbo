@@ -35,9 +35,10 @@ struct Lossy<T: Decodable>: Decodable {
 }
 
 enum Net {
-    static func data(_ s: String, headers: [String: String] = [:], timeout: TimeInterval = 15) async throws -> Data {
+    static func data(_ s: String, headers: [String: String] = [:], timeout: TimeInterval = 15, fresh: Bool = false) async throws -> Data {
         guard let u = URL(string: s) else { throw URLError(.badURL) }
         var r = URLRequest(url: u)
+        if fresh { r.cachePolicy = .reloadIgnoringLocalCacheData }
         r.timeoutInterval = timeout
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         let (d, resp) = try await URLSession.shared.data(for: r)
