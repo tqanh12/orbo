@@ -174,7 +174,7 @@ struct LoginCard: View {
                     Task {
                         busy = true; defer { busy = false }
                         do { try await GoogleAuth.signIn(app: app) }
-                        catch { let ns = error as NSError; if ns.code != -5 { message = app.authMessage(error); isError = true } }   // -5 = user cancelled
+                        catch { let ns = error as NSError; if ns.code != 1 { message = app.authMessage(error); isError = true } }   // -5 = user cancelled
                     }
                 } label: {
                     HStack { Image(systemName: "globe"); Text(app.t("continueGoogle")).bold() }

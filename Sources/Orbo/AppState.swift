@@ -9,6 +9,8 @@ final class AppState: ObservableObject {
     @Published var lastLang: String { didSet { UserDefaults.standard.set(lastLang, forKey: "lastLang") } }
     @Published var booting = true
     @Published var reloadTick = 0
+    @Published var switchingLanguage = false
+    @Published var langError: String?
     @Published var pendingDownload: String?
 
     let backend: Backend = Config.supabaseURL.isEmpty ? LocalBackend() : SupabaseBackend()
@@ -100,7 +102,7 @@ final class AppState: ObservableObject {
     func select(_ id: UUID) {
         currentID = id
         d.set(id.uuidString, forKey: "lastProfileID")
-        if let p = current { lastLang = p.language }
+        if let p = current { lastLang = p.language; AddonClient.cineLang = p.language }
         Task {
             await refreshAddons(); syncCatalogRows(); await flushHistory()
             if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: p.onlySourced) }
@@ -158,16 +160,25 @@ final class AppState: ObservableObject {
         if let t = current?.cinesenseToken { Task { await Cinesense.saveLang(token: t, lang: code) } }
     }
 
-    /// Switching a profile's language: re-sync Cinesense, drop cached (old-language) responses and reload everything.
+    /// Switching a profile's language: shows a loading screen while Cinesense is updated, every cache is dropped and Home reloads.
     func changeLanguage(_ id: UUID, to code: String) {
         edit(id) { $0.language = code }
-        if id == currentID { lastLang = code }
+        if id == currentID { lastLang = code; AddonClient.cineLang = code }
         guard let p = profiles.first(where: { $0.id == id }) else { return }
+        langError = nil
+        switchingLanguage = true
         Task {
-            if let t = p.cinesenseToken { await Cinesense.saveLang(token: t, lang: code) }
+            if let t = p.cinesenseToken {
+                var ok = await Cinesense.saveLang(token: t, lang: code)
+                if !ok { try? await Task.sleep(nanoseconds: 1_000_000_000); ok = await Cinesense.saveLang(token: t, lang: code) }
+                if !ok { langError = t("langSyncFailed") }
+            }
             await ResponseCache.shared.clear()
+            URLCache.shared.removeAllCachedResponses()
             if id == currentID { await refreshAddons() }
             reloadTick += 1
+            try? await Task.sleep(nanoseconds: langError == nil ? 900_000_000 : 2_500_000_000)
+            switchingLanguage = false
         }
     }
 
@@ -266,19 +277,22 @@ final class AppState: ObservableObject {
         let cats = catalogRows
         let keys = Set(cats.map { $0.key })
         var rows = p.homeRows.filter { !$0.key.hasPrefix("cat:") || keys.contains($0.key) }
-        // Cinesense's own rank catalogs (Top 10 …) are off by default; Orbo draws its own Top 10 rows.
+        // Cinesense's own rank catalogs (Top 10, Netflix charts …) are hidden by default; Orbo draws its own Top 10 rows.
+        // Each key is auto-hidden once (remembered), so turning one back on in Settings sticks.
         func isCineTop(_ c: (key: String, addon: Addon, cat: CatalogDef)) -> Bool {
             guard c.addon.base.hasPrefix(Cinesense.base) else { return false }
             let n = ((c.cat.name ?? "") + " " + c.cat.id).lowercased()
-            return n.contains("top") || n.contains("rank") || n.contains("xếp hạng")
+            return ["top", "rank", "hạng", "netflix", "10"].contains { n.contains($0) }
         }
-        for c in cats where !rows.contains(where: { $0.key == c.key }) {
-            rows.append(HomeRow(key: c.key, on: !isCineTop(c)))
+        let hiddenKey = "cineAutoHidden-\(p.id)"
+        var autoHidden = Set(d.stringArray(forKey: hiddenKey) ?? [])
+        for c in cats where !rows.contains(where: { $0.key == c.key }) { rows.append(HomeRow(key: c.key, on: true)) }
+        for i in rows.indices {
+            guard let c = cats.first(where: { $0.key == rows[i].key }), isCineTop(c), !autoHidden.contains(rows[i].key) else { continue }
+            rows[i].on = false
+            autoHidden.insert(rows[i].key)
         }
-        if !d.bool(forKey: "cineTopOff1-\(p.id)") {   // one-time: switch the existing ones off too
-            for i in rows.indices { if let c = cats.first(where: { $0.key == rows[i].key }), isCineTop(c) { rows[i].on = false } }
-            if !cats.isEmpty { d.set(true, forKey: "cineTopOff1-\(p.id)") }
-        }
+        d.set(Array(autoHidden), forKey: hiddenKey)
         if rows != p.homeRows { mutateCurrent { $0.homeRows = rows } }
     }
 

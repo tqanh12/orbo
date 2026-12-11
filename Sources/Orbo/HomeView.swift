@@ -69,42 +69,35 @@ final class ScrollState: ObservableObject {
     }
 }
 
-/// A "↓" arrow that bends into the circular reload arrow as `t` goes 0 → 1. Built by integrating a path of fixed length
-/// with growing curvature, then centred on its own bounding box so it stays concentric with the circle it sits in.
+/// A "↓" arrow that bends into the circular reload arrow as `t` goes 0 → 1. Every point is interpolated between a straight
+/// vertical line and a circular arc centred on the shape's own centre, so the final arrow is exactly concentric with its circle.
 struct MorphArrow: Shape {
     var t: CGFloat
     var animatableData: CGFloat { get { t } set { t = newValue } }
     func path(in rect: CGRect) -> Path {
         let t = min(1, max(0, t))
-        let length = 0.62 + 0.40 * t                    // unit-box lengths
-        let sweep = 4.75 * t                            // total turning (rad), ~272° at t = 1
+        let n = 40
+        let r: CGFloat = 0.34, len: CGFloat = 0.78
+        let a0 = 40.0 * CGFloat.pi / 180, sweep = 280.0 * CGFloat.pi / 180
         var pts: [CGPoint] = []
-        let n = 48
-        var p = CGPoint.zero
-        var phi = CGFloat.pi / 2                        // start heading: down
-        let ds = length / CGFloat(n)
-        let dphi = sweep / CGFloat(n)
-        pts.append(p)
-        for _ in 0..<n {
-            phi += dphi / 2
-            p = CGPoint(x: p.x + cos(phi) * ds, y: p.y + sin(phi) * ds)
-            phi += dphi / 2
-            pts.append(p)
+        for i in 0...n {
+            let u = CGFloat(i) / CGFloat(n)
+            let line = CGPoint(x: 0, y: -len / 2 + u * len)
+            let ang = a0 + u * sweep
+            let arc = CGPoint(x: cos(ang) * r, y: sin(ang) * r)
+            pts.append(CGPoint(x: line.x * (1 - t) + arc.x * t, y: line.y * (1 - t) + arc.y * t))
         }
-        // arrow head at the end, along the final heading
-        let head: CGFloat = 0.17
-        let h1 = CGPoint(x: p.x + cos(phi + 2.45) * head, y: p.y + sin(phi + 2.45) * head)
-        let h2 = CGPoint(x: p.x + cos(phi - 2.45) * head, y: p.y + sin(phi - 2.45) * head)
-        let all = pts + [h1, h2]
-        let minX = all.map { $0.x }.min()!, maxX = all.map { $0.x }.max()!
-        let minY = all.map { $0.y }.min()!, maxY = all.map { $0.y }.max()!
-        let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
+        let end = pts[n], prev = pts[n - 3]
+        let heading = atan2(end.y - prev.y, end.x - prev.x)
+        let head: CGFloat = 0.2
+        let h1 = CGPoint(x: end.x + cos(heading + 2.5) * head, y: end.y + sin(heading + 2.5) * head)
+        let h2 = CGPoint(x: end.x + cos(heading - 2.5) * head, y: end.y + sin(heading - 2.5) * head)
         let k = min(rect.width, rect.height)
-        func map(_ q: CGPoint) -> CGPoint { CGPoint(x: rect.midX + (q.x - cx) * k, y: rect.midY + (q.y - cy) * k) }
+        func map(_ q: CGPoint) -> CGPoint { CGPoint(x: rect.midX + q.x * k, y: rect.midY + q.y * k) }
         var path = Path()
         path.move(to: map(pts[0]))
         for q in pts.dropFirst() { path.addLine(to: map(q)) }
-        path.move(to: map(h1)); path.addLine(to: map(p)); path.addLine(to: map(h2))
+        path.move(to: map(h1)); path.addLine(to: map(end)); path.addLine(to: map(h2))
         return path
     }
 }

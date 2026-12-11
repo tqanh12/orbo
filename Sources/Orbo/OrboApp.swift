@@ -1,7 +1,6 @@
 import SwiftUI
 import AVFoundation
 import UserNotifications
-import GoogleSignIn
 
 @main
 struct OrboApp: App {
@@ -33,11 +32,24 @@ struct OrboApp: App {
                     RootTabView().transition(.opacity)
                 }
             }
+            .overlay {
+                if app.switchingLanguage {
+                    ZStack {
+                        Theme.bg.opacity(0.92).ignoresSafeArea()
+                        VStack(spacing: 14) {
+                            ProgressView().tint(.white).scaleEffect(1.3)
+                            Text(app.t("applyingLanguage")).font(.callout).foregroundColor(.white.opacity(0.85))
+                            if let e = app.langError { Text(e).font(.caption).foregroundColor(.orange).multilineTextAlignment(.center).padding(.horizontal, 30) }
+                        }
+                    }.transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: app.switchingLanguage)
             .environmentObject(app)
             .environmentObject(downloads)
             .preferredColorScheme(.dark)
             .task { await app.boot() }
-            .onOpenURL { if !GIDSignIn.sharedInstance.handle($0) { app.handleAuthURL($0) } }
+            .onOpenURL { app.handleAuthURL($0) }
             .sheet(isPresented: Binding(get: { app.recoveryToken != nil }, set: { if !$0 { app.recoveryToken = nil } })) { NewPasswordSheet() }
             .onChange(of: phase) { p in
                 if p != .active { Task { await app.flushHistory() }; Notifier.schedule() }

@@ -46,7 +46,10 @@ struct DetailView: View {
         return t
     }
 
-    private var overview: String { (info?.overview.isEmpty == false ? info?.overview : nil) ?? meta.description ?? "" }
+    private var overview: String {
+        if meta.fromCinesense, let c = meta.description, !c.isEmpty { return c }
+        return (info?.overview.isEmpty == false ? info?.overview : nil) ?? meta.description ?? ""
+    }
 
     private func imdbBadge(_ r: String) -> some View {
         HStack(spacing: 5) {
@@ -88,7 +91,7 @@ struct DetailView: View {
                         if let r = meta.runtime { Text(r).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
                         if let r = meta.imdbRating { imdbBadge(r) }
                     }
-                    if let g = ((info?.genres.isEmpty == false ? info?.genres : nil) ?? meta.genres), !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
+                    if let g = ((meta.fromCinesense ? meta.genres : nil) ?? (info?.genres.isEmpty == false ? info?.genres : nil) ?? meta.genres), !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
                     VStack(spacing: 8) {
                     Label(app.t("play"), systemImage: "play.fill").frame(maxWidth: .infinity).capsuleStyle(filled: true)
                         .contentShape(Capsule())
