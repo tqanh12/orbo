@@ -87,7 +87,7 @@ enum AddonClient {
 
     private static func getCached(_ url: String) async -> Data? {
         if let d = await ResponseCache.shared.get(url) { return d }
-        guard let d = try? await Net.data(url) else { return nil }
+        guard let d = try? await Net.data(url) else { return await ResponseCache.shared.stale(url) }
         await ResponseCache.shared.set(url, d)
         return d
     }

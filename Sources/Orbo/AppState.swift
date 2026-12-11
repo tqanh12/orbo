@@ -210,6 +210,11 @@ final class AppState: ObservableObject {
         if (new == 3) != isFavorite(m) { toggleFavorite(m) }
     }
 
+    /// Hides a title from "Continue watching" (kept in history, marked finished).
+    func removeFromContinue(_ imdb: String) {
+        mutateCurrent { p in for i in p.history.indices where p.history[i].imdb == imdb { p.history[i].completed = true } }
+    }
+
     func verifyPassword(_ pw: String) async -> Bool {
         guard let e = email else { return false }
         return (try? await backend.signIn(email: e, password: pw)) != nil

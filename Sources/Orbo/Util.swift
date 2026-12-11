@@ -57,12 +57,51 @@ enum Net {
     }
 }
 
+/// Memory + disk cache for addon/TMDB responses. Fresh entries are served without touching the network (saves bandwidth for
+/// addon hosts and TMDB); stale ones are still returned when the network fails.
 actor ResponseCache {
     static let shared = ResponseCache()
-    private var store: [String: Data] = [:]
-    func get(_ k: String) -> Data? { store[k] }
-    func set(_ k: String, _ d: Data) { store[k] = d }
-    func clear() { store.removeAll() }
+    private var store: [String: (Data, Date)] = [:]
+    private let dir: URL = {
+        let u = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("orbo-responses", isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }()
+
+    private static func ttl(_ k: String) -> TimeInterval {
+        if k.contains("/meta/") || k.contains("/movie/") && k.contains("themoviedb") || k.contains("/tv/") && k.contains("themoviedb") || k.contains("/find/") { return 24 * 3600 }
+        if k.contains("trending") || k.contains("discover") { return 6 * 3600 }
+        return 3 * 3600
+    }
+    private func file(_ k: String) -> URL {
+        var h: UInt64 = 5381
+        for b in k.utf8 { h = (h << 5) &+ h &+ UInt64(b) }
+        return dir.appendingPathComponent(String(h, radix: 16) + String(k.count, radix: 16))
+    }
+    private func load(_ k: String) -> (Data, Date)? {
+        if let e = store[k] { return e }
+        let f = file(k)
+        guard let d = try? Data(contentsOf: f), let at = (try? FileManager.default.attributesOfItem(atPath: f.path))?[.modificationDate] as? Date else { return nil }
+        store[k] = (d, at)
+        return (d, at)
+    }
+    /// Fresh data only.
+    func get(_ k: String) -> Data? {
+        guard let (d, at) = load(k), Date().timeIntervalSince(at) < Self.ttl(k) else { return nil }
+        return d
+    }
+    /// Any data, however old (offline / server-down fallback).
+    func stale(_ k: String) -> Data? { load(k)?.0 }
+    func set(_ k: String, _ d: Data) {
+        store[k] = (d, Date())
+        try? d.write(to: file(k), options: .atomic)
+        if store.count > 400 { store = store.filter { _ in Bool.random() } }   // keep memory bounded; disk still has them
+    }
+    func clear() {
+        store.removeAll()
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
 }
 
 extension String {

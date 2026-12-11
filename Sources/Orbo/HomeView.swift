@@ -71,17 +71,27 @@ final class ScrollState: ObservableObject {
 
 struct PullIndicator: View {
     @ObservedObject var scroll: ScrollState
+    let top: CGFloat   // y of the bottom edge of the header bar
+    @State private var spin = false
     var body: some View {
-        let show = scroll.pull > 6 || scroll.refreshing
-        ZStack {
-            Circle().fill(.ultraThinMaterial).frame(width: 38, height: 38)
-            if scroll.refreshing || scroll.pull >= ScrollState.threshold { ProgressView().tint(.white) }
-            else { Image(systemName: "arrow.down").font(.system(size: 16, weight: .semibold)).foregroundColor(.white) }
-        }
-        .opacity(show ? min(1, Double(scroll.pull) / 40 + (scroll.refreshing ? 1 : 0)) : 0)
-        .offset(y: scroll.refreshing ? 62 : min(scroll.pull, ScrollState.threshold) * 0.8 + 6)
-        .animation(.easeOut(duration: 0.15), value: scroll.refreshing)
-        .allowsHitTesting(false)
+        let t = min(1, scroll.pull / ScrollState.threshold)
+        let show = scroll.pull > 4 || scroll.refreshing
+        Image(systemName: "arrow.clockwise")
+            .font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+            .frame(width: 40, height: 40)
+            .background(Circle().fill(.ultraThinMaterial))
+            .overlay(Circle().stroke(Color.white.opacity(0.25)))
+            .rotationEffect(.degrees(scroll.refreshing ? (spin ? 360 : 0) : Double(t) * 270))
+            .scaleEffect(0.6 + 0.4 * (scroll.refreshing ? 1 : t))
+            .opacity(show ? (scroll.refreshing ? 1 : Double(t)) : 0)
+            // emerges from the header bar and travels down with the finger
+            .offset(y: top - 30 + (scroll.refreshing ? 62 : t * 62))
+            .animation(.easeOut(duration: 0.18), value: scroll.refreshing)
+            .onChange(of: scroll.refreshing) { r in
+                if r { spin = false; withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { spin = true } }
+                else { withAnimation(.none) { spin = false } }
+            }
+            .allowsHitTesting(false)
     }
 }
 
@@ -142,7 +152,37 @@ struct HomeView: View {
     @State private var showDownloads = false
     @State private var showNotifs = false
 
-    private var rowKeys: [String] { app.current?.homeRows.filter { $0.on }.map { $0.key } ?? [] }
+    /// Enabled rows. While the two Top 10 rows are still adjacent (the default), they are split apart: the one matching what the
+    /// profile watches most goes to about the 4th slot, the other to about the 10th, so they never sit side by side.
+    private var rowKeys: [String] {
+        guard let p = app.current else { return [] }
+        var keys = p.homeRows.filter { $0.on }.map { $0.key }
+        // Catalogs grouped by type (all films, then all series) are interleaved so the page alternates.
+        let types = Dictionary(app.catalogRows.map { ($0.key, $0.cat.type) }, uniquingKeysWith: { a, _ in a })
+        let slots = keys.indices.filter { keys[$0].hasPrefix("cat:") }
+        let tlist = slots.map { types[keys[$0]] ?? "" }
+        let switches = zip(tlist, tlist.dropFirst()).filter { $0 != $1 }.count
+        if Set(tlist).count > 1, switches == 1 {
+            var q: [String: [String]] = [:]
+            for i in slots { q[types[keys[i]] ?? "", default: []].append(keys[i]) }
+            var lists = Array(q.values).sorted { $0.count > $1.count }
+            var merged: [String] = []
+            while lists.contains(where: { !$0.isEmpty }) {
+                for i in lists.indices where !lists[i].isEmpty { merged.append(lists[i].removeFirst()) }
+            }
+            for (n, i) in slots.enumerated() { keys[i] = merged[n] }
+        }
+        if let a = keys.firstIndex(of: "topMovies"), let b = keys.firstIndex(of: "topSeries"), abs(a - b) == 1 {
+            let recent = p.history.prefix(60)
+            let seriesFirst = recent.filter { $0.type == "series" }.count > recent.filter { $0.type != "series" }.count
+            keys.removeAll { $0 == "topMovies" || $0 == "topSeries" }
+            let (first, second) = seriesFirst ? ("topSeries", "topMovies") : ("topMovies", "topSeries")
+            let lead = keys.first == "continue" ? 1 : 0
+            keys.insert(first, at: min(keys.count, lead + 3))
+            keys.insert(second, at: min(keys.count, lead + 10))
+        }
+        return keys
+    }
 
     var body: some View {
         NavigationStack {
@@ -171,8 +211,8 @@ struct HomeView: View {
                         .background(ScrollObserver { y, t in scroll.update(y, t) })
                     }
                     .ignoresSafeArea(edges: .top)
+                    PullIndicator(scroll: scroll, top: 84)
                     HomeTopBar(scroll: scroll, filter: $filter, onDownloads: { showDownloads = true }, onNotifs: { showNotifs = true })
-                    PullIndicator(scroll: scroll).padding(.top, 46)
                 }
             }
             .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
@@ -320,7 +360,7 @@ struct HeroView: View {
     }
 }
 
-/// "Continue watching" – first row, like Nuvio.
+/// "Continue watching" – Netflix-style landscape cards with an (i) and a (…) menu.
 struct ContinueRow: View {
     @EnvironmentObject var app: AppState
     private var items: [HistItem] {
@@ -332,25 +372,49 @@ struct ContinueRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(app.t("history")).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 10) {
-                        ForEach(items, id: \.videoID) { h in
-                            let m = Meta(id: h.imdb, type: h.type, name: h.name, poster: h.poster)
-                            NavigationLink(value: m) {
-                                ZStack(alignment: .bottom) {
-                                    PosterCard(meta: m, width: 100)
-                                    GeometryReader { g in
-                                        ZStack(alignment: .leading) {
-                                            Capsule().fill(Color.white.opacity(0.3))
-                                            Capsule().fill(Theme.accent).frame(width: g.size.width * h.progress)
-                                        }.frame(height: 3)
-                                    }.frame(width: 84, height: 3).padding(.bottom, 8)
-                                }
-                            }
-                        }
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(items, id: \.videoID) { h in card(h) }
                     }.padding(.horizontal)
                 }
             }.padding(.bottom, 22)
         }
+    }
+
+    private func card(_ h: HistItem) -> some View {
+        let m = Meta(id: h.imdb, type: h.type, name: h.name, poster: h.poster)
+        let w: CGFloat = 200
+        return VStack(alignment: .leading, spacing: 0) {
+            NavigationLink(value: m) {
+                ZStack(alignment: .bottom) {
+                    Theme.surface
+                    FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.4)
+                    LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                    Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundColor(.white.opacity(0.9)).frame(maxHeight: .infinity)
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(Color.white.opacity(0.3))
+                            Rectangle().fill(LinearGradient(colors: [Theme.accent, Color(hex: 0x8A4DFF)], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: g.size.width * h.progress)
+                        }
+                    }.frame(height: 3)
+                }
+                .frame(width: w, height: w * 9 / 16).clipped()
+            }.buttonStyle(.plain)
+            HStack(spacing: 4) {
+                Text(h.name).font(.caption).foregroundColor(.white.opacity(0.85)).lineLimit(1)
+                Spacer(minLength: 4)
+                NavigationLink(value: m) { Image(systemName: "info.circle").font(.system(size: 18)).foregroundColor(.white.opacity(0.85)).padding(6) }
+                Menu {
+                    NavigationLink(value: m) { Label(app.t("details"), systemImage: "info.circle") }
+                    Button { app.rate(m, 1) } label: { Label(app.t("dislike"), systemImage: "hand.thumbsdown") }
+                    Button { app.rate(m, 2) } label: { Label(app.t("like"), systemImage: "hand.thumbsup") }
+                    Button { app.rate(m, 3) } label: { Label(app.t("love"), systemImage: "heart") }
+                    Button(role: .destructive) { app.removeFromContinue(h.imdb) } label: { Label(app.t("removeRow"), systemImage: "xmark.circle") }
+                } label: { Image(systemName: "ellipsis").font(.system(size: 18)).foregroundColor(.white.opacity(0.85)).padding(6) }
+            }
+            .frame(width: w).padding(.top, 4)
+        }
+        .background(Color.white.opacity(0.06)).clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -360,6 +424,27 @@ private struct CatalogRow: View {
     let cat: CatalogDef
     @State private var items: [Meta] = []
     @State private var loaded = false
+    @State private var rawCount = 0
+    @State private var pages = 1
+    @State private var loadingMore = false
+    @State private var exhausted = false
+
+    /// Infinite scroll: fetches the next page (skip=) when the last poster appears; stops after 5 pages or an empty page.
+    private func loadMore() async {
+        guard !loadingMore, !exhausted, pages < 5, rawCount >= 10, let p = app.current else { return }
+        loadingMore = true; defer { loadingMore = false }
+        var more = await AddonClient.catalog(addon, cat, skip: rawCount)
+        let known = Set(items.map { $0.id })
+        more = more.filter { !known.contains($0.id) }
+        if more.isEmpty { exhausted = true; return }
+        rawCount += more.count; pages += 1
+        if p.kid { more = await Kids.filter(more, maxAge: p.kidMaxAge) }
+        if !addon.base.hasPrefix(Cinesense.base) {
+            if p.onlyReleased { more = await Released.filter(more) }
+            if p.onlySourced { more = await Sourced.filter(more, addons: app.addons) }
+        }
+        items += more
+    }
 
     private var taskID: String {
         let p = app.current
@@ -379,6 +464,7 @@ private struct CatalogRow: View {
                     LazyHStack(spacing: 10) {
                         ForEach(items) { m in
                             NavigationLink(value: m) { PosterCard(meta: m) }
+                                .onAppear { if m.id == items.last?.id { Task { await loadMore() } } }
                         }
                     }.padding(.horizontal)
                 }
@@ -388,6 +474,7 @@ private struct CatalogRow: View {
         .task(id: taskID) {
             var all = await AddonClient.catalog(addon, cat)
             if all.isEmpty { try? await Task.sleep(nanoseconds: 1_500_000_000); all = await AddonClient.catalog(addon, cat) }   // cold start of the addon server
+            rawCount = all.count; pages = 1; exhausted = false
             guard let p = app.current else { items = all; loaded = true; return }
             if p.kid { all = await Kids.filter(all, maxAge: p.kidMaxAge) }
             if !addon.base.hasPrefix(Cinesense.base) {   // Cinesense filters server-side
