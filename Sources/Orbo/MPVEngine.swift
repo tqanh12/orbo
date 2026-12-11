@@ -15,7 +15,7 @@ final class MPVMetalLayer: CAMetalLayer {
         get { super.wantsExtendedDynamicRangeContent }
         set {
             if Thread.isMainThread { super.wantsExtendedDynamicRangeContent = newValue }
-            else { DispatchQueue.main.sync { super.wantsExtendedDynamicRangeContent = newValue } }
+            else { DispatchQueue.main.async { super.wantsExtendedDynamicRangeContent = newValue } }   // sync would deadlock with the vo thread
         }
     }
 }
@@ -34,28 +34,54 @@ final class MPVHostView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
+        layer.masksToBounds = true
+        metalLayer.contentsGravity = .resize
         metalLayer.contentsScale = UIScreen.main.nativeScale
         metalLayer.framebufferOnly = true
         metalLayer.backgroundColor = UIColor.black.cgColor
+        metalLayer.wantsExtendedDynamicRangeContent = true
+        metalLayer.anchorPoint = CGPoint(x: 0, y: 0)
+        metalLayer.position = .zero
         layer.addSublayer(metalLayer)
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    private var lastDrawable = CGSize.zero
     override func layoutSubviews() {
         super.layoutSubviews()
-        metalLayer.frame = bounds
+        // Same as Nuvio's player: explicit bounds + drawableSize (mpv's moltenvk context polls drawableSize to size its swapchain).
+        let scale = window?.screen.nativeScale ?? UIScreen.main.nativeScale
+        guard bounds.width > 1, bounds.height > 1 else { return }
+        let ds = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        metalLayer.contentsScale = scale
+        metalLayer.position = .zero
+        metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
+        if ds != lastDrawable { metalLayer.drawableSize = ds; lastDrawable = ds }
+        CATransaction.commit()
     }
 
     private func setup() {
         guard mpv == nil, let h = mpv_create() else { return }
         mpv = h
         mpv_request_log_messages(h, "no")
-        var layerRef = metalLayer
-        mpv_set_option(h, "wid", MPV_FORMAT_INT64, &layerRef)
+        var layerPointer = Int64(Int(bitPattern: Unmanaged.passUnretained(metalLayer).toOpaque()))
+        mpv_set_option(h, "wid", MPV_FORMAT_INT64, &layerPointer)
         mpv_set_option_string(h, "vo", "gpu-next")
         mpv_set_option_string(h, "gpu-api", "vulkan")
         mpv_set_option_string(h, "gpu-context", "moltenvk")
-        mpv_set_option_string(h, "hwdec", "videotoolbox-copy")
+        mpv_set_option_string(h, "hwdec", "videotoolbox")
+        mpv_set_option_string(h, "hwdec-software-fallback", "300")
+        mpv_set_option_string(h, "ao", "audiounit")
+        mpv_set_option_string(h, "audio-channels", "auto")
+        mpv_set_option_string(h, "audio-fallback-to-null", "yes")
+        mpv_set_option_string(h, "vulkan-swap-mode", "fifo")
+        mpv_set_option_string(h, "vulkan-queue-count", "1")
+        mpv_set_option_string(h, "vulkan-async-compute", "no")
+        mpv_set_option_string(h, "vulkan-async-transfer", "no")
+        mpv_set_option_string(h, "target-colorspace-hint", "yes")
+        mpv_set_option_string(h, "tone-mapping", "auto")
+        mpv_set_option_string(h, "hdr-compute-peak", "yes")
         mpv_set_option_string(h, "video-rotate", "no")
         mpv_set_option_string(h, "sid", "no")          // subtitles drawn by Orbo
         mpv_set_option_string(h, "sub-auto", "no")
@@ -81,6 +107,20 @@ final class MPVHostView: UIView {
         mpv_set_property_string(h, "pause", "no")
         run(["loadfile", url.absoluteString, "replace"])
     }
+
+    func audioTracks() -> [AudioTrack] {
+        guard let h = mpv else { return [] }
+        func prop(_ n: String) -> String? { guard let c = mpv_get_property_string(h, n) else { return nil }; defer { mpv_free(c) }; return String(cString: c) }
+        let n = Int(prop("track-list/count") ?? "0") ?? 0
+        var out: [AudioTrack] = []
+        for i in 0..<n where prop("track-list/\(i)/type") == "audio" {
+            let id = prop("track-list/\(i)/id") ?? "\(i)"
+            let parts = [prop("track-list/\(i)/lang")?.uppercased(), prop("track-list/\(i)/title"), prop("track-list/\(i)/codec")].compactMap { $0 }.filter { !$0.isEmpty }
+            out.append(AudioTrack(id: id, title: parts.isEmpty ? "Track \(id)" : parts.joined(separator: " · "), selected: prop("track-list/\(i)/selected") == "yes"))
+        }
+        return out
+    }
+    func setAudio(_ id: String) { if let h = mpv { mpv_set_property_string(h, "aid", id) } }
 
     func setPaused(_ p: Bool) { if let h = mpv { mpv_set_property_string(h, "pause", p ? "yes" : "no") } }
     func seek(to s: Double) { run(["seek", String(s), "absolute"]) }

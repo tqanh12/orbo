@@ -55,6 +55,11 @@ final class PlayerModel: ObservableObject {
     @Published var useMPV = false
     @Published var paused = false
     @Published var errors: [String] = []
+    @Published var videoID: String
+    @Published var audio: [AudioTrack] = []
+    @Published var switchingEpisode = false
+    var extraSubs: [SubItem]
+    private var avAudioOptions: [AVMediaSelectionOption] = []
     private func headers(for url: URL) -> [String: String]? {
         (sources.first { $0.url == url } ?? (request.chosen?.url == url ? request.chosen : nil))?.headers
     }
@@ -64,17 +69,20 @@ final class PlayerModel: ObservableObject {
     var userPickedSub = false
     @Published var currentURL: URL
     private var statusSub: AnyCancellable?
+    private var pauseSub: AnyCancellable?
     private var obs: Any?
     private var lastSave = 0.0
     private var tried: Set<URL> = []
     private var startWatch: Task<Void, Never>?
     private var pendingSeek = 0.0
-    private var ready = false
+    @Published private(set) var ready = false
     var fallback: Bool
     var onProgress: ((Double, Double) -> Void)?
 
     init(request: PlayRequest) {
         self.request = request
+        videoID = request.videoID
+        extraSubs = request.extraSubs
         sources = request.streams
         fallback = request.fallback
         currentURL = request.url
@@ -87,6 +95,10 @@ final class PlayerModel: ObservableObject {
             if self.ready { self.time = t.seconds }
             if let d = self.player.currentItem?.duration.seconds, d.isFinite { self.duration = d }
             self.tick()
+        }
+        pauseSub = player.publisher(for: \.timeControlStatus).receive(on: DispatchQueue.main).sink { [weak self] st in
+            guard let self, !self.useMPV else { return }
+            self.paused = st == .paused
         }
         mpv.onTime = { [weak self] t in guard let self, self.useMPV else { return }; self.time = t; self.tick() }
         mpv.onDuration = { [weak self] d in self?.duration = d }
@@ -183,6 +195,53 @@ final class PlayerModel: ObservableObject {
         load(u, seek: time)
     }
 
+    func refreshAudio() {
+        if useMPV { audio = mpv.audioTracks(); return }
+        guard let item = player.currentItem, let g = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible) else { audio = []; return }
+        avAudioOptions = g.options
+        let cur = item.currentMediaSelection.selectedMediaOption(in: g)
+        audio = g.options.enumerated().map { AudioTrack(id: "\($0.offset)", title: $0.element.displayName, selected: $0.element == cur) }
+    }
+
+    func selectAudio(_ t: AudioTrack) {
+        if useMPV { mpv.setAudio(t.id) }
+        else if let i = Int(t.id), i < avAudioOptions.count, let item = player.currentItem, let g = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible) {
+            item.select(avAudioOptions[i], in: g)
+        }
+        refreshAudio()
+    }
+
+    var episodes: [Video] {
+        (request.meta.videos ?? []).filter { ($0.season ?? 0) > 0 }.sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }
+    }
+    var currentEpisode: Video? { episodes.first { $0.id == videoID } }
+    var nextEpisode: Video? {
+        guard let i = episodes.firstIndex(where: { $0.id == videoID }), i + 1 < episodes.count else { return nil }
+        return episodes[i + 1]
+    }
+
+    /// Switch to another episode inside the player: resolve sources with the profile's stream preferences, then start.
+    func playEpisode(_ v: Video, addons: [Addon], profile: Profile?) async {
+        guard v.id != videoID else { return }
+        onProgress?(time, duration)
+        switchingEpisode = true
+        let prefs = profile?.stream ?? StreamPrefs()
+        let list = addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
+        let all = await AddonClient.collectStreams(list, type: request.meta.type, id: v.id, wait: max(prefs.timeout, 4))
+        let ranked = StreamPicker.order(all, prefs)
+        guard let first = ranked.first, let u = first.url else { switchingEpisode = false; failed = true; errors.append("No playable source for the next episode"); return }
+        videoID = v.id
+        extraSubs = first.subs
+        subs = []; primary = nil; secondary = nil; primaryCues = []; secondaryCues = []
+        userPickedSub = false; subOffset = 0; time = 0; duration = 0; errors = []
+        sources = ranked
+        tried = []; mpvTried = []
+        load(u, seek: 0)
+        switchingEpisode = false
+        await loadSubs(addons: addons, profile: profile)
+        await matchRelease(addons: addons, profile: profile)
+    }
+
     func stop() {
         onProgress?(time, duration)
         startWatch?.cancel()
@@ -192,8 +251,8 @@ final class PlayerModel: ObservableObject {
     }
 
     func loadSubs(addons: [Addon], profile: Profile?, extra: [String: String] = [:]) async {
-        let net = request.offline ? [] : await AddonClient.subtitles(addons, type: request.meta.type, id: request.videoID, extra: extra)
-        let all = request.extraSubs + net
+        let net = request.offline ? [] : await AddonClient.subtitles(addons, type: request.meta.type, id: videoID, extra: extra)
+        let all = extraSubs + net
         subs = all
         guard let p = profile else { return }
         func best(_ code: String?) -> SubItem? {
@@ -232,13 +291,41 @@ final class PlayerModel: ObservableObject {
     }
 }
 
+final class PlayerUIView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+
+struct PlayerLayerView: UIViewRepresentable {
+    let player: AVPlayer
+    func makeUIView(context: Context) -> PlayerUIView {
+        let v = PlayerUIView()
+        v.backgroundColor = .black
+        v.playerLayer.player = player
+        v.playerLayer.videoGravity = .resizeAspect
+        return v
+    }
+    func updateUIView(_ uiView: PlayerUIView, context: Context) {}
+}
+
+/// Player UI modelled on Nuvio's: loading splash, content warnings, controls with side panels, 3-column subtitle picker, lock.
 struct PlayerScreen: View {
+    enum Panel { case subs, sources, episodes, audio }
+
     @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss
     let request: PlayRequest
     @StateObject private var model: PlayerModel
-    @State private var showSync = false
-    @State private var showMPVControls = true
+    @State private var showControls = true
+    @State private var locked = false
+    @State private var panel: Panel?
+    @State private var hideTask: Task<Void, Never>?
+    @State private var guide: [(String, String)] = []
+    @State private var showGuide = false
+    @State private var guideShown = false
+    @State private var subLang = ""
+    @State private var epSeason = 1
+    @AppStorage("subSize") private var subSize = 20.0
 
     init(request: PlayRequest) {
         self.request = request
@@ -248,109 +335,52 @@ struct PlayerScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if model.useMPV {
-                MPVRepresentable(host: model.mpv).ignoresSafeArea()
-                    .onTapGesture { showMPVControls.toggle() }
-            } else {
-                VideoPlayer(player: model.player).ignoresSafeArea()
-            }
+            if model.useMPV { MPVRepresentable(host: model.mpv).ignoresSafeArea() }
+            else { PlayerLayerView(player: model.player).ignoresSafeArea() }
+
+            // subtitles
             VStack(spacing: 4) {
                 Spacer()
-                if let s = model.text(model.secondaryCues) { cueText(s, size: 16, color: .yellow) }
-                if let p = model.text(model.primaryCues) { cueText(p, size: 20, color: .white) }
+                if let s = model.text(model.secondaryCues) { cueText(s, size: subSize * 0.8, color: .yellow) }
+                if let p = model.text(model.primaryCues) { cueText(p, size: subSize, color: .white) }
             }
-            .padding(.bottom, 70).padding(.horizontal, 30).allowsHitTesting(false)
-            if model.useMPV && showMPVControls {
-                VStack {
-                    Spacer()
-                    VStack(spacing: 6) {
-                        Slider(value: Binding(get: { model.time }, set: { model.seek(to: $0) }), in: 0...max(model.duration, 1))
-                        HStack(spacing: 28) {
-                            Text(timeString(model.time)).font(.caption.monospacedDigit())
-                            Spacer()
-                            Button { model.seek(to: max(0, model.time - 10)) } label: { Image(systemName: "gobackward.10") }
-                            Button { model.togglePause() } label: { Image(systemName: model.paused ? "play.fill" : "pause.fill").font(.title2) }
-                            Button { model.seek(to: min(model.duration, model.time + 10)) } label: { Image(systemName: "goforward.10") }
-                            Spacer()
-                            Text(timeString(model.duration)).font(.caption.monospacedDigit())
-                        }
-                    }
-                    .foregroundColor(.white).tint(.white).padding(.horizontal, 24).padding(.bottom, 30).padding(.top, 10)
-                    .background(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
-                }
-            }
-            if showSync {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 10) {
-                        ForEach([-0.5, -0.1], id: \.self) { d in syncButton(d) }
-                        Text(String(format: "%+.1fs", model.subOffset)).font(.footnote.monospacedDigit()).foregroundColor(.white).frame(minWidth: 52)
-                        ForEach([0.1, 0.5], id: \.self) { d in syncButton(d) }
-                        Button(app.t("reset")) { model.subOffset = 0 }.font(.footnote).foregroundColor(.yellow)
-                    }
-                    .padding(10).background(.black.opacity(0.65)).cornerRadius(12).padding(.bottom, 120)
-                }
-            }
-            VStack {
-                HStack {
-                    Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title).foregroundColor(.white.opacity(0.85)) }
-                    Spacer()
-                    if model.sources.count > 1 {
-                        Menu {
-                            ForEach(model.sources.filter { $0.playable }.prefix(40)) { src in
-                                Button {
-                                    model.switchTo(src)
-                                } label: {
-                                    let l = src.info.label
-                                    Text("\(src.url == model.currentURL ? "✓ " : "")\(src.addon) · \(l.isEmpty ? src.name : l)")
-                                }
-                            }
-                        } label: { Image(systemName: "rectangle.stack.badge.play").font(.title2).foregroundColor(.white.opacity(0.85)) }
-                    }
-                    Button { showSync.toggle() } label: { Image(systemName: "clock.arrow.2.circlepath").font(.title2).foregroundColor(.white.opacity(0.85)) }
-                    Menu {
-                        Button(app.t("none")) { model.userPickedSub = true; Task { await model.choose(primary: nil, secondary: model.secondary) } }
-                        ForEach(orderedSubs) { sub in
-                            Button { model.userPickedSub = true; Task { await model.choose(primary: sub, secondary: model.secondary) } } label: {
-                                Text("\(model.primary == sub ? "✓ " : "")\(subLabel(sub))")
-                            }
-                        }
-                        Menu(app.t("secondSub")) {
-                            Button(app.t("none")) { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: nil) } }
-                            ForEach(orderedSubs) { sub in
-                                Button { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: sub) } } label: {
-                                    Text("\(model.secondary == sub ? "✓ " : "")\(subLabel(sub))")
-                                }
-                            }
-                        }
-                    } label: { Image(systemName: "captions.bubble.fill").font(.title2).foregroundColor(.white.opacity(0.85)) }
-                }.padding()
-                if model.failed {
-                    VStack(spacing: 8) {
-                        Text(app.t("playerFailed")).foregroundColor(.white)
-                        Text(failureDetail).font(.caption2).foregroundColor(.white.opacity(0.75)).multilineTextAlignment(.leading).textSelection(.enabled)
-                    }.padding().background(.black.opacity(0.7)).cornerRadius(10)
-                }
-                Spacer()
-            }
+            .padding(.bottom, showControls && !locked ? 130 : 36).padding(.horizontal, 60).allowsHitTesting(false)
+            .animation(.easeInOut(duration: 0.2), value: showControls)
+
+            Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls() }
+                .allowsHitTesting(panel == nil)
+
+            if showGuide && !guide.isEmpty { guideView }
+            if showControls && !locked && panel == nil { controls.transition(.opacity) }
+            if locked && showControls { lockedOverlay }
+            if let p = panel { panelView(p).transition(.opacity) }
+            if model.failed { failureView }
+            if !model.ready && !model.failed { loadingView }
         }
+        .animation(.easeInOut(duration: 0.2), value: showControls)
+        .animation(.easeInOut(duration: 0.2), value: panel)
         .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
         .onAppear { Orient.set(.landscape) }
         .onDisappear { Orient.set(.portrait) }
         .task {
-            model.subOffset = app.current?.subOffsets[request.videoID] ?? 0
+            model.subOffset = app.current?.subOffsets[model.videoID] ?? 0
             await model.loadSubs(addons: app.addons, profile: app.current)
             await model.matchRelease(addons: app.addons, profile: app.current)
         }
+        .task { await loadGuide() }
+        .onChange(of: model.ready) { r in
+            if r { scheduleHide(); if !guide.isEmpty { flashGuide() } }
+        }
         .onChange(of: model.subOffset) { v in
-            let vid = request.videoID
+            let vid = model.videoID
             app.mutateCurrent { if v == 0 { $0.subOffsets.removeValue(forKey: vid) } else { $0.subOffsets[vid] = v } }
         }
         .onAppear {
-            let meta = request.meta, vid = request.videoID
+            let meta = request.meta
             model.onProgress = { pos, dur in
-                app.record(meta: meta, videoID: vid, position: pos, duration: dur)
-                app.rememberLink(vid, model.currentURL)
+                app.record(meta: meta, videoID: model.videoID, position: pos, duration: dur)
+                app.rememberLink(model.videoID, model.currentURL)
             }
         }
         .task {
@@ -368,6 +398,265 @@ struct PlayerScreen: View {
         }
     }
 
+    // MARK: pieces
+
+    private var titleText: String { request.meta.name }
+    private var episodeText: String? {
+        guard let v = model.currentEpisode else { return nil }
+        return "S\(v.season ?? 0) E\(v.episode ?? 0)" + (v.title.map { " • " + $0 } ?? "")
+    }
+
+    private func icon(_ name: String, size: CGFloat = 22, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: name).font(.system(size: size)).foregroundColor(.white).frame(width: 44, height: 44) }
+    }
+
+    private var controls: some View {
+        ZStack {
+            LinearGradient(colors: [.black.opacity(0.55), .clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+                .allowsHitTesting(false)
+            VStack {
+                HStack(spacing: 14) {
+                    Spacer()
+                    icon("lock.fill") { locked = true; showControls = true; scheduleHide() }
+                    icon("arrow.left") { dismiss() }
+                }
+                Spacer()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(titleText).font(.title2.bold()).foregroundColor(.white)
+                    if let e = episodeText { Text(e).font(.subheadline).foregroundColor(.white.opacity(0.8)) }
+                    Slider(value: Binding(get: { model.time }, set: { model.seek(to: $0); scheduleHide() }), in: 0...max(model.duration, 1)).tint(.white)
+                    HStack(spacing: 18) {
+                        if model.nextEpisode != nil { icon("forward.end.fill") { playNext() } }
+                        icon("captions.bubble") { openPanel(.subs) }
+                        icon("speaker.wave.2") { model.refreshAudio(); openPanel(.audio) }
+                        icon("cloud") { openPanel(.sources) }
+                        if !model.episodes.isEmpty { icon("square.on.square") { epSeason = model.currentEpisode?.season ?? 1; openPanel(.episodes) } }
+                        Spacer()
+                        Text("\(timeString(model.time)) / \(timeString(model.duration))").font(.callout.monospacedDigit()).foregroundColor(.white)
+                    }
+                }
+            }
+            .padding(.horizontal, 44).padding(.vertical, 18)
+            HStack(spacing: 64) {
+                icon("gobackward.10", size: 34) { model.seek(to: max(0, model.time - 10)); scheduleHide() }
+                icon(model.paused ? "play.fill" : "pause.fill", size: 48) { model.togglePause(); scheduleHide() }
+                icon("goforward.10", size: 34) { model.seek(to: min(model.duration, model.time + 10)); scheduleHide() }
+            }
+        }
+    }
+
+    private var lockedOverlay: some View {
+        VStack {
+            HStack { Spacer(); icon("lock.open.fill") { locked = false; scheduleHide() } }.padding(.horizontal, 44).padding(.top, 18)
+            Spacer()
+        }
+    }
+
+    private var guideView: some View {
+        VStack { HStack {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(guide.indices, id: \.self) { i in
+                    HStack(spacing: 6) { Text(guide[i].0).bold().foregroundColor(.white); Text("· " + guide[i].1).foregroundColor(.white.opacity(0.65)) }.font(.subheadline)
+                }
+            }.padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(Color.white).frame(width: 3) }
+            Spacer()
+        }.padding(.horizontal, 44).padding(.top, 24); Spacer() }
+        .transition(.opacity).allowsHitTesting(false)
+    }
+
+    private var loadingView: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            AsyncImage(url: URL(string: (request.meta.background ?? request.meta.poster ?? "").hiRes)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                .ignoresSafeArea().opacity(0.35)
+            LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            VStack(spacing: 18) {
+                LogoView(meta: request.meta, maxWidth: 320, maxHeight: 130, font: .largeTitle.bold())
+                Text(model.switchingEpisode ? app.t("findingSources") : app.t("buildingPlayer")).font(.callout.weight(.semibold)).foregroundColor(.white.opacity(0.7))
+            }
+            VStack { HStack { Spacer(); icon("arrow.left") { dismiss() } }.padding(.horizontal, 44).padding(.top, 18); Spacer() }
+        }
+    }
+
+    private var failureView: some View {
+        VStack(spacing: 8) {
+            Text(app.t("playerFailed")).foregroundColor(.white).bold()
+            Text(failureDetail).font(.caption2).foregroundColor(.white.opacity(0.75)).multilineTextAlignment(.leading).textSelection(.enabled)
+            Button(app.t("back")) { dismiss() }.foregroundColor(Theme.light)
+        }.padding().background(.black.opacity(0.8)).cornerRadius(12)
+    }
+
+    // MARK: panels
+
+    @ViewBuilder private func panelView(_ p: Panel) -> some View {
+        ZStack(alignment: .trailing) {
+            Color.black.opacity(p == .subs ? 0.88 : 0.45).ignoresSafeArea().onTapGesture { panel = nil; scheduleHide() }
+            if p == .subs { subsPanel }
+            else {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(p == .sources ? app.t("streams") : p == .audio ? app.t("audio") : app.t("episodes")).font(.title3.bold()).foregroundColor(.white)
+                    if p == .episodes {
+                        Picker("", selection: $epSeason) {
+                            ForEach(Array(Set(model.episodes.compactMap { $0.season })).sorted(), id: \.self) { Text("\(app.t("season")) \($0)").tag($0) }
+                        }.pickerStyle(.menu).tint(.white)
+                    }
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            switch p {
+                            case .sources: ForEach(model.sources.filter { $0.playable }.prefix(60)) { sourceRow($0) }
+                            case .audio:
+                                if model.audio.isEmpty { Text(app.t("none")).foregroundColor(.white.opacity(0.6)) }
+                                ForEach(model.audio) { t in row(t.title, nil, t.selected) { model.selectAudio(t) } }
+                            case .episodes:
+                                ForEach(model.episodes.filter { $0.season == epSeason }) { v in
+                                    row("\(v.episode ?? 0). \(v.title ?? "")", nil, v.id == model.videoID) {
+                                        panel = nil
+                                        Task { await model.playEpisode(v, addons: app.addons, profile: app.current) }
+                                    }
+                                }
+                            default: EmptyView()
+                            }
+                        }
+                    }
+                }
+                .padding(20).frame(width: 340).frame(maxHeight: .infinity)
+                .background(.ultraThinMaterial).background(Color.black.opacity(0.4)).ignoresSafeArea()
+            }
+        }
+    }
+
+    private func row(_ title: String, _ sub: String?, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundColor(selected ? .black : .white).multilineTextAlignment(.leading)
+                    if let s = sub { Text(s).font(.caption).foregroundColor(selected ? .black.opacity(0.6) : .white.opacity(0.6)).lineLimit(2).multilineTextAlignment(.leading) }
+                }
+                Spacer()
+                if selected { Image(systemName: "checkmark").foregroundColor(.black) }
+            }
+            .padding(12).frame(maxWidth: .infinity).background(selected ? Color.white : Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private func sourceRow(_ s: StreamItem) -> some View {
+        let l = s.info.label
+        return row(s.addon + " · " + (l.isEmpty ? s.name : l), s.detail, s.url == model.currentURL) { model.switchTo(s); panel = nil; scheduleHide() }
+    }
+
+    private func langName(_ code: String) -> String { Langs.all.first { Langs.matches(code, $0.code) }?.name ?? code.uppercased() }
+
+    private var subsPanel: some View {
+        let groups = orderedGroups
+        let selLang = subLang.isEmpty ? (model.primary.map { langName($0.lang) } ?? groups.first?.0 ?? "") : subLang
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(app.t("subtitles")).font(.largeTitle.bold()).foregroundColor(.white)
+                Spacer()
+                icon("xmark") { panel = nil; scheduleHide() }
+            }
+            HStack(alignment: .top, spacing: 26) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(app.t("languages")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
+                    ScrollView { VStack(spacing: 8) {
+                        row(app.t("none"), nil, model.primary == nil) { model.userPickedSub = true; Task { await model.choose(primary: nil, secondary: model.secondary) } }
+                        ForEach(groups, id: \.0) { g in
+                            row("\(g.0)  (\(g.1.count))", nil, selLang == g.0) { subLang = g.0 }
+                        }
+                    } }
+                }.frame(width: 210)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(app.t("subtitles")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
+                    ScrollView { VStack(spacing: 8) {
+                        ForEach(groups.first { $0.0 == selLang }?.1 ?? []) { s in
+                            row(s.addon, "\(langName(s.lang)) · \(s.id)", model.primary == s) {
+                                model.userPickedSub = true; Task { await model.choose(primary: s, secondary: model.secondary) }
+                            }
+                        }
+                    } }
+                }.frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(app.t("style")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
+                    Text(app.t("subDelay")).foregroundColor(.white)
+                    HStack(spacing: 8) {
+                        stepper("minus") { model.subOffset = ((model.subOffset - 0.1) * 10).rounded() / 10 }
+                        Text(String(format: "%+.3fs", model.subOffset)).font(.callout.monospacedDigit()).foregroundColor(.white).frame(width: 90)
+                        stepper("plus") { model.subOffset = ((model.subOffset + 0.1) * 10).rounded() / 10 }
+                    }
+                    Button(app.t("reset")) { model.subOffset = 0 }.foregroundColor(.yellow)
+                    Text(app.t("subSize")).foregroundColor(.white)
+                    HStack(spacing: 8) {
+                        stepper("minus") { subSize = max(12, subSize - 2) }
+                        Text("\(Int(subSize))").font(.callout.monospacedDigit()).foregroundColor(.white).frame(width: 60)
+                        stepper("plus") { subSize = min(40, subSize + 2) }
+                    }
+                    Menu {
+                        Button(app.t("none")) { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: nil) } }
+                        ForEach(orderedSubs) { sub in
+                            Button { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: sub) } } label: { Text(subLabel(sub)) }
+                        }
+                    } label: {
+                        Text("\(app.t("secondSub")): \(model.secondary.map { langName($0.lang) } ?? app.t("none"))").font(.subheadline).foregroundColor(.white)
+                            .padding(10).background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                }.frame(width: 240)
+            }
+        }.padding(.horizontal, 44).padding(.vertical, 22)
+    }
+
+    private func stepper(_ sym: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: sym).foregroundColor(.white).frame(width: 44, height: 40).background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10)) }
+    }
+
+    // MARK: logic
+
+    private func toggleControls() {
+        showControls.toggle()
+        if showControls { scheduleHide() }
+    }
+
+    private func openPanel(_ p: Panel) { panel = p; hideTask?.cancel() }
+
+    private func scheduleHide() {
+        hideTask?.cancel()
+        hideTask = Task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if !Task.isCancelled, panel == nil, !model.paused { showControls = false }
+        }
+    }
+
+    private func playNext() {
+        guard let v = model.nextEpisode else { return }
+        Task { await model.playEpisode(v, addons: app.addons, profile: app.current) }
+    }
+
+    private func loadGuide() async {
+        let id = request.meta.imdbID
+        guard id.hasPrefix("tt"), let d = try? await Net.data("https://api.tiffara.com/titles/\(id)/parentsGuide", headers: ["Accept": "application/json"], timeout: 10),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let cats = o["parentsGuide"] as? [[String: Any]] else { return }
+        let names = ["SEXUAL_CONTENT": app.t("gNudity"), "VIOLENCE": app.t("gViolence"), "PROFANITY": app.t("gProfanity"),
+                     "ALCOHOL_DRUGS": app.t("gAlcohol"), "FRIGHTENING_INTENSE_SCENES": app.t("gFrightening")]
+        let order = ["severe": 0, "moderate": 1, "mild": 2]
+        let sev = [("severe", app.t("gSevere")), ("moderate", app.t("gModerate")), ("mild", app.t("gMild"))]
+        var out: [(Int, String, String)] = []
+        for c in cats {
+            guard let key = (c["category"] as? String)?.uppercased(), let name = names[key], let bd = c["severityBreakdowns"] as? [[String: Any]] else { continue }
+            let none = bd.first { ($0["severityLevel"] as? String)?.lowercased() == "none" }?["voteCount"] as? Int ?? 0
+            let dom = bd.filter { ($0["severityLevel"] as? String)?.lowercased() != "none" }.max { ($0["voteCount"] as? Int ?? 0) < ($1["voteCount"] as? Int ?? 0) }
+            guard let lv = (dom?["severityLevel"] as? String)?.lowercased(), (dom?["voteCount"] as? Int ?? 0) > none, let r = order[lv] else { continue }
+            out.append((r, name, sev.first { $0.0 == lv }?.1 ?? lv))
+        }
+        guide = out.sorted { $0.0 < $1.0 }.prefix(5).map { ($0.1, $0.2) }
+        if model.ready && !guide.isEmpty && !guideShown { flashGuide() }
+    }
+
+    private func flashGuide() {
+        guard !guideShown else { return }
+        guideShown = true
+        withAnimation { showGuide = true }
+        Task { try? await Task.sleep(nanoseconds: 7_000_000_000); withAnimation { showGuide = false } }
+    }
+
     private var failureDetail: String {
         let u = model.currentURL
         var l = ["\(u.host ?? "?") · .\(u.pathExtension.isEmpty ? "?" : u.pathExtension)"]
@@ -377,15 +666,8 @@ struct PlayerScreen: View {
     }
 
     private func timeString(_ s: Double) -> String {
-        guard s.isFinite, s >= 0 else { return "0:00" }
-        let t = Int(s); return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
-    }
-
-    private func syncButton(_ d: Double) -> some View {
-        Button { model.subOffset = ((model.subOffset + d) * 10).rounded() / 10 } label: {
-            Text(String(format: "%+.1f", d)).font(.footnote.bold()).padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Color.white.opacity(0.2)).foregroundColor(.white).cornerRadius(8)
-        }
+        guard s.isFinite, s >= 0 else { return "00:00" }
+        let t = Int(s); return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60) : String(format: "%02d:%02d", t / 60, t % 60)
     }
 
     private func cueText(_ s: String, size: CGFloat, color: Color) -> some View {
@@ -398,22 +680,19 @@ struct PlayerScreen: View {
         let p = app.current
         let pref = [p?.primarySub, p?.secondarySub].compactMap { $0 } + (p?.preferredSubs ?? [])
         func rank(_ s: SubItem) -> Int { pref.firstIndex { Langs.matches(s.lang, $0) } ?? 99 }
-        var list = model.subs.sorted { (rank($0), $0.lang) < (rank($1), $1.lang) }
+        var list = model.subs.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map { $0.element }
         if p?.onlyPreferredSubs == true { list = list.filter { rank($0) < 99 } }
-        return Array(list.prefix(80))
+        return list
     }
 
-    private func subLabel(_ s: SubItem) -> String {
-        "\(Langs.all.first { Langs.matches(s.lang, $0.code) }?.name ?? s.lang) · \(s.addon)"
+    private var orderedGroups: [(String, [SubItem])] {
+        var names: [String] = []
+        var map: [String: [SubItem]] = [:]
+        for s in orderedSubs { let n = langName(s.lang); if map[n] == nil { names.append(n) }; map[n, default: []].append(s) }
+        return names.map { ($0, map[$0] ?? []) }
     }
 
-    @ViewBuilder
-    private func subMenu(selected: SubItem?, pick: @escaping (SubItem?) -> Void) -> some View {
-        Button(app.t("none")) { pick(nil) }
-        ForEach(model.subs.prefix(60)) { s in
-            Button("\(Langs.all.first { Langs.matches(s.lang, $0.code) }?.name ?? s.lang) · \(s.addon)") { pick(s) }
-        }
-    }
+    private func subLabel(_ s: SubItem) -> String { "\(langName(s.lang)) · \(s.addon)" }
 }
 
 enum Orient {
@@ -422,3 +701,5 @@ enum Orient {
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
     }
 }
+
+struct AudioTrack: Identifiable { let id: String; let title: String; var selected: Bool }

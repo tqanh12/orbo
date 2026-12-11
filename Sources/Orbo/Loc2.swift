@@ -58,3 +58,22 @@ extension Strings {
         "secondSub": ["en": "Second subtitle", "vi": "Phụ đề thứ hai", "de": "Zweiter Untertitel"],
     ]
 }
+
+extension Strings {
+    static let extra3: [String: [String: String]] = [
+        "buildingPlayer": ["en": "Building player…", "vi": "Đang dựng player…", "de": "Player wird aufgebaut…"],
+        "audio": ["en": "Audio", "vi": "Âm thanh", "de": "Audio"],
+        "languages": ["en": "Languages", "vi": "Ngôn ngữ", "de": "Sprachen"],
+        "style": ["en": "Style", "vi": "Kiểu", "de": "Stil"],
+        "subDelay": ["en": "Subtitle delay", "vi": "Độ trễ phụ đề", "de": "Untertitelverzögerung"],
+        "subSize": ["en": "Subtitle size", "vi": "Cỡ phụ đề", "de": "Untertitelgröße"],
+        "gNudity": ["en": "Nudity", "vi": "Khỏa thân", "de": "Nacktheit"],
+        "gViolence": ["en": "Violence", "vi": "Bạo lực", "de": "Gewalt"],
+        "gProfanity": ["en": "Profanity", "vi": "Ngôn từ tục", "de": "Vulgärsprache"],
+        "gAlcohol": ["en": "Alcohol/Drugs", "vi": "Rượu/Ma túy", "de": "Alkohol/Drogen"],
+        "gFrightening": ["en": "Frightening", "vi": "Đáng sợ", "de": "Beängstigend"],
+        "gSevere": ["en": "Severe", "vi": "Nặng", "de": "Stark"],
+        "gModerate": ["en": "Moderate", "vi": "Vừa", "de": "Mittel"],
+        "gMild": ["en": "Mild", "vi": "Nhẹ", "de": "Leicht"],
+    ]
+}

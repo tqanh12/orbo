@@ -193,6 +193,6 @@ enum Strings {
     ]
 
     static func t(_ key: String, _ lang: String) -> String {
-        table[key]?[lang] ?? extra[key]?[lang] ?? extra2[key]?[lang] ?? table[key]?["en"] ?? extra[key]?["en"] ?? extra2[key]?["en"] ?? key
+        table[key]?[lang] ?? extra[key]?[lang] ?? extra2[key]?[lang] ?? extra3[key]?[lang] ?? table[key]?["en"] ?? extra[key]?["en"] ?? extra2[key]?["en"] ?? extra3[key]?["en"] ?? key
     }
 }
