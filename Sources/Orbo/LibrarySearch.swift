@@ -129,20 +129,16 @@ struct SearchView: View {
                 var hot: [Meta] = []
                 var byKey: [String: [Meta]] = [:]
                 let order = app.searchCats.filter { app.searchEnabled($0.key) }
-                func norm(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased() }
                 func publish() {
-                    // Round-robin over TMDB and every addon catalog (so movies and series both surface near the top),
-                    // then exact / prefix name matches first. No year sort: a 2016 series must not sink below new films.
-                    var lists: [[Meta]] = [hot] + order.map { byKey[$0.key] ?? [] }
+                    // Keep each addon's own ranking (Cinesense already ranks by relevance/popularity); interleave the catalogs by
+                    // position so movies and series both surface early. TMDB results come after the addons. No posterless entries.
+                    let lists: [[Meta]] = order.map { byKey[$0.key] ?? [] }
                     var merged: [Meta] = []
                     var i = 0
                     while lists.contains(where: { i < $0.count }) { for l in lists.indices where i < lists[l].count { merged.append(lists[l][i]) }; i += 1 }
-                    lists = []
-                    let q = norm(term)
-                    func score(_ m: Meta) -> Int { let n = norm(m.name); return n == q ? 0 : (n.hasPrefix(q) ? 1 : 2) }
+                    merged += hot
                     var seen = Set<String>()
-                    let uniq = merged.filter { seen.insert($0.id).inserted }
-                    results = uniq.enumerated().sorted { (score($0.element), $0.offset) < (score($1.element), $1.offset) }.map { $0.element }
+                    results = merged.filter { !($0.poster ?? "").isEmpty && seen.insert($0.id).inserted }
                 }
                 await withTaskGroup(of: (String, [Meta]).self) { g in
                     g.addTask { ("tmdb", await Tmdb.search(term, lang: lang)) }
