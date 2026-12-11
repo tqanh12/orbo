@@ -129,15 +129,20 @@ struct SearchView: View {
                 var hot: [Meta] = []
                 var byKey: [String: [Meta]] = [:]
                 let order = app.searchCats.filter { app.searchEnabled($0.key) }
+                func norm(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased() }
                 func publish() {
-                    var sid = Set<String>()
-                    let other = order.flatMap { byKey[$0.key] ?? [] }.filter { sid.insert($0.id).inserted }
+                    // Round-robin over TMDB and every addon catalog (so movies and series both surface near the top),
+                    // then exact / prefix name matches first. No year sort: a 2016 series must not sink below new films.
+                    var lists: [[Meta]] = [hot] + order.map { byKey[$0.key] ?? [] }
+                    var merged: [Meta] = []
+                    var i = 0
+                    while lists.contains(where: { i < $0.count }) { for l in lists.indices where i < lists[l].count { merged.append(lists[l][i]) }; i += 1 }
+                    lists = []
+                    let q = norm(term)
+                    func score(_ m: Meta) -> Int { let n = norm(m.name); return n == q ? 0 : (n.hasPrefix(q) ? 1 : 2) }
                     var seen = Set<String>()
-                    let rest = other.filter { !hot.contains($0) }.sorted { a, b in
-                        let ya = Int(a.yearText?.prefix(4) ?? "0") ?? 0, yb = Int(b.yearText?.prefix(4) ?? "0") ?? 0
-                        return ya > yb
-                    }
-                    results = (hot + rest).filter { seen.insert($0.id).inserted }
+                    let uniq = merged.filter { seen.insert($0.id).inserted }
+                    results = uniq.enumerated().sorted { (score($0.element), $0.offset) < (score($1.element), $1.offset) }.map { $0.element }
                 }
                 await withTaskGroup(of: (String, [Meta]).self) { g in
                     g.addTask { ("tmdb", await Tmdb.search(term, lang: lang)) }
