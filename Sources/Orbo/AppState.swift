@@ -9,6 +9,7 @@ final class AppState: ObservableObject {
     @Published var lastLang: String { didSet { UserDefaults.standard.set(lastLang, forKey: "lastLang") } }
     @Published var booting = true
     @Published var reloadTick = 0
+    @Published var pendingDownload: String?
 
     let backend: Backend = Config.supabaseURL.isEmpty ? LocalBackend() : SupabaseBackend()
     private let d = UserDefaults.standard
