@@ -88,7 +88,7 @@ struct DetailView: View {
                         if let r = meta.runtime { Text(r).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
                         if let r = meta.imdbRating { imdbBadge(r) }
                     }
-                    if let g = meta.genres, !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
+                    if let g = ((info?.genres.isEmpty == false ? info?.genres : nil) ?? meta.genres), !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
                     VStack(spacing: 8) {
                     Label(app.t("play"), systemImage: "play.fill").frame(maxWidth: .infinity).capsuleStyle(filled: true)
                         .contentShape(Capsule())

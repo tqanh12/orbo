@@ -158,6 +158,24 @@ final class AppState: ObservableObject {
         if let t = current?.cinesenseToken { Task { await Cinesense.saveLang(token: t, lang: code) } }
     }
 
+    /// Switching a profile's language: re-sync Cinesense, drop cached (old-language) responses and reload everything.
+    func changeLanguage(_ id: UUID, to code: String) {
+        edit(id) { $0.language = code }
+        if id == currentID { lastLang = code }
+        guard let p = profiles.first(where: { $0.id == id }) else { return }
+        Task {
+            if let t = p.cinesenseToken { await Cinesense.saveLang(token: t, lang: code) }
+            await ResponseCache.shared.clear()
+            if id == currentID { await refreshAddons() }
+            reloadTick += 1
+        }
+    }
+
+    func signInWithGoogle(idToken: String) async throws {
+        email = try await backend.signInWithIdToken(provider: "google", idToken: idToken)
+        await pull()
+    }
+
     func refreshAddons() async {
         guard var p = current else { return }
         var changed = false

@@ -17,7 +17,13 @@ jobs:
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
         run: |
+          if [ -n "$GOOGLE_IOS_CLIENT_ID" ]; then
+            sed -i '' "s|__GOOGLE_IOS_CLIENT_ID__|$GOOGLE_IOS_CLIENT_ID|" Sources/Orbo/Config.swift
+            REV="com.googleusercontent.apps.${GOOGLE_IOS_CLIENT_ID%.apps.googleusercontent.com}"
+            sed -i '' "s|orbo-google-placeholder|$REV|" project.yml
+          fi
           if [ -n "$TMDB_KEY" ]; then sed -i '' "s|__TMDB_KEY__|$TMDB_KEY|" Sources/Orbo/Config.swift; fi
           if [ -n "$SUPABASE_URL" ]; then sed -i '' "s|__SUPABASE_URL__|$SUPABASE_URL|" Sources/Orbo/Config.swift; fi
           if [ -n "$SUPABASE_ANON_KEY" ]; then sed -i '' "s|__SUPABASE_ANON_KEY__|$SUPABASE_ANON_KEY|" Sources/Orbo/Config.swift; fi

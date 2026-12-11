@@ -145,9 +145,7 @@ struct ProfileSettingsView: View {
         Section {
             TextField(app.t("name"), text: bind({ $0.name }, { $0.name = $1 }, fallback: ""))
             Picker(app.t("language"), selection: Binding(get: { prof.language }, set: { c in
-                app.edit(profileID) { $0.language = c }
-                if profileID == app.currentID { app.lastLang = c }
-                if let t = prof.cinesenseToken { Task { await Cinesense.saveLang(token: t, lang: c) } }
+                app.changeLanguage(profileID, to: c)
             })) { ForEach(Langs.all) { Text($0.name).tag($0.code) } }
         }
         Section(app.t("kidProfile")) {

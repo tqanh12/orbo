@@ -38,16 +38,36 @@ struct PosterCard: View {
 
 /// Title logo image (falls back to metahub's logo for IMDb ids, then to the plain text title).
 struct LogoView: View {
+    @EnvironmentObject var app: AppState
     let meta: Meta
     var maxWidth: CGFloat = 260
     var maxHeight: CGFloat = 90
     var font: Font = .system(size: 30, weight: .heavy)
+    @State private var tmdbLogo: String?
+    @State private var resolved = false
+
+    private var useTmdb: Bool { !Config.tmdbKey.isEmpty && meta.id.hasPrefix("tt") }
+    private var url: String? {
+        let metahub = meta.id.hasPrefix("tt") ? "https://images.metahub.space/logo/medium/\(meta.imdbID)/img" : nil
+        if useTmdb { return tmdbLogo ?? (resolved ? metahub : nil) }   // addon logos may be in any language, so TMDB decides
+        return (meta.logo?.isEmpty == false ? meta.logo : nil) ?? metahub
+    }
     var body: some View {
-        let url = (meta.logo?.isEmpty == false ? meta.logo : nil) ?? (meta.id.hasPrefix("tt") ? "https://images.metahub.space/logo/medium/\(meta.imdbID)/img" : nil)
-        AsyncImage(url: URL(string: url ?? "")) { phase in
-            if let img = phase.image { img.resizable().scaledToFit().frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading) }
-            else if phase.error != nil || url == nil { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
-            else { Color.clear.frame(width: 10, height: maxHeight) }
+        Group {
+            if let u = url {
+                AsyncImage(url: URL(string: u)) { phase in
+                    if let img = phase.image { img.resizable().scaledToFit().frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading) }
+                    else if phase.error != nil { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
+                    else { Color.clear.frame(width: 10, height: maxHeight) }
+                }
+            } else if useTmdb && !resolved { Color.clear.frame(width: 10, height: maxHeight) }
+            else { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
+        }
+        .task(id: meta.id + app.lang) {
+            guard useTmdb else { return }
+            resolved = false
+            tmdbLogo = await TmdbDetail.logo(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang)
+            resolved = true
         }
     }
 }

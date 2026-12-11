@@ -13,6 +13,8 @@ protocol Backend {
     /// Returns the email when signed in straight away, nil when an email confirmation is required.
     func signUp(email: String, password: String) async throws -> String?
     func resetPassword(email: String) async throws
+    /// Native Google sign-in: exchange the Google ID token for a Supabase session.
+    func signInWithIdToken(provider: String, idToken: String) async throws -> String
     /// Adopt tokens delivered by an email link (confirmation / recovery).
     func adopt(access: String, refresh: String?) async -> String?
     func updatePassword(access: String, newPassword: String) async throws
@@ -44,6 +46,7 @@ final class LocalBackend: Backend {
         return e
     }
     func resetPassword(email: String) async throws { throw AuthFailure.unavailable }
+    func signInWithIdToken(provider: String, idToken: String) async throws -> String { throw AuthFailure.unavailable }
     func adopt(access: String, refresh: String?) async -> String? { nil }
     func updatePassword(access: String, newPassword: String) async throws { throw AuthFailure.unavailable }
     func signOut() async { d.removeObject(forKey: "local.signedIn") }
@@ -120,6 +123,12 @@ final class SupabaseBackend: Backend {
         guard c < 300 else { throw failure(c, d) }
         if let e = apply(d) { return e.isEmpty ? email : e }
         return nil
+    }
+
+    func signInWithIdToken(provider: String, idToken: String) async throws -> String {
+        let (c, d) = try await call("POST", "/auth/v1/token?grant_type=id_token", body: ["provider": provider, "id_token": idToken], anonymous: true)
+        guard c == 200, let e = apply(d) else { throw failure(c, d) }
+        return e
     }
 
     func resetPassword(email: String) async throws {
