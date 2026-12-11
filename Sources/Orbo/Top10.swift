@@ -63,7 +63,7 @@ private struct OutlinedNumber: View {
     let n: Int
     let size: CGFloat
     var body: some View {
-        let t = Text("\(n)").font(.custom("SFProDisplay-Bold", size: n >= 10 ? size * 0.78 : size)).tracking(n >= 10 ? -size * 0.05 : 0).fixedSize()
+        let t = Text("\(n)").font(.custom("SFProDisplay-Bold", size: size)).tracking(n >= 10 ? -size * 0.09 : 0).fixedSize()
         ZStack {
             ForEach(Array([(-2, 0), (2, 0), (0, -2), (0, 2), (-1.5, -1.5), (1.5, 1.5), (-1.5, 1.5), (1.5, -1.5)].enumerated()), id: \.offset) { _, o in
                 t.foregroundColor(.white).offset(x: CGFloat(o.0), y: CGFloat(o.1))
@@ -98,7 +98,7 @@ struct Top10Row: View {
                     LazyHStack(alignment: .bottom, spacing: w * 0.1) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
                             NavigationLink(value: m) {
-                                HStack(alignment: .bottom, spacing: -w * 0.27) {
+                                HStack(alignment: .bottom, spacing: -w * (i >= 9 ? 0.52 : 0.27)) {
                                     OutlinedNumber(n: i + 1, size: size).frame(height: w * 1.5, alignment: .bottom).offset(y: size * 0.17)
                                     PosterCard(meta: m, width: w)
                                 }

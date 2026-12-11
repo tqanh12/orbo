@@ -55,6 +55,15 @@ final class PlayerModel: ObservableObject {
     @Published var useMPV = false
     @Published var paused = false
     @Published var errors: [String] = []
+    @Published var phase = ""
+    /// Zoom-to-fill (pinch or the button): crops the video to cover the screen.
+    @Published var fill = false { didSet { mpv.setFill(fill) } }
+    private let t0 = Date()
+    private func mark(_ s: String) {
+        let line = String(format: "%.1fs %@", Date().timeIntervalSince(t0), s)
+        phase = line
+        errors.append("⏱ " + line)
+    }
     @Published var videoID: String
     @Published var audio: [AudioTrack] = []
     @Published var switchingEpisode = false
@@ -102,7 +111,7 @@ final class PlayerModel: ObservableObject {
         }
         mpv.onTime = { [weak self] t in guard let self, self.useMPV else { return }; self.time = t; self.tick() }
         mpv.onDuration = { [weak self] d in self?.duration = d }
-        mpv.onStarted = { [weak self] in guard let self, self.useMPV else { return }; self.ready = true; self.startWatch?.cancel() }
+        mpv.onStarted = { [weak self] in guard let self, self.useMPV else { return }; self.ready = true; self.mpv.setFill(self.fill); self.mark("mpv: first frame"); self.startWatch?.cancel() }
         mpv.onFailed = { [weak self] m in guard let self, self.useMPV else { return }; self.note("mpv: \(m)"); self.handleFailure() }
         mpv.onPause = { [weak self] p in self?.paused = p }
         load(request.url, seek: request.start)
@@ -133,6 +142,7 @@ final class PlayerModel: ObservableObject {
 
     private func loadMPV(_ url: URL, seek: Double) {
         mpvTried.insert(url)
+        mark("mpv: opening")
         statusSub = nil
         player.pause(); player.replaceCurrentItem(with: nil)
         useMPV = true; ready = false; failed = false
@@ -154,6 +164,7 @@ final class PlayerModel: ObservableObject {
             pendingSniff = Task { [weak self] in
                 let kind = await ContainerSniff.kind(url, headers: self?.headers(for: url))
                 guard let self, !Task.isCancelled else { return }
+                self.mark("sniffed: \(kind)")
                 self.tried.insert(url)
                 if kind == "mkv" { self.loadMPV(url, seek: seek) } else { self.loadAV(url, seek: seek) }
             }
@@ -165,6 +176,7 @@ final class PlayerModel: ObservableObject {
     private var pendingSniff: Task<Void, Never>?
 
     private func loadAV(_ url: URL, seek: Double) {
+        mark("AVPlayer: opening")
         if useMPV { mpv.setPaused(true); useMPV = false }
         currentURL = url
         failed = false; ready = false
@@ -181,6 +193,7 @@ final class PlayerModel: ObservableObject {
                 self.handleFailure()
             }
             if s == .readyToPlay {
+                self.mark("AVPlayer: ready")
                 self.ready = true
                 self.startWatch?.cancel()
                 let d = item.duration.seconds
@@ -192,7 +205,7 @@ final class PlayerModel: ObservableObject {
         player.play()
         startWatch?.cancel()
         startWatch = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            try? await Task.sleep(nanoseconds: 7_000_000_000)
             if !Task.isCancelled, let me = self, !me.ready { me.note("timeout: no data / not started"); me.handleFailure(onlyIfNotReady: true) }
         }
     }
@@ -317,6 +330,7 @@ final class PlayerUIView: UIView {
 
 struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
+    var fill = false
     func makeUIView(context: Context) -> PlayerUIView {
         let v = PlayerUIView()
         v.backgroundColor = .black
@@ -324,7 +338,7 @@ struct PlayerLayerView: UIViewRepresentable {
         v.playerLayer.videoGravity = .resizeAspect
         return v
     }
-    func updateUIView(_ uiView: PlayerUIView, context: Context) {}
+    func updateUIView(_ uiView: PlayerUIView, context: Context) { uiView.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect }
 }
 
 /// Player UI modelled on Nuvio's: loading splash, content warnings, controls with side panels, 3-column subtitle picker, lock.
@@ -355,7 +369,7 @@ struct PlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if model.useMPV { MPVRepresentable(host: model.mpv).ignoresSafeArea() }
-            else { PlayerLayerView(player: model.player).ignoresSafeArea() }
+            else { PlayerLayerView(player: model.player, fill: model.fill).ignoresSafeArea() }
 
             // subtitles
             VStack(spacing: 4) {
@@ -367,6 +381,9 @@ struct PlayerScreen: View {
             .animation(.easeInOut(duration: 0.2), value: showControls)
 
             Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls() }
+                .gesture(MagnificationGesture().onEnded { v in
+                    if v > 1.08 { withAnimation { model.fill = true } } else if v < 0.92 { withAnimation { model.fill = false } }
+                })
                 .allowsHitTesting(panel == nil)
 
             if showGuide && !guide.isEmpty { guideView }
@@ -396,6 +413,7 @@ struct PlayerScreen: View {
             app.mutateCurrent { if v == 0 { $0.subOffsets.removeValue(forKey: vid) } else { $0.subOffsets[vid] = v } }
         }
         .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
             let meta = request.meta
             model.onProgress = { pos, dur in
                 app.record(meta: meta, videoID: model.videoID, position: pos, duration: dur)
@@ -404,6 +422,7 @@ struct PlayerScreen: View {
         }
         .task {
             if model.sources.isEmpty {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)   // don't compete with the stream that is being opened
                 let prefs = app.current?.stream ?? StreamPrefs()
                 let list = app.addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
                 let all = await AddonClient.collectStreams(list, type: request.meta.type, id: request.videoID, wait: 6)
@@ -412,6 +431,7 @@ struct PlayerScreen: View {
             }
         }
         .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
             model.stop()
             Task { await app.flushHistory() }
         }
@@ -449,6 +469,7 @@ struct PlayerScreen: View {
                         icon("captions.bubble") { openPanel(.subs) }
                         icon("speaker.wave.2") { model.refreshAudio(); openPanel(.audio) }
                         icon("cloud") { openPanel(.sources) }
+                        icon(model.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") { model.fill.toggle(); scheduleHide() }
                         if !model.episodes.isEmpty { icon("square.on.square") { epSeason = model.currentEpisode?.season ?? 1; openPanel(.episodes) } }
                         Spacer()
                         Text("\(timeString(model.time)) / \(timeString(model.duration))").font(.callout.monospacedDigit()).foregroundColor(.white)
@@ -484,17 +505,25 @@ struct PlayerScreen: View {
     }
 
     private var loadingView: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            AsyncImage(url: URL(string: (request.meta.background ?? request.meta.poster ?? "").hiRes)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
-                .ignoresSafeArea().opacity(0.35)
-            LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            VStack(spacing: 18) {
+        // Same safe-area layout as `controls`, so the back button sits exactly where it does during playback.
+        VStack {
+            HStack(spacing: 14) { Spacer(); Color.clear.frame(width: 44, height: 44); icon("arrow.left") { dismiss() } }
+            Spacer()
+            VStack(spacing: 14) {
                 LogoView(meta: request.meta, maxWidth: 320, maxHeight: 130, font: .largeTitle.bold())
                 Text(model.switchingEpisode ? app.t("findingSources") : model.useMPV ? app.t("openingStream") : app.t("buildingPlayer")).font(.callout.weight(.semibold)).foregroundColor(.white.opacity(0.7))
+                Text(model.phase).font(.caption2).foregroundColor(.white.opacity(0.4))
             }
-            VStack { HStack { Spacer(); icon("arrow.left") { dismiss() } }.padding(.trailing, 22).padding(.top, 14); Spacer() }
+            Spacer()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            ZStack {
+                Color.black
+                AsyncImage(url: URL(string: (request.meta.background ?? request.meta.poster ?? "").hiRes)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }.opacity(0.35)
+                LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
+            }.ignoresSafeArea()
+        )
     }
 
     private var failureView: some View {

@@ -144,6 +144,7 @@ final class MPVHostView: UIView {
     }
     func setAudio(_ id: String) { if let h = mpv { mpv_set_property_string(h, "aid", id) } }
 
+    func setFill(_ f: Bool) { if let h = mpv { mpv_set_property_string(h, "panscan", f ? "1.0" : "0.0") } }
     func setPaused(_ p: Bool) { if let h = mpv { mpv_set_property_string(h, "pause", p ? "yes" : "no") } }
     func seek(to s: Double) { run(["seek", String(s), "absolute"]) }
 

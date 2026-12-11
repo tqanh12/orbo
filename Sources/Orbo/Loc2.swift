@@ -47,6 +47,9 @@ extension Strings {
 
 extension Strings {
     static let extra2: [String: [String: String]] = [
+        "continueStyle": ["en": "Continue watching cards", "vi": "Kiểu thẻ Xem tiếp", "de": "Weiterschauen-Karten"],
+        "portraitCard": ["en": "Portrait", "vi": "Dọc", "de": "Hochkant"],
+        "landscapeCard": ["en": "Landscape", "vi": "Ngang", "de": "Quer"],
         "details": ["en": "Details", "vi": "Chi tiết", "de": "Details"],
         "removeRow": ["en": "Remove from row", "vi": "Xóa khỏi hàng này", "de": "Aus Zeile entfernen"],
         "dislike": ["en": "Not for me", "vi": "Không thích", "de": "Nicht für mich"],

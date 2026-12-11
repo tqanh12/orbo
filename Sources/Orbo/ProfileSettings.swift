@@ -435,6 +435,11 @@ struct HomeRowsView: View {
                     Text("S").tag(0.9); Text("M").tag(1.05); Text("L").tag(1.2); Text("XL").tag(1.4)
                 }.pickerStyle(.segmented)
             }
+            Section(app.t("continueStyle")) {
+                Picker(app.t("continueStyle"), selection: Binding(get: { prof?.continuePortrait ?? true }, set: { v in app.edit(profileID) { $0.continuePortrait = v } })) {
+                    Text(app.t("portraitCard")).tag(true); Text(app.t("landscapeCard")).tag(false)
+                }.pickerStyle(.segmented)
+            }
             Section(app.t("contentFilters")) {
                 Toggle(isOn: Binding(get: { prof?.onlyReleased ?? true }, set: { v in app.edit(profileID) { $0.onlyReleased = v }; syncFlags() })) {
                     VStack(alignment: .leading) { Text(app.t("onlyReleased")); Text(app.t("onlyReleasedDesc")).font(.caption).foregroundColor(.secondary) }

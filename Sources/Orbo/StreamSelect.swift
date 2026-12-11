@@ -87,11 +87,20 @@ actor StreamCollector {
     func snapshot() -> ([StreamItem], Int) { (items.sorted { $0.0 < $1.0 }.flatMap { $0.1 }, done) }
 }
 
+actor StreamMemo {
+    static let shared = StreamMemo()
+    private var m: [String: (Date, [StreamItem])] = [:]
+    func get(_ k: String) -> [StreamItem]? { if let e = m[k], Date().timeIntervalSince(e.0) < 600, !e.1.isEmpty { return e.1 }; return nil }
+    func set(_ k: String, _ v: [StreamItem]) { if !v.isEmpty { m[k] = (Date(), v) } }
+}
+
 extension AddonClient {
     /// Collect streams from the addons; returns after `wait` seconds if at least one stream is in, else keeps waiting (max 25s).
     static func collectStreams(_ addons: [Addon], type: String, id: String, wait: Double) async -> [StreamItem] {
         let list = addons.filter { $0.has("stream") }
         guard !list.isEmpty else { return [] }
+        let memoKey = list.map { $0.base }.joined(separator: ",") + "|" + type + "|" + id
+        if let hit = await StreamMemo.shared.get(memoKey) { return hit }   // prefetched on the detail page
         let col = StreamCollector()
         for (i, a) in list.enumerated() {
             Task { await col.add(i, await streams([a], type: type, id: id)) }
@@ -101,9 +110,7 @@ extension AddonClient {
             try? await Task.sleep(nanoseconds: 150_000_000)
             let (items, done) = await col.snapshot()
             let el = Date().timeIntervalSince(start)
-            if done == list.count { return items }
-            if el >= wait && !items.isEmpty { return items }
-            if el > 25 { return items }
+            if done == list.count || (el >= wait && !items.isEmpty) || el > 25 { await StreamMemo.shared.set(memoKey, items); return items }
         }
     }
 }

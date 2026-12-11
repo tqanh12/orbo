@@ -197,7 +197,7 @@ final class AppState: ObservableObject {
         Task { await flushHistory() }
     }
     func rememberLink(_ videoID: String, _ url: URL) {
-        guard current?.stream.reuseLast == true, url.isFileURL == false else { return }
+        guard url.isFileURL == false else { return }
         mutateCurrent { p in
             p.lastLinks[videoID] = url.absoluteString
             if p.lastLinks.count > 60, let k = p.lastLinks.keys.first { p.lastLinks.removeValue(forKey: k) }
@@ -248,8 +248,18 @@ final class AppState: ObservableObject {
         let cats = catalogRows
         let keys = Set(cats.map { $0.key })
         var rows = p.homeRows.filter { !$0.key.hasPrefix("cat:") || keys.contains($0.key) }
-                for c in cats where !rows.contains(where: { $0.key == c.key }) {
-            rows.append(HomeRow(key: c.key, on: true))
+        // Cinesense's own rank catalogs (Top 10 …) are off by default; Orbo draws its own Top 10 rows.
+        func isCineTop(_ c: (key: String, addon: Addon, cat: CatalogDef)) -> Bool {
+            guard c.addon.base.hasPrefix(Cinesense.base) else { return false }
+            let n = ((c.cat.name ?? "") + " " + c.cat.id).lowercased()
+            return n.contains("top") || n.contains("rank") || n.contains("xếp hạng")
+        }
+        for c in cats where !rows.contains(where: { $0.key == c.key }) {
+            rows.append(HomeRow(key: c.key, on: !isCineTop(c)))
+        }
+        if !d.bool(forKey: "cineTopOff1-\(p.id)") {   // one-time: switch the existing ones off too
+            for i in rows.indices { if let c = cats.first(where: { $0.key == rows[i].key }), isCineTop(c) { rows[i].on = false } }
+            if !cats.isEmpty { d.set(true, forKey: "cineTopOff1-\(p.id)") }
         }
         if rows != p.homeRows { mutateCurrent { $0.homeRows = rows } }
     }
