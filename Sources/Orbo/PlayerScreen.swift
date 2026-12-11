@@ -287,7 +287,10 @@ final class PlayerModel: ObservableObject {
         guard p.autoSubs else { subsOn = false; await choose(primary: nil, secondary: nil); return }
         // highest-priority language that has a subtitle (never an "unknown" one, never auto-bilingual)
         var first: SubItem?
-        for c in p.subPriority { if let s = all.first(where: { !Self.isUnknown($0) && Langs.matches($0.lang, c) }) { first = s; break } }
+        for c in p.subPriority {
+            if c == "unknown" { if let s = all.first(where: { Self.isUnknown($0) }) { first = s; break } }
+            else if let s = all.first(where: { !Self.isUnknown($0) && Langs.matches($0.lang, c) }) { first = s; break }
+        }
         subsOn = first != nil
         await choose(primary: first, secondary: nil)
     }
@@ -774,7 +777,10 @@ struct PlayerScreen: View {
     private var orderedSubs: [SubItem] {
         let pr = app.current
         let pref = pr?.subPriority ?? []
-        func rank(_ s: SubItem) -> Int { PlayerModel.isUnknown(s) ? -1 : (pref.firstIndex { Langs.matches(s.lang, $0) } ?? 99) }
+        func rank(_ s: SubItem) -> Int {
+            if PlayerModel.isUnknown(s) { return pref.firstIndex(of: "unknown") ?? -1 }
+            return pref.firstIndex { Langs.matches(s.lang, $0) } ?? 99
+        }
         var list = model.subs.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map { $0.element }
         if pr?.onlyPreferredSubs == true { list = list.filter { rank($0) < 99 } }
         return list

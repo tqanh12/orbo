@@ -274,7 +274,12 @@ final class AppState: ObservableObject {
     /// Searchable catalogs of enabled addons, in the profile's chosen order (new ones appended, on by default).
     var searchCats: [(key: String, addon: Addon, cat: CatalogDef)] {
         var out: [(String, Addon, CatalogDef)] = []
-        for a in addons { for c in a.catalogs where c.searchable { out.append((Self.catKey(a, c), a, c)) } }
+        let hasCine = addons.contains { !$0.builtin || $0.base.hasPrefix(Cinesense.base) }
+        for a in addons {
+            if a.base == Addon.cinemeta.base && hasCine { continue }   // built-in Cinemeta is hidden once the user's own addons exist
+            var seen = Set<String>()
+            for c in a.catalogs where c.searchable && seen.insert("\(c.type)|\(c.name ?? c.id)").inserted { out.append((Self.catKey(a, c), a, c)) }
+        }
         let stored = current?.searchRows ?? []
         let rank = Dictionary(uniqueKeysWithValues: stored.enumerated().map { ($1.key, $0) })
         return out.enumerated().sorted { (rank[$0.element.0] ?? 1000 + $0.offset) < (rank[$1.element.0] ?? 1000 + $1.offset) }.map { $0.element }
@@ -365,6 +370,14 @@ final class AppState: ObservableObject {
             p.pending.removeAll { $0.imdb == item.imdb && $0.favorite == nil }
             p.pending.append(item)
         }
+    }
+
+    /// "Sync now": queue the whole local history again and send it.
+    func resyncHistory() async {
+        mutateCurrent { p in
+            for h in p.history where !h.imdb.isEmpty && !p.pending.contains(where: { $0.imdb == h.imdb && $0.watchedAt == h.watchedAt }) { p.pending.append(h) }
+        }
+        await flushHistory()
     }
 
     func flushHistory() async {

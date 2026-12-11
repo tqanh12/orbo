@@ -61,7 +61,7 @@ struct ProfileSettingsView: View {
             .onChange(of: prof.kid) { _ in syncKid(prof) }
             .onChange(of: prof.kidMaxAge) { _ in syncKid(prof) }
             .sheet(item: Binding(get: { linkService.map { LinkID(id: $0) } }, set: { if $0 == nil { linkService = nil } })) { s in
-                NavigationStack { LinkServiceView(service: s.id, token: prof.cinesenseToken ?? "") }
+                NavigationStack { LinkServiceView(service: s.id, token: prof.cinesenseToken ?? "", profileID: profileID) }
             }
         }
     }
@@ -96,7 +96,7 @@ struct ProfileSettingsView: View {
                 }
             }
             Section {
-                NavigationLink { Form { trackingSection(prof) }.navigationTitle(app.t("tracking")) } label: {
+                NavigationLink { TrackingView(profileID: profileID) } label: {
                     SettingsRow(icon: "arrow.triangle.2.circlepath", title: app.t("tracking"), subtitle: app.t("trackingSub"))
                 }
             }
@@ -179,11 +179,12 @@ struct ProfileSettingsView: View {
     @ViewBuilder private func subtitlesSection(_ prof: Profile) -> some View {
         Section(app.t("subPriority")) {
             ForEach(Array(prof.subPriority.enumerated()), id: \.element) { i, c in
-                HStack { Text("\(i + 1)").foregroundColor(.secondary).frame(width: 22); Text(Langs.name(c)) }
+                HStack { Text("\(i + 1)").foregroundColor(.secondary).frame(width: 22); Text(c == "unknown" ? app.t("unknownStream") : Langs.name(c)) }
             }
             .onMove { from, to in app.edit(profileID) { var l = $0.subPriority; l.move(fromOffsets: from, toOffset: to); $0.preferredSubs = l } }
             .onDelete { idx in app.edit(profileID) { var l = $0.subPriority; l.remove(atOffsets: idx); $0.preferredSubs = l } }
             Menu(app.t("addLanguage")) {
+                if !prof.subPriority.contains("unknown") { Button(app.t("unknownStream")) { app.edit(profileID) { $0.preferredSubs = $0.subPriority + ["unknown"] } } }
                 ForEach(Langs.all.filter { l in !prof.subPriority.contains(l.code) }) { l in
                     Button(l.name) { app.edit(profileID) { $0.preferredSubs = $0.subPriority + [l.code] } }
                 }
@@ -299,17 +300,6 @@ struct ProfileSettingsView: View {
         }
     }
 
-    @ViewBuilder private func trackingSection(_ prof: Profile) -> some View {
-        Section {
-            if prof.cinesenseToken != nil {
-                Button(app.t("linkTrakt")) { linkService = "trakt" }
-                Button(app.t("linkSimkl")) { linkService = "simkl" }
-            } else {
-                Text(app.t("cinesenseMissing")).foregroundColor(.secondary)
-            }
-        } footer: { Text(app.t("trackingNote")) }
-    }
-
     @ViewBuilder private var notificationsSection: some View {
         Section {
             Toggle(app.t("notifyNew"), isOn: Binding(get: { UserDefaults.standard.object(forKey: "notifEnabled") as? Bool ?? true },
@@ -381,6 +371,7 @@ struct LinkServiceView: View {
     @Environment(\.dismiss) private var dismiss
     let service: String
     let token: String
+    var profileID: UUID? = nil
     @State private var status = ""
     @State private var url: URL?
     @State private var userCode = ""
@@ -431,7 +422,9 @@ struct LinkServiceView: View {
         return nil
     }
 
-    private func done(_ n: Int) { finished = true; status = "\(app.t("linked")) · \(n)" }
+    private func done(_ n: Int) {
+        if let id = profileID { app.edit(id) { if !$0.linkedServices.contains(service) { $0.linkedServices.append(service) } } }
+        finished = true; status = "\(app.t("linked")) · \(n)" }
 }
 
 struct HomeRowsView: View {
@@ -621,5 +614,69 @@ struct SearchRowsView: View {
     }
     private func save(_ cats: [(key: String, addon: Addon, cat: CatalogDef)], toggle key: String, _ v: Bool) {
         app.edit(profileID) { p in p.searchRows = cats.map { c in HomeRow(key: c.key, on: c.key == key ? v : (p.searchRows.first { $0.key == c.key }?.on ?? true)) } }
+    }
+}
+
+
+/// Nuvio-style tracking cards: Trakt / Simkl / MDBList.
+struct TrackingView: View {
+    @EnvironmentObject var app: AppState
+    let profileID: UUID
+    @State private var link: String?
+    @State private var syncing: String?
+    @State private var synced: String?
+    private struct LinkID: Identifiable { let id: String }
+    private var prof: Profile? { app.profiles.first { $0.id == profileID } }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if prof?.cinesenseToken == nil {
+                    Text(app.t("cinesenseMissing")).foregroundColor(.secondary)
+                } else {
+                    card("trakt", title: "trakt", colors: [Color(red: 0.55, green: 0.17, blue: 0.6), Color(red: 0.93, green: 0.12, blue: 0.2)], font: .system(size: 40, weight: .heavy, design: .rounded))
+                    card("simkl", title: "SIMKL", colors: [Color(white: 0.12), Color(white: 0.18)], font: .system(size: 36, weight: .black))
+                    card("mdblist", title: "MDBList", colors: [Color(red: 0.1, green: 0.3, blue: 0.55), Color(red: 0.12, green: 0.4, blue: 0.7)], font: .system(size: 26, weight: .bold))
+                }
+            }.padding()
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle(app.t("tracking"))
+        .sheet(item: Binding(get: { link.map { LinkID(id: $0) } }, set: { if $0 == nil { link = nil } })) { s in
+            NavigationStack { LinkServiceView(service: s.id, token: prof?.cinesenseToken ?? "", profileID: profileID) }
+        }
+    }
+
+    private func card(_ svc: String, title: String, colors: [Color], font: Font) -> some View {
+        let on = prof?.linkedServices.contains(svc) ?? false
+        let soon = svc == "mdblist"
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(font).foregroundColor(.white)
+            Text(soon ? app.t("notConnected") : (on ? app.t("connected") : app.t("notConnected"))).font(.subheadline).foregroundColor(.white.opacity(0.9))
+            Text(app.t(svc == "trakt" ? "traktDesc" : (svc == "simkl" ? "simklDesc" : "mdblistDesc"))).font(.footnote).foregroundColor(.white.opacity(0.8))
+            if soon {
+                Text(app.t("comingSoon")).font(.footnote.weight(.semibold)).foregroundColor(.white.opacity(0.7))
+            } else if on {
+                Button {
+                    syncing = svc
+                    Task { await app.resyncHistory(); syncing = nil; synced = svc }
+                } label: {
+                    HStack { if syncing == svc { ProgressView() } else { Image(systemName: "arrow.triangle.2.circlepath") }
+                        Text(synced == svc && syncing == nil ? app.t("synced") : app.t("syncNow")) }
+                        .font(.body.weight(.semibold)).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 13).background(Color.white, in: Capsule())
+                }
+                HStack {
+                    Button(app.t("relink")) { link = svc }
+                    Spacer()
+                    Button(app.t("disconnect")) { app.edit(profileID) { $0.linkedServices.removeAll { $0 == svc } } }
+                }.font(.subheadline.weight(.semibold)).foregroundColor(.white)
+            } else {
+                Button { link = svc } label: {
+                    Text(app.t("connect")).font(.body.weight(.semibold)).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 13).background(Color.white, in: Capsule())
+                }
+            }
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
     }
 }
