@@ -162,13 +162,13 @@ struct HomeTopBar: View {
         }
         .padding(.top, 6).padding(.bottom, 12)
         .animation(.easeInOut(duration: 0.25), value: scroll.showPills)
-        // Transparent over the hero, turning into frosted glass as the content scrolls under it.
+        // No glass: a black fade at the very top (the hero also darkens towards its top edge); once content scrolls under
+        // the bar the fade becomes denser so the title and pills stay readable.
         .background(
-            ZStack {
-                LinearGradient(colors: [Theme.bg.opacity(0.65), .clear], startPoint: .top, endPoint: .bottom).opacity(1 - barOpacity)
-                Rectangle().fill(.regularMaterial).opacity(barOpacity)
-                Theme.bg.opacity(0.35 * barOpacity)
-            }.ignoresSafeArea(edges: .top)
+            LinearGradient(stops: [.init(color: Theme.bg.opacity(0.85 + 0.15 * barOpacity), location: 0),
+                                   .init(color: Theme.bg.opacity(0.55 + 0.4 * barOpacity), location: 0.6),
+                                   .init(color: Theme.bg.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .padding(.bottom, -24).ignoresSafeArea(edges: .top)
         )
     }
 
@@ -205,11 +205,6 @@ struct HomeView: View {
                 let heroH = (geo.size.width > geo.size.height ? geo.size.height * 0.8 : geo.size.height * 0.78)
                 ZStack(alignment: .top) {
                     Theme.bg.ignoresSafeArea()
-                    if let hm = heroes.indices.contains(heroIndex) ? heroes[heroIndex] : heroes.first {   // overscroll area: blurred poster colours
-                        AsyncImage(url: URL(string: hm.bgURL ?? "")) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
-                            .frame(width: geo.size.width, height: geo.size.height * 0.5).clipped().blur(radius: 40).opacity(0.85)
-                            .frame(maxHeight: .infinity, alignment: .top).ignoresSafeArea()
-                    }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             heroPager(size: geo.size, height: heroH)
@@ -356,6 +351,7 @@ struct HeroView: View {
                     .frame(width: size.width, height: h).clipped()
             }
             LinearGradient(colors: [.clear, Theme.bg.opacity(0.65), Theme.bg], startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom)
+            LinearGradient(stops: [.init(color: Theme.bg, location: 0), .init(color: Theme.bg.opacity(0.6), location: 0.1), .init(color: .clear, location: 0.32)], startPoint: .top, endPoint: .bottom)
             if let m = meta {
                 NavigationLink(value: m) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 10) {
