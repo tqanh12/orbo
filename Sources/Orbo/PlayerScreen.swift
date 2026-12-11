@@ -56,6 +56,8 @@ final class PlayerModel: ObservableObject {
     @Published var paused = false
     @Published var errors: [String] = []
     @Published var phase = ""
+    @Published var subsOn = true
+    @Published var bilingual = false
     /// Zoom-to-fill (pinch or the button): crops the video to cover the screen.
     @Published var fill = false { didSet { mpv.setFill(fill) } }
     private let t0 = Date()
@@ -158,18 +160,8 @@ final class PlayerModel: ObservableObject {
         tried.insert(url)
         let ext = url.pathExtension.lowercased()
         if needsMPV(url) { loadMPV(url, seek: seek); return }
-        if !["mp4", "m4v", "mov", "m3u8"].contains(ext) {
-            // Unknown container (debrid links etc.): look at the first bytes instead of waiting for AVPlayer to fail.
-            tried.remove(url)
-            pendingSniff = Task { [weak self] in
-                let kind = await ContainerSniff.kind(url, headers: self?.headers(for: url))
-                guard let self, !Task.isCancelled else { return }
-                self.mark("sniffed: \(kind)")
-                self.tried.insert(url)
-                if kind == "mkv" { self.loadMPV(url, seek: seek) } else { self.loadAV(url, seek: seek) }
-            }
-            return
-        }
+        // Like Nuvio, everything that is not clearly MP4/MOV/HLS goes straight to mpv: no probing request, no AVPlayer timeout.
+        if !["mp4", "m4v", "mov", "m3u8"].contains(ext) { loadMPV(url, seek: seek); return }
         loadAV(url, seek: seek)
     }
 
@@ -282,18 +274,22 @@ final class PlayerModel: ObservableObject {
         if let o = obs { player.removeTimeObserver(o); obs = nil }
     }
 
+    /// Sub whose language is not a real language label (e.g. an addon's release name) – shown first, as "Unknown".
+    static func isUnknown(_ s: SubItem) -> Bool {
+        s.stream || s.lang.count > 8 || s.lang.contains { !$0.isLetter && $0 != "-" && $0 != "_" }
+    }
+
     func loadSubs(addons: [Addon], profile: Profile?, extra: [String: String] = [:]) async {
         let net = request.offline ? [] : await AddonClient.subtitles(addons, type: request.meta.type, id: videoID, extra: extra)
         let all = extraSubs.map { var x = $0; x.stream = true; return x } + net
         subs = all
-        guard let p = profile else { return }
-        func best(_ code: String?) -> SubItem? {
-            guard let c = code else { return nil }
-            return all.first { Langs.matches($0.lang, c) }
-        }
-        var first = best(p.primarySub)
-        if first == nil { for c in p.preferredSubs { if let s = best(c) { first = s; break } } }
-        await choose(primary: first, secondary: best(p.secondarySub).flatMap { $0 == first ? nil : $0 })
+        guard let p = profile, !userPickedSub else { return }
+        guard p.autoSubs else { subsOn = false; await choose(primary: nil, secondary: nil); return }
+        // highest-priority language that has a subtitle (never an "unknown" one, never auto-bilingual)
+        var first: SubItem?
+        for c in p.subPriority { if let s = all.first(where: { !Self.isUnknown($0) && Langs.matches($0.lang, c) }) { first = s; break } }
+        subsOn = first != nil
+        await choose(primary: first, secondary: nil)
     }
 
     func choose(primary p: SubItem?, secondary s: SubItem?) async {
@@ -359,6 +355,7 @@ struct PlayerScreen: View {
     @State private var subLang = ""
     @State private var epSeason = 1
     @AppStorage("subSize") private var subSize = 20.0
+    @AppStorage("subPos") private var subPos = 0.04
 
     init(request: PlayRequest) {
         self.request = request
@@ -377,7 +374,7 @@ struct PlayerScreen: View {
                 if let s = model.text(model.secondaryCues) { cueText(s, size: subSize * 0.8, color: .yellow) }
                 if let p = model.text(model.primaryCues) { cueText(p, size: subSize, color: .white) }
             }
-            .padding(.bottom, showControls && !locked ? 130 : 36).padding(.horizontal, 60).allowsHitTesting(false)
+            .padding(.bottom, max(showControls && !locked ? 130 : 0, 12 + subPos * (min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) - 120))).padding(.horizontal, 60).allowsHitTesting(false)
             .animation(.easeInOut(duration: 0.2), value: showControls)
 
             Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls() }
@@ -402,6 +399,10 @@ struct PlayerScreen: View {
         .task {
             model.subOffset = app.current?.subOffsets[model.videoID] ?? 0
             await model.loadSubs(addons: app.addons, profile: app.current)
+            // hash lookups read bytes from the stream link – wait until playback runs so they don't compete with startup
+            var waited = 0
+            while !model.ready && waited < 120 { try? await Task.sleep(nanoseconds: 500_000_000); waited += 1 }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
             await model.matchRelease(addons: app.addons, profile: app.current)
         }
         .task { await loadGuide() }
@@ -593,7 +594,44 @@ struct PlayerScreen: View {
     }
 
     private func langName(_ code: String) -> String { Langs.all.first { Langs.matches(code, $0.code) }?.name ?? code.uppercased() }
-    private func langName(_ s: SubItem) -> String { s.stream ? app.t("unknown") : langName(s.lang) }
+    private func langName(_ s: SubItem) -> String { PlayerModel.isUnknown(s) ? app.t("unknown") : langName(s.lang) }
+
+    private func pickSub(_ s: SubItem) {
+        model.userPickedSub = true
+        let pr = model.primary, se = model.secondary
+        var np = pr, ns = se
+        if !model.bilingual { np = (pr == s) ? nil : s; ns = nil }
+        else if pr == s { np = se; ns = nil }
+        else if se == s { ns = nil }
+        else if pr == nil { np = s }
+        else if se == nil { ns = s }
+        else { ns = s }
+        Task { await model.choose(primary: np, secondary: ns) }
+    }
+
+    private func subMark(_ s: SubItem) -> String? {
+        if model.primary == s { return model.bilingual ? "1" : "✓" }
+        if model.secondary == s { return "2" }
+        return nil
+    }
+
+    private func subRow(_ title: String, _ sub: String?, _ s: SubItem) -> some View {
+        let mark = subMark(s)
+        return Button { pickSub(s) } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundColor(mark != nil ? .black : .white).multilineTextAlignment(.leading)
+                    if let t = sub { Text(t).font(.caption).foregroundColor(mark != nil ? .black.opacity(0.6) : .white.opacity(0.6)).lineLimit(2).multilineTextAlignment(.leading) }
+                }
+                Spacer()
+                if let k = mark {
+                    if k == "✓" { Image(systemName: "checkmark").foregroundColor(.black) }
+                    else { Text(k).font(.headline.bold()).foregroundColor(.white).frame(width: 26, height: 26).background(Circle().fill(Color.black)) }
+                }
+            }
+            .padding(12).frame(maxWidth: .infinity).background(mark != nil ? Color.white : Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
 
     private var subsPanel: some View {
         let groups = orderedGroups
@@ -602,28 +640,35 @@ struct PlayerScreen: View {
             HStack {
                 Text(app.t("subtitles")).font(.largeTitle.bold()).foregroundColor(.white)
                 Spacer()
+                Toggle("", isOn: Binding(get: { model.subsOn }, set: { on in
+                    model.subsOn = on
+                    model.userPickedSub = true
+                    if !on { Task { await model.choose(primary: nil, secondary: nil) } }
+                    else if let f = orderedSubs.first(where: { !PlayerModel.isUnknown($0) }) ?? orderedSubs.first { Task { await model.choose(primary: f, secondary: nil) } }
+                })).labelsHidden().tint(Theme.accent).padding(.trailing, 14)
                 icon("xmark") { panel = nil; scheduleHide() }
             }
             HStack(alignment: .top, spacing: 26) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(app.t("languages")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
-                    ScrollView { VStack(spacing: 8) {
-                        row(app.t("none"), nil, model.primary == nil) { model.userPickedSub = true; Task { await model.choose(primary: nil, secondary: model.secondary) } }
-                        ForEach(groups, id: \.0) { g in
-                            row("\(g.0)  (\(g.1.count))", nil, selLang == g.0) { subLang = g.0 }
-                        }
-                    } }
-                }.frame(width: 210)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(app.t("subtitles")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
-                    ScrollView { VStack(spacing: 8) {
-                        ForEach(groups.first { $0.0 == selLang }?.1 ?? []) { s in
-                            row(s.addon, "\(langName(s)) · \(s.id)", model.primary == s) {
-                                model.userPickedSub = true; Task { await model.choose(primary: s, secondary: model.secondary) }
+                if model.subsOn {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(app.t("languages")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
+                        ScrollView { VStack(spacing: 8) {
+                            ForEach(groups, id: \.0) { g in
+                                row("\(g.0)  (\(g.1.count))", nil, selLang == g.0) { subLang = g.0 }
                             }
-                        }
-                    } }
-                }.frame(maxWidth: .infinity)
+                        } }
+                    }.frame(width: 210)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(app.t("subtitles")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
+                        ScrollView { VStack(spacing: 8) {
+                            ForEach(groups.first { $0.0 == selLang }?.1 ?? []) { s in
+                                subRow(s.addon, PlayerModel.isUnknown(s) ? "\(s.lang) · \(s.id)" : "\(langName(s)) · \(s.id)", s)
+                            }
+                        } }
+                    }.frame(maxWidth: .infinity)
+                } else {
+                    Text(app.t("subsOffNote")).font(.callout).foregroundColor(.white.opacity(0.6)).frame(maxWidth: .infinity, alignment: .leading)
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     Text(app.t("style")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
                     Text(app.t("subDelay")).foregroundColor(.white)
@@ -639,15 +684,16 @@ struct PlayerScreen: View {
                         Text("\(Int(subSize))").font(.callout.monospacedDigit()).foregroundColor(.white).frame(width: 60)
                         stepper("plus") { subSize = min(40, subSize + 2) }
                     }
-                    Menu {
-                        Button(app.t("none")) { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: nil) } }
-                        ForEach(orderedSubs) { sub in
-                            Button { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: sub) } } label: { Text(subLabel(sub)) }
-                        }
-                    } label: {
-                        Text("\(app.t("secondSub")): \(model.secondary.map { langName($0) } ?? app.t("none"))").font(.subheadline).foregroundColor(.white)
-                            .padding(10).background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    Text(app.t("subPosition")).foregroundColor(.white)
+                    HStack(spacing: 8) {
+                        stepper("arrow.down") { subPos = max(0, subPos - 0.05) }
+                        Text("\(Int(subPos * 100))%").font(.callout.monospacedDigit()).foregroundColor(.white).frame(width: 60)
+                        stepper("arrow.up") { subPos = min(1, subPos + 0.05) }
                     }
+                    Toggle(app.t("bilingual"), isOn: Binding(get: { model.bilingual }, set: { on in
+                        model.bilingual = on
+                        if !on, model.secondary != nil { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: nil) } }
+                    })).tint(Theme.accent).foregroundColor(.white).font(.subheadline)
                 }.frame(width: 240)
             }
         }.padding(.horizontal, 24).padding(.vertical, 12)
@@ -727,8 +773,8 @@ struct PlayerScreen: View {
     /// Unknown (addon-supplied) first, then the main / second language, then the rest; "only preferred" hides the rest.
     private var orderedSubs: [SubItem] {
         let pr = app.current
-        let pref = [pr?.primarySub, pr?.secondarySub].compactMap { $0 }
-        func rank(_ s: SubItem) -> Int { s.stream ? -1 : (pref.firstIndex { Langs.matches(s.lang, $0) } ?? 99) }
+        let pref = pr?.subPriority ?? []
+        func rank(_ s: SubItem) -> Int { PlayerModel.isUnknown(s) ? -1 : (pref.firstIndex { Langs.matches(s.lang, $0) } ?? 99) }
         var list = model.subs.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map { $0.element }
         if pr?.onlyPreferredSubs == true { list = list.filter { rank($0) < 99 } }
         return list

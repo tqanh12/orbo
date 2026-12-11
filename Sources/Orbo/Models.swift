@@ -187,6 +187,14 @@ struct HomeRow: Codable, Hashable, Identifiable {
     }
 }
 
+extension Profile {
+    /// Subtitle language priority, best first (older profiles fall back to their former main/second language).
+    var subPriority: [String] {
+        let l = preferredSubs.isEmpty ? [primarySub, secondarySub].compactMap { $0 } : preferredSubs
+        var seen = Set<String>(); return l.filter { seen.insert($0).inserted }
+    }
+}
+
 struct Profile: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
@@ -221,11 +229,12 @@ struct Profile: Codable, Identifiable, Hashable {
     var posterScale = 1.2
     var onlyPreferredSubs = false
     var continuePortrait = true
+    var autoSubs = true
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
         case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
-        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait
+        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs
     }
 
     init(from d: Decoder) throws {
@@ -261,6 +270,7 @@ struct Profile: Codable, Identifiable, Hashable {
         posterScale = (try? c.decode(Double.self, forKey: .posterScale)) ?? 1.2
         onlyPreferredSubs = (try? c.decode(Bool.self, forKey: .onlyPreferredSubs)) ?? false
         continuePortrait = (try? c.decode(Bool.self, forKey: .continuePortrait)) ?? true
+        autoSubs = (try? c.decode(Bool.self, forKey: .autoSubs)) ?? true
         let ver = (try? c.decode(Int.self, forKey: .homeRowsV)) ?? 1
         homeRows = ver < 3 ? HomeRow.defaults : HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
     }
@@ -270,6 +280,7 @@ struct Profile: Codable, Identifiable, Hashable {
         self.language = language
         self.primarySub = language
         self.secondarySub = language == "en" ? nil : "en"
+        self.preferredSubs = language == "en" ? ["en"] : [language, "en"]
         self.addons = [Addon.openSubtitles]
         self.avatar = Int.random(in: 0..<12)
     }
