@@ -38,8 +38,10 @@ enum Cinesense {
         _ = try? await Net.post("\(base)/api/\(token)/save", json: ["releasedOnly": releasedOnly, "streamableOnly": streamableOnly])
     }
 
-    static func saveLang(token: String, lang: String) async {
-        _ = try? await Net.post("\(base)/api/\(token)/save", json: ["lang": lang])
+    @discardableResult
+    static func saveLang(token: String, lang: String) async -> Bool {
+        guard let (code, _) = try? await Net.post("\(base)/api/\(token)/save", json: ["lang": lang]) else { return false }
+        return code == 200
     }
 
     static func postHistory(token: String, appKey: String, events: [HistItem]) async throws {

@@ -37,6 +37,8 @@ struct Meta: Decodable, Hashable, Identifiable {
     var genres: [String]?
     var cast: [String]?
     var videos: [Video]?
+    /// Set when the localized fields came from the Cinesense addon (it follows the profile language).
+    var fromCinesense = false
 
     enum K: String, CodingKey { case id, type, name, poster, background, logo, description, releaseInfo, imdbRating, runtime, year, genres, cast, videos }
 
@@ -74,6 +76,13 @@ struct Meta: Decodable, Hashable, Identifiable {
     func merged(with o: Meta) -> Meta {
         var m = self
         func empty(_ s: String?) -> Bool { s?.isEmpty ?? true }
+        if o.fromCinesense {   // Cinesense is localized to the profile language: its text and logo win
+            if !empty(o.logo) { m.logo = o.logo }
+            if !empty(o.description) { m.description = o.description }
+            if let g = o.genres, !g.isEmpty { m.genres = g }
+            if !o.name.isEmpty { m.name = o.name }
+            m.fromCinesense = true
+        }
         if empty(m.poster) { m.poster = o.poster }
         if empty(m.background) { m.background = o.background }
         if empty(m.logo) { m.logo = o.logo }

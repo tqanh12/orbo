@@ -46,7 +46,7 @@ struct LogoView: View {
     @State private var tmdbLogo: String?
     @State private var resolved = false
 
-    private var useTmdb: Bool { !Config.tmdbKey.isEmpty && meta.id.hasPrefix("tt") }
+    private var useTmdb: Bool { !Config.tmdbKey.isEmpty && meta.id.hasPrefix("tt") && !(meta.fromCinesense && !(meta.logo ?? "").isEmpty) }
     private var url: String? {
         let metahub = meta.id.hasPrefix("tt") ? "https://images.metahub.space/logo/medium/\(meta.imdbID)/img" : nil
         if useTmdb { return tmdbLogo ?? (resolved ? metahub : nil) }   // addon logos may be in any language, so TMDB decides

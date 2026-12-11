@@ -57,6 +57,8 @@ extension Strings {
         "autoSubsDesc": ["en": "Picks the highest-priority language that has a subtitle.", "vi": "Chọn ngôn ngữ ưu tiên cao nhất có phụ đề.", "de": "Wählt die Sprache mit der höchsten Priorität."],
         "subPriority": ["en": "Subtitle language priority", "vi": "Ngôn ngữ phụ đề ưu tiên (trên cùng = cao nhất)", "de": "Prioritäten der Untertitelsprachen"],
         "addLanguage": ["en": "Add language", "vi": "Thêm ngôn ngữ", "de": "Sprache hinzufügen"],
+        "applyingLanguage": ["en": "Applying language…", "vi": "Đang áp dụng ngôn ngữ…", "de": "Sprache wird angewendet…"],
+        "langSyncFailed": ["en": "Cinesense could not be updated – content may stay in the old language.", "vi": "Không cập nhật được Cinesense – nội dung có thể vẫn ở ngôn ngữ cũ.", "de": "Cinesense konnte nicht aktualisiert werden."],
         "details": ["en": "Details", "vi": "Chi tiết", "de": "Details"],
         "removeRow": ["en": "Remove from row", "vi": "Xóa khỏi hàng này", "de": "Aus Zeile entfernen"],
         "dislike": ["en": "Not for me", "vi": "Không thích", "de": "Nicht für mich"],

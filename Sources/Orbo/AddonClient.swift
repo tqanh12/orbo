@@ -85,7 +85,11 @@ enum AddonClient {
         return Addon(id: m.id, name: m.name ?? m.id, base: base, catalogs: cats, provides: res, builtin: builtin, disabled: nil, about: m.description)
     }
 
-    private static func getCached(_ url: String) async -> Data? {
+    /// Language the Cinesense addon should answer in (also keeps stale CDN/cache entries of another language apart).
+    static var cineLang = "en"
+
+    private static func getCached(_ raw: String) async -> Data? {
+        let url = raw.hasPrefix(Cinesense.base) ? raw + (raw.contains("?") ? "&" : "?") + "lang=" + cineLang : raw
         if let d = await ResponseCache.shared.get(url) { return d }
         guard let d = try? await Net.data(url) else { return await ResponseCache.shared.stale(url) }
         await ResponseCache.shared.set(url, d)
@@ -118,7 +122,8 @@ enum AddonClient {
             for await (i, m) in g { out[i] = m }
             return out
         }
-        let found = results.compactMap { $0 }
+        var found: [Meta] = []
+        for (i, r) in results.enumerated() { if var x = r { x.fromCinesense = list[i].base.hasPrefix(Cinesense.base); found.append(x) } }
         guard var m = found.first else { return nil }
         for o in found.dropFirst() { m = m.merged(with: o) }
         return m
