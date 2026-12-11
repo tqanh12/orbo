@@ -195,9 +195,17 @@ struct DetailView: View {
         // Episodes TMDB knows but the addons don't (e.g. a season that just started) are added; addon entries win on conflicts.
         if meta.isSeries, let extra = info?.extraVideos, !extra.isEmpty {
             var vids = meta.videos ?? []
-            let have = Set(vids.map { "\($0.season ?? -1)x\($0.episode ?? -1)" })
-            for v in extra where !have.contains("\(v.season ?? -1)x\(v.episode ?? -1)") { vids.append(v) }
-            if vids.count != (meta.videos?.count ?? 0) { meta.videos = vids }
+            var index: [String: Int] = [:]
+            for (i, v) in vids.enumerated() { index["\(v.season ?? -1)x\(v.episode ?? -1)"] = i }
+            for v in extra {
+                let key = "\(v.season ?? -1)x\(v.episode ?? -1)"
+                if let i = index[key] {
+                    // same episode known to both: take the earlier air date (an addon may carry a wrong / placeholder future date)
+                    if let t = v.released, t.count >= 10, (vids[i].released ?? "9999").prefix(10) > t.prefix(10) { vids[i].released = t }
+                    if vids[i].title == nil || vids[i].title?.isEmpty == true { vids[i].title = v.title }
+                } else { vids.append(v); index[key] = vids.count - 1 }
+            }
+            meta.videos = vids
         }
     }
 
