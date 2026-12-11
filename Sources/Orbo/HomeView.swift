@@ -69,6 +69,46 @@ final class ScrollState: ObservableObject {
     }
 }
 
+/// A "↓" arrow that bends into the circular reload arrow as `t` goes 0 → 1. Built by integrating a path of fixed length
+/// with growing curvature, then centred on its own bounding box so it stays concentric with the circle it sits in.
+struct MorphArrow: Shape {
+    var t: CGFloat
+    var animatableData: CGFloat { get { t } set { t = newValue } }
+    func path(in rect: CGRect) -> Path {
+        let t = min(1, max(0, t))
+        let length = 0.62 + 0.40 * t                    // unit-box lengths
+        let sweep = 4.75 * t                            // total turning (rad), ~272° at t = 1
+        var pts: [CGPoint] = []
+        let n = 48
+        var p = CGPoint.zero
+        var phi = CGFloat.pi / 2                        // start heading: down
+        let ds = length / CGFloat(n)
+        let dphi = sweep / CGFloat(n)
+        pts.append(p)
+        for _ in 0..<n {
+            phi += dphi / 2
+            p = CGPoint(x: p.x + cos(phi) * ds, y: p.y + sin(phi) * ds)
+            phi += dphi / 2
+            pts.append(p)
+        }
+        // arrow head at the end, along the final heading
+        let head: CGFloat = 0.17
+        let h1 = CGPoint(x: p.x + cos(phi + 2.45) * head, y: p.y + sin(phi + 2.45) * head)
+        let h2 = CGPoint(x: p.x + cos(phi - 2.45) * head, y: p.y + sin(phi - 2.45) * head)
+        let all = pts + [h1, h2]
+        let minX = all.map { $0.x }.min()!, maxX = all.map { $0.x }.max()!
+        let minY = all.map { $0.y }.min()!, maxY = all.map { $0.y }.max()!
+        let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
+        let k = min(rect.width, rect.height)
+        func map(_ q: CGPoint) -> CGPoint { CGPoint(x: rect.midX + (q.x - cx) * k, y: rect.midY + (q.y - cy) * k) }
+        var path = Path()
+        path.move(to: map(pts[0]))
+        for q in pts.dropFirst() { path.addLine(to: map(q)) }
+        path.move(to: map(h1)); path.addLine(to: map(p)); path.addLine(to: map(h2))
+        return path
+    }
+}
+
 struct PullIndicator: View {
     @ObservedObject var scroll: ScrollState
     let top: CGFloat   // y of the bottom edge of the header bar
@@ -76,22 +116,27 @@ struct PullIndicator: View {
     var body: some View {
         let t = min(1, scroll.pull / ScrollState.threshold)
         let show = scroll.pull > 4 || scroll.refreshing
-        Image(systemName: "arrow.clockwise")
-            .font(.system(size: 17, weight: .bold)).foregroundColor(.white)
-            .frame(width: 40, height: 40)
-            .background(Circle().fill(.ultraThinMaterial))
-            .overlay(Circle().stroke(Color.white.opacity(0.25)))
-            .rotationEffect(.degrees(scroll.refreshing ? (spin ? 360 : 0) : Double(t) * 270))
-            .scaleEffect(0.6 + 0.4 * (scroll.refreshing ? 1 : t))
-            .opacity(show ? (scroll.refreshing ? 1 : Double(t)) : 0)
-            // emerges from the header bar and travels down with the finger
-            .offset(y: top - 30 + (scroll.refreshing ? 62 : t * 62))
-            .animation(.easeOut(duration: 0.18), value: scroll.refreshing)
-            .onChange(of: scroll.refreshing) { r in
-                if r { spin = false; withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { spin = true } }
-                else { withAnimation(.none) { spin = false } }
-            }
-            .allowsHitTesting(false)
+        let prog: CGFloat = scroll.refreshing ? 1 : t
+        ZStack {
+            Circle().fill(.ultraThinMaterial)
+            Circle().stroke(Color.white.opacity(0.25))
+            MorphArrow(t: prog)
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                .frame(width: 22, height: 22)
+                .rotationEffect(.degrees(scroll.refreshing ? (spin ? 360 : 0) : 0))
+                .offset(y: scroll.refreshing ? 0 : -(1 - t) * 34)   // enters from above, outside the circle
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(Circle())
+        .opacity(show ? 1 : 0)
+        // emerges from the header bar and travels down with the finger
+        .offset(y: top - 30 + (scroll.refreshing ? 62 : t * 62))
+        .animation(.easeOut(duration: 0.18), value: scroll.refreshing)
+        .onChange(of: scroll.refreshing) { r in
+            if r { spin = false; withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { spin = true } }
+            else { withAnimation(.none) { spin = false } }
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -384,32 +429,50 @@ struct ContinueRow: View {
 }
 
 /// Netflix-style: portrait poster with a big play button and title logo, progress bar under it, then (i) | (…).
+/// Tapping the card plays straight away with the source last used (else the best-ranked one).
 struct ContinueCard: View {
     @EnvironmentObject var app: AppState
     let h: HistItem
     @State private var sheet = false
     @State private var goDetail = false
+    @State private var play: PlayRequest?
+    @State private var resolving = false
+
+    private var bar: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Color.white.opacity(0.25))
+                Rectangle().fill(LinearGradient(colors: [Theme.accent, Color(hex: 0x8A4DFF)], startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width * h.progress)
+            }
+        }.frame(height: 3)
+    }
 
     var body: some View {
         let m = Meta(id: h.imdb, type: h.type, name: h.name, poster: h.poster)
-        let w = 100 * (app.current?.posterScale ?? 1.2)
+        let portrait = app.current?.continuePortrait ?? true
+        let w: CGFloat = portrait ? 100 * (app.current?.posterScale ?? 1.2) : 200
         VStack(spacing: 0) {
-            NavigationLink(value: m) {
+            Button { launch(m) } label: {
                 ZStack(alignment: .bottom) {
-                    PosterCard(meta: m, width: w)
-                    LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: UnitPoint(x: 0.5, y: 0.5), endPoint: .bottom)
-                    Image(systemName: "play.fill").font(.system(size: 20)).foregroundColor(.white)
-                        .frame(width: 46, height: 46).background(Circle().fill(Color.black.opacity(0.45))).overlay(Circle().stroke(Color.white, lineWidth: 1.5))
-                        .frame(maxHeight: .infinity)
-                    LogoView(meta: m, maxWidth: w * 0.7, maxHeight: 28, font: .system(size: 12, weight: .heavy)).padding(.bottom, 8)
+                    if portrait {
+                        PosterCard(meta: m, width: w)
+                        LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: UnitPoint(x: 0.5, y: 0.5), endPoint: .bottom)
+                        LogoView(meta: m, maxWidth: w * 0.7, maxHeight: 28, font: .system(size: 12, weight: .heavy)).padding(.bottom, 8)
+                    } else {
+                        Theme.surface
+                        FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.4)
+                        LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                    }
+                    Group {
+                        if resolving { ProgressView().tint(.white) }
+                        else { Image(systemName: "play.fill").font(.system(size: 20)).foregroundColor(.white) }
+                    }
+                    .frame(width: 46, height: 46).background(Circle().fill(Color.black.opacity(0.45))).overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                    .frame(maxHeight: .infinity)
                 }
-                .frame(width: w, height: w * 1.5).clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(width: w, height: portrait ? w * 1.5 : w * 9 / 16).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
             }.buttonStyle(.plain)
-            ZStack(alignment: .leading) {
-                Rectangle().fill(Color.white.opacity(0.25))
-                Rectangle().fill(LinearGradient(colors: [Theme.accent, Color(hex: 0x8A4DFF)], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: w * h.progress)
-            }.frame(width: w, height: 3)
+            bar.frame(width: w)
             HStack(spacing: 0) {
                 NavigationLink(value: m) { Image(systemName: "info.circle").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
                 Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 20)
@@ -419,6 +482,33 @@ struct ContinueCard: View {
         }
         .background(NavigationLink(destination: DetailView(meta: m), isActive: $goDetail) { EmptyView() }.opacity(0))
         .sheet(isPresented: $sheet) { optionsSheet(m).presentationDetents([.height(400)]) }
+        .fullScreenCover(item: $play) { PlayerScreen(request: $0) }
+    }
+
+    /// Resume with the link used last time (else rank the addons' streams), keeping the saved position.
+    private func launch(_ base: Meta) {
+        guard !resolving else { return }
+        resolving = true
+        Task {
+            defer { resolving = false }
+            var meta = base
+            let addons = app.addons
+            async let full = AddonClient.meta(addons, type: base.type, id: base.imdbID)   // episodes list for next-episode / panels
+            let vid = h.videoID
+            let start = h.progress < 0.95 ? h.position : 0
+            if let f = await full { meta = meta.merged(with: f) }
+            if let link = app.current?.lastLinks[vid], let u = URL(string: link) {
+                play = PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: [], fallback: true)
+                return
+            }
+            let prefs = app.current?.stream ?? StreamPrefs()
+            let list = addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
+            let all = await AddonClient.collectStreams(list, type: base.type, id: vid, wait: prefs.timeout)
+            let ranked = StreamPicker.order(all, prefs)
+            if let first = ranked.first, let u = first.url {
+                play = PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs, chosen: first)
+            } else { goDetail = true }
+        }
     }
 
     private func optionsSheet(_ m: Meta) -> some View {

@@ -141,6 +141,11 @@ struct DetailView: View {
             }
             if let full = await AddonClient.meta(app.addons, type: meta.type, id: meta.imdbID) { meta = meta.merged(with: full) }
             if let s = seasons.first, !seasons.contains(season) { season = s }
+            // warm the stream lists so Play is instant (movie / the episode that would start)
+            let warmID = meta.isSeries ? firstEpisode() : meta.id
+            let wp = app.current?.stream ?? StreamPrefs()
+            let warmAddons = app.addons.filter { wp.allowedAddons.isEmpty || wp.allowedAddons.contains($0.id) }, warmType = meta.type
+            Task.detached(priority: .utility) { _ = await AddonClient.collectStreams(warmAddons, type: warmType, id: warmID, wait: 20) }
             if app.pendingDownload == meta.id {
                 app.pendingDownload = nil
                 startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, download: true)

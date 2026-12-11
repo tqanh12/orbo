@@ -220,11 +220,12 @@ struct Profile: Codable, Identifiable, Hashable {
     var libSort = "added"
     var posterScale = 1.2
     var onlyPreferredSubs = false
+    var continuePortrait = true
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
         case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
-        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs
+        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait
     }
 
     init(from d: Decoder) throws {
@@ -259,6 +260,7 @@ struct Profile: Codable, Identifiable, Hashable {
         libSort = (try? c.decode(String.self, forKey: .libSort)) ?? "added"
         posterScale = (try? c.decode(Double.self, forKey: .posterScale)) ?? 1.2
         onlyPreferredSubs = (try? c.decode(Bool.self, forKey: .onlyPreferredSubs)) ?? false
+        continuePortrait = (try? c.decode(Bool.self, forKey: .continuePortrait)) ?? true
         let ver = (try? c.decode(Int.self, forKey: .homeRowsV)) ?? 1
         homeRows = ver < 3 ? HomeRow.defaults : HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
     }
