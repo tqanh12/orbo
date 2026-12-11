@@ -1,10 +1,5 @@
 import SwiftUI
 
-private struct ScrollKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 struct CapsuleButtonStyle: ViewModifier {
     var filled = false
     func body(content: Content) -> some View {
@@ -15,13 +10,135 @@ struct CapsuleButtonStyle: ViewModifier {
 }
 extension View { func capsuleStyle(filled: Bool = false) -> some View { modifier(CapsuleButtonStyle(filled: filled)) } }
 
+/// Reads the enclosing UIScrollView's offset (reliable on iOS 16+, unlike preference-key tricks).
+struct ScrollObserver: UIViewRepresentable {
+    let onUpdate: (CGFloat, Bool) -> Void
+    func makeUIView(context: Context) -> ObserverView { let v = ObserverView(); v.onUpdate = onUpdate; return v }
+    func updateUIView(_ v: ObserverView, context: Context) { v.onUpdate = onUpdate }
+    final class ObserverView: UIView {
+        var onUpdate: ((CGFloat, Bool) -> Void)?
+        private var obs: NSKeyValueObservation?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { obs = nil; return }
+            var v: UIView? = superview
+            while let s = v, !(s is UIScrollView) { v = s.superview }
+            guard let sv = v as? UIScrollView else { return }
+            obs = sv.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
+                let y = s.contentOffset.y + s.adjustedContentInset.top
+                let tracking = s.isTracking
+                DispatchQueue.main.async { self?.onUpdate?(y, tracking) }
+            }
+        }
+    }
+}
+
+/// Scroll position, header state and pull-to-refresh. Only the header/indicator observe it, so rows are not re-rendered per frame.
+@MainActor
+final class ScrollState: ObservableObject {
+    @Published var y: CGFloat = 0
+    @Published var showPills = true
+    @Published var pull: CGFloat = 0
+    @Published var refreshing = false
+    var onRefresh: (() async -> Void)?
+    static let threshold: CGFloat = 80
+    private var lastY: CGFloat = 0
+    private var wasTracking = false
+    private var past = false
+
+    func update(_ ny: CGFloat, _ tracking: Bool) {
+        let delta = ny - lastY
+        lastY = ny
+        if ny <= 10 { if !showPills { showPills = true } }
+        else if delta > 6, showPills { showPills = false }
+        else if delta < -6, !showPills { showPills = true }
+        if abs(ny - y) > 0.5 { y = ny }
+        let over = max(0, -ny)
+        if abs(over - pull) > 0.5 { pull = over }
+        if tracking { wasTracking = true; past = over >= Self.threshold }
+        else if wasTracking {
+            wasTracking = false
+            if past && !refreshing { start() }
+            past = false
+        }
+    }
+
+    private func start() {
+        refreshing = true
+        Task { await onRefresh?(); refreshing = false }
+    }
+}
+
+struct PullIndicator: View {
+    @ObservedObject var scroll: ScrollState
+    var body: some View {
+        let show = scroll.pull > 6 || scroll.refreshing
+        ZStack {
+            Circle().fill(.ultraThinMaterial).frame(width: 38, height: 38)
+            if scroll.refreshing || scroll.pull >= ScrollState.threshold { ProgressView().tint(.white) }
+            else { Image(systemName: "arrow.down").font(.system(size: 16, weight: .semibold)).foregroundColor(.white) }
+        }
+        .opacity(show ? min(1, Double(scroll.pull) / 40 + (scroll.refreshing ? 1 : 0)) : 0)
+        .offset(y: scroll.refreshing ? 62 : min(scroll.pull, ScrollState.threshold) * 0.8 + 6)
+        .animation(.easeOut(duration: 0.15), value: scroll.refreshing)
+        .allowsHitTesting(false)
+    }
+}
+
+struct HomeTopBar: View {
+    @EnvironmentObject var app: AppState
+    @ObservedObject var scroll: ScrollState
+    @Binding var filter: String?
+    let onDownloads: () -> Void
+    let onNotifs: () -> Void
+
+    private var barOpacity: Double { min(1, max(0, Double(scroll.y) / 120)) }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 18) {
+                Text("ORBO").font(.system(size: 22, weight: .ultraLight)).tracking(4).foregroundColor(Theme.text)
+                Spacer()
+                Button(action: onDownloads) { Image(systemName: "arrow.down.to.line") }
+                Button(action: onNotifs) { Image(systemName: "bell") }
+            }.foregroundColor(.white).padding(.horizontal)
+            if scroll.showPills {
+                HStack(spacing: 8) {
+                    pill(app.t("series"), "series")
+                    pill(app.t("films"), "movie")
+                    Spacer()
+                }.padding(.horizontal)
+                .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .topLeading)).combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.top, 6).padding(.bottom, 12)
+        .animation(.easeInOut(duration: 0.25), value: scroll.showPills)
+        // Transparent over the hero, turning into frosted glass as the content scrolls under it.
+        .background(
+            ZStack {
+                LinearGradient(colors: [Theme.bg.opacity(0.65), .clear], startPoint: .top, endPoint: .bottom).opacity(1 - barOpacity)
+                Rectangle().fill(.regularMaterial).opacity(barOpacity)
+                Theme.bg.opacity(0.35 * barOpacity)
+            }.ignoresSafeArea(edges: .top)
+        )
+    }
+
+    private func pill(_ title: String, _ type: String) -> some View {
+        Button { filter = filter == type ? nil : type } label: {
+            Text(title).font(.footnote.weight(.medium)).foregroundColor(.white)
+                .padding(.horizontal, 16).padding(.vertical, 7)
+                .background(filter == type ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.35)))
+        }
+    }
+}
+
 struct HomeView: View {
     @EnvironmentObject var app: AppState
-    @State private var showPills = true
-    @State private var offsetY: CGFloat = 0
-    @State private var lastY: CGFloat = 0
+    @StateObject private var scroll = ScrollState()
     @State private var filter: String?
-    @State private var hero: Meta?
+    @State private var heroes: [Meta] = []
+    @State private var heroIndex = 0
     @State private var showDownloads = false
     @State private var showNotifs = false
 
@@ -30,42 +147,32 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             GeometryReader { geo in
+                let heroH = (geo.size.width > geo.size.height ? geo.size.height * 0.8 : geo.size.height * 0.78)
                 ZStack(alignment: .top) {
                     Theme.bg.ignoresSafeArea()
-                    if let hm = hero {   // visible when overscrolling at the top: blurred poster colours instead of black
+                    if let hm = heroes.indices.contains(heroIndex) ? heroes[heroIndex] : heroes.first {   // overscroll area: blurred poster colours
                         AsyncImage(url: URL(string: hm.bgURL ?? "")) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
                             .frame(width: geo.size.width, height: geo.size.height * 0.5).clipped().blur(radius: 40).opacity(0.85)
                             .frame(maxHeight: .infinity, alignment: .top).ignoresSafeArea()
                     }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            Color.clear.frame(height: 0).background(GeometryReader { g in
-                                Color.clear.preference(key: ScrollKey.self, value: g.frame(in: .global).minY)
-                            })
-                            HeroView(meta: hero, size: geo.size)
+                            heroPager(size: geo.size, height: heroH)
                             VStack(alignment: .leading, spacing: 0) {
-                                ForEach(rowKeys, id: \.self) { k in homeRow(k) }
-                            }.padding(.top, 8)
-                            Text("rows \(rowKeys.count) · catalogs \(app.catalogRows.count) · addons \(app.addons.count) · v\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")")
-                                .font(.system(size: 9)).foregroundColor(.white.opacity(0.25)).padding(.horizontal)
-                            Color.clear.frame(height: 110)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    ForEach(rowKeys, id: \.self) { k in homeRow(k) }
+                                }.padding(.top, 8)
+                                Text("rows \(rowKeys.count) · catalogs \(app.catalogRows.count) · v\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")")
+                                    .font(.system(size: 9)).foregroundColor(.white.opacity(0.2)).padding(.horizontal)
+                                Color.clear.frame(height: 110)
+                            }
+                            .frame(minHeight: geo.size.height).background(Theme.bg)   // solid black below the hero
                         }
+                        .background(ScrollObserver { y, t in scroll.update(y, t) })
                     }
                     .ignoresSafeArea(edges: .top)
-                    .refreshable {
-                        await ResponseCache.shared.clear()
-                        app.reloadTick += 1
-                        await loadHero()
-                    }
-                    .onPreferenceChange(ScrollKey.self) { y in
-                        let delta = y - lastY
-                        offsetY = y
-                        if y > -40 { showPills = true }
-                        else if delta < -4 { showPills = false }
-                        else if delta > 4 { showPills = true }
-                        lastY = y
-                    }
-                    topBar
+                    HomeTopBar(scroll: scroll, filter: $filter, onDownloads: { showDownloads = true }, onNotifs: { showNotifs = true })
+                    PullIndicator(scroll: scroll).padding(.top, 46)
                 }
             }
             .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
@@ -73,8 +180,37 @@ struct HomeView: View {
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() } }
             .sheet(isPresented: $showNotifs) { NavigationStack { NotificationsSheet() } }
         }
-        .task(id: app.currentID) { app.syncCatalogRows(); await loadHero() }
+        .task(id: app.currentID) {
+            scroll.onRefresh = { await ResponseCache.shared.clear(); app.reloadTick += 1; await loadHero() }
+            app.syncCatalogRows(); await loadHero()
+        }
         .onChange(of: app.current?.addons) { _ in app.syncCatalogRows() }
+        .task(id: heroes.count) {   // auto-advance
+            guard heroes.count > 1 else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 7_000_000_000)
+                if Task.isCancelled { return }
+                withAnimation(.easeInOut(duration: 0.4)) { heroIndex = (heroIndex + 1) % heroes.count }
+            }
+        }
+    }
+
+    private func heroPager(size: CGSize, height: CGFloat) -> some View {
+        ZStack(alignment: .bottom) {
+            if heroes.isEmpty { HeroView(meta: nil, size: size) }
+            else {
+                TabView(selection: $heroIndex) {
+                    ForEach(Array(heroes.enumerated()), id: \.element.id) { i, m in HeroView(meta: m, size: size).tag(i) }
+                }.tabViewStyle(.page(indexDisplayMode: .never))
+                if heroes.count > 1 {
+                    HStack(spacing: 5) {
+                        ForEach(0..<heroes.count, id: \.self) { i in
+                            Capsule().fill(i == heroIndex ? Color.white : Color.white.opacity(0.3)).frame(width: i == heroIndex ? 26 : 12, height: 3)
+                        }
+                    }.padding(.bottom, 6).animation(.easeInOut(duration: 0.25), value: heroIndex).allowsHitTesting(false)
+                }
+            }
+        }.frame(width: size.width, height: height)
     }
 
     @ViewBuilder private func homeRow(_ key: String) -> some View {
@@ -101,6 +237,7 @@ struct HomeView: View {
         }
     }
 
+    /// Hero pool = the ★ catalogs (Settings → Catalogs), else the first two enabled catalogs; falls back to TMDB trending / Cinemeta.
     private func loadHero() async {
         guard let p = app.current else { return }
         let cats = app.catalogRows
@@ -113,51 +250,19 @@ struct HomeView: View {
         if pool.isEmpty { pool = Array((await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0])).prefix(10)) }
         if p.kid { pool = await Kids.filter(pool, maxAge: p.kidMaxAge) }
         if p.onlyReleased { pool = await Released.filter(pool) }
-        guard let pick = pool.shuffled().first else { return }
-        hero = pick
-        if let full = await AddonClient.meta(app.addons, type: pick.type, id: pick.id) { hero = pick.merged(with: full) }
-    }
-
-    private var barOpacity: Double { min(1, max(0, Double(-offsetY) / 140)) }
-
-    private var topBar: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 18) {
-                Text("ORBO").font(.system(size: 22, weight: .ultraLight)).tracking(4).foregroundColor(Theme.text)
-                Spacer()
-                Button { showDownloads = true } label: { Image(systemName: "arrow.down.to.line") }
-                Button { showNotifs = true } label: { Image(systemName: "bell") }
-            }.foregroundColor(.white).padding(.horizontal)
-            if showPills {
-                HStack(spacing: 8) {
-                    pill(app.t("series"), "series")
-                    pill(app.t("films"), "movie")
-                    Spacer()
-                }.padding(.horizontal).transition(.opacity.combined(with: .move(edge: .top)))
+        var seen = Set<String>()
+        let picks = Array(pool.shuffled().filter { seen.insert($0.id).inserted }.prefix(5))
+        let addons = app.addons
+        let full: [Meta] = await withTaskGroup(of: (Int, Meta).self) { g in
+            for (i, m) in picks.enumerated() {
+                g.addTask { if let f = await AddonClient.meta(addons, type: m.type, id: m.id) { return (i, m.merged(with: f)) }; return (i, m) }
             }
+            var out: [(Int, Meta)] = []
+            for await x in g { out.append(x) }
+            return out.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
-        .padding(.top, 6).padding(.bottom, 12)
-        .animation(.easeInOut(duration: 0.25), value: showPills)
-        // Transparent over the hero, turning into frosted glass as the content scrolls under it.
-        .background(
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                    .mask(LinearGradient(colors: [.black, .black.opacity(0.0)], startPoint: .top, endPoint: .bottom))
-                    .opacity(0.5 * (1 - barOpacity))
-                LinearGradient(colors: [Theme.bg.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom).opacity(1 - barOpacity)
-                Rectangle().fill(.ultraThinMaterial).opacity(barOpacity)
-                Theme.bg.opacity(0.5 * barOpacity)
-            }.ignoresSafeArea(edges: .top)
-        )
-    }
-
-    private func pill(_ title: String, _ type: String) -> some View {
-        Button { filter = filter == type ? nil : type } label: {
-            Text(title).font(.footnote.weight(.medium)).foregroundColor(.white)
-                .padding(.horizontal, 16).padding(.vertical, 7)
-                .background(filter == type ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.35)))
-        }
+        heroes = full
+        heroIndex = 0
     }
 }
 

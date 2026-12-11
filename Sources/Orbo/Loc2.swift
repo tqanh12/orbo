@@ -77,3 +77,10 @@ extension Strings {
         "gMild": ["en": "Mild", "vi": "Nhẹ", "de": "Leicht"],
     ]
 }
+
+extension Strings {
+    static let extra4: [String: [String: String]] = [
+        "unknown": ["en": "Unknown", "vi": "Không rõ (từ addon)", "de": "Unbekannt"],
+        "openingStream": ["en": "Opening stream…", "vi": "Đang mở luồng phát…", "de": "Stream wird geöffnet…"],
+    ]
+}

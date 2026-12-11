@@ -271,7 +271,7 @@ final class PlayerModel: ObservableObject {
 
     func loadSubs(addons: [Addon], profile: Profile?, extra: [String: String] = [:]) async {
         let net = request.offline ? [] : await AddonClient.subtitles(addons, type: request.meta.type, id: videoID, extra: extra)
-        let all = extraSubs + net
+        let all = extraSubs.map { var x = $0; x.stream = true; return x } + net
         subs = all
         guard let p = profile else { return }
         func best(_ code: String?) -> SubItem? {
@@ -455,7 +455,7 @@ struct PlayerScreen: View {
                     }
                 }
             }
-            .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 12)
+            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
             HStack(spacing: 64) {
                 icon("gobackward.10", size: 34) { model.seek(to: max(0, model.time - 10)); scheduleHide() }
                 icon(model.paused ? "play.fill" : "pause.fill", size: 48) { model.togglePause(); scheduleHide() }
@@ -466,7 +466,7 @@ struct PlayerScreen: View {
 
     private var lockedOverlay: some View {
         VStack {
-            HStack { Spacer(); icon("lock.open.fill") { locked = false; scheduleHide() } }.padding(.horizontal, 6).padding(.top, 0)
+            HStack { Spacer(); icon("lock.open.fill") { locked = false; scheduleHide() } }.padding(.trailing, 22).padding(.top, 14)
             Spacer()
         }
     }
@@ -491,9 +491,9 @@ struct PlayerScreen: View {
             LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             VStack(spacing: 18) {
                 LogoView(meta: request.meta, maxWidth: 320, maxHeight: 130, font: .largeTitle.bold())
-                Text(model.switchingEpisode ? app.t("findingSources") : app.t("buildingPlayer")).font(.callout.weight(.semibold)).foregroundColor(.white.opacity(0.7))
+                Text(model.switchingEpisode ? app.t("findingSources") : model.useMPV ? app.t("openingStream") : app.t("buildingPlayer")).font(.callout.weight(.semibold)).foregroundColor(.white.opacity(0.7))
             }
-            VStack { HStack { Spacer(); icon("arrow.left") { dismiss() } }.padding(.horizontal, 6); Spacer() }
+            VStack { HStack { Spacer(); icon("arrow.left") { dismiss() } }.padding(.trailing, 22).padding(.top, 14); Spacer() }
         }
     }
 
@@ -564,10 +564,11 @@ struct PlayerScreen: View {
     }
 
     private func langName(_ code: String) -> String { Langs.all.first { Langs.matches(code, $0.code) }?.name ?? code.uppercased() }
+    private func langName(_ s: SubItem) -> String { s.stream ? app.t("unknown") : langName(s.lang) }
 
     private var subsPanel: some View {
         let groups = orderedGroups
-        let selLang = subLang.isEmpty ? (model.primary.map { langName($0.lang) } ?? groups.first?.0 ?? "") : subLang
+        let selLang = subLang.isEmpty ? (model.primary.map { langName($0) } ?? groups.first?.0 ?? "") : subLang
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(app.t("subtitles")).font(.largeTitle.bold()).foregroundColor(.white)
@@ -588,7 +589,7 @@ struct PlayerScreen: View {
                     Text(app.t("subtitles")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
                     ScrollView { VStack(spacing: 8) {
                         ForEach(groups.first { $0.0 == selLang }?.1 ?? []) { s in
-                            row(s.addon, "\(langName(s.lang)) · \(s.id)", model.primary == s) {
+                            row(s.addon, "\(langName(s)) · \(s.id)", model.primary == s) {
                                 model.userPickedSub = true; Task { await model.choose(primary: s, secondary: model.secondary) }
                             }
                         }
@@ -615,7 +616,7 @@ struct PlayerScreen: View {
                             Button { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: sub) } } label: { Text(subLabel(sub)) }
                         }
                     } label: {
-                        Text("\(app.t("secondSub")): \(model.secondary.map { langName($0.lang) } ?? app.t("none"))").font(.subheadline).foregroundColor(.white)
+                        Text("\(app.t("secondSub")): \(model.secondary.map { langName($0) } ?? app.t("none"))").font(.subheadline).foregroundColor(.white)
                             .padding(10).background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                     }
                 }.frame(width: 240)
@@ -694,24 +695,24 @@ struct PlayerScreen: View {
             .shadow(color: .black, radius: 2).padding(.horizontal, 8).padding(.vertical, 2).background(Color.black.opacity(0.35)).cornerRadius(4)
     }
 
-    /// Preferred languages (main, second, then the profile's list) first; with "only preferred" the rest is hidden.
+    /// Unknown (addon-supplied) first, then the main / second language, then the rest; "only preferred" hides the rest.
     private var orderedSubs: [SubItem] {
-        let p = app.current
-        let pref = [p?.primarySub, p?.secondarySub].compactMap { $0 } + (p?.preferredSubs ?? [])
-        func rank(_ s: SubItem) -> Int { pref.firstIndex { Langs.matches(s.lang, $0) } ?? 99 }
+        let pr = app.current
+        let pref = [pr?.primarySub, pr?.secondarySub].compactMap { $0 }
+        func rank(_ s: SubItem) -> Int { s.stream ? -1 : (pref.firstIndex { Langs.matches(s.lang, $0) } ?? 99) }
         var list = model.subs.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map { $0.element }
-        if p?.onlyPreferredSubs == true { list = list.filter { rank($0) < 99 } }
+        if pr?.onlyPreferredSubs == true { list = list.filter { rank($0) < 99 } }
         return list
     }
 
     private var orderedGroups: [(String, [SubItem])] {
         var names: [String] = []
         var map: [String: [SubItem]] = [:]
-        for s in orderedSubs { let n = langName(s.lang); if map[n] == nil { names.append(n) }; map[n, default: []].append(s) }
+        for s in orderedSubs { let n = langName(s); if map[n] == nil { names.append(n) }; map[n, default: []].append(s) }
         return names.map { ($0, map[$0] ?? []) }
     }
 
-    private func subLabel(_ s: SubItem) -> String { "\(langName(s.lang)) · \(s.addon)" }
+    private func subLabel(_ s: SubItem) -> String { "\(langName(s)) · \(s.addon)" }
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {

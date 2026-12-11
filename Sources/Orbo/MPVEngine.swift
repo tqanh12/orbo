@@ -87,7 +87,11 @@ final class MPVHostView: UIView {
         mpv_set_option_string(h, "sid", "no")          // subtitles drawn by Orbo
         mpv_set_option_string(h, "sub-auto", "no")
         mpv_set_option_string(h, "keep-open", "yes")
-        mpv_set_option_string(h, "network-timeout", "20")
+        mpv_set_option_string(h, "network-timeout", "12")
+        mpv_set_option_string(h, "demuxer-lavf-probesize", "2000000")
+        mpv_set_option_string(h, "demuxer-lavf-analyzeduration", "1")
+        mpv_set_option_string(h, "cache-pause-initial", "no")
+        mpv_set_option_string(h, "demuxer-readahead-secs", "20")
         mpv_set_option_string(h, "cache", "yes")
         mpv_set_option_string(h, "demuxer-max-bytes", "64MiB")
         mpv_initialize(h)
