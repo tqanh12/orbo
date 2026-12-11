@@ -104,26 +104,28 @@ struct MorphArrow: Shape {
 
 struct PullIndicator: View {
     @ObservedObject var scroll: ScrollState
-    let barBottom: CGFloat   // y of the header bar's lower edge
+    let finalY: CGFloat     // resting y of the circle's top (screen coordinates)
     @State private var spin = false
     var body: some View {
         let t = min(1, scroll.pull / ScrollState.threshold)
-        let prog: CGFloat = scroll.refreshing ? 1 : t
-        let size: CGFloat = 46
-        // Slides out from under the header bar's lower edge, following the drag, and settles just below it.
-        let y = scroll.refreshing ? barBottom + 14 : -size + min(1, scroll.pull / 70) * (size + 14 + barBottom)
+        let ready = scroll.refreshing || t >= 1
+        let size: CGFloat = 44
+        // Comes in from above the screen, follows the drag downwards; at full pull the arrow turns into the reload glyph.
+        let y = scroll.refreshing ? finalY : -size - 10 + min(1, scroll.pull / ScrollState.threshold) * (finalY + size + 10)
         ZStack {
             Circle().fill(.regularMaterial)
-            Circle().stroke(Color.white.opacity(0.25))
-            MorphArrow(t: prog)
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                .frame(width: 30, height: 30)
-                .rotationEffect(.degrees(scroll.refreshing ? (spin ? 360 : 0) : 0))
+            Circle().stroke(Color.white.opacity(0.3))
+            Image(systemName: "arrow.down").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                .opacity(ready ? 0 : 1).scaleEffect(ready ? 0.5 : 1).rotationEffect(.degrees(ready ? 90 : 0))
+            Image(systemName: "arrow.clockwise").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                .frame(width: 24, height: 24)
+                .rotationEffect(.degrees(scroll.refreshing && spin ? 360 : 0))
+                .opacity(ready ? 1 : 0).scaleEffect(ready ? 1 : 0.5)
         }
         .frame(width: size, height: size)
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: ready)
         .offset(y: y)
         .opacity(scroll.pull > 1 || scroll.refreshing ? 1 : 0)
-        .animation(.easeOut(duration: 0.2), value: scroll.refreshing)
         .onChange(of: scroll.refreshing) { r in
             if r { spin = false; withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { spin = true } }
             else { withAnimation(.none) { spin = false } }
@@ -185,7 +187,8 @@ struct HomeView: View {
     @StateObject private var scroll = ScrollState()
     @State private var filter: String?
     @State private var heroes: [Meta] = []
-    @State private var heroIndex = 0
+    @State private var pageIndex = 1   // 0 and heroes.count + 1 are loop clones of the last / first hero
+    private var heroIndex: Int { heroes.isEmpty ? 0 : (((pageIndex - 1) % heroes.count) + heroes.count) % heroes.count }
     @State private var showDownloads = false
     @State private var showNotifs = false
 
@@ -249,9 +252,10 @@ struct HomeView: View {
                     }
                     .ignoresSafeArea(edges: .top)
                     HomeTopBar(scroll: scroll, filter: $filter, onDownloads: { showDownloads = true }, onNotifs: { showNotifs = true })
-                    PullIndicator(scroll: scroll, barBottom: 62)
+                    PullIndicator(scroll: scroll, finalY: geo.safeAreaInsets.top + 74)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .mask(VStack(spacing: 0) { Color.clear.frame(height: 62); Color.black })   // hidden behind the bar, visible below its edge
+                        .ignoresSafeArea()
+                        .zIndex(10)
                 }
             }
             .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
@@ -269,7 +273,7 @@ struct HomeView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 7_000_000_000)
                 if Task.isCancelled { return }
-                withAnimation(.easeInOut(duration: 0.4)) { heroIndex = (heroIndex + 1) % heroes.count }
+                withAnimation(.easeInOut(duration: 0.4)) { pageIndex += 1 }
             }
         }
     }
@@ -278,9 +282,15 @@ struct HomeView: View {
         ZStack(alignment: .bottom) {
             if heroes.isEmpty { HeroView(meta: nil, size: size) }
             else {
-                TabView(selection: $heroIndex) {
-                    ForEach(Array(heroes.enumerated()), id: \.element.id) { i, m in HeroView(meta: m, size: size).tag(i) }
+                let ext: [Meta] = heroes.count > 1 ? [heroes[heroes.count - 1]] + heroes + [heroes[0]] : heroes
+                TabView(selection: $pageIndex) {
+                    ForEach(Array(ext.enumerated()), id: \.offset) { i, m in HeroView(meta: m, size: size).tag(heroes.count > 1 ? i : 1) }
                 }.tabViewStyle(.page(indexDisplayMode: .never))
+                .onChange(of: pageIndex) { p in   // endless loop: jump (without animation) from a clone to the real page
+                    guard heroes.count > 1 else { return }
+                    if p == 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pageIndex = heroes.count } } }
+                    else if p == heroes.count + 1 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pageIndex = 1 } } }
+                }
                 if heroes.count > 1 {
                     HStack(spacing: 5) {
                         ForEach(0..<heroes.count, id: \.self) { i in
@@ -330,7 +340,7 @@ struct HomeView: View {
         if p.kid { pool = await Kids.filter(pool, maxAge: p.kidMaxAge) }
         if p.onlyReleased { pool = await Released.filter(pool) }
         var seen = Set<String>()
-        let picks = Array(pool.shuffled().filter { seen.insert($0.id).inserted }.prefix(5))
+        let picks = Array(pool.shuffled().filter { seen.insert($0.id).inserted }.prefix(8))
         let addons = app.addons
         let full: [Meta] = await withTaskGroup(of: (Int, Meta).self) { g in
             for (i, m) in picks.enumerated() {
@@ -341,7 +351,7 @@ struct HomeView: View {
             return out.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
         heroes = full
-        heroIndex = 0
+        pageIndex = 1
     }
 }
 
