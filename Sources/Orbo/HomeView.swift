@@ -111,27 +111,26 @@ struct MorphArrow: Shape {
 
 struct PullIndicator: View {
     @ObservedObject var scroll: ScrollState
-    let top: CGFloat   // y of the bottom edge of the header bar
+    let barBottom: CGFloat   // y of the header bar's lower edge
     @State private var spin = false
     var body: some View {
         let t = min(1, scroll.pull / ScrollState.threshold)
-        let show = scroll.pull > 4 || scroll.refreshing
         let prog: CGFloat = scroll.refreshing ? 1 : t
+        let size: CGFloat = 46
+        // Slides out from under the header bar's lower edge, following the drag, and settles just below it.
+        let y = scroll.refreshing ? barBottom + 14 : -size + min(1, scroll.pull / 70) * (size + 14 + barBottom)
         ZStack {
-            Circle().fill(.ultraThinMaterial)
+            Circle().fill(.regularMaterial)
             Circle().stroke(Color.white.opacity(0.25))
             MorphArrow(t: prog)
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
-                .frame(width: 22, height: 22)
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                .frame(width: 30, height: 30)
                 .rotationEffect(.degrees(scroll.refreshing ? (spin ? 360 : 0) : 0))
-                .offset(y: scroll.refreshing ? 0 : -(1 - t) * 34)   // enters from above, outside the circle
         }
-        .frame(width: 40, height: 40)
-        .clipShape(Circle())
-        .opacity(show ? 1 : 0)
-        // emerges from the header bar and travels down with the finger
-        .offset(y: top - 30 + (scroll.refreshing ? 62 : t * 62))
-        .animation(.easeOut(duration: 0.18), value: scroll.refreshing)
+        .frame(width: size, height: size)
+        .offset(y: y)
+        .opacity(scroll.pull > 1 || scroll.refreshing ? 1 : 0)
+        .animation(.easeOut(duration: 0.2), value: scroll.refreshing)
         .onChange(of: scroll.refreshing) { r in
             if r { spin = false; withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { spin = true } }
             else { withAnimation(.none) { spin = false } }
@@ -256,8 +255,10 @@ struct HomeView: View {
                         .background(ScrollObserver { y, t in scroll.update(y, t) })
                     }
                     .ignoresSafeArea(edges: .top)
-                    PullIndicator(scroll: scroll, top: 84)
                     HomeTopBar(scroll: scroll, filter: $filter, onDownloads: { showDownloads = true }, onNotifs: { showNotifs = true })
+                    PullIndicator(scroll: scroll, barBottom: 62)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .mask(VStack(spacing: 0) { Color.clear.frame(height: 62); Color.black })   // hidden behind the bar, visible below its edge
                 }
             }
             .navigationDestination(for: Meta.self) { DetailView(meta: $0) }

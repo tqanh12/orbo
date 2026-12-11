@@ -161,13 +161,21 @@ struct ProfileSettingsView: View {
     }
 
     @ViewBuilder private func subtitlesSection(_ prof: Profile) -> some View {
-        Section(app.t("subtitles")) {
-            Picker(app.t("primarySub"), selection: bind({ $0.primarySub }, { $0.primarySub = $1 }, fallback: "en")) {
-                ForEach(Langs.all) { Text($0.name).tag($0.code) }
+        Section(app.t("subPriority")) {
+            ForEach(Array(prof.subPriority.enumerated()), id: \.element) { i, c in
+                HStack { Text("\(i + 1)").foregroundColor(.secondary).frame(width: 22); Text(Langs.name(c)) }
             }
-            Picker(app.t("secondarySub"), selection: bind({ $0.secondarySub ?? "" }, { $0.secondarySub = $1.isEmpty ? nil : $1 }, fallback: "")) {
-                Text(app.t("none")).tag("")
-                ForEach(Langs.all) { Text($0.name).tag($0.code) }
+            .onMove { from, to in app.edit(profileID) { var l = $0.subPriority; l.move(fromOffsets: from, toOffset: to); $0.preferredSubs = l } }
+            .onDelete { idx in app.edit(profileID) { var l = $0.subPriority; l.remove(atOffsets: idx); $0.preferredSubs = l } }
+            Menu(app.t("addLanguage")) {
+                ForEach(Langs.all.filter { l in !prof.subPriority.contains(l.code) }) { l in
+                    Button(l.name) { app.edit(profileID) { $0.preferredSubs = $0.subPriority + [l.code] } }
+                }
+            }
+        }.environment(\.editMode, .constant(.active))
+        Section(app.t("subtitles")) {
+            Toggle(isOn: bind({ $0.autoSubs }, { $0.autoSubs = $1 }, fallback: true)) {
+                VStack(alignment: .leading) { Text(app.t("autoSubs")); Text(app.t("autoSubsDesc")).font(.caption).foregroundColor(.secondary) }
             }
             Toggle(isOn: bind({ $0.onlyPreferredSubs }, { $0.onlyPreferredSubs = $1 }, fallback: false)) {
                 VStack(alignment: .leading) { Text(app.t("onlyPreferredSubs")); Text(app.t("onlyPreferredSubsDesc")).font(.caption).foregroundColor(.secondary) }

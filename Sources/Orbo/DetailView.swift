@@ -373,7 +373,7 @@ struct DetailView: View {
                             Task {
                                 let net = await AddonClient.subtitles(app.addons, type: m.type, id: vid)
                                 var chosen = s.subs
-                                for code in [app.current?.primarySub, app.current?.secondarySub].compactMap({ $0 }) {
+                                for code in Array((app.current?.subPriority ?? []).prefix(2)) {
                                     if let b = net.first(where: { Langs.matches($0.lang, code) }) { chosen.append(b) }
                                 }
                                 downloads.start(title: pickTitle, url: s.url!, meta: m, videoID: vid, subs: chosen)
