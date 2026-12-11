@@ -170,7 +170,13 @@ struct LoginCard: View {
                     .frame(maxWidth: .infinity).padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10)
             }.disabled(!valid || busy)
             if mode != .forgot && app.backend.isRemote {
-                Button { WebAuth.shared.signIn(provider: "google", app: app) } label: {
+                Button {
+                    Task {
+                        busy = true; defer { busy = false }
+                        do { try await GoogleAuth.signIn(app: app) }
+                        catch { let ns = error as NSError; if ns.code != -5 { message = app.authMessage(error); isError = true } }   // -5 = user cancelled
+                    }
+                } label: {
                     HStack { Image(systemName: "globe"); Text(app.t("continueGoogle")).bold() }
                         .frame(maxWidth: .infinity).padding().background(Color.white.opacity(0.14)).foregroundColor(.white).cornerRadius(10)
                 }

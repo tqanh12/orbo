@@ -11,6 +11,9 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    from: 8.0.0
   MPVKit:
     url: https://github.com/mpvkit/MPVKit
     exactVersion: 1.0.0
@@ -22,6 +25,8 @@ targets:
     dependencies:
       - package: MPVKit
         product: MPVKit
+      - package: GoogleSignIn
+        product: GoogleSignIn
     info:
       path: Sources/Orbo/Info.plist
       properties:
@@ -33,6 +38,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: app.orbo.Orbo
             CFBundleURLSchemes: [orbo]
+          - CFBundleURLName: google
+            CFBundleURLSchemes: [orbo-google-placeholder]
         LSSupportsOpeningDocumentsInPlace: true
         UIBackgroundModes: [audio, fetch]
         BGTaskSchedulerPermittedIdentifiers: [app.orbo.Orbo.refresh]

@@ -9,6 +9,7 @@ struct TmdbInfo {
     struct Review: Identifiable { var id: String; var author: String; var text: String; var rating: Double? }
     var overview = ""
     var tagline = ""
+    var genres: [String] = []
     var cast: [Cast] = []
     var crew: [Cast] = []
     var companies: [Company] = []
@@ -36,6 +37,8 @@ enum TmdbDetail {
             struct A: Decodable { var rating: Double? }
             var id: String?; var author: String?; var content: String?; var author_details: A?
         }
+        struct G: Decodable { var name: String? }
+        var genres: [G]?
         var overview: String?
         var tagline: String?
         var credits: Cr?
@@ -58,6 +61,7 @@ enum TmdbDetail {
         var info = TmdbInfo()
         info.overview = d.overview ?? ""
         info.tagline = d.tagline ?? ""
+        info.genres = (d.genres ?? []).compactMap { $0.name }
         let img = "https://image.tmdb.org/t/p/"
         info.cast = (d.credits?.cast ?? []).prefix(24).map { .init(id: $0.id, name: $0.name ?? "", role: $0.character ?? "", photo: $0.profile_path.map { img + "w185" + $0 }) }
         info.crew = (d.credits?.crew ?? []).filter { ["Director", "Writer", "Screenplay", "Creator"].contains($0.job ?? "") }.prefix(8)
@@ -111,5 +115,26 @@ private extension JSONDecoder {
         guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any], let arr = o[key] else { throw URLError(.cannotParseResponse) }
         let d = try JSONSerialization.data(withJSONObject: ["results": arr])
         return try decode(Tmdb.Page.self, from: d)
+    }
+}
+
+extension TmdbDetail {
+    private struct Imgs: Decodable {
+        struct L: Decodable { var file_path: String?; var iso_639_1: String?; var vote_average: Double?; var width: Int? }
+        var logos: [L]?
+    }
+    /// Title logo from TMDB: the profile's language first, then English, then a language-less one. Other languages are dropped.
+    static func logo(imdb: String, series: Bool, lang: String) async -> String? {
+        guard !Config.tmdbKey.isEmpty, let fd = await Tmdb.get("/find/\(imdb)", ["external_source=imdb_id"]),
+              let f = try? JSONDecoder().decode(Find.self, from: fd),
+              let tid = (series ? f.tv_results : f.movie_results)?.first?.id ?? (series ? f.movie_results : f.tv_results)?.first?.id else { return nil }
+        let kind = (series ? f.tv_results : f.movie_results)?.first != nil ? (series ? "tv" : "movie") : (series ? "movie" : "tv")
+        guard let d = await Tmdb.get("/\(kind)/\(tid)/images", ["include_image_language=\(lang),en,null"]),
+              let r = try? JSONDecoder().decode(Imgs.self, from: d), let logos = r.logos else { return nil }
+        func best(_ code: String?) -> String? {
+            logos.filter { $0.iso_639_1 == code && $0.file_path != nil }.sorted { ($0.vote_average ?? 0) > ($1.vote_average ?? 0) }.first?.file_path
+        }
+        guard let p = best(lang) ?? best("en") ?? best(nil) else { return nil }
+        return "https://image.tmdb.org/t/p/w500" + p
     }
 }

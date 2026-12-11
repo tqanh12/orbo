@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import UserNotifications
+import GoogleSignIn
 
 @main
 struct OrboApp: App {
@@ -36,7 +37,7 @@ struct OrboApp: App {
             .environmentObject(downloads)
             .preferredColorScheme(.dark)
             .task { await app.boot() }
-            .onOpenURL { app.handleAuthURL($0) }
+            .onOpenURL { if !GIDSignIn.sharedInstance.handle($0) { app.handleAuthURL($0) } }
             .sheet(isPresented: Binding(get: { app.recoveryToken != nil }, set: { if !$0 { app.recoveryToken = nil } })) { NewPasswordSheet() }
             .onChange(of: phase) { p in
                 if p != .active { Task { await app.flushHistory() }; Notifier.schedule() }
