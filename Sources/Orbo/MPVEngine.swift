@@ -59,6 +59,7 @@ final class MPVHostView: UIView {
         metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
         if ds != lastDrawable { metalLayer.drawableSize = ds; lastDrawable = ds }
         CATransaction.commit()
+        startIfReady()
     }
 
     private func setup() {
@@ -99,7 +100,24 @@ final class MPVHostView: UIView {
         }, Unmanaged.passUnretained(self).toOpaque())
     }
 
+    private var pending: (url: URL, start: Double, headers: [String: String]?)?
+
+    /// mpv's Vulkan/Metal output needs a laid-out layer: starting it on a 0x0 layer gives audio but no picture.
     func load(_ url: URL, start: Double, headers: [String: String]? = nil) {
+        pending = (url, start, headers)
+        startIfReady()
+    }
+
+    private func startIfReady() {
+        guard let p = pending, window != nil, bounds.width > 1, bounds.height > 1 else { return }
+        pending = nil
+        layoutIfNeeded()
+        reallyLoad(p.url, start: p.start, headers: p.headers)
+    }
+
+    override func didMoveToWindow() { super.didMoveToWindow(); startIfReady() }
+
+    private func reallyLoad(_ url: URL, start: Double, headers: [String: String]?) {
         setup()
         guard let h = mpv else { return }
         mpv_set_property_string(h, "http-header-fields", (headers ?? [:]).map { "\($0.key): \($0.value)" }.joined(separator: ","))

@@ -78,6 +78,7 @@ struct Top10Row: View {
     let title: String
     let load: () async -> [Meta]
     @State private var items: [Meta] = []
+    @State private var loaded = false
 
     init(series: Bool) {
         self.init(title: Strings.t(series ? "top10Series" : "top10Movies", UserDefaults.standard.string(forKey: "lastLang") ?? Langs.deviceDefault())) { await Top10.load(series: series) }
@@ -90,30 +91,37 @@ struct Top10Row: View {
         let w = 100 * (app.current?.posterScale ?? 1.2)
         let size = w * 1.45
         VStack(alignment: .leading, spacing: 8) {
-            if !items.isEmpty {
+            if !items.isEmpty || !loaded {
                 Text(title).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
+                if items.isEmpty { skeleton(w) }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .bottom, spacing: w * 0.2) {
+                    LazyHStack(alignment: .bottom, spacing: w * 0.26) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
                             NavigationLink(value: m) {
-                                HStack(alignment: .bottom, spacing: -w * 0.14) {
-                                    OutlinedNumber(n: i + 1, size: size).offset(y: size * 0.17)
+                                HStack(alignment: .bottom, spacing: -w * 0.27) {
+                                    OutlinedNumber(n: i + 1, size: size).frame(height: w * 1.5, alignment: .bottom).offset(y: size * 0.17)
                                     PosterCard(meta: m, width: w)
                                 }
                             }
                         }
-                    }.padding(.horizontal).padding(.vertical, 6)
+                    }.padding(.horizontal)
                 }
             }
         }
-        .padding(.bottom, items.isEmpty ? 0 : 22)
-        .task(id: title + "\(app.current?.onlyReleased ?? true)") {
+        .padding(.bottom, items.isEmpty && loaded ? 0 : 22)
+        .task(id: title + "\(app.current?.onlyReleased ?? true)\(app.reloadTick)") {
             var r = await load()
             if let p = app.current {
                 if p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
                 if p.onlyReleased { r = await Released.filter(r) }
             }
-            items = Array(r.prefix(10))
+            items = Array(r.prefix(10)); loaded = true
         }
     }
+}
+
+private func skeleton(_ w: CGFloat) -> some View {
+    HStack(spacing: 14) {
+        ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)).frame(width: w, height: w * 1.5) }
+    }.padding(.horizontal)
 }

@@ -4,6 +4,7 @@ import UserNotifications
 
 @main
 struct OrboApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var app = AppState()
     @StateObject private var downloads = DownloadManager.shared
     @State private var introDone = false

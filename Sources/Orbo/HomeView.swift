@@ -32,6 +32,11 @@ struct HomeView: View {
             GeometryReader { geo in
                 ZStack(alignment: .top) {
                     Theme.bg.ignoresSafeArea()
+                    if let hm = hero {   // visible when overscrolling at the top: blurred poster colours instead of black
+                        AsyncImage(url: URL(string: hm.bgURL ?? "")) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                            .frame(width: geo.size.width, height: geo.size.height * 0.5).clipped().blur(radius: 40).opacity(0.85)
+                            .frame(maxHeight: .infinity, alignment: .top).ignoresSafeArea()
+                    }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             Color.clear.frame(height: 0).background(GeometryReader { g in
@@ -47,6 +52,11 @@ struct HomeView: View {
                         }
                     }
                     .ignoresSafeArea(edges: .top)
+                    .refreshable {
+                        await ResponseCache.shared.clear()
+                        app.reloadTick += 1
+                        await loadHero()
+                    }
                     .onPreferenceChange(ScrollKey.self) { y in
                         let delta = y - lastY
                         offsetY = y
@@ -151,6 +161,17 @@ struct HomeView: View {
     }
 }
 
+struct IMDbBadge: View {
+    let rating: String
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("IMDb").font(.system(size: 10, weight: .black)).foregroundColor(.black)
+                .padding(.horizontal, 4).padding(.vertical, 1.5).background(Color(hex: 0xF5C518), in: RoundedRectangle(cornerRadius: 3))
+            Text(rating).font(.footnote.weight(.semibold)).foregroundColor(.white)
+        }
+    }
+}
+
 struct HeroView: View {
     @EnvironmentObject var app: AppState
     let meta: Meta?
@@ -162,18 +183,20 @@ struct HeroView: View {
         ZStack(alignment: .bottomLeading) {
             Theme.deep
             if let m = meta {
-                AsyncImage(url: URL(string: ((landscape ? (m.background ?? m.poster) : (m.poster ?? m.background)) ?? "").hiRes)) { img in
-                    img.resizable().scaledToFill()
-                } placeholder: { Color.clear }
-                .frame(width: size.width, height: h).clipped()
+                FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.38)
+                    .frame(width: size.width, height: h).clipped()
             }
-            LinearGradient(colors: [.clear, Theme.bg.opacity(0.6), Theme.bg], startPoint: .center, endPoint: .bottom)
+            LinearGradient(colors: [.clear, Theme.bg.opacity(0.65), Theme.bg], startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom)
             if let m = meta {
+                NavigationLink(value: m) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 10) {
                     LogoView(meta: m)
-                    Text([m.yearText, m.imdbRating.map { "★ \($0)" }, (m.genres ?? []).prefix(3).joined(separator: " · ")]
-                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  •  "))
-                        .font(.footnote).foregroundColor(.white.opacity(0.85))
+                    HStack(spacing: 10) {
+                        if let y = m.yearText { Text(y).font(.footnote).foregroundColor(.white.opacity(0.9)) }
+                        if let r = m.runtime { Text(r).font(.footnote).foregroundColor(.white.opacity(0.9)) }
+                        if let r = m.imdbRating { IMDbBadge(rating: r) }
+                    }
+                    if let g = m.genres, !g.isEmpty { Text(g.prefix(3).joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
                     if let d = m.description, !d.isEmpty {
                         Text(d).font(.footnote).foregroundColor(.white.opacity(0.8)).lineLimit(3).frame(maxWidth: 520, alignment: .leading)
                     }
@@ -191,7 +214,6 @@ struct HeroView: View {
         .frame(width: size.width, height: h)
     }
 }
-
 
 /// "Continue watching" – first row, like Nuvio.
 struct ContinueRow: View {
@@ -232,16 +254,22 @@ private struct CatalogRow: View {
     let addon: Addon
     let cat: CatalogDef
     @State private var items: [Meta] = []
+    @State private var loaded = false
 
     private var taskID: String {
         let p = app.current
-        return "\(addon.id)\(cat.type)\(cat.id)\(p?.onlyReleased ?? true)\(p?.onlySourced ?? false)\(p?.currentIDForTask ?? "")"
+        return "\(addon.id)\(cat.type)\(cat.id)\(p?.onlyReleased ?? true)\(p?.onlySourced ?? false)\(p?.currentIDForTask ?? "")\(app.reloadTick)"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !items.isEmpty {
+            if !items.isEmpty || !loaded {
                 Text(app.catalogLabel(addon, cat, suffix: app.current?.showTypeSuffix ?? false)).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
+                if items.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)).frame(width: 100 * (app.current?.posterScale ?? 1.2), height: 150 * (app.current?.posterScale ?? 1.2)) }
+                    }.padding(.horizontal)
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 10) {
                         ForEach(items) { m in
@@ -251,16 +279,17 @@ private struct CatalogRow: View {
                 }
             }
         }
-        .padding(.bottom, items.isEmpty ? 0 : 22)
+        .padding(.bottom, items.isEmpty && loaded ? 0 : 22)
         .task(id: taskID) {
             var all = await AddonClient.catalog(addon, cat)
-            guard let p = app.current else { items = all; return }
+            if all.isEmpty { try? await Task.sleep(nanoseconds: 1_500_000_000); all = await AddonClient.catalog(addon, cat) }   // cold start of the addon server
+            guard let p = app.current else { items = all; loaded = true; return }
             if p.kid { all = await Kids.filter(all, maxAge: p.kidMaxAge) }
             if !addon.base.hasPrefix(Cinesense.base) {   // Cinesense filters server-side
                 if p.onlyReleased { all = await Released.filter(all) }
                 if p.onlySourced { all = await Sourced.filter(all, addons: app.addons) }
             }
-            items = all
+            items = all; loaded = true
         }
     }
 }

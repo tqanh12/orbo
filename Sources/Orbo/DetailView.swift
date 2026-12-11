@@ -40,9 +40,9 @@ struct DetailView: View {
     private var tabs: [(id: String, title: String)] {
         var t: [(String, String)] = []
         if meta.isSeries, !seasons.isEmpty { t.append(("episodes", app.t("episodes"))) }
-        if !similar.isEmpty { t.append(("similar", app.t("moreLikeThis"))) }
-        if !(info?.trailers.isEmpty ?? true) { t.append(("trailers", app.t("trailers"))) }
         t.append(("details", app.t("detailsTab")))
+        if !(info?.trailers.isEmpty ?? true) { t.append(("trailers", app.t("trailers"))) }
+        if !similar.isEmpty { t.append(("similar", app.t("moreLikeThis"))) }
         return t
     }
 

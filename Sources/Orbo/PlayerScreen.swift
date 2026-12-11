@@ -139,14 +139,32 @@ final class PlayerModel: ObservableObject {
         mpv.load(url, start: seek, headers: headers(for: url))
         startWatch?.cancel()
         startWatch = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 25_000_000_000)
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
             if !Task.isCancelled, let me = self, !me.ready { me.note("timeout: no data / not started"); me.handleFailure(onlyIfNotReady: true) }
         }
     }
 
     func load(_ url: URL, seek: Double) {
         tried.insert(url)
+        let ext = url.pathExtension.lowercased()
         if needsMPV(url) { loadMPV(url, seek: seek); return }
+        if !["mp4", "m4v", "mov", "m3u8"].contains(ext) {
+            // Unknown container (debrid links etc.): look at the first bytes instead of waiting for AVPlayer to fail.
+            tried.remove(url)
+            pendingSniff = Task { [weak self] in
+                let kind = await ContainerSniff.kind(url, headers: self?.headers(for: url))
+                guard let self, !Task.isCancelled else { return }
+                self.tried.insert(url)
+                if kind == "mkv" { self.loadMPV(url, seek: seek) } else { self.loadAV(url, seek: seek) }
+            }
+            return
+        }
+        loadAV(url, seek: seek)
+    }
+
+    private var pendingSniff: Task<Void, Never>?
+
+    private func loadAV(_ url: URL, seek: Double) {
         if useMPV { mpv.setPaused(true); useMPV = false }
         currentURL = url
         failed = false; ready = false
@@ -174,7 +192,7 @@ final class PlayerModel: ObservableObject {
         player.play()
         startWatch?.cancel()
         startWatch = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
             if !Task.isCancelled, let me = self, !me.ready { me.note("timeout: no data / not started"); me.handleFailure(onlyIfNotReady: true) }
         }
     }
@@ -243,6 +261,7 @@ final class PlayerModel: ObservableObject {
     }
 
     func stop() {
+        pendingSniff?.cancel()
         onProgress?(time, duration)
         startWatch?.cancel()
         player.pause()
@@ -436,7 +455,7 @@ struct PlayerScreen: View {
                     }
                 }
             }
-            .padding(.horizontal, 44).padding(.vertical, 18)
+            .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 12)
             HStack(spacing: 64) {
                 icon("gobackward.10", size: 34) { model.seek(to: max(0, model.time - 10)); scheduleHide() }
                 icon(model.paused ? "play.fill" : "pause.fill", size: 48) { model.togglePause(); scheduleHide() }
@@ -447,7 +466,7 @@ struct PlayerScreen: View {
 
     private var lockedOverlay: some View {
         VStack {
-            HStack { Spacer(); icon("lock.open.fill") { locked = false; scheduleHide() } }.padding(.horizontal, 44).padding(.top, 18)
+            HStack { Spacer(); icon("lock.open.fill") { locked = false; scheduleHide() } }.padding(.horizontal, 6).padding(.top, 0)
             Spacer()
         }
     }
@@ -460,7 +479,7 @@ struct PlayerScreen: View {
                 }
             }.padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(Color.white).frame(width: 3) }
             Spacer()
-        }.padding(.horizontal, 44).padding(.top, 24); Spacer() }
+        }.padding(.horizontal, 20).padding(.top, 24); Spacer() }
         .transition(.opacity).allowsHitTesting(false)
     }
 
@@ -474,7 +493,7 @@ struct PlayerScreen: View {
                 LogoView(meta: request.meta, maxWidth: 320, maxHeight: 130, font: .largeTitle.bold())
                 Text(model.switchingEpisode ? app.t("findingSources") : app.t("buildingPlayer")).font(.callout.weight(.semibold)).foregroundColor(.white.opacity(0.7))
             }
-            VStack { HStack { Spacer(); icon("arrow.left") { dismiss() } }.padding(.horizontal, 44).padding(.top, 18); Spacer() }
+            VStack { HStack { Spacer(); icon("arrow.left") { dismiss() } }.padding(.horizontal, 6); Spacer() }
         }
     }
 
@@ -601,7 +620,7 @@ struct PlayerScreen: View {
                     }
                 }.frame(width: 240)
             }
-        }.padding(.horizontal, 44).padding(.vertical, 22)
+        }.padding(.horizontal, 24).padding(.vertical, 12)
     }
 
     private func stepper(_ sym: String, _ action: @escaping () -> Void) -> some View {
@@ -695,8 +714,32 @@ struct PlayerScreen: View {
     private func subLabel(_ s: SubItem) -> String { "\(langName(s.lang)) · \(s.addon)" }
 }
 
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    static var lock: UIInterfaceOrientationMask = .allButUpsideDown
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask { AppDelegate.lock }
+}
+
+/// Container sniffing from the first bytes (Range request).
+enum ContainerSniff {
+    static func kind(_ url: URL, headers: [String: String]?) async -> String {
+        var r = URLRequest(url: url)
+        r.timeoutInterval = 6
+        r.setValue("bytes=0-31", forHTTPHeaderField: "Range")
+        for (k, v) in headers ?? [:] { r.setValue(v, forHTTPHeaderField: k) }
+        guard let (d, _) = try? await URLSession.shared.data(for: r), d.count >= 4 else { return "unknown" }
+        let b = [UInt8](d.prefix(32))
+        if b.count >= 4, b[0] == 0x1A, b[1] == 0x45, b[2] == 0xDF, b[3] == 0xA3 { return "mkv" }
+        if b.count >= 12, Array(b[4..<8]) == Array("ftyp".utf8) { return "mp4" }
+        if b.count >= 7, String(decoding: b.prefix(7), as: UTF8.self) == "#EXTM3U" { return "hls" }
+        if b.count >= 4, Array(b[0..<4]) == Array("RIFF".utf8) { return "avi" }
+        return "unknown"
+    }
+}
+
 enum Orient {
     static func set(_ mask: UIInterfaceOrientationMask) {
+        AppDelegate.lock = mask == .landscape ? .landscape : .allButUpsideDown
+        UIViewController.attemptRotationToDeviceOrientation()
         guard let scene = UIApplication.shared.connectedScenes.first(where: { $0 is UIWindowScene }) as? UIWindowScene else { return }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
     }
