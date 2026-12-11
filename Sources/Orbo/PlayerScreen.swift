@@ -63,8 +63,8 @@ final class PlayerModel: ObservableObject {
     private let t0 = Date()
     private func mark(_ s: String) {
         let line = String(format: "%.1fs %@", Date().timeIntervalSince(t0), s)
-        phase = line
         errors.append("⏱ " + line)
+        phase = errors.filter { $0.hasPrefix("⏱") }.suffix(4).map { String($0.dropFirst(2)) }.joined(separator: "\n")
     }
     @Published var videoID: String
     @Published var audio: [AudioTrack] = []
@@ -513,7 +513,7 @@ struct PlayerScreen: View {
             VStack(spacing: 14) {
                 LogoView(meta: request.meta, maxWidth: 320, maxHeight: 130, font: .largeTitle.bold())
                 Text(model.switchingEpisode ? app.t("findingSources") : model.useMPV ? app.t("openingStream") : app.t("buildingPlayer")).font(.callout.weight(.semibold)).foregroundColor(.white.opacity(0.7))
-                Text(model.phase).font(.caption2).foregroundColor(.white.opacity(0.4))
+                Text(model.phase).font(.caption2).foregroundColor(.white.opacity(0.4)).multilineTextAlignment(.center)
             }
             Spacer()
         }
