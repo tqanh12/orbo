@@ -172,18 +172,6 @@ struct ProfileSettingsView: View {
             Toggle(isOn: bind({ $0.onlyPreferredSubs }, { $0.onlyPreferredSubs = $1 }, fallback: false)) {
                 VStack(alignment: .leading) { Text(app.t("onlyPreferredSubs")); Text(app.t("onlyPreferredSubsDesc")).font(.caption).foregroundColor(.secondary) }
             }
-            NavigationLink(app.t("preferredSubs")) {
-                List(Langs.all) { l in
-                    Button {
-                        app.edit(profileID) { x in
-                            if let i = x.preferredSubs.firstIndex(of: l.code) { x.preferredSubs.remove(at: i) } else { x.preferredSubs.append(l.code) }
-                        }
-                    } label: {
-                        HStack { Text(l.name).foregroundColor(.primary); Spacer()
-                            if prof.preferredSubs.contains(l.code) { Image(systemName: "checkmark") } }
-                    }
-                }
-            }
         }
     }
 

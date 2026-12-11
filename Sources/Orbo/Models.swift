@@ -141,6 +141,7 @@ struct SubItem: Identifiable, Hashable {
     var url: String
     var lang: String
     var addon: String
+    var stream = false   // delivered by the stream addon itself -> shown as "Unknown", always first
 }
 
 // MARK: - Per-profile data
