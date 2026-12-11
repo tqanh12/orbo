@@ -15,6 +15,7 @@ struct TmdbInfo {
     var companies: [Company] = []
     var trailers: [Trailer] = []
     var reviews: [Review] = []
+    var extraVideos: [Video] = []   // episode list built from TMDB (new seasons / specials the addons lack)
     var episodeStills: [Int: [Int: (still: String?, overview: String?, runtime: Int?)]] = [:]   // season -> episode
 }
 
@@ -45,9 +46,11 @@ enum TmdbDetail {
         var production_companies: [Co]?
         var videos: V?
         var reviews: Rv?
+        struct S: Decodable { var season_number: Int? }
+        var seasons: [S]?
     }
     private struct Season: Decodable {
-        struct E: Decodable { var episode_number: Int?; var still_path: String?; var overview: String?; var runtime: Int? }
+        struct E: Decodable { var episode_number: Int?; var still_path: String?; var overview: String?; var runtime: Int?; var name: String?; var air_date: String? }
         var episodes: [E]?
     }
 
@@ -72,10 +75,17 @@ enum TmdbDetail {
             .prefix(10).map { .init(id: $0.id ?? $0.key!, name: $0.name ?? "Trailer", key: $0.key!) }
         info.reviews = (d.reviews?.results ?? []).prefix(8).map { .init(id: $0.id ?? UUID().uuidString, author: $0.author ?? "", text: $0.content ?? "", rating: $0.author_details?.rating) }
         if series {
-            for s in seasons.prefix(12) {
+            let tmdbSeasons = (d.seasons ?? []).compactMap { $0.season_number }
+            let list = Array(Set(seasons + tmdbSeasons)).sorted()
+            for s in list.prefix(16) {
                 guard let sd = await Tmdb.get("/tv/\(tid)/season/\(s)", ["language=\(lang)"]), let sv = try? JSONDecoder().decode(Season.self, from: sd) else { continue }
                 var m: [Int: (still: String?, overview: String?, runtime: Int?)] = [:]
-                for e in sv.episodes ?? [] { if let n = e.episode_number { m[n] = (e.still_path.map { img + "w300" + $0 }, e.overview, e.runtime) } }
+                for e in sv.episodes ?? [] {
+                    guard let n = e.episode_number else { continue }
+                    m[n] = (e.still_path.map { img + "w300" + $0 }, e.overview, e.runtime)
+                    info.extraVideos.append(Video(id: "\(imdb):\(s):\(n)", season: s, episode: n, title: e.name, released: e.air_date,
+                                                  thumbnail: e.still_path.map { img + "w300" + $0 }, overview: e.overview))
+                }
                 info.episodeStills[s] = m
             }
         }

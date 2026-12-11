@@ -295,7 +295,16 @@ final class PlayerModel: ObservableObject {
             return it
         }
         subs = items + subs
-        guard !userPickedSub, primary == nil, let p = currentProfile, p.autoSubs else { return }
+        guard !userPickedSub, let p = currentProfile, p.autoSubs else { return }
+        let prio = p.subPriority
+        func rank(_ s: SubItem) -> Int { Self.isUnknown(s) ? (prio.firstIndex(of: "unknown") ?? 999) : (prio.firstIndex { Langs.matches(s.lang, $0) } ?? 999) }
+        if let cur = primary {
+            // an addon subtitle was already picked: switch to a subtitle muxed in the file when it ranks the same or better
+            guard !cur.url.hasPrefix("embedded:"), let best = items.min(by: { rank($0) < rank($1) }), rank(best) < 999, rank(best) <= rank(cur) else { return }
+            subsOn = true
+            Task { await choose(primary: best, secondary: nil) }
+            return
+        }
         for c in p.subPriority {
             if let s = items.first(where: { c == "unknown" ? PlayerModel.isUnknown($0) : (!PlayerModel.isUnknown($0) && Langs.matches($0.lang, c)) }) {
                 subsOn = true

@@ -192,6 +192,13 @@ struct DetailView: View {
 
     private func loadInfo() async {
         info = await TmdbDetail.load(imdb: meta.imdbID, series: meta.isSeries, lang: app.lang, seasons: seasons)
+        // Episodes TMDB knows but the addons don't (e.g. a season that just started) are added; addon entries win on conflicts.
+        if meta.isSeries, let extra = info?.extraVideos, !extra.isEmpty {
+            var vids = meta.videos ?? []
+            let have = Set(vids.map { "\($0.season ?? -1)x\($0.episode ?? -1)" })
+            for v in extra where !have.contains("\(v.season ?? -1)x\(v.episode ?? -1)") { vids.append(v) }
+            if vids.count != (meta.videos?.count ?? 0) { meta.videos = vids }
+        }
     }
 
     private var tabStrip: some View {

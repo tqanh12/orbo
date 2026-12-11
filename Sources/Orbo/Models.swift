@@ -22,6 +22,13 @@ struct Video: Decodable, Hashable, Identifiable {
     }
 }
 
+extension Video {
+    init(id: String, season: Int?, episode: Int?, title: String?, released: String?, thumbnail: String?, overview: String?) {
+        self.id = id; self.season = season; self.episode = episode; self.title = title
+        self.released = released; self.thumbnail = thumbnail; self.overview = overview
+    }
+}
+
 struct Meta: Decodable, Hashable, Identifiable {
     var id: String
     var type: String
