@@ -138,16 +138,29 @@ struct SearchView: View {
                     while lists.contains(where: { i < $0.count }) { for l in lists.indices where i < lists[l].count { merged.append(lists[l][i]) }; i += 1 }
                     merged += hot
                     var seen = Set<String>()
-                    results = merged.filter { !($0.poster ?? "").isEmpty && seen.insert($0.id).inserted }
+                    let fresh = merged.filter { !($0.poster ?? "").isEmpty && seen.insert($0.id).inserted }
+                    // Stable list: items already on screen never move; new ones are only appended.
+                    let shown = Set(results.map { $0.id })
+                    results = results.isEmpty ? fresh : results + fresh.filter { !shown.contains($0.id) }
                 }
                 await withTaskGroup(of: (String, [Meta]).self) { g in
                     g.addTask { ("tmdb", await Tmdb.search(term, lang: lang)) }
                     for c in order { let a = c.addon, cat = c.cat, k = c.key; g.addTask { (k, await AddonClient.catalog(a, cat, search: term)) } }
+                    g.addTask { try? await Task.sleep(nanoseconds: 3_500_000_000); return ("__timeout", []) }
+                    // Show the first list only once every addon catalog answered (or after 3.5 s), then only append.
+                    var ready = false
+                    var arrived = 0
                     for await (k, list) in g {
                         if Task.isCancelled { return }
-                        if k == "tmdb" { hot = list } else { byKey[k] = list }
-                        publish()
+                        if k == "__timeout" { ready = true }
+                        else {
+                            arrived += 1
+                            if k == "tmdb" { hot = list } else { byKey[k] = list }
+                            if byKey.count >= order.count { ready = true }
+                        }
+                        if ready { publish() }
                         if !results.isEmpty { searching = false }
+                        if arrived >= order.count + 1 { g.cancelAll(); break }
                     }
                 }
                 if Task.isCancelled { return }

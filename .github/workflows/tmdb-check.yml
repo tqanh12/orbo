@@ -1,0 +1,17 @@
+name: TMDB check
+on:
+  push:
+    paths: [".github/workflows/tmdb-check.yml"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query TMDB
+        env:
+          K: ${{ secrets.TMDB_KEY }}
+        run: |
+          for id in tt5332206 tt5169634; do
+            echo "== find $id"; curl -s "https://api.themoviedb.org/3/find/$id?api_key=$K&external_source=imdb_id" | jq -c '{tv:[.tv_results[]?|{id,name,first_air_date}],movie:[.movie_results[]?|{id,title}]}'
+          done
+          echo "== tv/64010"; curl -s "https://api.themoviedb.org/3/tv/64010?api_key=$K" | jq -c '{name,first_air_date,seasons:[.seasons[]?|{season_number,episode_count,air_date}]}'
+          echo "== search tv Signal"; curl -s "https://api.themoviedb.org/3/search/tv?api_key=$K&query=signal" | jq -c '[.results[:6][]|{id,name,first_air_date,origin_country}]'
