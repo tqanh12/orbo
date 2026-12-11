@@ -10,8 +10,6 @@ jobs:
         env:
           K: ${{ secrets.TMDB_KEY }}
         run: |
-          for id in tt5332206 tt5169634; do
-            echo "== find $id"; curl -s "https://api.themoviedb.org/3/find/$id?api_key=$K&external_source=imdb_id" | jq -c '{tv:[.tv_results[]?|{id,name,first_air_date}],movie:[.movie_results[]?|{id,title}]}'
-          done
-          echo "== tv/64010"; curl -s "https://api.themoviedb.org/3/tv/64010?api_key=$K" | jq -c '{name,first_air_date,seasons:[.seasons[]?|{season_number,episode_count,air_date}]}'
-          echo "== search tv Signal"; curl -s "https://api.themoviedb.org/3/search/tv?api_key=$K&query=signal" | jq -c '[.results[:6][]|{id,name,first_air_date,origin_country}]'
+          echo "== tv/64840"; curl -s "https://api.themoviedb.org/3/tv/64840?api_key=$K" | jq -c '{name,first_air_date,in_production,number_of_seasons,seasons:[.seasons[]?|{season_number,episode_count,air_date}]}'
+          echo "== season 2"; curl -s "https://api.themoviedb.org/3/tv/64840/season/2?api_key=$K" | jq -c '{name,air_date,eps:[.episodes[]?|{episode_number,name,air_date}]}'
+          echo "== season 0"; curl -s "https://api.themoviedb.org/3/tv/64840/season/0?api_key=$K" | jq -c '[.episodes[]?|{episode_number,name,air_date}]'
