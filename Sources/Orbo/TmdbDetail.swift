@@ -78,6 +78,16 @@ enum TmdbDetail {
         return info
     }
 
+    static func similar(imdb: String, series: Bool, lang: String) async -> [Meta] {
+        guard !Config.tmdbKey.isEmpty, let fd = await Tmdb.get("/find/\(imdb)", ["external_source=imdb_id"]),
+              let f = try? JSONDecoder().decode(Find.self, from: fd),
+              let tid = (series ? f.tv_results : f.movie_results)?.first?.id else { return [] }
+        let kind = series ? "tv" : "movie"
+        guard let d = await Tmdb.get("/\(kind)/\(tid)/recommendations", ["language=\(lang)"]),
+              let p = try? JSONDecoder().decode(Tmdb.Page.self, from: d) else { return [] }
+        return await Tmdb.resolve(p.results.compactMap { $0.value }.map { var x = $0; x.media_type = kind; return x }, defaultType: kind, limit: 16)
+    }
+
     /// Titles an actor / crew member / company is known for (resolved to IMDb ids so they open like any other title).
     static func known(for ref: PersonRef, lang: String) async -> [Meta] {
         if ref.company {

@@ -51,9 +51,13 @@ enum Tmdb {
 
     /// Worldwide daily trending across all platforms; kind is "movie" or "tv".
     static func trendingKind(_ kind: String, lang: String) async -> [Meta] {
-        guard let d = await get("/trending/\(kind)/day", ["language=\(lang)"]),
-              let p = try? JSONDecoder().decode(Page.self, from: d) else { return [] }
-        return await resolve(p.results.compactMap { $0.value }, defaultType: kind)
+        var items: [Item] = []
+        for page in 1...2 {
+            guard let d = await get("/trending/\(kind)/day", ["language=\(lang)", "page=\(page)"]),
+                  let p = try? JSONDecoder().decode(Page.self, from: d) else { continue }
+            items += p.results.compactMap { $0.value }
+        }
+        return await resolve(items, defaultType: kind, limit: 20)   // spare titles so 10 remain after filtering
     }
 
     static func trending(lang: String) async -> [Meta] {
@@ -72,5 +76,14 @@ enum Tmdb {
             all += p.results.compactMap { $0.value }.prefix(10).map { var x = $0; x.media_type = kind; return x }
         }
         return await resolve(all.sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }, defaultType: nil)
+    }
+
+    /// Search ranked by TMDB popularity (hot / new titles first), resolved to IMDb ids.
+    static func search(_ q: String, lang: String) async -> [Meta] {
+        let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+        guard let d = await get("/search/multi", ["query=\(enc)", "language=\(lang)", "include_adult=false"]),
+              let p = try? JSONDecoder().decode(Page.self, from: d) else { return [] }
+        let items = p.results.compactMap { $0.value }.filter { $0.media_type == "movie" || $0.media_type == "tv" }
+        return await resolve(items, defaultType: nil, limit: 14)
     }
 }

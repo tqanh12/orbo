@@ -98,6 +98,11 @@ final class PlayerModel: ObservableObject {
 
     private func tick() {
         if ready && time - lastSave > 20 { lastSave = time; onProgress?(time, duration) }
+        // Audio + clock but no picture: AVPlayer can't decode this video track (HEVC10/DV/AV1...) -> hand over to mpv.
+        if ready, !useMPV, time > 2.5, !mpvTried.contains(currentURL), let it = player.currentItem, it.presentationSize == .zero {
+            note("AVPlayer: no video frames (presentationSize 0)")
+            loadMPV(currentURL, seek: time)
+        }
     }
 
     /// AVPlayer handles MP4/MOV/HLS (keeps Atmos EAC3 / HDR / Dolby Vision); mpv takes MKV and other containers.
@@ -304,8 +309,20 @@ struct PlayerScreen: View {
                     }
                     Button { showSync.toggle() } label: { Image(systemName: "clock.arrow.2.circlepath").font(.title2).foregroundColor(.white.opacity(0.85)) }
                     Menu {
-                        Menu(app.t("primarySub")) { subMenu(selected: model.primary) { s in model.userPickedSub = true; Task { await model.choose(primary: s, secondary: model.secondary) } } }
-                        Menu(app.t("secondarySub")) { subMenu(selected: model.secondary) { s in model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: s) } } }
+                        Button(app.t("none")) { model.userPickedSub = true; Task { await model.choose(primary: nil, secondary: model.secondary) } }
+                        ForEach(orderedSubs) { sub in
+                            Button { model.userPickedSub = true; Task { await model.choose(primary: sub, secondary: model.secondary) } } label: {
+                                Text("\(model.primary == sub ? "✓ " : "")\(subLabel(sub))")
+                            }
+                        }
+                        Menu(app.t("secondSub")) {
+                            Button(app.t("none")) { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: nil) } }
+                            ForEach(orderedSubs) { sub in
+                                Button { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: sub) } } label: {
+                                    Text("\(model.secondary == sub ? "✓ " : "")\(subLabel(sub))")
+                                }
+                            }
+                        }
                     } label: { Image(systemName: "captions.bubble.fill").font(.title2).foregroundColor(.white.opacity(0.85)) }
                 }.padding()
                 if model.failed {
@@ -318,6 +335,8 @@ struct PlayerScreen: View {
             }
         }
         .statusBarHidden(true)
+        .onAppear { Orient.set(.landscape) }
+        .onDisappear { Orient.set(.portrait) }
         .task {
             model.subOffset = app.current?.subOffsets[request.videoID] ?? 0
             await model.loadSubs(addons: app.addons, profile: app.current)
@@ -374,11 +393,32 @@ struct PlayerScreen: View {
             .shadow(color: .black, radius: 2).padding(.horizontal, 8).padding(.vertical, 2).background(Color.black.opacity(0.35)).cornerRadius(4)
     }
 
+    /// Preferred languages (main, second, then the profile's list) first; with "only preferred" the rest is hidden.
+    private var orderedSubs: [SubItem] {
+        let p = app.current
+        let pref = [p?.primarySub, p?.secondarySub].compactMap { $0 } + (p?.preferredSubs ?? [])
+        func rank(_ s: SubItem) -> Int { pref.firstIndex { Langs.matches(s.lang, $0) } ?? 99 }
+        var list = model.subs.sorted { (rank($0), $0.lang) < (rank($1), $1.lang) }
+        if p?.onlyPreferredSubs == true { list = list.filter { rank($0) < 99 } }
+        return Array(list.prefix(80))
+    }
+
+    private func subLabel(_ s: SubItem) -> String {
+        "\(Langs.all.first { Langs.matches(s.lang, $0.code) }?.name ?? s.lang) · \(s.addon)"
+    }
+
     @ViewBuilder
     private func subMenu(selected: SubItem?, pick: @escaping (SubItem?) -> Void) -> some View {
         Button(app.t("none")) { pick(nil) }
         ForEach(model.subs.prefix(60)) { s in
             Button("\(Langs.all.first { Langs.matches(s.lang, $0.code) }?.name ?? s.lang) · \(s.addon)") { pick(s) }
         }
+    }
+}
+
+enum Orient {
+    static func set(_ mask: UIInterfaceOrientationMask) {
+        guard let scene = UIApplication.shared.connectedScenes.first(where: { $0 is UIWindowScene }) as? UIWindowScene else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
     }
 }

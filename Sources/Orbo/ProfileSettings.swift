@@ -169,6 +169,9 @@ struct ProfileSettingsView: View {
                 Text(app.t("none")).tag("")
                 ForEach(Langs.all) { Text($0.name).tag($0.code) }
             }
+            Toggle(isOn: bind({ $0.onlyPreferredSubs }, { $0.onlyPreferredSubs = $1 }, fallback: false)) {
+                VStack(alignment: .leading) { Text(app.t("onlyPreferredSubs")); Text(app.t("onlyPreferredSubsDesc")).font(.caption).foregroundColor(.secondary) }
+            }
             NavigationLink(app.t("preferredSubs")) {
                 List(Langs.all) { l in
                     Button {
@@ -439,6 +442,11 @@ struct HomeRowsView: View {
 
     var body: some View {
         List {
+            Section(app.t("posterSize")) {
+                Picker(app.t("posterSize"), selection: Binding(get: { prof?.posterScale ?? 1.2 }, set: { v in app.edit(profileID) { $0.posterScale = v } })) {
+                    Text("S").tag(0.9); Text("M").tag(1.05); Text("L").tag(1.2); Text("XL").tag(1.4)
+                }.pickerStyle(.segmented)
+            }
             Section(app.t("contentFilters")) {
                 Toggle(isOn: Binding(get: { prof?.onlyReleased ?? true }, set: { v in app.edit(profileID) { $0.onlyReleased = v }; syncFlags() })) {
                     VStack(alignment: .leading) { Text(app.t("onlyReleased")); Text(app.t("onlyReleasedDesc")).font(.caption).foregroundColor(.secondary) }

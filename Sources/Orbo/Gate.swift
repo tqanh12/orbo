@@ -172,6 +172,12 @@ struct LoginCard: View {
                 Group { if busy { ProgressView() } else { Text(title).bold() } }
                     .frame(maxWidth: .infinity).padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10)
             }.disabled(!valid || busy)
+            if mode != .forgot && app.backend.isRemote {
+                Button { WebAuth.shared.signIn(provider: "google", app: app) } label: {
+                    HStack { Image(systemName: "globe"); Text(app.t("continueGoogle")).bold() }
+                        .frame(maxWidth: .infinity).padding().background(Color.white.opacity(0.14)).foregroundColor(.white).cornerRadius(10)
+                }
+            }
             VStack(spacing: 8) {
                 switch mode {
                 case .signIn:

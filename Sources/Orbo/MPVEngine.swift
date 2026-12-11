@@ -55,7 +55,7 @@ final class MPVHostView: UIView {
         mpv_set_option_string(h, "vo", "gpu-next")
         mpv_set_option_string(h, "gpu-api", "vulkan")
         mpv_set_option_string(h, "gpu-context", "moltenvk")
-        mpv_set_option_string(h, "hwdec", "videotoolbox")
+        mpv_set_option_string(h, "hwdec", "videotoolbox-copy")
         mpv_set_option_string(h, "video-rotate", "no")
         mpv_set_option_string(h, "sid", "no")          // subtitles drawn by Orbo
         mpv_set_option_string(h, "sub-auto", "no")

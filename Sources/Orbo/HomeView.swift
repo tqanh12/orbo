@@ -35,7 +35,7 @@ struct HomeView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             Color.clear.frame(height: 0).background(GeometryReader { g in
-                                Color.clear.preference(key: ScrollKey.self, value: g.frame(in: .named("scroll")).minY)
+                                Color.clear.preference(key: ScrollKey.self, value: g.frame(in: .global).minY)
                             })
                             HeroView(meta: hero, size: geo.size)
                             LazyVStack(alignment: .leading, spacing: 0) {
@@ -44,7 +44,6 @@ struct HomeView: View {
                             Color.clear.frame(height: 110)
                         }
                     }
-                    .coordinateSpace(name: "scroll")
                     .ignoresSafeArea(edges: .top)
                     .onPreferenceChange(ScrollKey.self) { y in
                         let delta = y - lastY
@@ -63,6 +62,7 @@ struct HomeView: View {
             .sheet(isPresented: $showNotifs) { NavigationStack { NotificationsSheet() } }
         }
         .task(id: app.currentID) { app.syncCatalogRows(); await loadHero() }
+        .onChange(of: app.current?.addons) { _ in app.syncCatalogRows() }
     }
 
     @ViewBuilder private func homeRow(_ key: String) -> some View {
@@ -168,12 +168,7 @@ struct HeroView: View {
             LinearGradient(colors: [.clear, Theme.bg.opacity(0.6), Theme.bg], startPoint: .center, endPoint: .bottom)
             if let m = meta {
                 VStack(alignment: .leading, spacing: 10) {
-                    if let l = m.logo, let u = URL(string: l) {
-                        AsyncImage(url: u) { img in img.resizable().scaledToFit() } placeholder: { Color.clear }
-                            .frame(maxWidth: 260, maxHeight: 90, alignment: .leading)
-                    } else {
-                        Text(m.name).font(.system(size: 30, weight: .heavy)).foregroundColor(.white)
-                    }
+                    LogoView(meta: m)
                     Text([m.yearText, m.imdbRating.map { "★ \($0)" }, (m.genres ?? []).prefix(3).joined(separator: " · ")]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  •  "))
                         .font(.footnote).foregroundColor(.white.opacity(0.85))

@@ -100,7 +100,7 @@ final class AppState: ObservableObject {
         d.set(id.uuidString, forKey: "lastProfileID")
         if let p = current { lastLang = p.language }
         Task {
-            await refreshAddons(); await flushHistory()
+            await refreshAddons(); syncCatalogRows(); await flushHistory()
             if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: p.onlySourced) }
         }
     }
@@ -241,9 +241,8 @@ final class AppState: ObservableObject {
         let cats = catalogRows
         let keys = Set(cats.map { $0.key })
         var rows = p.homeRows.filter { !$0.key.hasPrefix("cat:") || keys.contains($0.key) }
-        var onCount = rows.filter { $0.key.hasPrefix("cat:") && $0.on }.count
-        for c in cats where !rows.contains(where: { $0.key == c.key }) {
-            rows.append(HomeRow(key: c.key, on: onCount < 12)); onCount += 1
+                for c in cats where !rows.contains(where: { $0.key == c.key }) {
+            rows.append(HomeRow(key: c.key, on: true))
         }
         if rows != p.homeRows { mutateCurrent { $0.homeRows = rows } }
     }

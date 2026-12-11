@@ -44,3 +44,17 @@ extension Strings {
         "addonOrderNote": ["en": "Drag to reorder: addons higher up win for metadata. Cinesense can be moved down to use another metadata source.", "vi": "Kéo để sắp xếp: addon ở trên được ưu tiên cho metadata. Có thể kéo Cinesense xuống dưới nếu muốn dùng metadata khác.", "de": "Zum Sortieren ziehen."],
     ]
 }
+
+extension Strings {
+    static let extra2: [String: [String: String]] = [
+        "dislike": ["en": "Not for me", "vi": "Không thích", "de": "Nicht für mich"],
+        "like": ["en": "I like this", "vi": "Thích", "de": "Gefällt mir"],
+        "love": ["en": "Love this!", "vi": "Rất thích", "de": "Liebe ich!"],
+        "posterSize": ["en": "Poster size", "vi": "Cỡ poster", "de": "Postergröße"],
+        "onlyPreferredSubs": ["en": "Only show preferred languages", "vi": "Chỉ hiện ngôn ngữ phụ đề ưu tiên", "de": "Nur bevorzugte Sprachen"],
+        "onlyPreferredSubsDesc": ["en": "Subtitle list shows only the main and second language.", "vi": "Danh sách phụ đề chỉ có ngôn ngữ chính và phụ.", "de": "Nur Haupt- und Zweitsprache."],
+        "continueGoogle": ["en": "Continue with Google", "vi": "Tiếp tục với Google", "de": "Weiter mit Google"],
+        "subtitles2": ["en": "Subtitles", "vi": "Phụ đề", "de": "Untertitel"],
+        "secondSub": ["en": "Second subtitle", "vi": "Phụ đề thứ hai", "de": "Zweiter Untertitel"],
+    ]
+}
