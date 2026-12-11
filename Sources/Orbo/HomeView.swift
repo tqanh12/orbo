@@ -259,8 +259,10 @@ private struct CatalogRow: View {
             var all = await AddonClient.catalog(addon, cat)
             guard let p = app.current else { items = all; return }
             if p.kid { all = await Kids.filter(all, maxAge: p.kidMaxAge) }
-            if p.onlyReleased { all = await Released.filter(all) }
-            if p.onlySourced { all = await Sourced.filter(all, addons: app.addons) }
+            if !addon.base.hasPrefix(Cinesense.base) {   // Cinesense filters server-side
+                if p.onlyReleased { all = await Released.filter(all) }
+                if p.onlySourced { all = await Sourced.filter(all, addons: app.addons) }
+            }
             items = all
         }
     }

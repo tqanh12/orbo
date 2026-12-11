@@ -99,7 +99,10 @@ final class AppState: ObservableObject {
         currentID = id
         d.set(id.uuidString, forKey: "lastProfileID")
         if let p = current { lastLang = p.language }
-        Task { await refreshAddons(); await flushHistory() }
+        Task {
+            await refreshAddons(); await flushHistory()
+            if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: p.onlySourced) }
+        }
     }
     static let maxProfiles = 5
 
