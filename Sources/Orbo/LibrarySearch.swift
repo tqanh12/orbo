@@ -102,8 +102,9 @@ struct SearchView: View {
                         } else if searching && !done {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                         } else {
-                            folder(app.t("films"), "film.stack", movies, .movies)
-                            folder(app.t("series"), "tv", series, .series)
+                            if !movies.isEmpty { catalogRow(app.t("films"), movies, .movies) }
+                            if !series.isEmpty { catalogRow(app.t("series"), series, .series) }
+                            if movies.isEmpty && series.isEmpty { Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)).padding(.top, 20) }
                             NavigationLink(value: SearchFolder.hidden) {
                                 Text(app.t("searchHiddenAddons")).font(.footnote).underline().foregroundColor(.white)
                             }.padding(.top, 6)
@@ -130,34 +131,34 @@ struct SearchView: View {
         }
     }
 
-    private func folder(_ title: String, _ icon: String, _ items: [Meta], _ f: SearchFolder) -> some View {
-        NavigationLink(value: f) {
-            HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 26)).foregroundColor(Theme.light).frame(width: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).foregroundColor(Theme.text)
-                    Text(String(format: app.t("resultsCount"), items.count)).font(.caption).foregroundColor(Theme.text.opacity(0.55))
+    /// A swipeable catalog row of results; the title opens the full list.
+    private func catalogRow(_ title: String, _ items: [Meta], _ f: SearchFolder) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NavigationLink(value: f) {
+                HStack(spacing: 6) { Text(title).font(.title3.bold()); Image(systemName: "chevron.right").font(.footnote.weight(.bold)) }
+                    .foregroundColor(Theme.text)
+            }.buttonStyle(.plain)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 10) {
+                    ForEach(items) { m in NavigationLink(value: m) { PosterCard(meta: m) } }
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundColor(.white.opacity(0.5))
             }
-            .padding(16).background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
-        }.buttonStyle(.plain)
+        }
     }
 
     private func row(_ m: Meta) -> some View { SearchRow(meta: m) }
 
     /// Results of several catalogs, concatenated in catalog order (each addon's own ranking is kept), duplicates dropped.
     private func fetch(_ cats: [(key: String, addon: Addon, cat: CatalogDef)], term: String, needPoster: Bool) async -> ([Meta], [String]) {
-        let lists: [[Meta]] = await withTaskGroup(of: (Int, [Meta]).self) { g in
-            for (i, c) in cats.enumerated() { let a = c.addon, cat = c.cat; g.addTask { (i, await AddonClient.catalog(a, cat, search: term)) } }
-            var out = [[Meta]](repeating: [], count: cats.count)
-            for await (i, l) in g { out[i] = l }
+        let lists: [(metas: [Meta], note: String)] = await withTaskGroup(of: (Int, (metas: [Meta], note: String)).self) { g in
+            for (i, c) in cats.enumerated() { let path = AddonClient.searchPath(c.addon, c.cat, term: term); g.addTask { (i, await AddonClient.searchCatalog(path)) } }
+            var out = [(metas: [Meta], note: String)](repeating: ([], "?"), count: cats.count)
+            for await (i, r) in g { out[i] = r }
             return out
-        }
-        let notes = cats.enumerated().map { "\($1.addon.name) · \($1.cat.type)/\($1.cat.id) → \(lists[$0].count) (\(AddonClient.searchNotes[$1.addon.id + "|" + $1.cat.type + "|" + $1.cat.id] ?? "?"))" }
+        }.map { $0 }
+        let notes = cats.enumerated().map { "\($1.addon.name) · \($1.cat.type)/\($1.cat.id) → \(lists[$0].metas.count) (\(lists[$0].note))" }
         var seen = Set<String>()
-        return (lists.flatMap { $0 }.filter { (!needPoster || !($0.poster ?? "").isEmpty) && seen.insert($0.id).inserted }, notes)
+        return (lists.flatMap { $0.metas }.filter { (!needPoster || !($0.poster ?? "").isEmpty) && seen.insert($0.id).inserted }, notes)
     }
 
     private func runSearch() async {
