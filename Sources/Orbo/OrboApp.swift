@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import UserNotifications
 
 @main
 struct OrboApp: App {
@@ -12,6 +13,8 @@ struct OrboApp: App {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .moviePlayback)
         try? session.setSupportsMultichannelContent(true)
+        UNUserNotificationCenter.current().delegate = NotifDelegate.shared
+        Notifier.register()
     }
 
     var body: some Scene {
@@ -34,7 +37,11 @@ struct OrboApp: App {
             .onOpenURL { app.handleAuthURL($0) }
             .sheet(isPresented: Binding(get: { app.recoveryToken != nil }, set: { if !$0 { app.recoveryToken = nil } })) { NewPasswordSheet() }
             .onChange(of: phase) { p in
-                if p != .active { Task { await app.flushHistory() } }
+                if p != .active { Task { await app.flushHistory() }; Notifier.schedule() }
+                else if let cur = app.current, Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastScan") > 3 * 3600 {
+                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastScan")
+                    Task { await Notifier.scan(cur) }
+                }
             }
         }
     }

@@ -1,0 +1,105 @@
+import Foundation
+
+struct PersonRef: Hashable { var id: Int; var name: String; var company: Bool; var photo: String? }
+
+struct TmdbInfo {
+    struct Cast: Identifiable { var id: Int; var name: String; var role: String; var photo: String? }
+    struct Company: Identifiable { var id: Int; var name: String; var logo: String? }
+    struct Trailer: Identifiable { var id: String; var name: String; var key: String }
+    struct Review: Identifiable { var id: String; var author: String; var text: String; var rating: Double? }
+    var overview = ""
+    var tagline = ""
+    var cast: [Cast] = []
+    var crew: [Cast] = []
+    var companies: [Company] = []
+    var trailers: [Trailer] = []
+    var reviews: [Review] = []
+    var episodeStills: [Int: [Int: (still: String?, overview: String?, runtime: Int?)]] = [:]   // season -> episode
+}
+
+enum TmdbDetail {
+    private struct Find: Decodable {
+        struct R: Decodable { var id: Int }
+        var movie_results: [R]?
+        var tv_results: [R]?
+    }
+    private struct D: Decodable {
+        struct Cr: Decodable {
+            struct C: Decodable { var id: Int; var name: String?; var character: String?; var job: String?; var profile_path: String? }
+            var cast: [C]?; var crew: [C]?
+        }
+        struct Co: Decodable { var id: Int; var name: String?; var logo_path: String? }
+        struct V: Decodable { var results: [VV]? }
+        struct VV: Decodable { var id: String?; var name: String?; var key: String?; var site: String?; var type: String? }
+        struct Rv: Decodable { var results: [RR]? }
+        struct RR: Decodable {
+            struct A: Decodable { var rating: Double? }
+            var id: String?; var author: String?; var content: String?; var author_details: A?
+        }
+        var overview: String?
+        var tagline: String?
+        var credits: Cr?
+        var production_companies: [Co]?
+        var videos: V?
+        var reviews: Rv?
+    }
+    private struct Season: Decodable {
+        struct E: Decodable { var episode_number: Int?; var still_path: String?; var overview: String?; var runtime: Int? }
+        var episodes: [E]?
+    }
+
+    static func load(imdb: String, series: Bool, lang: String, seasons: [Int]) async -> TmdbInfo? {
+        guard !Config.tmdbKey.isEmpty, let fd = await Tmdb.get("/find/\(imdb)", ["external_source=imdb_id"]),
+              let f = try? JSONDecoder().decode(Find.self, from: fd),
+              let tid = (series ? f.tv_results : f.movie_results)?.first?.id ?? (series ? f.movie_results : f.tv_results)?.first?.id else { return nil }
+        let kind = series ? "tv" : "movie"
+        guard let dd = await Tmdb.get("/\(kind)/\(tid)", ["language=\(lang)", "append_to_response=credits,videos,reviews", "include_video_language=\(lang),en,null"]),
+              let d = try? JSONDecoder().decode(D.self, from: dd) else { return nil }
+        var info = TmdbInfo()
+        info.overview = d.overview ?? ""
+        info.tagline = d.tagline ?? ""
+        let img = "https://image.tmdb.org/t/p/"
+        info.cast = (d.credits?.cast ?? []).prefix(24).map { .init(id: $0.id, name: $0.name ?? "", role: $0.character ?? "", photo: $0.profile_path.map { img + "w185" + $0 }) }
+        info.crew = (d.credits?.crew ?? []).filter { ["Director", "Writer", "Screenplay", "Creator"].contains($0.job ?? "") }.prefix(8)
+            .map { .init(id: $0.id, name: $0.name ?? "", role: $0.job ?? "", photo: $0.profile_path.map { img + "w185" + $0 }) }
+        info.companies = (d.production_companies ?? []).map { .init(id: $0.id, name: $0.name ?? "", logo: $0.logo_path.map { img + "w185" + $0 }) }
+        info.trailers = (d.videos?.results ?? []).filter { $0.site == "YouTube" && $0.key != nil }
+            .sorted { ($0.type == "Trailer" ? 0 : 1) < ($1.type == "Trailer" ? 0 : 1) }
+            .prefix(10).map { .init(id: $0.id ?? $0.key!, name: $0.name ?? "Trailer", key: $0.key!) }
+        info.reviews = (d.reviews?.results ?? []).prefix(8).map { .init(id: $0.id ?? UUID().uuidString, author: $0.author ?? "", text: $0.content ?? "", rating: $0.author_details?.rating) }
+        if series {
+            for s in seasons.prefix(12) {
+                guard let sd = await Tmdb.get("/tv/\(tid)/season/\(s)", ["language=\(lang)"]), let sv = try? JSONDecoder().decode(Season.self, from: sd) else { continue }
+                var m: [Int: (still: String?, overview: String?, runtime: Int?)] = [:]
+                for e in sv.episodes ?? [] { if let n = e.episode_number { m[n] = (e.still_path.map { img + "w300" + $0 }, e.overview, e.runtime) } }
+                info.episodeStills[s] = m
+            }
+        }
+        return info
+    }
+
+    /// Titles an actor / crew member / company is known for (resolved to IMDb ids so they open like any other title).
+    static func known(for ref: PersonRef, lang: String) async -> [Meta] {
+        if ref.company {
+            var items: [Tmdb.Item] = []
+            for kind in ["movie", "tv"] {
+                guard let d = await Tmdb.get("/discover/\(kind)", ["language=\(lang)", "with_companies=\(ref.id)", "sort_by=popularity.desc"]),
+                      let p = try? JSONDecoder().decode(Tmdb.Page.self, from: d) else { continue }
+                items += p.results.compactMap { $0.value }.prefix(12).map { var x = $0; x.media_type = kind; return x }
+            }
+            return await Tmdb.resolve(items.sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }, defaultType: nil, limit: 24)
+        }
+        guard let d = await Tmdb.get("/person/\(ref.id)/combined_credits", ["language=\(lang)"]),
+              let p = try? JSONDecoder().decode(Tmdb.Page.self, from: d, key: "cast") else { return [] }
+        return await Tmdb.resolve(p.results.compactMap { $0.value }.sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }, defaultType: nil, limit: 30)
+    }
+}
+
+private extension JSONDecoder {
+    /// Decode `{ "<key>": [...] }` as the `results` of a Tmdb.Page.
+    func decode(_ t: Tmdb.Page.Type, from data: Data, key: String) throws -> Tmdb.Page {
+        guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any], let arr = o[key] else { throw URLError(.cannotParseResponse) }
+        let d = try JSONSerialization.data(withJSONObject: ["results": arr])
+        return try decode(Tmdb.Page.self, from: d)
+    }
+}

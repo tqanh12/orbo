@@ -19,6 +19,7 @@ private struct RawCat: Decodable {
 private struct RawManifest: Decodable {
     var id: String
     var name: String?
+    var description: String?
     var resources: [Lossy<RawResource>]?
     var catalogs: [Lossy<RawCat>]?
 }
@@ -78,7 +79,7 @@ enum AddonClient {
                               requiresExtra: reqOther)
         }
         let res = (m.resources ?? []).compactMap { $0.value?.name }
-        return Addon(id: m.id, name: m.name ?? m.id, base: base, catalogs: cats, provides: res, builtin: builtin)
+        return Addon(id: m.id, name: m.name ?? m.id, base: base, catalogs: cats, provides: res, builtin: builtin, disabled: nil, about: m.description)
     }
 
     private static func getCached(_ url: String) async -> Data? {

@@ -1,48 +1,81 @@
 import SwiftUI
 
-struct PosterSlideshow: View {
-    @State private var urls: [(poster: String, bg: String?)] = []
-    @State private var idx = 0
+struct ArcTop: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let dip: CGFloat = 46
+        p.move(to: CGPoint(x: 0, y: r.minY + dip))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + dip), control: CGPoint(x: r.midX, y: r.minY - dip))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: 0, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
 
+struct SlideItem: Identifiable { let id = UUID(); var image: UIImage; var logo: URL? }
+
+private struct SlideLayer: View {
+    let item: SlideItem
+    let size: CGSize
+    @State private var zoom: CGFloat = 1
+    var body: some View {
+        Image(uiImage: item.image).resizable().scaledToFill()
+            .frame(width: size.width, height: size.height)
+            .scaleEffect(zoom, anchor: UnitPoint(x: 0.5, y: 0.3))
+            .clipped()
+            .onAppear { withAnimation(.linear(duration: 9)) { zoom = 1.14 } }
+    }
+}
+
+/// Full-screen posters, slow zoom anchored on the upper third (keeps faces in frame), crossfade only after the next image is loaded.
+struct PosterSlideshow: View {
+    @State private var current: SlideItem?
+    @State private var previous: SlideItem?
+    @State private var tick = 0
     var body: some View {
         GeometryReader { g in
             ZStack {
                 Theme.bg
-                if !urls.isEmpty {
-                    let u = urls[idx % urls.count]
-                    SlideImage(url: URL(string: (u.bg ?? u.poster).hiRes))
-                        .frame(width: g.size.width, height: g.size.height)
-                        .clipped()
-                        .id(idx)
-                        .transition(.opacity)
-                }
+                if let p = previous { SlideLayer(item: p, size: g.size).id(p.id) }
+                if let c = current { SlideLayer(item: c, size: g.size).id(c.id).transition(.opacity) }
                 LinearGradient(stops: [.init(color: Theme.bg.opacity(0.35), location: 0), .init(color: .clear, location: 0.25),
-                                       .init(color: .clear, location: 0.6), .init(color: Theme.bg.opacity(0.9), location: 1)], startPoint: .top, endPoint: .bottom)
+                                       .init(color: .clear, location: 0.55), .init(color: Theme.bg.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
+                if let l = current?.logo {
+                    AsyncImage(url: l) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
+                        .frame(width: min(g.size.width * 0.6, 260), height: 90)
+                        .shadow(color: .black.opacity(0.6), radius: 8)
+                        .position(x: g.size.width / 2, y: g.size.height * 0.5)
+                        .id("logo\(tick)").transition(.opacity)
+                }
             }
             .frame(width: g.size.width, height: g.size.height)
         }
         .ignoresSafeArea()
-        .task {
-            let metas = await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0])
-            let list = metas.filter { $0.background != nil || $0.poster != nil }.shuffled().prefix(15).map { ($0.poster ?? $0.background!, $0.background) }
-            urls = Array(list)
-            while !Task.isCancelled && !urls.isEmpty {
-                try? await Task.sleep(nanoseconds: 6_500_000_000)
-                withAnimation(.easeInOut(duration: 1.2)) { idx += 1 }
-            }
-        }
+        .task { await run() }
     }
-}
 
-private struct SlideImage: View {
-    let url: URL?
-    @State private var zoom: CGFloat = 1
-    var body: some View {
-        AsyncImage(url: url) { img in
-            img.resizable().scaledToFill()
-        } placeholder: { Color.clear }
-        .scaleEffect(zoom)
-        .onAppear { withAnimation(.linear(duration: 8)) { zoom = 1.15 } }
+    private func fetch(_ m: Meta) async -> SlideItem? {
+        guard let u = m.poster ?? m.background, let url = URL(string: u.hiRes),
+              let (d, _) = try? await URLSession.shared.data(from: url), let img = UIImage(data: d) else { return nil }
+        let logo = URL(string: m.logo ?? "https://images.metahub.space/logo/medium/\(m.id)/img")
+        return SlideItem(image: img, logo: logo)
+    }
+
+    private func run() async {
+        let metas = (await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0])).filter { $0.poster != nil }.shuffled().prefix(20)
+        var first = true
+        for m in metas {
+            if Task.isCancelled { return }
+            guard let item = await fetch(m) else { continue }
+            if first {
+                current = item; first = false
+            } else {
+                previous = current
+                withAnimation(.easeInOut(duration: 1.2)) { current = item; tick += 1 }
+            }
+            try? await Task.sleep(nanoseconds: 6_500_000_000)
+        }
     }
 }
 
@@ -51,10 +84,16 @@ struct GateView: View {
     @State private var editing = false
     @State private var showCreate = false
     @State private var editTarget: Profile?
+    @State private var pinTarget: Profile?
 
     var body: some View {
         ZStack(alignment: .bottom) {
             PosterSlideshow()
+            ArcTop().fill(.ultraThinMaterial)
+                .overlay(ArcTop().fill(Theme.bg.opacity(0.35)))
+                .overlay(ArcTop().stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .frame(height: app.email == nil ? 520 : 300)
+                .ignoresSafeArea(edges: .bottom)
             if app.email == nil {
                 LoginCard().padding(.bottom, 60)
             } else {
@@ -64,7 +103,7 @@ struct GateView: View {
                         HStack(spacing: 22) {
                             ForEach(app.profiles) { p in
                                 Button {
-                                    if editing { editTarget = p } else { app.select(p.id) }
+                                    if editing { editTarget = p } else if p.pin != nil { pinTarget = p } else { app.select(p.id) }
                                 } label: { avatar(p) }
                             }
                             if app.profiles.count < AppState.maxProfiles { Button { showCreate = true } label: {
@@ -84,6 +123,7 @@ struct GateView: View {
             }
         }
         .sheet(isPresented: $showCreate) { NewProfileSheet() }
+        .sheet(item: $pinTarget) { p in PinGate(profile: p) { pinTarget = nil; app.select(p.id) } }
         .sheet(item: $editTarget) { p in
             NavigationStack { ProfileSettingsView(profileID: p.id, standalone: true) }
         }
@@ -91,10 +131,10 @@ struct GateView: View {
 
     private func avatar(_ p: Profile) -> some View {
         VStack {
-            Circle().fill(Color(hue: p.hue, saturation: 0.6, brightness: 0.7)).frame(width: 66, height: 66)
-                .overlay(Text(String(p.name.prefix(1)).uppercased()).font(.title.bold()).foregroundColor(.white))
+            MascotView(index: p.avatar, size: 70)
                 .overlay(alignment: .bottomTrailing) {
                     if editing { Image(systemName: "pencil.circle.fill").foregroundColor(.white) }
+                    else if p.pin != nil { Image(systemName: "lock.fill").font(.caption2).padding(4).background(Circle().fill(Theme.bg)).foregroundColor(.white) }
                 }
             Text(p.name).font(.caption).foregroundColor(Theme.text)
         }
@@ -240,5 +280,48 @@ struct NewProfileSheet: View {
                 }
             }
         }
+    }
+}
+
+
+/// Enter the 4-digit profile PIN; "forgot" asks for the account password and then shows the PIN.
+struct PinGate: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    let profile: Profile
+    let onOK: () -> Void
+    @State private var forgot = false
+    @State private var password = ""
+    @State private var shown: String?
+    @State private var wrong = false
+    @State private var busy = false
+
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            VStack(spacing: 10) {
+                MascotView(index: profile.avatar, size: 64)
+                if forgot {
+                    Text(app.t("forgotPin")).font(.title3.bold()).foregroundColor(Theme.text)
+                    Text(app.t("forgotPinDesc")).font(.footnote).foregroundColor(Theme.text.opacity(0.7)).multilineTextAlignment(.center)
+                    SecureField(app.t("password"), text: $password).padding().background(Color.white.opacity(0.1)).cornerRadius(12).padding(.horizontal, 30)
+                    if wrong { Text(app.t("errInvalid")).font(.footnote).foregroundColor(.red) }
+                    if let p = shown {
+                        Text(p).font(.system(size: 44, weight: .bold, design: .monospaced)).foregroundColor(.white).tracking(8)
+                    } else {
+                        Button { busy = true; Task { if await app.verifyPassword(password) { shown = profile.pin; wrong = false } else { wrong = true }; busy = false } } label: {
+                            Text(app.t("showPin")).bold().frame(maxWidth: 260).padding().background(Theme.accent).foregroundColor(.white).clipShape(Capsule())
+                        }.disabled(password.isEmpty || busy)
+                    }
+                    Button(app.t("back")) { forgot = false; shown = nil; password = "" }.foregroundColor(Theme.light)
+                } else {
+                    PinPad(title: profile.name, subtitle: app.t("enterPin"), onDone: { c in
+                        if c == profile.pin { onOK(); return true }
+                        return false
+                    }, onCancel: { dismiss() }, extra: AnyView(Button(app.t("forgotPin")) { forgot = true }.font(.footnote).foregroundColor(Theme.light)))
+                }
+            }.padding()
+        }
+        .presentationDetents([.large])
     }
 }

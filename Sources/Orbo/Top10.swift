@@ -89,13 +89,13 @@ struct Top10Row: View {
             if !items.isEmpty {
                 Text(title).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 4) {
+                    LazyHStack(spacing: 16) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
                             NavigationLink(value: m) {
                                 // Netflix proportions: poster = regular row poster (~3.7 per screen), numeral ~60% of poster height,
                                 // sitting left and tucked ~12pt under the poster.
-                                HStack(spacing: -12) {
-                                    OutlinedNumber(n: i + 1).frame(width: i == 9 ? 86 : 58, height: 150, alignment: .bottom).offset(y: 16)
+                                HStack(spacing: -7) {
+                                    OutlinedNumber(n: i + 1).frame(width: i == 9 ? 78 : 48, height: 150, alignment: .bottom).offset(y: 16)
                                     PosterCard(meta: m, width: 100)
                                 }
                             }
@@ -104,9 +104,14 @@ struct Top10Row: View {
                 }
             }
         }
-        .task(id: title) {
-            let r = await load()
-            if let p = app.current, p.kid { items = await Kids.filter(r, maxAge: p.kidMaxAge) } else { items = r }
+        .padding(.bottom, items.isEmpty ? 0 : 22)
+        .task(id: title + "\(app.current?.onlyReleased ?? true)") {
+            var r = await load()
+            if let p = app.current {
+                if p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
+                if p.onlyReleased { r = await Released.filter(r) }
+            }
+            items = r
         }
     }
 }

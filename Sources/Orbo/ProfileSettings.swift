@@ -36,6 +36,8 @@ struct ProfileSettingsView: View {
     @State private var linkingNow = false
     @State private var confirmDelete = false
     @State private var notifStatus = ""
+    @State private var pinMode: PinMode?
+    enum PinMode: Identifiable { case set, remove; var id: Int { self == .set ? 0 : 1 } }
 
     private var p: Profile? { app.profiles.first { $0.id == profileID } }
 
@@ -47,13 +49,14 @@ struct ProfileSettingsView: View {
         if let prof = p {
             Group {
                 if standalone {
-                    Form { profilePage(prof); subtitlesSection(prof); dangerSection }
+                    Form { profilePage(prof); dangerSection }
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(app.t("done")) { dismiss() } } }
                 } else {
                     hub(prof)
                 }
             }
             .navigationTitle(standalone ? prof.name : app.t("settings"))
+            .sheet(item: $pinMode) { m in PinSetSheet(profileID: profileID, mode: m == .set ? .set : .remove) }
             .onChange(of: prof.kid) { _ in syncKid(prof) }
             .onChange(of: prof.kidMaxAge) { _ in syncKid(prof) }
             .sheet(item: Binding(get: { linkService.map { LinkID(id: $0) } }, set: { if $0 == nil { linkService = nil } })) { s in
@@ -77,11 +80,11 @@ struct ProfileSettingsView: View {
                     SettingsRow(icon: "person.crop.square", title: app.t("profile"), subtitle: app.t("profileSub"))
                 }
                 NavigationLink { HomeRowsView(profileID: profileID) } label: {
-                    SettingsRow(icon: "square.grid.2x2.fill", title: app.t("layout"), subtitle: app.t("homeRows"))
+                    SettingsRow(icon: "square.grid.2x2.fill", title: app.t("catalogs"), subtitle: app.t("catalogsSub"))
                 }
             }
             Section {
-                NavigationLink { Form { addonsSection(prof) }.navigationTitle(app.t("contentDiscovery")) } label: {
+                NavigationLink { AddonsView(profileID: profileID) } label: {
                     SettingsRow(icon: "safari.fill", title: app.t("contentDiscovery"), subtitle: app.t("contentSub"))
                 }
                 NavigationLink { Form { subtitlesSection(prof); streamSection(prof) }.navigationTitle(app.t("playback")) } label: {
@@ -89,9 +92,6 @@ struct ProfileSettingsView: View {
                 }
             }
             Section {
-                NavigationLink { Form { integrationsSection(prof) }.navigationTitle(app.t("integrations")) } label: {
-                    SettingsRow(icon: "link", title: app.t("integrations"), subtitle: app.t("integrationsSub"))
-                }
                 NavigationLink { Form { trackingSection(prof) }.navigationTitle(app.t("tracking")) } label: {
                     SettingsRow(icon: "arrow.triangle.2.circlepath", title: app.t("tracking"), subtitle: app.t("trackingSub"))
                 }
@@ -124,6 +124,24 @@ struct ProfileSettingsView: View {
     }
 
     @ViewBuilder private func profilePage(_ prof: Profile) -> some View {
+        Section {
+            HStack { Spacer(); MascotView(index: prof.avatar, size: 86); Spacer() }.listRowBackground(Color.clear)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(0..<Mascot.hues.count, id: \.self) { i in
+                        Button { app.edit(profileID) { $0.avatar = i } } label: {
+                            MascotView(index: i, size: 46).overlay(Circle().stroke(Color.white, lineWidth: prof.avatar == i ? 3 : 0))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.vertical, 4)
+            }
+        }
+        Section {
+            Button { pinMode = prof.pin == nil ? .set : .remove } label: {
+                Label(prof.pin == nil ? app.t("setPin") : app.t("removePin"), systemImage: prof.pin == nil ? "lock" : "lock.open")
+            }
+            if prof.pin != nil { Button { pinMode = .set } label: { Label(app.t("changePin"), systemImage: "arrow.triangle.2.circlepath") } }
+        } footer: { Text(app.t("pinNote")) }
         Section {
             TextField(app.t("name"), text: bind({ $0.name }, { $0.name = $1 }, fallback: ""))
             Picker(app.t("language"), selection: Binding(get: { prof.language }, set: { c in
@@ -279,14 +297,23 @@ struct ProfileSettingsView: View {
 
     @ViewBuilder private var notificationsSection: some View {
         Section {
+            Toggle(app.t("notifyNew"), isOn: Binding(get: { UserDefaults.standard.object(forKey: "notifEnabled") as? Bool ?? true },
+                                                   set: { v in UserDefaults.standard.set(v, forKey: "notifEnabled"); if v { Task { _ = await Notifier.requestAuth(); Notifier.schedule() } } }))
+        } footer: { Text(app.t("notifyNote")) }
+        Section {
+            Button(app.t("scanNow")) {
+                notifStatus = app.t("scanning")
+                Task {
+                    guard await Notifier.requestAuth() else { notifStatus = app.t("notifDenied"); return }
+                    if let p = app.current { await Notifier.scan(p) }
+                    notifStatus = app.t("scanDone")
+                }
+            }
             Button(app.t("testNotification")) {
-                let c = UNUserNotificationCenter.current()
-                c.requestAuthorization(options: [.alert, .sound]) { ok, _ in
-                    guard ok else { DispatchQueue.main.async { notifStatus = app.t("off") }; return }
-                    let m = UNMutableNotificationContent()
-                    m.title = "Orbo"; m.body = app.t("testNotificationBody")
-                    c.add(UNNotificationRequest(identifier: UUID().uuidString, content: m, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)))
-                    DispatchQueue.main.async { notifStatus = "OK" }
+                Task {
+                    guard await Notifier.requestAuth() else { notifStatus = app.t("notifDenied"); return }
+                    Notifier.post(title: "Orbo", body: app.t("testNotificationBody"), delay: 2)
+                    notifStatus = app.t("testSent")
                 }
             }
             if !notifStatus.isEmpty { Text(notifStatus).font(.caption).foregroundColor(.secondary) }
@@ -386,16 +413,20 @@ struct HomeRowsView: View {
     @EnvironmentObject var app: AppState
     let profileID: UUID
 
-    private var rows: [HomeRow] { app.profiles.first { $0.id == profileID }?.homeRows ?? [] }
+    private var prof: Profile? { app.profiles.first { $0.id == profileID } }
+    private var rows: [HomeRow] { prof?.homeRows ?? [] }
 
     private func label(_ r: HomeRow) -> String {
         switch r.key {
+        case "continue": return app.t("history")
         case "topMovies": return app.t("top10MoviesToday")
         case "topSeries": return app.t("top10SeriesToday")
-        case "addonRows": return app.t("rowAddons")
         case "netflixMovies": return app.t("top10Movies") + " (Netflix)"
         case "netflixSeries": return app.t("top10Series") + " (Netflix)"
         default:
+            if r.key.hasPrefix("cat:"), let c = app.catalogRows.first(where: { $0.key == r.key }) {
+                return app.catalogLabel(c.addon, c.cat, suffix: prof?.showTypeSuffix ?? false) + "  ·  " + c.addon.name
+            }
             if let id = Int(r.key.dropFirst(5)), let p = Tmdb.providers.first(where: { $0.id == id }) { return String(format: app.t("topOn"), p.name) }
             return r.key
         }
@@ -403,14 +434,124 @@ struct HomeRowsView: View {
 
     var body: some View {
         List {
-            ForEach(rows) { r in
-                Toggle(label(r), isOn: Binding(get: { r.on }, set: { v in
-                    app.edit(profileID) { p in if let i = p.homeRows.firstIndex(where: { $0.key == r.key }) { p.homeRows[i].on = v } }
-                }))
+            Section(app.t("contentFilters")) {
+                Toggle(isOn: Binding(get: { prof?.onlyReleased ?? true }, set: { v in app.edit(profileID) { $0.onlyReleased = v } })) {
+                    VStack(alignment: .leading) { Text(app.t("onlyReleased")); Text(app.t("onlyReleasedDesc")).font(.caption).foregroundColor(.secondary) }
+                }
+                Toggle(isOn: Binding(get: { prof?.onlySourced ?? false }, set: { v in app.edit(profileID) { $0.onlySourced = v } })) {
+                    VStack(alignment: .leading) { Text(app.t("onlySourced")); Text(app.t("onlySourcedDesc")).font(.caption).foregroundColor(.secondary) }
+                }
+                Toggle(app.t("showType"), isOn: Binding(get: { prof?.showTypeSuffix ?? false }, set: { v in app.edit(profileID) { $0.showTypeSuffix = v } }))
+            }
+            Section { ForEach(rows) { r in
+                HStack {
+                    Toggle(label(r), isOn: Binding(get: { r.on }, set: { v in
+                        app.edit(profileID) { p in if let i = p.homeRows.firstIndex(where: { $0.key == r.key }) { p.homeRows[i].on = v } }
+                    }))
+                    if r.key.hasPrefix("cat:") {
+                        let hero = prof?.heroKeys.contains(r.key) ?? false
+                        Button {
+                            app.edit(profileID) { p in if let i = p.heroKeys.firstIndex(of: r.key) { p.heroKeys.remove(at: i) } else { p.heroKeys.append(r.key) } }
+                        } label: { Image(systemName: hero ? "star.fill" : "star").foregroundColor(hero ? .yellow : .gray) }.buttonStyle(.plain)
+                    }
+                }
             }
             .onMove { from, to in app.edit(profileID) { $0.homeRows.move(fromOffsets: from, toOffset: to) } }
+            } header: { Text(app.t("catalogsHeader")) } footer: { Text(app.t("heroNote")) }
         }
         .environment(\.editMode, .constant(.active))
-        .navigationTitle(app.t("homeRows"))
+        .navigationTitle(app.t("catalogs"))
+        .task { app.syncCatalogRows() }
+    }
+}
+
+/// Addons: description, on/off, config (gear), reorder (also Cinesense, so own metadata can win).
+struct AddonsView: View {
+    @EnvironmentObject var app: AppState
+    let profileID: UUID
+    @State private var url = ""
+    @State private var error: String?
+
+    private var prof: Profile? { app.profiles.first { $0.id == profileID } }
+
+    private func configURL(_ a: Addon) -> URL? {
+        if a.base.hasPrefix(Cinesense.base), let t = prof?.cinesenseToken { return Cinesense.configURL(token: t, lang: prof?.language ?? "en") }
+        return URL(string: a.base + "/configure")
+    }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    TextField(app.t("addAddon"), text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button(app.t("add")) {
+                        Task {
+                            do {
+                                let a = try await AddonClient.loadAddon(url: url)
+                                app.edit(profileID) { x in x.addons.removeAll { $0.base == a.base }; x.addons.append(a) }
+                                url = ""; error = nil
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }.disabled(url.isEmpty)
+                }
+                if let e = error { Text(e).font(.caption).foregroundColor(.red) }
+            }
+            Section(footer: Text(app.t("addonOrderNote"))) {
+                ForEach(prof?.addons ?? []) { a in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(a.name).font(.headline)
+                            Spacer()
+                            if let u = configURL(a) { Link(destination: u) { Image(systemName: "gearshape.fill").foregroundColor(Theme.light) } }
+                            Toggle("", isOn: Binding(get: { a.disabled != true }, set: { on in
+                                app.edit(profileID) { p in if let i = p.addons.firstIndex(where: { $0.id == a.id }) { p.addons[i].disabled = on ? nil : true } }
+                            })).labelsHidden()
+                        }
+                        let desc = (a.about?.isEmpty == false ? a.about! : a.provides.joined(separator: ", "))
+                        Text(desc).font(.caption).foregroundColor(Theme.text.opacity(0.75)).lineLimit(5)
+                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+                        Text(a.provides.joined(separator: " · ")).font(.system(size: 10)).foregroundColor(Theme.text.opacity(0.4))
+                    }
+                    .padding(.vertical, 4)
+                    .swipeActions {
+                        if !a.builtin { Button(app.t("delete"), role: .destructive) { app.edit(profileID) { x in x.addons.removeAll { $0.id == a.id } } } }
+                    }
+                }
+                .onMove { from, to in app.edit(profileID) { $0.addons.move(fromOffsets: from, toOffset: to) } }
+            }
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle(app.t("addons"))
+    }
+}
+
+struct PinSetSheet: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    enum Mode { case set, remove }
+    let profileID: UUID
+    let mode: Mode
+    @State private var first: String?
+    @State private var verified = false
+
+    private var current: String? { app.profiles.first { $0.id == profileID }?.pin }
+
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            if let cur = current, !verified {
+                PinPad(title: app.t("enterPin"), onDone: { c in if c == cur { verified = true; if mode == .remove { app.edit(profileID) { $0.pin = nil }; dismiss() }; return true }; return false }, onCancel: { dismiss() })
+            } else if mode == .set {
+                if let f = first {
+                    PinPad(title: app.t("confirmPin"), onDone: { c in
+                        if c == f { app.edit(profileID) { $0.pin = c }; dismiss(); return true }
+                        return false
+                    }, onCancel: { dismiss() }).id("b")
+                } else {
+                    PinPad(title: app.t("newPin"), onDone: { c in first = c; return true }, onCancel: { dismiss() }).id("a")
+                }
+            }
+        }
     }
 }
