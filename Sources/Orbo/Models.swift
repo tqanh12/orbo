@@ -276,7 +276,7 @@ struct Profile: Codable, Identifiable, Hashable {
         heroKeys = (try? c.decode([String].self, forKey: .heroKeys)) ?? []
         ratings = (try? c.decode([String: Int].self, forKey: .ratings)) ?? [:]
         libSort = (try? c.decode(String.self, forKey: .libSort)) ?? "added"
-        posterScale = (try? c.decode(Double.self, forKey: .posterScale)) ?? 1.2
+        posterScale = max(1.05, (try? c.decode(Double.self, forKey: .posterScale)) ?? 1.2)   // the old XS size (0.9) is gone
         onlyPreferredSubs = (try? c.decode(Bool.self, forKey: .onlyPreferredSubs)) ?? false
         continuePortrait = (try? c.decode(Bool.self, forKey: .continuePortrait)) ?? true
         autoSubs = (try? c.decode(Bool.self, forKey: .autoSubs)) ?? true

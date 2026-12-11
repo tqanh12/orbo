@@ -87,7 +87,7 @@ struct GateView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            PosterSlideshow()
+            PosterWall()
             if app.email == nil {
                 LoginCard().padding(.bottom, 60)
             } else {
