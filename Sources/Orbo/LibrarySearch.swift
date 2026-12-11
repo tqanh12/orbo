@@ -50,7 +50,7 @@ struct LibraryView: View {
             .background(Theme.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
-            .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() } }
+            .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }
         }
     }
 

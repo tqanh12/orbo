@@ -93,8 +93,7 @@ struct GateView: View {
             } else {
                 VStack(spacing: 18) {
                     Text(app.t("whoIsWatching")).font(.headline).foregroundColor(Theme.text)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 22) {
+                    let row = HStack(spacing: 22) {
                             ForEach(app.profiles) { p in
                                 Button {
                                     if editing { editTarget = p } else if p.pin != nil { pinTarget = p } else { app.select(p.id) }
@@ -107,16 +106,19 @@ struct GateView: View {
                                     Text(app.t("addProfile")).font(.caption).foregroundColor(Theme.text)
                                 }
                             } }
-                        }.padding(.horizontal, 24)
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        row.padding(.horizontal, 8)
+                        ScrollView(.horizontal, showsIndicators: false) { row.padding(.horizontal, 24) }
                     }
                     HStack(spacing: 24) {
                         Button(editing ? app.t("done") : app.t("edit")) { editing.toggle() }
                         Button(app.t("signOut")) { Task { await app.signOut() } }
                     }.font(.footnote).foregroundColor(Theme.light)
                 }
-                .padding(.vertical, 20).frame(maxWidth: .infinity)
+                .padding(.vertical, 20).padding(.horizontal, 20)
                 .background(.ultraThinMaterial).cornerRadius(18)
-                .padding(.horizontal, 20).padding(.bottom, 36)
+                .frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.bottom, 36)
             }
         }
         .sheet(isPresented: $showCreate) { NewProfileSheet() }

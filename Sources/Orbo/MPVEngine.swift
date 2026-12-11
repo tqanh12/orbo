@@ -30,6 +30,7 @@ final class MPVHostView: UIView {
     var onStarted: (() -> Void)?
     var onFailed: ((String) -> Void)?
     var onPause: ((Bool) -> Void)?
+    var onSubText: ((String) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -85,6 +86,7 @@ final class MPVHostView: UIView {
         mpv_set_option_string(h, "hdr-compute-peak", "yes")
         mpv_set_option_string(h, "video-rotate", "no")
         mpv_set_option_string(h, "sid", "no")          // subtitles drawn by Orbo
+        mpv_set_option_string(h, "sub-visibility", "no")   // embedded tracks are read through sub-text and drawn by Orbo too
         mpv_set_option_string(h, "sub-auto", "no")
         mpv_set_option_string(h, "keep-open", "yes")
         mpv_set_option_string(h, "network-timeout", "12")
@@ -98,6 +100,7 @@ final class MPVHostView: UIView {
         mpv_observe_property(h, 1, "time-pos", MPV_FORMAT_DOUBLE)
         mpv_observe_property(h, 2, "duration", MPV_FORMAT_DOUBLE)
         mpv_observe_property(h, 3, "pause", MPV_FORMAT_FLAG)
+        mpv_observe_property(h, 4, "sub-text", MPV_FORMAT_STRING)
         mpv_set_wakeup_callback(h, { ctx in
             let me = Unmanaged<MPVHostView>.fromOpaque(ctx!).takeUnretainedValue()
             me.readEvents()
@@ -142,6 +145,20 @@ final class MPVHostView: UIView {
         }
         return out
     }
+    struct SubTrack { let id: String; let lang: String; let title: String }
+    func subTracks() -> [SubTrack] {
+        guard let h = mpv else { return [] }
+        func prop(_ n: String) -> String? { guard let c = mpv_get_property_string(h, n) else { return nil }; defer { mpv_free(c) }; return String(cString: c) }
+        let n = Int(prop("track-list/count") ?? "0") ?? 0
+        var out: [SubTrack] = []
+        for i in 0..<n where prop("track-list/\(i)/type") == "sub" && prop("track-list/\(i)/external") != "yes" {
+            let id = prop("track-list/\(i)/id") ?? "\(i)"
+            out.append(SubTrack(id: id, lang: prop("track-list/\(i)/lang") ?? "", title: prop("track-list/\(i)/title") ?? ""))
+        }
+        return out
+    }
+    func setSub(_ id: String?) { if let h = mpv { mpv_set_property_string(h, "sid", id ?? "no") } }
+    func setSubDelay(_ d: Double) { if let h = mpv { mpv_set_property_string(h, "sub-delay", String(d)) } }
     func setAudio(_ id: String) { if let h = mpv { mpv_set_property_string(h, "aid", id) } }
 
     func setFill(_ f: Bool) { if let h = mpv { mpv_set_property_string(h, "panscan", f ? "1.0" : "0.0") } }
@@ -168,8 +185,15 @@ final class MPVHostView: UIView {
                 guard let ev = mpv_wait_event(h, 0), ev.pointee.event_id != MPV_EVENT_NONE else { break }
                 switch ev.pointee.event_id {
                 case MPV_EVENT_PROPERTY_CHANGE:
-                    guard let pr = UnsafePointer<mpv_event_property>(OpaquePointer(ev.pointee.data))?.pointee, let dp = pr.data else { break }
+                    guard let pr = UnsafePointer<mpv_event_property>(OpaquePointer(ev.pointee.data))?.pointee else { break }
                     let name = String(cString: pr.name)
+                    if name == "sub-text" {
+                        var txt = ""
+                        if pr.format == MPV_FORMAT_STRING, let dp = pr.data, let c = dp.load(as: UnsafePointer<CChar>?.self) { txt = String(cString: c) }
+                        DispatchQueue.main.async { self.onSubText?(txt) }
+                        break
+                    }
+                    guard let dp = pr.data else { break }
                     if name == "time-pos", pr.format == MPV_FORMAT_DOUBLE { let v = dp.load(as: Double.self); DispatchQueue.main.async { self.onTime?(v) } }
                     else if name == "duration", pr.format == MPV_FORMAT_DOUBLE { let v = dp.load(as: Double.self); DispatchQueue.main.async { self.onDuration?(v) } }
                     else if name == "pause", pr.format == MPV_FORMAT_FLAG { let v = dp.load(as: Int32.self) != 0; DispatchQueue.main.async { self.onPause?(v) } }

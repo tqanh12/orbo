@@ -40,6 +40,7 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: [app.orbo.Orbo.refresh]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:

@@ -16,6 +16,10 @@ struct DownloadItem: Codable, Identifiable {
     var videoID: String?
     var poster: String?
     var subs: [SavedSub]?
+    var metaName: String?
+    var season: Int?
+    var episode: Int?
+    var epName: String?
 }
 
 struct SavedSub: Codable, Hashable {
@@ -54,7 +58,14 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
     func start(title: String, url: URL, meta: Meta, videoID: String, subs: [SubItem]) {
         var item = DownloadItem(title: title, remote: url.absoluteString)
-        item.metaID = meta.id; item.metaType = meta.type; item.videoID = videoID; item.poster = meta.poster
+        item.metaID = meta.id; item.metaType = meta.type; item.videoID = videoID; item.poster = meta.poster; item.metaName = meta.name
+        if meta.type == "series" {
+            let v = meta.videos?.first { $0.id == videoID }
+            let parts = videoID.split(separator: ":")
+            item.season = v?.season ?? (parts.count >= 3 ? Int(parts[parts.count - 2]) : nil)
+            item.episode = v?.episode ?? (parts.count >= 3 ? Int(parts[parts.count - 1]) : nil)
+            item.epName = v?.title
+        }
         let itemID = item.id
         let folder = dir
         Task {
@@ -130,7 +141,11 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let id = t.taskIdentifier
         guard e > 0 else { return }
         Task { @MainActor in
-            if let uid = tasks[id], let i = items.firstIndex(where: { $0.id == uid }) { items[i].progress = Double(w) / Double(e); items[i].bytes = e }
+            if let uid = tasks[id], let i = items.firstIndex(where: { $0.id == uid }) {
+                let p = Double(w) / Double(e)
+                guard p - items[i].progress >= 0.01 || p >= 1 else { return }   // ≥1% steps: every published change re-renders observers
+                items[i].progress = p; items[i].bytes = e
+            }
         }
     }
 
@@ -195,14 +210,110 @@ struct DownloadsView: View {
     @State private var play: PlayRequest?
     @State private var cancelTarget: DownloadItem?
 
+    /// One entry per film / series, in the order of the newest download.
+    private var groups: [(key: String, items: [DownloadItem])] {
+        var order: [String] = []
+        var map: [String: [DownloadItem]] = [:]
+        for it in dl.items { let k = it.metaID ?? it.id.uuidString; if map[k] == nil { order.append(k) }; map[k, default: []].append(it) }
+        return order.map { ($0, map[$0] ?? []) }
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                if dl.items.isEmpty { Text(app.t("empty")).foregroundColor(.secondary).padding(.top, 40) }
+                ForEach(groups, id: \.key) { g in
+                    if g.items.first?.metaType == "series" {
+                        NavigationLink { DownloadEpisodesView(items: g.items, name: g.items[0].metaName ?? g.items[0].title, play: $play, cancel: $cancelTarget) } label: { card(g.items) }.buttonStyle(.plain)
+                    } else if let it = g.items.first {
+                        card(g.items).onTapGesture { open(it) }
+                    }
+                }
+            }.padding(.horizontal).padding(.vertical, 8)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle(embedded ? "" : app.t("downloads"))
+        .alert(cancelTarget?.done == true ? app.t("dlDeleteTitle") : app.t("dlCancelTitle"), isPresented: Binding(get: { cancelTarget != nil }, set: { if !$0 { cancelTarget = nil } })) {
+            Button(cancelTarget?.done == true ? app.t("delete") : app.t("dlCancel"), role: .destructive) { if let t = cancelTarget { dl.remove(t.id) }; cancelTarget = nil }
+            Button(app.t("back"), role: .cancel) { cancelTarget = nil }
+        } message: { Text(cancelTarget?.done == true ? app.t("dlDeleteMsg") : app.t("dlCancelMsg")) }
+        .fullScreenCover(item: $play) { PlayerScreen(request: $0) }
+    }
+
+    /// Wide card: poster on the left, film info on the right.
+    private func card(_ items: [DownloadItem]) -> some View {
+        let first = items[0]
+        let isSeries = first.metaType == "series"
+        let doneCount = items.filter { $0.done }.count
+        let active = items.filter { !$0.done }
+        return HStack(spacing: 14) {
+            AsyncImage(url: URL(string: first.poster ?? "")) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }
+                .frame(width: 78, height: 117).clipShape(RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(first.metaName ?? first.title).font(.headline).foregroundColor(Theme.text).lineLimit(2)
+                Text(isSeries ? app.t("filmsSeriesLabel") : app.t("films")).font(.caption).foregroundColor(Theme.text.opacity(0.6))
+                if isSeries {
+                    Text(String(format: app.t("episodesDownloaded"), doneCount)).font(.subheadline).foregroundColor(Theme.light)
+                    if !active.isEmpty { Text(String(format: app.t("episodesDownloading"), active.count)).font(.caption).foregroundColor(.secondary) }
+                } else if first.done {
+                    Label(app.t("play"), systemImage: "play.fill").font(.subheadline).foregroundColor(Theme.light)
+                } else {
+                    ProgressView(value: first.progress).tint(Theme.light)
+                    Text(first.failed ? app.t("dlFailed") : first.paused ? app.t("dlPaused") : "\(Int(first.progress * 100))%").font(.caption2).foregroundColor(first.failed ? .red : .secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            if isSeries { Image(systemName: "chevron.right").foregroundColor(.secondary) }
+            else if !first.done {
+                Button { dl.toggle(first.id) } label: { Image(systemName: (first.paused || first.failed) ? "play.circle" : "pause.circle").font(.system(size: 28)) }.buttonStyle(.plain)
+                Button { cancelTarget = first } label: { Image(systemName: "xmark.circle").font(.system(size: 28)).foregroundColor(.red.opacity(0.9)) }.buttonStyle(.plain)
+            } else {
+                Button { cancelTarget = first } label: { Image(systemName: "trash").font(.system(size: 20)).foregroundColor(.red.opacity(0.9)) }.buttonStyle(.plain)
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16)).contentShape(Rectangle())
+    }
+
+    private func open(_ it: DownloadItem) {
+        DownloadsView.open(it, dl: dl, play: $play)
+    }
+
+    static func open(_ it: DownloadItem, dl: DownloadManager, play: Binding<PlayRequest?>) {
+        guard it.done, let u = dl.localURL(it) else { return }
+        let m = Meta(id: it.metaID ?? it.id.uuidString, type: it.metaType ?? "movie", name: it.metaName ?? it.title, poster: it.poster)
+        let subs = (it.subs ?? []).compactMap { s in dl.localURL(file: s.file).map { SubItem(id: s.file, url: $0.absoluteString, lang: s.lang, addon: "offline") } }
+        play.wrappedValue = PlayRequest(meta: m, videoID: it.videoID ?? it.id.uuidString, title: it.title, url: u, start: 0, extraSubs: subs, offline: true)
+    }
+}
+
+/// Episodes of one downloaded series, with clear names.
+struct DownloadEpisodesView: View {
+    @EnvironmentObject var app: AppState
+    @EnvironmentObject var dl: DownloadManager
+    let items: [DownloadItem]
+    let name: String
+    @Binding var play: PlayRequest?
+    @Binding var cancel: DownloadItem?
+
+    private var eps: [DownloadItem] {
+        let ids = Set(items.map { $0.id })
+        return dl.items.filter { ids.contains($0.id) }.sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }
+    }
+
+    private func label(_ it: DownloadItem) -> String {
+        var s = String(format: app.t("seasonEpisode"), it.season ?? 0, it.episode ?? 0)
+        if let n = it.epName, !n.isEmpty { s += " · " + n }
+        return s
+    }
+
     var body: some View {
         List {
-            if dl.items.isEmpty { Text(app.t("empty")).foregroundColor(.secondary) }
-            ForEach(dl.items) { it in
+            ForEach(eps) { it in
                 HStack(spacing: 12) {
-                    Button { open(it) } label: {
+                    Button { DownloadsView.open(it, dl: dl, play: $play) } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(it.title).foregroundColor(Theme.text).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(label(it)).foregroundColor(Theme.text).lineLimit(2).multilineTextAlignment(.leading)
                             if it.done { Text(app.t("play")).font(.caption).foregroundColor(Theme.light) }
                             else {
                                 ProgressView(value: it.progress).tint(Theme.light)
@@ -213,31 +324,14 @@ struct DownloadsView: View {
                     Spacer(minLength: 0)
                     if !it.done {
                         Button { dl.toggle(it.id) } label: { Image(systemName: (it.paused || it.failed) ? "play.circle" : "pause.circle").font(.system(size: 26)) }.buttonStyle(.plain)
-                        Button { cancelTarget = it } label: { Image(systemName: "xmark.circle").font(.system(size: 26)).foregroundColor(.red.opacity(0.9)) }.buttonStyle(.plain)
+                        Button { cancel = it } label: { Image(systemName: "xmark.circle").font(.system(size: 26)).foregroundColor(.red.opacity(0.9)) }.buttonStyle(.plain)
                     } else {
-                        Button { cancelTarget = it } label: { Image(systemName: "trash").font(.system(size: 20)).foregroundColor(.red.opacity(0.9)) }.buttonStyle(.plain)
+                        Button { cancel = it } label: { Image(systemName: "trash").font(.system(size: 20)).foregroundColor(.red.opacity(0.9)) }.buttonStyle(.plain)
                     }
                 }
-                .swipeActions { Button(app.t("delete"), role: .destructive) { dl.remove(it.id) } }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Theme.bg)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            Capsule().fill(Color.white.opacity(0.85)).frame(width: 44, height: 5).padding(.top, 8).padding(.bottom, 4).frame(maxWidth: .infinity)
-        }
-        .navigationTitle(embedded ? "" : app.t("downloads"))
-        .alert(cancelTarget?.done == true ? app.t("dlDeleteTitle") : app.t("dlCancelTitle"), isPresented: Binding(get: { cancelTarget != nil }, set: { if !$0 { cancelTarget = nil } })) {
-            Button(cancelTarget?.done == true ? app.t("delete") : app.t("dlCancel"), role: .destructive) { if let t = cancelTarget { dl.remove(t.id) }; cancelTarget = nil }
-            Button(app.t("back"), role: .cancel) { cancelTarget = nil }
-        } message: { Text(cancelTarget?.done == true ? app.t("dlDeleteMsg") : app.t("dlCancelMsg")) }
-        .fullScreenCover(item: $play) { PlayerScreen(request: $0) }
-    }
-
-    private func open(_ it: DownloadItem) {
-        guard it.done, let u = dl.localURL(it) else { return }
-        let m = Meta(id: it.metaID ?? it.id.uuidString, type: it.metaType ?? "movie", name: it.title, poster: it.poster)
-        let subs = (it.subs ?? []).compactMap { s in dl.localURL(file: s.file).map { SubItem(id: s.file, url: $0.absoluteString, lang: s.lang, addon: "offline") } }
-        play = PlayRequest(meta: m, videoID: it.videoID ?? it.id.uuidString, title: it.title, url: u, start: 0, extraSubs: subs, offline: true)
+        .scrollContentBackground(.hidden).background(Theme.bg)
+        .navigationTitle(name)
     }
 }
