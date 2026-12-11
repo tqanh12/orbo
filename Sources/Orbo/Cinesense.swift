@@ -48,10 +48,35 @@ enum Cinesense {
         let batch = events.prefix(500).map { e -> [String: Any] in
             var o: [String: Any] = ["imdb": e.imdb, "type": e.type, "watchedAt": Int(e.watchedAt), "progress": e.progress, "completed": e.completed]
             if let f = e.favorite { o["favorite"] = f }
+            if e.type == "series" {
+                let parts = e.videoID.split(separator: ":")
+                if parts.count >= 3, let s = Int(parts[parts.count - 2]), let ep = Int(parts[parts.count - 1]) { o["season"] = s; o["episode"] = ep }
+            }
             return o
         }
         let (code, d) = try await Net.post("\(base)/api/\(token)/history", json: ["events": Array(batch), "sync": true], headers: ["Authorization": "Bearer \(appKey)"])
         guard code == 200 else { throw CinesenseError(message: message(d, code)) }
+    }
+
+    struct LinkInfo { var connected = false; var username: String?; var needsReauth = false; var lastError: String? }
+
+    /// GET /api/:token/links -> state of each linked tracking service.
+    static func links(token: String, appKey: String) async -> [String: LinkInfo]? {
+        guard let d = try? await Net.data("\(base)/api/\(token)/links", headers: ["Authorization": "Bearer \(appKey)"]),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
+        var out: [String: LinkInfo] = [:]
+        for s in ["trakt", "simkl"] {
+            guard let x = o[s] as? [String: Any] else { continue }
+            out[s] = LinkInfo(connected: x["connected"] as? Bool ?? false, username: x["username"] as? String,
+                              needsReauth: x["needsReauth"] as? Bool ?? false, lastError: x["lastError"] as? String)
+        }
+        return out
+    }
+
+    @discardableResult
+    static func unlink(token: String, appKey: String, service: String) async -> Bool {
+        guard let (code, _) = try? await Net.post("\(base)/api/\(token)/link/\(service)", json: [:], headers: ["Authorization": "Bearer \(appKey)"], method: "DELETE") else { return false }
+        return code == 200
     }
 
     // Trakt (PKCE handled by Cinesense): returns the authorize URL, then poll `traktCheck`.
