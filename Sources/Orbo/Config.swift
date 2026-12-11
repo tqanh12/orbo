@@ -9,6 +9,6 @@ enum Config {
     static var supabaseURL: String { clean("__SUPABASE_URL__") }
     static var supabaseAnonKey: String { clean("__SUPABASE_ANON_KEY__") }
     /// iOS OAuth client ID from Google Cloud (public identifier). Empty = Google button falls back to the Supabase web flow.
-    static var googleIOSClientID: String { clean("__GOOGLE_IOS_CLIENT_ID__") }
+    static var googleIOSClientID: String { let c = clean("__GOOGLE_IOS_CLIENT_ID__"); return c.isEmpty ? "139353072678-lkg3e6m82rkbtsjhku9lhhikf7rrltms.apps.googleusercontent.com" : c }
     static var tmdbKey: String { clean("__TMDB_KEY__") }
 }

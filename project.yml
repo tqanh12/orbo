@@ -39,7 +39,7 @@ targets:
           - CFBundleURLName: app.orbo.Orbo
             CFBundleURLSchemes: [orbo]
           - CFBundleURLName: google
-            CFBundleURLSchemes: [orbo-google-placeholder]
+            CFBundleURLSchemes: [com.googleusercontent.apps.139353072678-lkg3e6m82rkbtsjhku9lhhikf7rrltms]
         LSSupportsOpeningDocumentsInPlace: true
         UIBackgroundModes: [audio, fetch]
         BGTaskSchedulerPermittedIdentifiers: [app.orbo.Orbo.refresh]
