@@ -22,6 +22,21 @@ struct DownloadItem: Codable, Identifiable {
     var epName: String?
 }
 
+extension DownloadItem {
+    /// Film / series name without an "S1E1" suffix (older downloads only stored the combined title).
+    var displayName: String {
+        if let n = metaName, !n.isEmpty { return n }
+        return title.replacingOccurrences(of: #"\s+S\d+E\d+$"#, with: "", options: .regularExpression)
+    }
+    private var titleNumbers: (Int, Int)? {
+        guard let r = title.range(of: #"S(\d+)E(\d+)$"#, options: .regularExpression) else { return nil }
+        let nums = title[r].dropFirst().split(separator: "E").compactMap { Int($0) }
+        return nums.count == 2 ? (nums[0], nums[1]) : nil
+    }
+    var seasonNo: Int? { season ?? titleNumbers?.0 }
+    var episodeNo: Int? { episode ?? titleNumbers?.1 }
+}
+
 struct SavedSub: Codable, Hashable {
     var lang: String
     var file: String
@@ -224,7 +239,7 @@ struct DownloadsView: View {
                 if dl.items.isEmpty { Text(app.t("empty")).foregroundColor(.secondary).padding(.top, 40) }
                 ForEach(groups, id: \.key) { g in
                     if g.items.first?.metaType == "series" {
-                        NavigationLink { DownloadEpisodesView(items: g.items, name: g.items[0].metaName ?? g.items[0].title, play: $play, cancel: $cancelTarget) } label: { card(g.items) }.buttonStyle(.plain)
+                        NavigationLink { DownloadEpisodesView(items: g.items, name: g.items[0].displayName, play: $play) } label: { card(g.items) }.buttonStyle(.plain)
                     } else if let it = g.items.first {
                         card(g.items).onTapGesture { open(it) }
                     }
@@ -250,7 +265,7 @@ struct DownloadsView: View {
             AsyncImage(url: URL(string: first.poster ?? "")) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }
                 .frame(width: 78, height: 117).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 6) {
-                Text(first.metaName ?? first.title).font(.headline).foregroundColor(Theme.text).lineLimit(2)
+                Text(first.displayName).font(.headline).foregroundColor(Theme.text).lineLimit(2)
                 Text(isSeries ? app.t("filmsSeriesLabel") : app.t("films")).font(.caption).foregroundColor(Theme.text.opacity(0.6))
                 if isSeries {
                     Text(String(format: app.t("episodesDownloaded"), doneCount)).font(.subheadline).foregroundColor(Theme.light)
@@ -281,7 +296,7 @@ struct DownloadsView: View {
 
     static func open(_ it: DownloadItem, dl: DownloadManager, play: Binding<PlayRequest?>) {
         guard it.done, let u = dl.localURL(it) else { return }
-        let m = Meta(id: it.metaID ?? it.id.uuidString, type: it.metaType ?? "movie", name: it.metaName ?? it.title, poster: it.poster)
+        let m = Meta(id: it.metaID ?? it.id.uuidString, type: it.metaType ?? "movie", name: it.displayName, poster: it.poster)
         let subs = (it.subs ?? []).compactMap { s in dl.localURL(file: s.file).map { SubItem(id: s.file, url: $0.absoluteString, lang: s.lang, addon: "offline") } }
         play.wrappedValue = PlayRequest(meta: m, videoID: it.videoID ?? it.id.uuidString, title: it.title, url: u, start: 0, extraSubs: subs, offline: true)
     }
@@ -294,15 +309,15 @@ struct DownloadEpisodesView: View {
     let items: [DownloadItem]
     let name: String
     @Binding var play: PlayRequest?
-    @Binding var cancel: DownloadItem?
+    @State private var cancel: DownloadItem?
 
     private var eps: [DownloadItem] {
         let ids = Set(items.map { $0.id })
-        return dl.items.filter { ids.contains($0.id) }.sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }
+        return dl.items.filter { ids.contains($0.id) }.sorted { ($0.seasonNo ?? 0, $0.episodeNo ?? 0) < ($1.seasonNo ?? 0, $1.episodeNo ?? 0) }
     }
 
     private func label(_ it: DownloadItem) -> String {
-        var s = String(format: app.t("seasonEpisode"), it.season ?? 0, it.episode ?? 0)
+        var s = String(format: app.t("seasonEpisode"), it.seasonNo ?? 0, it.episodeNo ?? 0)
         if let n = it.epName, !n.isEmpty { s += " · " + n }
         return s
     }
@@ -333,5 +348,9 @@ struct DownloadEpisodesView: View {
         }
         .scrollContentBackground(.hidden).background(Theme.bg)
         .navigationTitle(name)
+        .alert(cancel?.done == true ? app.t("dlDeleteTitle") : app.t("dlCancelTitle"), isPresented: Binding(get: { cancel != nil }, set: { if !$0 { cancel = nil } })) {
+            Button(cancel?.done == true ? app.t("delete") : app.t("dlCancel"), role: .destructive) { if let t = cancel { dl.remove(t.id) }; cancel = nil }
+            Button(app.t("back"), role: .cancel) { cancel = nil }
+        } message: { Text(cancel?.done == true ? app.t("dlDeleteMsg") : app.t("dlCancelMsg")) }
     }
 }
