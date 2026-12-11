@@ -260,10 +260,26 @@ final class AppState: ObservableObject {
         var out: [(String, Addon, CatalogDef)] = []
         for a in all {
             if a.base == Addon.cinemeta.base && hasCine { continue }
-            for c in a.catalogs where !c.searchOnly && !c.requiresExtra { out.append((Self.catKey(a, c), a, c)) }
+            for c in a.catalogs where !c.searchOnly && !c.requiresExtra {
+                if a.base.hasPrefix(Cinesense.base) {
+                    let n = ((c.name ?? "") + " " + c.id).lowercased()
+                    if ["top", "rank", "hạng", "netflix", "10"].contains(where: { n.contains($0) }) { continue }
+                }
+                out.append((Self.catKey(a, c), a, c))
+            }
         }
         return out
     }
+
+    /// Searchable catalogs of enabled addons, in the profile's chosen order (new ones appended, on by default).
+    var searchCats: [(key: String, addon: Addon, cat: CatalogDef)] {
+        var out: [(String, Addon, CatalogDef)] = []
+        for a in addons { for c in a.catalogs where c.searchable { out.append((Self.catKey(a, c), a, c)) } }
+        let stored = current?.searchRows ?? []
+        let rank = Dictionary(uniqueKeysWithValues: stored.enumerated().map { ($1.key, $0) })
+        return out.enumerated().sorted { (rank[$0.element.0] ?? 1000 + $0.offset) < (rank[$1.element.0] ?? 1000 + $1.offset) }.map { $0.element }
+    }
+    func searchEnabled(_ key: String) -> Bool { current?.searchRows.first { $0.key == key }?.on ?? true }
 
     func catalogLabel(_ a: Addon, _ c: CatalogDef, suffix: Bool) -> String {
         let n = c.name ?? c.id
