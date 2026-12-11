@@ -128,7 +128,7 @@ struct ProfileSettingsView: View {
             HStack { Spacer(); MascotView(index: prof.avatar, size: 86); Spacer() }.listRowBackground(Color.clear)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(0..<Mascot.hues.count, id: \.self) { i in
+                    ForEach(Mascot.pickerOrder, id: \.self) { i in
                         Button { app.edit(profileID) { $0.avatar = i } } label: {
                             MascotView(index: i, size: 46).overlay(Circle().stroke(Color.white, lineWidth: prof.avatar == i ? 3 : 0))
                         }.buttonStyle(.plain)
