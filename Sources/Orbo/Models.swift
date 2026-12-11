@@ -130,6 +130,7 @@ struct StreamItem: Identifiable {
     var filename: String?
     var videoSize: Int64?
     var videoHash: String?
+    var headers: [String: String]?
 
     var playable: Bool { url.map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") } ?? false }
 }

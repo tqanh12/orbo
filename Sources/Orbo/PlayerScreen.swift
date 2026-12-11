@@ -54,6 +54,11 @@ final class PlayerModel: ObservableObject {
     @Published var subOffset = 0.0
     @Published var useMPV = false
     @Published var paused = false
+    @Published var errors: [String] = []
+    private func headers(for url: URL) -> [String: String]? {
+        (sources.first { $0.url == url } ?? (request.chosen?.url == url ? request.chosen : nil))?.headers
+    }
+    private func note(_ e: String) { errors.append(e) }
     let mpv = MPVHostView()
     private var mpvTried: Set<URL> = []
     var userPickedSub = false
@@ -86,7 +91,7 @@ final class PlayerModel: ObservableObject {
         mpv.onTime = { [weak self] t in guard let self, self.useMPV else { return }; self.time = t; self.tick() }
         mpv.onDuration = { [weak self] d in self?.duration = d }
         mpv.onStarted = { [weak self] in guard let self, self.useMPV else { return }; self.ready = true; self.startWatch?.cancel() }
-        mpv.onFailed = { [weak self] in guard let self, self.useMPV else { return }; self.handleFailure() }
+        mpv.onFailed = { [weak self] m in guard let self, self.useMPV else { return }; self.note("mpv: \(m)"); self.handleFailure() }
         mpv.onPause = { [weak self] p in self?.paused = p }
         load(request.url, seek: request.start)
     }
@@ -114,11 +119,11 @@ final class PlayerModel: ObservableObject {
         statusSub = nil
         player.pause(); player.replaceCurrentItem(with: nil)
         useMPV = true; ready = false; failed = false
-        mpv.load(url, start: seek)
+        mpv.load(url, start: seek, headers: headers(for: url))
         startWatch?.cancel()
         startWatch = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 25_000_000_000)
-            if !Task.isCancelled { self?.handleFailure(onlyIfNotReady: true) }
+            if !Task.isCancelled, let me = self, !me.ready { me.note("timeout: no data / not started"); me.handleFailure(onlyIfNotReady: true) }
         }
     }
 
@@ -129,11 +134,17 @@ final class PlayerModel: ObservableObject {
         currentURL = url
         failed = false; ready = false
         pendingSeek = seek
-        let item = AVPlayerItem(url: url)
+        let asset: AVURLAsset
+        if let h = headers(for: url), !h.isEmpty { asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": h]) } else { asset = AVURLAsset(url: url) }
+        let item = AVPlayerItem(asset: asset)
         item.allowedAudioSpatializationFormats = .monoStereoAndMultichannel
         statusSub = item.publisher(for: \.status).receive(on: DispatchQueue.main).sink { [weak self] s in
             guard let self else { return }
-            if s == .failed { self.handleFailure() }
+            if s == .failed {
+                let code = item.errorLog()?.events.last.map { " HTTP \($0.errorStatusCode)" } ?? ""
+                self.note("AVPlayer: \(item.error?.localizedDescription ?? "?")\(code)")
+                self.handleFailure()
+            }
             if s == .readyToPlay {
                 self.ready = true
                 self.startWatch?.cancel()
@@ -147,7 +158,7 @@ final class PlayerModel: ObservableObject {
         startWatch?.cancel()
         startWatch = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 20_000_000_000)
-            if !Task.isCancelled { self?.handleFailure(onlyIfNotReady: true) }
+            if !Task.isCancelled, let me = self, !me.ready { me.note("timeout: no data / not started"); me.handleFailure(onlyIfNotReady: true) }
         }
     }
 
@@ -300,6 +311,7 @@ struct PlayerScreen: View {
                 if model.failed {
                     VStack(spacing: 8) {
                         Text(app.t("playerFailed")).foregroundColor(.white)
+                        Text(failureDetail).font(.caption2).foregroundColor(.white.opacity(0.75)).multilineTextAlignment(.leading).textSelection(.enabled)
                     }.padding().background(.black.opacity(0.7)).cornerRadius(10)
                 }
                 Spacer()
@@ -335,6 +347,14 @@ struct PlayerScreen: View {
             model.stop()
             Task { await app.flushHistory() }
         }
+    }
+
+    private var failureDetail: String {
+        let u = model.currentURL
+        var l = ["\(u.host ?? "?") · .\(u.pathExtension.isEmpty ? "?" : u.pathExtension)"]
+        if let s = model.sources.first(where: { $0.url == u }) ?? request.chosen { l.append("\(s.addon) · \(s.name)") }
+        l += model.errors.suffix(4)
+        return l.joined(separator: "\n")
     }
 
     private func timeString(_ s: Double) -> String {
