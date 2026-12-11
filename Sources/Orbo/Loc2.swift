@@ -84,6 +84,7 @@ extension Strings {
         "episodesDownloading": ["en": "%d downloading", "vi": "%d tập đang tải", "de": "%d werden geladen"],
         "seasonEpisode": ["en": "Season %d · Episode %d", "vi": "Mùa %d · Tập %d", "de": "Staffel %d · Folge %d"],
         "specials": ["en": "Specials", "vi": "Đặc biệt", "de": "Specials"],
+        "searchHiddenAddons": ["en": "Search in hidden addons", "vi": "Tìm kiếm trong add on ẩn", "de": "Suche in versteckten Addons"],
         "dlPaused": ["en": "Paused", "vi": "Đã tạm dừng", "de": "Pausiert"],
         "dlCancel": ["en": "Cancel download", "vi": "Hủy tải xuống", "de": "Download abbrechen"],
         "dlCancelTitle": ["en": "Cancel this download?", "vi": "Hủy bản đang tải?", "de": "Download abbrechen?"],
