@@ -16,7 +16,7 @@ struct PlayRequest: Identifiable {
 
 struct DetailView: View {
     @EnvironmentObject var app: AppState
-    @EnvironmentObject var downloads: DownloadManager
+    private let downloads = DownloadManager.shared   // not observed: progress ticks must not re-render this heavy page
     @State var meta: Meta
     @State private var season = 1
     @State private var pickVideo: String?

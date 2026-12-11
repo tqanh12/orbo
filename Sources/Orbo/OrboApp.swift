@@ -6,7 +6,7 @@ import UserNotifications
 struct OrboApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var app = AppState()
-    @StateObject private var downloads = DownloadManager.shared
+    private let downloads = DownloadManager.shared   // not observed here: progress ticks would re-render the whole app
     @State private var introDone = false
     @Environment(\.scenePhase) private var phase
 

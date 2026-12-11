@@ -51,7 +51,9 @@ final class PlayerModel: ObservableObject {
     @Published var primaryCues: [Cue] = []
     @Published var secondaryCues: [Cue] = []
     @Published var sources: [StreamItem] = []
-    @Published var subOffset = 0.0
+    @Published var subOffset = 0.0 { didSet { if primaryIsEmbedded { mpv.setSubDelay(subOffset) } } }
+    @Published var embeddedText = ""
+    var primaryIsEmbedded: Bool { primary?.url.hasPrefix("embedded:") == true }
     @Published var useMPV = false
     @Published var paused = false
     @Published var errors: [String] = []
@@ -113,7 +115,8 @@ final class PlayerModel: ObservableObject {
         }
         mpv.onTime = { [weak self] t in guard let self, self.useMPV else { return }; self.time = t; self.tick() }
         mpv.onDuration = { [weak self] d in self?.duration = d }
-        mpv.onStarted = { [weak self] in guard let self, self.useMPV else { return }; self.ready = true; self.mpv.setFill(self.fill); self.mark("mpv: first frame"); self.startWatch?.cancel() }
+        mpv.onStarted = { [weak self] in guard let self, self.useMPV else { return }; self.ready = true; self.mpv.setFill(self.fill); self.mark("mpv: first frame"); self.startWatch?.cancel(); self.addEmbedded() }
+        mpv.onSubText = { [weak self] t in self?.embeddedText = t }
         mpv.onFailed = { [weak self] m in guard let self, self.useMPV else { return }; self.note("mpv: \(m)"); self.handleFailure() }
         mpv.onPause = { [weak self] p in self?.paused = p }
         load(request.url, seek: request.start)
@@ -279,26 +282,57 @@ final class PlayerModel: ObservableObject {
         s.stream || s.lang.count > 8 || s.lang.contains { !$0.isLetter && $0 != "-" && $0 != "_" }
     }
 
+    /// Subtitle tracks muxed into the file (mpv only): listed next to the addon subtitles; auto-picked by the language priority.
+    func addEmbedded() {
+        guard useMPV else { return }
+        let tracks = mpv.subTracks()
+        guard !tracks.isEmpty else { return }
+        subs.removeAll { $0.url.hasPrefix("embedded:") }
+        let items = tracks.map { t -> SubItem in
+            let lang = t.lang.isEmpty ? "und" : t.lang
+            var it = SubItem(id: t.title.isEmpty ? "#\(t.id)" : t.title, url: "embedded:" + t.id, lang: lang, addon: "In file")
+            it.stream = t.lang.isEmpty || lang == "und"
+            return it
+        }
+        subs = items + subs
+        guard !userPickedSub, primary == nil, let p = currentProfile, p.autoSubs else { return }
+        for c in p.subPriority {
+            if let s = items.first(where: { c == "unknown" ? PlayerModel.isUnknown($0) : (!PlayerModel.isUnknown($0) && Langs.matches($0.lang, c)) }) {
+                subsOn = true
+                Task { await choose(primary: s, secondary: nil) }
+                return
+            }
+        }
+    }
+    var currentProfile: Profile?
+
     func loadSubs(addons: [Addon], profile: Profile?, extra: [String: String] = [:]) async {
         let net = request.offline ? [] : await AddonClient.subtitles(addons, type: request.meta.type, id: videoID, extra: extra)
         let all = extraSubs.map { var x = $0; x.stream = true; return x } + net
-        subs = all
+        subs = subs.filter { $0.url.hasPrefix("embedded:") } + all
+        currentProfile = profile
         guard let p = profile, !userPickedSub else { return }
         guard p.autoSubs else { subsOn = false; await choose(primary: nil, secondary: nil); return }
         // highest-priority language that has a subtitle (never an "unknown" one, never auto-bilingual)
         var first: SubItem?
         for c in p.subPriority {
-            if c == "unknown" { if let s = all.first(where: { Self.isUnknown($0) }) { first = s; break } }
-            else if let s = all.first(where: { !Self.isUnknown($0) && Langs.matches($0.lang, c) }) { first = s; break }
+            if c == "unknown" { if let s = subs.first(where: { Self.isUnknown($0) }) { first = s; break } }
+            else if let s = subs.first(where: { !Self.isUnknown($0) && Langs.matches($0.lang, c) }) { first = s; break }
         }
+        if first == nil && primaryIsEmbedded { return }
         subsOn = first != nil
         await choose(primary: first, secondary: nil)
     }
 
     func choose(primary p: SubItem?, secondary s: SubItem?) async {
         primary = p; secondary = s
-        primaryCues = p == nil ? [] : await SubtitleParser.load(p!.url)
-        secondaryCues = s == nil ? [] : await SubtitleParser.load(s!.url)
+        embeddedText = ""
+        if useMPV {
+            if let e = p, e.url.hasPrefix("embedded:") { mpv.setSub(String(e.url.dropFirst(9))); mpv.setSubDelay(subOffset) } else { mpv.setSub(nil) }
+        }
+        let emb = p?.url.hasPrefix("embedded:") == true
+        primaryCues = (p == nil || emb) ? [] : await SubtitleParser.load(p!.url)
+        secondaryCues = (s == nil || s!.url.hasPrefix("embedded:")) ? [] : await SubtitleParser.load(s!.url)
     }
 
     func text(_ cues: [Cue]) -> String? {
@@ -375,7 +409,8 @@ struct PlayerScreen: View {
             VStack(spacing: 4) {
                 Spacer()
                 if let s = model.text(model.secondaryCues) { cueText(s, size: subSize * 0.8, color: .yellow) }
-                if let p = model.text(model.primaryCues) { cueText(p, size: subSize, color: .white) }
+                if model.primaryIsEmbedded { if !model.embeddedText.isEmpty { cueText(model.embeddedText, size: subSize, color: .white) } }
+                else if let p = model.text(model.primaryCues) { cueText(p, size: subSize, color: .white) }
             }
             .padding(.bottom, max(showControls && !locked ? 130 : 0, 12 + subPos * (min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) - 120))).padding(.horizontal, 60).allowsHitTesting(false)
             .animation(.easeInOut(duration: 0.2), value: showControls)
@@ -398,7 +433,7 @@ struct PlayerScreen: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear { Orient.set(.landscape) }
-        .onDisappear { Orient.set(.portrait) }
+        .onDisappear { Orient.set(UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait) }
         .task {
             model.subOffset = app.current?.subOffsets[model.videoID] ?? 0
             await model.loadSubs(addons: app.addons, profile: app.current)
@@ -470,7 +505,7 @@ struct PlayerScreen: View {
                     Slider(value: Binding(get: { model.time }, set: { model.seek(to: $0); scheduleHide() }), in: 0...max(model.duration, 1)).tint(.white)
                     HStack(spacing: 18) {
                         if model.nextEpisode != nil { icon("forward.end.fill") { playNext() } }
-                        icon("captions.bubble") { openPanel(.subs) }
+                        icon("captions.bubble") { model.addEmbedded(); openPanel(.subs) }
                         icon("speaker.wave.2") { model.refreshAudio(); openPanel(.audio) }
                         icon("cloud") { openPanel(.sources) }
                         icon(model.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") { model.fill.toggle(); scheduleHide() }
@@ -820,7 +855,7 @@ enum ContainerSniff {
 
 enum Orient {
     static func set(_ mask: UIInterfaceOrientationMask) {
-        AppDelegate.lock = mask == .landscape ? .landscape : .allButUpsideDown
+        AppDelegate.lock = mask == .landscape ? .landscape : (mask == .all ? .all : .allButUpsideDown)
         UIViewController.attemptRotationToDeviceOrientation()
         guard let scene = UIApplication.shared.connectedScenes.first(where: { $0 is UIWindowScene }) as? UIWindowScene else { return }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }

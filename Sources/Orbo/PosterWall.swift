@@ -12,7 +12,7 @@ struct PosterWall: View {
             let cols = g.size.width < 640 ? 4 : 6
             ZStack {
                 Theme.bg
-                if !posters.isEmpty { wall(size: g.size, cols: cols).opacity(shown ? 0.55 : 0).animation(.easeIn(duration: 1.2), value: shown) }
+                if !posters.isEmpty { wall(size: g.size, cols: cols).opacity(shown ? 0.85 : 0).animation(.easeIn(duration: 1.2), value: shown) }
                 veil
             }
             .frame(width: g.size.width, height: g.size.height)
@@ -60,7 +60,7 @@ struct PosterWall: View {
         ZStack {
             RadialGradient(colors: [Theme.accent.opacity(0.28), .clear], center: UnitPoint(x: 0.15, y: -0.1), startRadius: 0, endRadius: 520)
             RadialGradient(colors: [Color(hex: 0x8A4DFF).opacity(0.22), .clear], center: UnitPoint(x: 1.1, y: 1.1), startRadius: 0, endRadius: 520)
-            LinearGradient(stops: [.init(color: Theme.bg.opacity(0.72), location: 0), .init(color: Theme.bg.opacity(0.9), location: 0.55), .init(color: Theme.bg.opacity(0.97), location: 1)],
+            LinearGradient(stops: [.init(color: Theme.bg.opacity(0.45), location: 0), .init(color: Theme.bg.opacity(0.62), location: 0.55), .init(color: Theme.bg.opacity(0.8), location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }.allowsHitTesting(false)
     }

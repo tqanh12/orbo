@@ -146,7 +146,7 @@ struct HomeTopBar: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 18) {
-                Text("ORBO").font(.system(size: 22, weight: .ultraLight)).tracking(4).foregroundColor(Theme.text)
+                Text("ORBO").font(.system(size: UIDevice.current.userInterfaceIdiom == .pad ? 32 : 22, weight: .ultraLight)).tracking(UIDevice.current.userInterfaceIdiom == .pad ? 6 : 4).foregroundColor(Theme.text)
                 Spacer()
                 Button(action: onDownloads) { Image(systemName: "arrow.down.to.line") }
                 Button(action: onNotifs) { Image(systemName: "bell") }
@@ -162,13 +162,12 @@ struct HomeTopBar: View {
         }
         .padding(.top, 6).padding(.bottom, 12)
         .animation(.easeInOut(duration: 0.25), value: scroll.showPills)
-        // No glass: a black fade at the very top (the hero also darkens towards its top edge); once content scrolls under
-        // the bar the fade becomes denser so the title and pills stay readable.
+        // Transparent over the hero, turning into frosted glass as the content scrolls under it.
         .background(
-            LinearGradient(stops: [.init(color: Theme.bg.opacity(0.85 + 0.15 * barOpacity), location: 0),
-                                   .init(color: Theme.bg.opacity(0.55 + 0.4 * barOpacity), location: 0.6),
-                                   .init(color: Theme.bg.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                .padding(.bottom, -24).ignoresSafeArea(edges: .top)
+            ZStack {
+                Rectangle().fill(.regularMaterial).opacity(barOpacity)
+                Theme.bg.opacity(0.35 * barOpacity)
+            }.ignoresSafeArea(edges: .top)
         )
     }
 
@@ -230,7 +229,7 @@ struct HomeView: View {
             }
             .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
             .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() } }
+            .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }
             .sheet(isPresented: $showNotifs) { NavigationStack { NotificationsSheet() } }
         }
         .task(id: app.currentID) {
@@ -524,7 +523,7 @@ private struct CatalogRow: View {
 
     /// Infinite scroll: fetches the next page (skip=) when the last poster appears; stops after 5 pages or an empty page.
     private func loadMore() async {
-        guard !loadingMore, !exhausted, pages < 5, rawCount >= 10, let p = app.current else { return }
+        guard !loadingMore, !exhausted, pages < 5, rawCount >= 5, let p = app.current else { return }
         loadingMore = true; defer { loadingMore = false }
         var more = await AddonClient.catalog(addon, cat, skip: rawCount)
         let known = Set(items.map { $0.id })
@@ -546,7 +545,7 @@ private struct CatalogRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !items.isEmpty || !loaded {
+            if items.count >= 5 || !loaded {   // rows with fewer than 5 titles stay hidden
                 Text(app.catalogLabel(addon, cat, suffix: app.current?.showTypeSuffix ?? false)).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
                 if items.isEmpty {
                     HStack(spacing: 10) {
@@ -575,6 +574,14 @@ private struct CatalogRow: View {
                 if p.onlySourced { all = await Sourced.filter(all, addons: app.addons) }
             }
             items = all; loaded = true
+            // Fill the row: a catalog should hold at least ~24 titles so it covers an iPad's width and can be swiped.
+            var guardLoops = 0
+            while items.count < 24, !exhausted, pages < 5, guardLoops < 5, !Task.isCancelled {
+                let before = items.count
+                await loadMore()
+                guardLoops += 1
+                if items.count == before && exhausted { break }
+            }
         }
     }
 }
