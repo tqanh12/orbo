@@ -98,9 +98,10 @@ struct DetailView: View {
                         .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
                         .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
                     if !meta.isSeries {
-                        Button { startPick(meta.id, title: meta.name, download: true) } label: {
-                            Label(app.t("download"), systemImage: "arrow.down.to.line").frame(maxWidth: .infinity).capsuleStyle()
-                        }
+                        HStack(spacing: 6) {
+                            DownloadRing(videoID: meta.id, size: 22) { startPick(meta.id, title: meta.name, download: true) }
+                            Text(app.t("download"))
+                        }.frame(maxWidth: .infinity).capsuleStyle()
                     }
                     }
                     if !overview.isEmpty { Text(overview).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)).fixedSize(horizontal: false, vertical: true) }
@@ -225,7 +226,7 @@ struct DetailView: View {
     }
 
     private var episodesList: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        LazyVStack(alignment: .leading, spacing: 14) {
             Picker(app.t("season"), selection: $season) {
                 ForEach(seasons, id: \.self) { Text("\(app.t("season")) \($0)").tag($0) }
             }.pickerStyle(.menu).tint(.white).padding(.horizontal, 12).padding(.vertical, 2).background(.ultraThinMaterial, in: Capsule())
@@ -244,9 +245,7 @@ struct DetailView: View {
                             if let r = extra?.runtime { Text("\(r) \(app.t("min"))").font(.caption).foregroundColor(Theme.text.opacity(0.55)) }
                         }
                         Spacer(minLength: 0)
-                        Button { startPick(v.id, title: epTitle, download: true) } label: {
-                            Image(systemName: "arrow.down.to.line").font(.system(size: 17)).foregroundColor(.white).padding(8)
-                        }
+                        DownloadRing(videoID: v.id, size: 26) { startPick(v.id, title: epTitle, download: true) }
                     }
                     if !text.isEmpty { Text(text).font(.footnote).foregroundColor(Theme.text.opacity(0.7)).lineLimit(4) }
                 }
