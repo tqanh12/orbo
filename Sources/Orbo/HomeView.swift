@@ -430,8 +430,7 @@ struct ContinueCard: View {
                 ZStack(alignment: .bottom) {
                     if portrait {
                         PosterCard(meta: m, width: w)
-                        LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: UnitPoint(x: 0.5, y: 0.5), endPoint: .bottom)
-                        LogoView(meta: m, maxWidth: w * 0.7, maxHeight: 28, font: .system(size: 12, weight: .heavy)).padding(.bottom, 8)
+                        // the poster already carries the title logo: nothing is drawn over it
                     } else {
                         Theme.surface
                         FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.4)

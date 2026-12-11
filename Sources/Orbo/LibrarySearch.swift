@@ -65,16 +65,17 @@ struct LibraryView: View {
     }
 }
 
-/// Live search (no "done" needed) with a recommended list when the box is empty.
+/// Search like Nuvio / Stremio: the addon's own order, split into Series and Movies; streams-only addons (Google Drive …) last.
 struct SearchView: View {
     @EnvironmentObject var app: AppState
     @State private var q = ""
-    @State private var results: [Meta] = []
+    @State private var series: [Meta] = []
+    @State private var movies: [Meta] = []
+    @State private var hidden: [Meta] = []
     @State private var recommended: [Meta] = []
     @State private var searching = false
     @FocusState private var focused: Bool
 
-    private var shown: [Meta] { q.trimmingCharacters(in: .whitespaces).count >= 2 ? results : recommended }
     private var isQuery: Bool { q.trimmingCharacters(in: .whitespaces).count >= 2 }
 
     var body: some View {
@@ -90,22 +91,17 @@ struct SearchView: View {
                 .padding(.horizontal, 14).padding(.vertical, 12).background(.ultraThinMaterial, in: Capsule()).padding(.horizontal)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        if !isQuery { Text(app.t("recommended")).font(.headline).foregroundColor(Theme.text) }
-                        else if searching && results.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
-                        else if results.isEmpty { Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)).frame(maxWidth: .infinity).padding(.top, 40) }
-                        ForEach(shown) { m in
-                            NavigationLink(value: m) {
-                                HStack(spacing: 12) {
-                                    FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.4).background(Theme.surface)
-                                        .frame(width: 138, height: 78).clipShape(RoundedRectangle(cornerRadius: 6))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(m.name).font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(2).multilineTextAlignment(.leading)
-                                        if let y = m.yearText { Text(y).font(.caption).foregroundColor(Theme.text.opacity(0.5)) }
-                                    }
-                                    Spacer()
-                                    Image(systemName: "play.circle").font(.system(size: 28)).foregroundColor(.white.opacity(0.85))
-                                }
-                            }
+                        if !isQuery {
+                            Text(app.t("recommended")).font(.headline).foregroundColor(Theme.text)
+                            ForEach(recommended) { row($0) }
+                        } else if searching && series.isEmpty && movies.isEmpty && hidden.isEmpty {
+                            ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+                        } else if series.isEmpty && movies.isEmpty && hidden.isEmpty {
+                            Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)).frame(maxWidth: .infinity).padding(.top, 40)
+                        } else {
+                            if !series.isEmpty { Text(app.t("series")).font(.title3.bold()).foregroundColor(Theme.text); ForEach(series) { row($0) } }
+                            if !movies.isEmpty { Text(app.t("films")).font(.title3.bold()).foregroundColor(Theme.text).padding(.top, 8); ForEach(movies) { row($0) } }
+                            if !hidden.isEmpty { Text(app.t("searchHiddenAddons")).font(.title3.bold()).foregroundColor(Theme.text).padding(.top, 8); ForEach(hidden) { row($0) } }
                         }
                     }.padding(.horizontal).padding(.bottom, 100)
                 }.scrollDismissesKeyboard(.immediately)
@@ -118,55 +114,56 @@ struct SearchView: View {
                 if r.isEmpty { r = await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]) }
                 recommended = r
             }
-            .task(id: q) {
-                let term = q.trimmingCharacters(in: .whitespaces)
-                guard term.count >= 2 else { results = []; searching = false; return }
-                searching = true
-                try? await Task.sleep(nanoseconds: 180_000_000)
-                if Task.isCancelled { return }
-                let kid = app.current.flatMap { $0.kid ? $0.kidMaxAge : nil }
-                let lang = app.lang
-                var hot: [Meta] = []
-                var byKey: [String: [Meta]] = [:]
-                let order = app.searchCats.filter { app.searchEnabled($0.key) }
-                func publish() {
-                    // Keep each addon's own ranking (Cinesense already ranks by relevance/popularity); interleave the catalogs by
-                    // position so movies and series both surface early. TMDB results come after the addons. No posterless entries.
-                    let lists: [[Meta]] = order.map { byKey[$0.key] ?? [] }
-                    var merged: [Meta] = []
-                    var i = 0
-                    while lists.contains(where: { i < $0.count }) { for l in lists.indices where i < lists[l].count { merged.append(lists[l][i]) }; i += 1 }
-                    merged += hot
-                    var seen = Set<String>()
-                    let fresh = merged.filter { !($0.poster ?? "").isEmpty && seen.insert($0.id).inserted }
-                    // Stable list: items already on screen never move; new ones are only appended.
-                    let shown = Set(results.map { $0.id })
-                    results = results.isEmpty ? fresh : results + fresh.filter { !shown.contains($0.id) }
+            .task(id: q) { await runSearch() }
+        }
+    }
+
+    private func row(_ m: Meta) -> some View {
+        NavigationLink(value: m) {
+            HStack(spacing: 12) {
+                FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.4).background(Theme.surface)
+                    .frame(width: 138, height: 78).clipShape(RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(m.name).font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(2).multilineTextAlignment(.leading)
+                    if let y = m.yearText { Text(y).font(.caption).foregroundColor(Theme.text.opacity(0.5)) }
                 }
-                await withTaskGroup(of: (String, [Meta]).self) { g in
-                    g.addTask { ("tmdb", await Tmdb.search(term, lang: lang)) }
-                    for c in order { let a = c.addon, cat = c.cat, k = c.key; g.addTask { (k, await AddonClient.catalog(a, cat, search: term)) } }
-                    g.addTask { try? await Task.sleep(nanoseconds: 3_500_000_000); return ("__timeout", []) }
-                    // Show the first list only once every addon catalog answered (or after 3.5 s), then only append.
-                    var ready = false
-                    var arrived = 0
-                    for await (k, list) in g {
-                        if Task.isCancelled { return }
-                        if k == "__timeout" { ready = true }
-                        else {
-                            arrived += 1
-                            if k == "tmdb" { hot = list } else { byKey[k] = list }
-                            if byKey.count >= order.count { ready = true }
-                        }
-                        if ready { publish() }
-                        if !results.isEmpty { searching = false }
-                        if arrived >= order.count + 1 { g.cancelAll(); break }
-                    }
-                }
-                if Task.isCancelled { return }
-                if let age = kid { results = await Kids.filter(results, maxAge: age) }
-                searching = false
+                Spacer()
+                Image(systemName: "play.circle").font(.system(size: 28)).foregroundColor(.white.opacity(0.85))
             }
         }
+    }
+
+    /// Results of several catalogs, concatenated in catalog order (each addon's own ranking is kept), duplicates dropped.
+    private func fetch(_ cats: [(key: String, addon: Addon, cat: CatalogDef)], term: String, needPoster: Bool) async -> [Meta] {
+        let lists: [[Meta]] = await withTaskGroup(of: (Int, [Meta]).self) { g in
+            for (i, c) in cats.enumerated() { let a = c.addon, cat = c.cat; g.addTask { (i, await AddonClient.catalog(a, cat, search: term)) } }
+            var out = [[Meta]](repeating: [], count: cats.count)
+            for await (i, l) in g { out[i] = l }
+            return out
+        }
+        var seen = Set<String>()
+        return lists.flatMap { $0 }.filter { (!needPoster || !($0.poster ?? "").isEmpty) && seen.insert($0.id).inserted }
+    }
+
+    private func runSearch() async {
+        let term = q.trimmingCharacters(in: .whitespaces)
+        guard term.count >= 2 else { series = []; movies = []; hidden = []; searching = false; return }
+        searching = true
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        if Task.isCancelled { return }
+        let cats = app.searchCats.filter { app.searchEnabled($0.key) }
+        var main = cats.filter { $0.addon.base.hasPrefix(Cinesense.base) }
+        if main.isEmpty { main = Addon.cinemeta.catalogs.filter { $0.searchable }.map { (AppState.catKey(Addon.cinemeta, $0), Addon.cinemeta, $0) } }
+        let other = cats.filter { c in !c.addon.base.hasPrefix(Cinesense.base) && !c.addon.builtin }
+        async let s = fetch(main.filter { $0.cat.type == "series" }, term: term, needPoster: true)
+        async let m = fetch(main.filter { $0.cat.type != "series" }, term: term, needPoster: true)
+        async let h = fetch(other, term: term, needPoster: false)
+        var (sr, mr, hr) = await (s, m, h)
+        if Task.isCancelled { return }
+        if let age = app.current.flatMap({ $0.kid ? $0.kidMaxAge : nil }) {
+            sr = await Kids.filter(sr, maxAge: age); mr = await Kids.filter(mr, maxAge: age); hr = await Kids.filter(hr, maxAge: age)
+        }
+        series = sr; movies = mr; hidden = hr
+        searching = false
     }
 }
