@@ -105,10 +105,25 @@ enum AddonClient {
         var path = "\(a.base)/catalog/\(c.type)/\(enc(c.id))" + (extra.isEmpty ? "" : "/" + extra.joined(separator: "&")) + ".json"
         if search != nil, a.base.hasPrefix(Cinesense.base) { path += "?lang=" + cineLang }
         // searches are never served from the HTTP cache (an older empty answer must not stick)
-        guard let d = search == nil ? await getCached(path) : try? await Net.data(path, timeout: 20, fresh: true),
+        if search != nil {
+            var req = URLRequest(url: URL(string: path) ?? URL(string: "https://invalid.local")!)
+            req.timeoutInterval = 25; req.cachePolicy = .reloadIgnoringLocalCacheData
+            var note = ""
+            defer { searchNotes[a.id + "|" + c.type + "|" + c.id] = note }
+            do {
+                let (d, resp) = try await URLSession.shared.data(for: req)
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                guard code < 400, let r = try? JSONDecoder().decode(MetasResponse.self, from: d) else { note = "HTTP \(code), \(d.count) B"; return [] }
+                let m = (r.metas ?? []).compactMap { $0.value }
+                note = "\(m.count)"
+                return m
+            } catch { note = "error \((error as NSError).code)"; return [] }
+        }
+        guard let d = await getCached(path),
               let r = try? JSONDecoder().decode(MetasResponse.self, from: d) else { return [] }
         return (r.metas ?? []).compactMap { $0.value }
     }
+    static var searchNotes: [String: String] = [:]
 
     /// Metadata from every addon that offers it, merged in addon order.
     static func meta(_ addons: [Addon], type: String, id: String) async -> Meta? {

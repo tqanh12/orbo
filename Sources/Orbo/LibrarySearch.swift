@@ -65,15 +65,20 @@ struct LibraryView: View {
     }
 }
 
-/// Search like Nuvio / Stremio: the addon's own order, split into Series and Movies; streams-only addons (Google Drive …) last.
+enum SearchFolder: String, Hashable { case movies, series, hidden }
+
+/// Search like Nuvio / Stremio: type "folders" (Movies, Series) that open the results in the addon's own order;
+/// streams-only addons (Google Drive …) sit behind a small underlined link.
 struct SearchView: View {
     @EnvironmentObject var app: AppState
     @State private var q = ""
     @State private var series: [Meta] = []
     @State private var movies: [Meta] = []
     @State private var hidden: [Meta] = []
+    @State private var diag: [String] = []
     @State private var recommended: [Meta] = []
     @State private var searching = false
+    @State private var done = false
     @FocusState private var focused: Bool
 
     private var isQuery: Bool { q.trimmingCharacters(in: .whitespaces).count >= 2 }
@@ -94,14 +99,17 @@ struct SearchView: View {
                         if !isQuery {
                             Text(app.t("recommended")).font(.headline).foregroundColor(Theme.text)
                             ForEach(recommended) { row($0) }
-                        } else if searching && series.isEmpty && movies.isEmpty && hidden.isEmpty {
+                        } else if searching && !done {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
-                        } else if series.isEmpty && movies.isEmpty && hidden.isEmpty {
-                            Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)).frame(maxWidth: .infinity).padding(.top, 40)
                         } else {
-                            if !series.isEmpty { Text(app.t("series")).font(.title3.bold()).foregroundColor(Theme.text); ForEach(series) { row($0) } }
-                            if !movies.isEmpty { Text(app.t("films")).font(.title3.bold()).foregroundColor(Theme.text).padding(.top, 8); ForEach(movies) { row($0) } }
-                            if !hidden.isEmpty { Text(app.t("searchHiddenAddons")).font(.title3.bold()).foregroundColor(Theme.text).padding(.top, 8); ForEach(hidden) { row($0) } }
+                            folder(app.t("films"), "film.stack", movies, .movies)
+                            folder(app.t("series"), "tv", series, .series)
+                            NavigationLink(value: SearchFolder.hidden) {
+                                Text(app.t("searchHiddenAddons")).font(.footnote).underline().foregroundColor(.white)
+                            }.padding(.top, 6)
+                            if !diag.isEmpty {
+                                Text(diag.joined(separator: "\n")).font(.system(size: 10)).foregroundColor(.white.opacity(0.35)).padding(.top, 14)
+                            }
                         }
                     }.padding(.horizontal).padding(.bottom, 100)
                 }.scrollDismissesKeyboard(.immediately)
@@ -109,6 +117,10 @@ struct SearchView: View {
             .background(Theme.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
+            .navigationDestination(for: SearchFolder.self) { f in
+                SearchResultsList(title: f == .movies ? app.t("films") : f == .series ? app.t("series") : app.t("searchHiddenAddons"),
+                                  items: f == .movies ? movies : f == .series ? series : hidden)
+            }
             .task {
                 var r = await Tmdb.trending(lang: app.lang)
                 if r.isEmpty { r = await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]) }
@@ -118,38 +130,41 @@ struct SearchView: View {
         }
     }
 
-    private func row(_ m: Meta) -> some View {
-        NavigationLink(value: m) {
-            HStack(spacing: 12) {
-                FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.4).background(Theme.surface)
-                    .frame(width: 138, height: 78).clipShape(RoundedRectangle(cornerRadius: 6))
+    private func folder(_ title: String, _ icon: String, _ items: [Meta], _ f: SearchFolder) -> some View {
+        NavigationLink(value: f) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 26)).foregroundColor(Theme.light).frame(width: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(m.name).font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(2).multilineTextAlignment(.leading)
-                    if let y = m.yearText { Text(y).font(.caption).foregroundColor(Theme.text.opacity(0.5)) }
+                    Text(title).font(.headline).foregroundColor(Theme.text)
+                    Text(String(format: app.t("resultsCount"), items.count)).font(.caption).foregroundColor(Theme.text.opacity(0.55))
                 }
                 Spacer()
-                Image(systemName: "play.circle").font(.system(size: 28)).foregroundColor(.white.opacity(0.85))
+                Image(systemName: "chevron.right").foregroundColor(.white.opacity(0.5))
             }
-        }
+            .padding(16).background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+        }.buttonStyle(.plain)
     }
 
+    private func row(_ m: Meta) -> some View { SearchRow(meta: m) }
+
     /// Results of several catalogs, concatenated in catalog order (each addon's own ranking is kept), duplicates dropped.
-    private func fetch(_ cats: [(key: String, addon: Addon, cat: CatalogDef)], term: String, needPoster: Bool) async -> [Meta] {
+    private func fetch(_ cats: [(key: String, addon: Addon, cat: CatalogDef)], term: String, needPoster: Bool) async -> ([Meta], [String]) {
         let lists: [[Meta]] = await withTaskGroup(of: (Int, [Meta]).self) { g in
             for (i, c) in cats.enumerated() { let a = c.addon, cat = c.cat; g.addTask { (i, await AddonClient.catalog(a, cat, search: term)) } }
             var out = [[Meta]](repeating: [], count: cats.count)
             for await (i, l) in g { out[i] = l }
             return out
         }
+        let notes = cats.enumerated().map { "\($1.addon.name) · \($1.cat.type)/\($1.cat.id) → \(lists[$0].count) (\(AddonClient.searchNotes[$1.addon.id + "|" + $1.cat.type + "|" + $1.cat.id] ?? "?"))" }
         var seen = Set<String>()
-        return lists.flatMap { $0 }.filter { (!needPoster || !($0.poster ?? "").isEmpty) && seen.insert($0.id).inserted }
+        return (lists.flatMap { $0 }.filter { (!needPoster || !($0.poster ?? "").isEmpty) && seen.insert($0.id).inserted }, notes)
     }
 
     private func runSearch() async {
         let term = q.trimmingCharacters(in: .whitespaces)
-        guard term.count >= 2 else { series = []; movies = []; hidden = []; searching = false; return }
-        searching = true
-        try? await Task.sleep(nanoseconds: 250_000_000)
+        guard term.count >= 2 else { series = []; movies = []; hidden = []; diag = []; searching = false; done = false; return }
+        searching = true; done = false
+        try? await Task.sleep(nanoseconds: 300_000_000)
         if Task.isCancelled { return }
         let cats = app.searchCats.filter { app.searchEnabled($0.key) }
         var main = cats.filter { $0.addon.base.hasPrefix(Cinesense.base) }
@@ -158,12 +173,48 @@ struct SearchView: View {
         async let s = fetch(main.filter { $0.cat.type == "series" }, term: term, needPoster: true)
         async let m = fetch(main.filter { $0.cat.type != "series" }, term: term, needPoster: true)
         async let h = fetch(other, term: term, needPoster: false)
-        var (sr, mr, hr) = await (s, m, h)
+        let ((sr0, sn), (mr0, mn), (hr0, hn)) = await (s, m, h)
         if Task.isCancelled { return }
+        var sr = sr0, mr = mr0, hr = hr0
         if let age = app.current.flatMap({ $0.kid ? $0.kidMaxAge : nil }) {
             sr = await Kids.filter(sr, maxAge: age); mr = await Kids.filter(mr, maxAge: age); hr = await Kids.filter(hr, maxAge: age)
         }
         series = sr; movies = mr; hidden = hr
-        searching = false
+        diag = ["lang \(AddonClient.cineLang)"] + sn + mn + hn
+        searching = false; done = true
+    }
+}
+
+struct SearchRow: View {
+    let meta: Meta
+    var body: some View {
+        NavigationLink(value: meta) {
+            HStack(spacing: 12) {
+                FocusImage(url: URL(string: meta.bgURL ?? ""), targetY: 0.4).background(Theme.surface)
+                    .frame(width: 138, height: 78).clipShape(RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(meta.name).font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(2).multilineTextAlignment(.leading)
+                    if let y = meta.yearText { Text(y).font(.caption).foregroundColor(Theme.text.opacity(0.5)) }
+                }
+                Spacer()
+                Image(systemName: "play.circle").font(.system(size: 28)).foregroundColor(.white.opacity(0.85))
+            }
+        }
+    }
+}
+
+struct SearchResultsList: View {
+    let title: String
+    let items: [Meta]
+    @EnvironmentObject var app: AppState
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if items.isEmpty { Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)).padding(.top, 40) }
+                ForEach(items) { SearchRow(meta: $0) }
+            }.padding(.horizontal).padding(.bottom, 100)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle(title)
     }
 }
