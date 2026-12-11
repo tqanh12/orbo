@@ -38,9 +38,11 @@ struct HomeView: View {
                                 Color.clear.preference(key: ScrollKey.self, value: g.frame(in: .global).minY)
                             })
                             HeroView(meta: hero, size: geo.size)
-                            LazyVStack(alignment: .leading, spacing: 0) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 ForEach(rowKeys, id: \.self) { k in homeRow(k) }
                             }.padding(.top, 8)
+                            Text("rows \(rowKeys.count) · catalogs \(app.catalogRows.count) · addons \(app.addons.count) · v\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")")
+                                .font(.system(size: 9)).foregroundColor(.white.opacity(0.25)).padding(.horizontal)
                             Color.clear.frame(height: 110)
                         }
                     }
