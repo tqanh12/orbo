@@ -22,7 +22,7 @@ final class AppState: ObservableObject {
     var lang: String { current?.language ?? lastLang }
     func t(_ key: String) -> String { Strings.t(key, lang) }
     var current: Profile? { profiles.first { $0.id == currentID } }
-    var addons: [Addon] { (current?.addons ?? [Addon.openSubtitles]) + [Addon.cinemeta] }
+    var addons: [Addon] { (current?.addons ?? [Addon.openSubtitles]).filter { $0.disabled != true } + [Addon.cinemeta] }
 
     // MARK: session
     func boot() async {
@@ -97,6 +97,7 @@ final class AppState: ObservableObject {
     }
     func select(_ id: UUID) {
         currentID = id
+        d.set(id.uuidString, forKey: "lastProfileID")
         if let p = current { lastLang = p.language }
         Task { await refreshAddons(); await flushHistory() }
     }
@@ -156,7 +157,7 @@ final class AppState: ObservableObject {
         guard var p = current else { return }
         var changed = false
         for (i, a) in p.addons.enumerated() where !a.builtin || a.base.hasPrefix(Cinesense.base) {
-            if let n = try? await AddonClient.loadAddon(url: a.base, builtin: a.builtin), n != a { p.addons[i] = n; changed = true }
+            if var n = try? await AddonClient.loadAddon(url: a.base, builtin: a.builtin) { n.disabled = a.disabled; if n != a { p.addons[i] = n; changed = true } }
         }
         if changed { update(p) }
     }
@@ -197,6 +198,53 @@ final class AppState: ObservableObject {
             if p.lastLinks.count > 60, let k = p.lastLinks.keys.first { p.lastLinks.removeValue(forKey: k) }
         }
     }
+    func rating(_ m: Meta) -> Int { current?.ratings[m.id] ?? 0 }
+    /// 1 = dislike, 2 = like, 3 = love (love == favorite, sent to Cinesense). Selecting the same value clears it.
+    func rate(_ m: Meta, _ v: Int) {
+        let new = rating(m) == v ? 0 : v
+        mutateCurrent { p in if new == 0 { p.ratings.removeValue(forKey: m.id) } else { p.ratings[m.id] = new } }
+        if (new == 3) != isFavorite(m) { toggleFavorite(m) }
+    }
+
+    func verifyPassword(_ pw: String) async -> Bool {
+        guard let e = email else { return false }
+        return (try? await backend.signIn(email: e, password: pw)) != nil
+    }
+
+    // MARK: catalog rows
+    static func catKey(_ a: Addon, _ c: CatalogDef) -> String { "cat:\(a.id)|\(c.type)|\(c.id)" }
+
+    /// Catalogs of the enabled addons that can be shown as home rows.
+    var catalogRows: [(key: String, addon: Addon, cat: CatalogDef)] {
+        let all = addons.filter { $0.has("catalog") }
+        let hasCine = all.contains { !$0.builtin || $0.base.hasPrefix(Cinesense.base) }
+        var out: [(String, Addon, CatalogDef)] = []
+        for a in all {
+            if a.base == Addon.cinemeta.base && hasCine { continue }
+            for c in a.catalogs where !c.searchOnly && !c.requiresExtra { out.append((Self.catKey(a, c), a, c)) }
+        }
+        return out
+    }
+
+    func catalogLabel(_ a: Addon, _ c: CatalogDef, suffix: Bool) -> String {
+        let n = c.name ?? c.id
+        guard suffix else { return n }
+        return n + " – " + t(c.type == "series" ? "series" : "films")
+    }
+
+    /// Adds newly appeared catalogs to the profile's row list (on while fewer than 12 are on) and drops vanished ones.
+    func syncCatalogRows() {
+        guard let p = current else { return }
+        let cats = catalogRows
+        let keys = Set(cats.map { $0.key })
+        var rows = p.homeRows.filter { !$0.key.hasPrefix("cat:") || keys.contains($0.key) }
+        var onCount = rows.filter { $0.key.hasPrefix("cat:") && $0.on }.count
+        for c in cats where !rows.contains(where: { $0.key == c.key }) {
+            rows.append(HomeRow(key: c.key, on: onCount < 12)); onCount += 1
+        }
+        if rows != p.homeRows { mutateCurrent { $0.homeRows = rows } }
+    }
+
     func isFavorite(_ m: Meta) -> Bool { current?.favorites.contains { $0.id == m.id } ?? false }
 
     func record(meta: Meta, videoID: String, position: Double, duration: Double) {

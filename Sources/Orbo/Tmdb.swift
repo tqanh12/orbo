@@ -6,8 +6,8 @@ enum Tmdb {
 
     private static var region: String { Locale.current.region?.identifier ?? "US" }
 
-    private struct Page: Decodable { var results: [Lossy<Item>] }
-    private struct Item: Decodable {
+    struct Page: Decodable { var results: [Lossy<Item>] }
+    struct Item: Decodable {
         var id: Int
         var media_type: String?
         var title: String?
@@ -30,7 +30,7 @@ enum Tmdb {
         return d
     }
 
-    private static func resolve(_ items: [Item], defaultType: String?, limit: Int = 10) async -> [Meta] {
+    static func resolve(_ items: [Item], defaultType: String?, limit: Int = 10) async -> [Meta] {
         let top = items.filter { $0.poster_path != nil && ($0.media_type ?? defaultType) != "person" }.prefix(limit + 4)
         let found: [Meta] = await withTaskGroup(of: (Int, Meta?).self) { g in
             for (i, it) in top.enumerated() {

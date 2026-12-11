@@ -28,6 +28,8 @@ struct DetailView: View {
     @State private var downloadMode = false
     @State private var similar: [Meta] = []
     @State private var blocked = false
+    @State private var info: TmdbInfo?
+    @State private var tab = ""
 
     init(meta: Meta) { _meta = State(initialValue: meta) }
 
@@ -35,10 +37,37 @@ struct DetailView: View {
         Array(Set((meta.videos ?? []).compactMap { $0.season }.filter { $0 > 0 })).sorted()
     }
 
+    private var tabs: [(id: String, title: String)] {
+        var t: [(String, String)] = []
+        if meta.isSeries, !seasons.isEmpty { t.append(("episodes", app.t("episodes"))) }
+        if !similar.isEmpty { t.append(("similar", app.t("moreLikeThis"))) }
+        if !(info?.trailers.isEmpty ?? true) { t.append(("trailers", app.t("trailers"))) }
+        t.append(("details", app.t("detailsTab")))
+        return t
+    }
+
+    private var overview: String { (info?.overview.isEmpty == false ? info?.overview : nil) ?? meta.description ?? "" }
+
+    private func imdbBadge(_ r: String) -> some View {
+        HStack(spacing: 5) {
+            Text("IMDb").font(.system(size: 11, weight: .black)).foregroundColor(.black)
+                .padding(.horizontal, 5).padding(.vertical, 2).background(Color(hex: 0xF5C518), in: RoundedRectangle(cornerRadius: 4))
+            Text(r).font(.footnote.weight(.semibold)).foregroundColor(Theme.text)
+        }
+    }
+
+    private func rateButton(_ icon: String, _ v: Int) -> some View {
+        Button { app.rate(meta, v) } label: {
+            Image(systemName: icon).font(.system(size: 17))
+                .foregroundColor(app.rating(meta) == v ? (v == 3 ? .pink : Theme.light) : .white.opacity(0.85))
+                .frame(width: 46, height: 38)
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Theme.deep.frame(height: 340).frame(maxWidth: .infinity)
+                Theme.deep.frame(height: 360).frame(maxWidth: .infinity)
                     .overlay {
                         AsyncImage(url: URL(string: (meta.background ?? meta.poster ?? "").hiRes)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
                     }
@@ -54,62 +83,46 @@ struct DetailView: View {
                             }
                         }.padding(.horizontal, 16).padding(.bottom, 8)
                     }
-                VStack(alignment: .leading, spacing: 12) {
-                    Text([meta.yearText, meta.runtime, meta.imdbRating.map { "★ \($0)" }].compactMap { $0 }.joined(separator: "  •  "))
-                        .font(.footnote).foregroundColor(Theme.text.opacity(0.8))
-                    if let g = meta.genres, !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
+                VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
-                        Label(app.t("play"), systemImage: "play.fill").font(.subheadline.bold())
-                            .padding(.horizontal, 26).padding(.vertical, 10).background(Color.white).foregroundColor(.black).cornerRadius(8)
-                            .contentShape(Rectangle())
-                            .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
-                            .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
-                        Button { app.toggleFavorite(meta) } label: {
-                            Image(systemName: app.isFavorite(meta) ? "heart.fill" : "heart").font(.subheadline)
-                                .padding(.horizontal, 14).padding(.vertical, 10).background(Color.white.opacity(0.18))
-                                .foregroundColor(app.isFavorite(meta) ? .pink : .white).cornerRadius(8)
-                        }
-                        Button { app.toggleWatchlist(meta) } label: {
-                            Label(app.t("myList"), systemImage: app.inWatchlist(meta) ? "checkmark" : "plus").font(.subheadline)
-                                .padding(.horizontal, 18).padding(.vertical, 10).background(Color.white.opacity(0.18)).foregroundColor(.white).cornerRadius(8)
-                        }
+                        if let y = meta.yearText { Text(y).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
+                        if let r = meta.runtime { Text(r).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
+                        if let r = meta.imdbRating { imdbBadge(r) }
                     }
-                    if let d = meta.description { Text(d).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)).fixedSize(horizontal: false, vertical: true) }
-                    if let c = meta.cast, !c.isEmpty {
-                        Text("\(app.t("cast")): \(c.prefix(8).joined(separator: ", "))").font(.footnote).foregroundColor(Theme.text.opacity(0.7))
-                    }
+                    if let g = meta.genres, !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
+                    Label(app.t("play"), systemImage: "play.fill").frame(maxWidth: .infinity).capsuleStyle(filled: true)
+                        .contentShape(Capsule())
+                        .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
+                        .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
                     if !meta.isSeries {
                         Button { startPick(meta.id, title: meta.name, download: true) } label: {
-                            Label(app.t("download"), systemImage: "arrow.down.circle").font(.footnote).foregroundColor(Theme.light)
+                            Label(app.t("download"), systemImage: "arrow.down.to.line").frame(maxWidth: .infinity).capsuleStyle()
                         }
                     }
-                    if meta.isSeries, !seasons.isEmpty {
-                        Picker(app.t("season"), selection: $season) {
-                            ForEach(seasons, id: \.self) { Text("\(app.t("season")) \($0)").tag($0) }
-                        }.pickerStyle(.menu).tint(Theme.light)
-                        ForEach((meta.videos ?? []).filter { $0.season == season }.sorted { ($0.episode ?? 0) < ($1.episode ?? 0) }) { v in
-                            let epTitle = "\(meta.name) S\(v.season ?? 0)E\(v.episode ?? 0)"
-                            HStack {
-                                Text("\(v.episode ?? 0). \(v.title ?? "")").foregroundColor(Theme.text).lineLimit(1)
-                                Spacer()
-                                Image(systemName: "arrow.down.circle").foregroundColor(Theme.light)
-                                    .onTapGesture { startPick(v.id, title: epTitle, download: true) }
-                                Image(systemName: "play.circle").foregroundColor(Theme.light)
-                            }
-                            .padding(.vertical, 8)
-                            .contentShape(Rectangle())
-                            .onTapGesture { startPick(v.id, title: epTitle) }
-                            .onLongPressGesture(minimumDuration: 0.5) { startPick(v.id, title: epTitle, manual: true) }
-                            Divider().background(Color.white.opacity(0.1))
-                        }
+                    if !overview.isEmpty { Text(overview).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)).fixedSize(horizontal: false, vertical: true) }
+                    if let c = meta.cast, !c.isEmpty {
+                        Text("\(app.t("cast")): \(c.prefix(6).joined(separator: ", "))").font(.footnote).foregroundColor(Theme.text.opacity(0.6))
                     }
-                    if !similar.isEmpty {
-                        Text(app.t("moreLikeThis")).font(.headline).foregroundColor(Theme.text).padding(.top, 8)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: 10) { ForEach(similar) { m in NavigationLink(value: m) { PosterCard(meta: m) } } }
+                    HStack(spacing: 22) {
+                        Button { app.toggleWatchlist(meta) } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: app.inWatchlist(meta) ? "checkmark" : "plus").font(.system(size: 20))
+                                Text(app.t("myList")).font(.caption2)
+                            }.foregroundColor(.white)
                         }
+                        VStack(spacing: 2) {
+                            HStack(spacing: 0) {
+                                rateButton("hand.thumbsdown", 1)
+                                rateButton("hand.thumbsup", 2)
+                                rateButton(app.rating(meta) == 3 ? "heart.fill" : "heart", 3)
+                            }.background(.ultraThinMaterial, in: Capsule())
+                            Text(app.t("rate")).font(.caption2).foregroundColor(.white.opacity(0.7))
+                        }
+                        Spacer()
                     }
-                    Color.clear.frame(height: 30)
+                    tabStrip
+                    tabContent
+                    Color.clear.frame(height: 100)
                 }.padding(.horizontal)
             }
             .frame(maxWidth: .infinity)
@@ -117,6 +130,7 @@ struct DetailView: View {
         .background(Theme.bg.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
         .task {
             if let p = app.current, p.kid {
                 let a = await Kids.minAge(imdb: meta.imdbID, type: meta.type)
@@ -124,9 +138,11 @@ struct DetailView: View {
             }
             if let full = await AddonClient.meta(app.addons, type: meta.type, id: meta.imdbID) { meta = meta.merged(with: full) }
             if let s = seasons.first, !seasons.contains(season) { season = s }
-            if let g = meta.genres?.first, let cat = Addon.cinemeta.catalogs.first(where: { $0.type == meta.type }) {
-                similar = await AddonClient.catalog(Addon.cinemeta, cat, genre: g).filter { $0.id != meta.id }
-            }
+            if tab.isEmpty { tab = tabs.first?.id ?? "details" }
+            async let sim: Void = loadSimilar()
+            async let inf: Void = loadInfo()
+            _ = await (sim, inf)
+            if !tabs.contains(where: { $0.id == tab }) { tab = tabs.first?.id ?? "details" }
         }
         .sheet(item: Binding(get: { pickVideo.map { PickID(id: $0) } }, set: { if $0 == nil { pickVideo = nil } })) { _ in
             NavigationStack { streamList }
@@ -134,6 +150,149 @@ struct DetailView: View {
         .overlay { if blocked { ZStack { Theme.bg; Text(app.t("blockedKid")).foregroundColor(Theme.text) }.ignoresSafeArea() } }
         .overlay { if resolving { ZStack { Color.black.opacity(0.6); VStack(spacing: 10) { ProgressView(); Text(app.t("findingSources")).font(.footnote) } }.ignoresSafeArea() } }
         .fullScreenCover(item: $play) { r in PlayerScreen(request: r) }
+    }
+
+
+    private func loadSimilar() async {
+        if let g = meta.genres?.first, let cat = Addon.cinemeta.catalogs.first(where: { $0.type == meta.type }) {
+            similar = await AddonClient.catalog(Addon.cinemeta, cat, genre: g).filter { $0.id != meta.id }
+        }
+    }
+
+    private func loadInfo() async {
+        info = await TmdbDetail.load(imdb: meta.imdbID, series: meta.isSeries, lang: app.lang, seasons: seasons)
+    }
+
+    private var tabStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 22) {
+                ForEach(tabs, id: \.id) { t in
+                    Button { tab = t.id } label: {
+                        VStack(spacing: 6) {
+                            Text(t.title).font(.subheadline.weight(.semibold)).foregroundColor(tab == t.id ? .white : .white.opacity(0.55))
+                            Rectangle().fill(tab == t.id ? Color.white : Color.clear).frame(height: 3).cornerRadius(1.5)
+                        }
+                    }
+                }
+            }
+        }.padding(.top, 6)
+    }
+
+    @ViewBuilder private var tabContent: some View {
+        switch tab {
+        case "episodes": episodesList
+        case "similar":
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
+                ForEach(similar) { m in NavigationLink(value: m) { PosterCard(meta: m, width: 100) } }
+            }
+        case "trailers":
+            VStack(spacing: 12) {
+                ForEach(info?.trailers ?? []) { t in
+                    if let u = URL(string: "https://www.youtube.com/watch?v=\(t.key)") {
+                        Link(destination: u) {
+                            HStack(spacing: 12) {
+                                AsyncImage(url: URL(string: "https://img.youtube.com/vi/\(t.key)/hqdefault.jpg")) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }
+                                    .frame(width: 140, height: 79).clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .overlay(Image(systemName: "play.circle.fill").font(.title).foregroundColor(.white.opacity(0.9)))
+                                Text(t.name).font(.subheadline).foregroundColor(Theme.text).multilineTextAlignment(.leading)
+                                Spacer()
+                            }
+                        }
+                    }
+                }
+            }
+        default: detailsTab
+        }
+    }
+
+    private var episodesList: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker(app.t("season"), selection: $season) {
+                ForEach(seasons, id: \.self) { Text("\(app.t("season")) \($0)").tag($0) }
+            }.pickerStyle(.menu).tint(.white).padding(.horizontal, 12).padding(.vertical, 2).background(.ultraThinMaterial, in: Capsule())
+            ForEach((meta.videos ?? []).filter { $0.season == season }.sorted { ($0.episode ?? 0) < ($1.episode ?? 0) }) { v in
+                let epTitle = "\(meta.name) S\(v.season ?? 0)E\(v.episode ?? 0)"
+                let extra = info?.episodeStills[v.season ?? 0]?[v.episode ?? 0]
+                let still = extra?.still ?? v.thumbnail
+                let text = (extra?.overview?.isEmpty == false ? extra?.overview : nil) ?? v.overview ?? ""
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        AsyncImage(url: URL(string: still ?? "")) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }
+                            .frame(width: 134, height: 76).clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(Image(systemName: "play.circle").font(.title2).foregroundColor(.white.opacity(0.85)))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(v.episode ?? 0). \(v.title ?? "")").font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(2)
+                            if let r = extra?.runtime { Text("\(r) \(app.t("min"))").font(.caption).foregroundColor(Theme.text.opacity(0.55)) }
+                        }
+                        Spacer(minLength: 0)
+                        Button { startPick(v.id, title: epTitle, download: true) } label: {
+                            Image(systemName: "arrow.down.to.line").font(.system(size: 17)).foregroundColor(.white).padding(8)
+                        }
+                    }
+                    if !text.isEmpty { Text(text).font(.footnote).foregroundColor(Theme.text.opacity(0.7)).lineLimit(4) }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { startPick(v.id, title: epTitle) }
+                .onLongPressGesture(minimumDuration: 0.5) { startPick(v.id, title: epTitle, manual: true) }
+            }
+        }
+    }
+
+    @ViewBuilder private var detailsTab: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if let t = info?.tagline, !t.isEmpty { Text(t).font(.callout.italic()).foregroundColor(Theme.text.opacity(0.8)) }
+            if info == nil { ProgressView().frame(maxWidth: .infinity) }
+            if let cast = info?.cast, !cast.isEmpty { section(app.t("castTitle")) { personRow(cast.map { ($0.id, $0.name, $0.role, $0.photo, false) }) } }
+            if let crew = info?.crew, !crew.isEmpty { section(app.t("crew")) { personRow(crew.map { ($0.id, $0.name, $0.role, $0.photo, false) }) } }
+            if let co = info?.companies, !co.isEmpty {
+                section(app.t("production")) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(co) { c in
+                                NavigationLink(value: PersonRef(id: c.id, name: c.name, company: true, photo: c.logo)) {
+                                    Text(c.name).font(.footnote).foregroundColor(.white).padding(.horizontal, 14).padding(.vertical, 8)
+                                        .background(.ultraThinMaterial, in: Capsule())
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let rv = info?.reviews, !rv.isEmpty {
+                section(app.t("reviews")) {
+                    VStack(spacing: 10) {
+                        ForEach(rv) { r in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack { Text(r.author).font(.footnote.bold()).foregroundColor(Theme.text); if let x = r.rating { Text("★ \(Int(x))/10").font(.caption).foregroundColor(Theme.light) } }
+                                Text(r.text).font(.footnote).foregroundColor(Theme.text.opacity(0.75)).lineLimit(6)
+                            }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) { Text(title).font(.headline).foregroundColor(Theme.text); content() }
+    }
+
+    private func personRow(_ p: [(Int, String, String, String?, Bool)]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(Array(p.enumerated()), id: \.offset) { _, x in
+                    NavigationLink(value: PersonRef(id: x.0, name: x.1, company: x.4, photo: x.3)) {
+                        VStack(spacing: 4) {
+                            AsyncImage(url: URL(string: x.3 ?? "")) { $0.resizable().scaledToFill() } placeholder: {
+                                ZStack { Theme.surface; Image(systemName: "person.fill").foregroundColor(Theme.light) }
+                            }.frame(width: 72, height: 72).clipShape(Circle())
+                            Text(x.1).font(.caption2.weight(.semibold)).foregroundColor(Theme.text).lineLimit(2).multilineTextAlignment(.center).frame(width: 82)
+                            Text(x.2).font(.system(size: 10)).foregroundColor(Theme.text.opacity(0.55)).lineLimit(1).frame(width: 82)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private struct PickID: Identifiable { let id: String }
@@ -222,5 +381,36 @@ struct DetailView: View {
         }
         .navigationTitle(app.t("streams"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { pickVideo = nil } } }
+    }
+}
+
+
+/// Titles an actor / crew member / production company is known for.
+struct PersonView: View {
+    @EnvironmentObject var app: AppState
+    let ref: PersonRef
+    @State private var items: [Meta] = []
+    @State private var loading = true
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                AsyncImage(url: URL(string: ref.photo ?? "")) { $0.resizable().scaledToFill() } placeholder: {
+                    ZStack { Theme.surface; Image(systemName: ref.company ? "building.2" : "person.fill").foregroundColor(Theme.light) }
+                }.frame(width: 96, height: 96).clipShape(Circle()).padding(.top, 8)
+                Text(ref.name).font(.title2.bold()).foregroundColor(Theme.text)
+                if loading { ProgressView() }
+                else if items.isEmpty { Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 12) {
+                    ForEach(items) { m in NavigationLink(value: m) { PosterCard(meta: m, width: 100) } }
+                }.padding(.horizontal)
+            }.padding(.bottom, 100)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            var r = await TmdbDetail.known(for: ref, lang: app.lang)
+            if let p = app.current, p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
+            items = r; loading = false
+        }
     }
 }

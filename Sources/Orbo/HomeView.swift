@@ -5,11 +5,15 @@ private struct ScrollKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
-private struct RowDef: Identifiable {
-    let addon: Addon
-    let cat: CatalogDef
-    var id: String { addon.id + cat.type + cat.id }
+struct CapsuleButtonStyle: ViewModifier {
+    var filled = false
+    func body(content: Content) -> some View {
+        content.font(.subheadline.bold()).padding(.horizontal, 22).padding(.vertical, 11)
+            .background(filled ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.2)), in: Capsule())
+            .foregroundColor(filled ? .black : .white)
+    }
 }
+extension View { func capsuleStyle(filled: Bool = false) -> some View { modifier(CapsuleButtonStyle(filled: filled)) } }
 
 struct HomeView: View {
     @EnvironmentObject var app: AppState
@@ -21,17 +25,7 @@ struct HomeView: View {
     @State private var showDownloads = false
     @State private var showNotifs = false
 
-    private var rows: [RowDef] {
-        var out: [RowDef] = []
-        let all = app.addons.filter { $0.has("catalog") }
-        let hasCine = all.contains { !$0.builtin || $0.base.hasPrefix(Cinesense.base) }
-        for a in all {
-            if a.base == Addon.cinemeta.base && hasCine { continue }
-            for c in a.catalogs where !c.searchOnly && !c.requiresExtra { out.append(RowDef(addon: a, cat: c)) }
-        }
-        if let f = filter { out = out.filter { $0.cat.type == f } }
-        return Array(out.prefix(16))
-    }
+    private var rowKeys: [String] { app.current?.homeRows.filter { $0.on }.map { $0.key } ?? [] }
 
     var body: some View {
         NavigationStack {
@@ -40,15 +34,15 @@ struct HomeView: View {
                     Theme.bg.ignoresSafeArea()
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                        LazyVStack(alignment: .leading, spacing: 22) {
+                            Color.clear.frame(height: 0).background(GeometryReader { g in
+                                Color.clear.preference(key: ScrollKey.self, value: g.frame(in: .named("scroll")).minY)
+                            })
                             HeroView(meta: hero, size: geo.size)
-                            ForEach(app.current?.homeRows.filter { $0.on } ?? []) { r in homeRow(r) }
-                            Color.clear.frame(height: 30)
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(rowKeys, id: \.self) { k in homeRow(k) }
+                            }.padding(.top, 8)
+                            Color.clear.frame(height: 110)
                         }
-                        }
-                        .background(GeometryReader { g in
-                            Color.clear.preference(key: ScrollKey.self, value: g.frame(in: .named("scroll")).minY)
-                        })
                     }
                     .coordinateSpace(name: "scroll")
                     .ignoresSafeArea(edges: .top)
@@ -66,21 +60,16 @@ struct HomeView: View {
             .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() } }
-            .sheet(isPresented: $showNotifs) {
-                NavigationStack {
-                    Text(app.t("noNotifications")).foregroundColor(Theme.text)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bg)
-                        .navigationTitle(app.t("notifications"))
-                }
-            }
+            .sheet(isPresented: $showNotifs) { NavigationStack { NotificationsSheet() } }
         }
-        .task(id: app.currentID) { await loadHero() }
+        .task(id: app.currentID) { app.syncCatalogRows(); await loadHero() }
     }
 
-    @ViewBuilder private func homeRow(_ r: HomeRow) -> some View {
+    @ViewBuilder private func homeRow(_ key: String) -> some View {
         let lang = app.lang
         let hasKey = !Config.tmdbKey.isEmpty
-        switch r.key {
+        switch key {
+        case "continue": ContinueRow()
         case "topMovies":
             if filter != "series" {
                 Top10Row(title: app.t("top10MoviesToday")) { hasKey ? await Tmdb.trendingKind("movie", lang: lang) : await Top10.load(series: false) }
@@ -91,26 +80,33 @@ struct HomeView: View {
             }
         case "netflixMovies": if filter != "series" { Top10Row(series: false) }
         case "netflixSeries": if filter != "movie" { Top10Row(series: true) }
-        case "addonRows": ForEach(rows) { r in CatalogRow(def: r) }
         default:
-            if r.key.hasPrefix("prov:"), hasKey, let id = Int(r.key.dropFirst(5)), let p = Tmdb.providers.first(where: { $0.id == id }) {
+            if key.hasPrefix("cat:"), let c = app.catalogRows.first(where: { $0.key == key }) {
+                if filter == nil || filter == c.cat.type { CatalogRow(addon: c.addon, cat: c.cat) }
+            } else if key.hasPrefix("prov:"), hasKey, let id = Int(key.dropFirst(5)), let p = Tmdb.providers.first(where: { $0.id == id }) {
                 Top10Row(title: String(format: app.t("topOn"), p.name)) { await Tmdb.topOn(provider: id, lang: lang) }
             }
         }
     }
 
     private func loadHero() async {
-        let first = app.addons.first { $0.has("catalog") && $0.catalogs.contains { !$0.searchOnly && !$0.requiresExtra } && ($0.base != Addon.cinemeta.base) } ?? Addon.cinemeta
-        guard let c = first.catalogs.first(where: { !$0.searchOnly && !$0.requiresExtra }) else { return }
-        let items = await AddonClient.catalog(first, c)
-        var pool = Array(items.prefix(12))
-        if let p = app.current, p.kid { pool = await Kids.filter(pool, maxAge: p.kidMaxAge) }
-        guard let pick = pool.prefix(6).randomElement() else { return }
+        guard let p = app.current else { return }
+        let cats = app.catalogRows
+        var chosen = cats.filter { p.heroKeys.contains($0.key) }
+        if chosen.isEmpty { let on = Set(p.homeRows.filter { $0.on }.map { $0.key }); chosen = Array(cats.filter { on.contains($0.key) }.prefix(2)) }
+        if chosen.isEmpty { chosen = Array(cats.prefix(2)) }
+        var pool: [Meta] = []
+        for c in chosen { pool += (await AddonClient.catalog(c.addon, c.cat)).prefix(10) }
+        if pool.isEmpty { pool = Array((await Tmdb.trending(lang: app.lang)).prefix(10)) }
+        if pool.isEmpty { pool = Array((await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0])).prefix(10)) }
+        if p.kid { pool = await Kids.filter(pool, maxAge: p.kidMaxAge) }
+        if p.onlyReleased { pool = await Released.filter(pool) }
+        guard let pick = pool.shuffled().first else { return }
         hero = pick
         if let full = await AddonClient.meta(app.addons, type: pick.type, id: pick.id) { hero = pick.merged(with: full) }
     }
 
-    private var barOpacity: Double { min(1, max(0, Double(-offsetY) / 120)) }
+    private var barOpacity: Double { min(1, max(0, Double(-offsetY) / 140)) }
 
     private var topBar: some View {
         VStack(spacing: 10) {
@@ -128,24 +124,27 @@ struct HomeView: View {
                 }.padding(.horizontal).transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .padding(.top, 6).padding(.bottom, 10)
+        .padding(.top, 6).padding(.bottom, 12)
         .animation(.easeInOut(duration: 0.25), value: showPills)
-        // Netflix-style: transparent over the hero, turning into blurred dark glass as content scrolls under it.
+        // Transparent over the hero, turning into frosted glass as the content scrolls under it.
         .background(
             ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                    .mask(LinearGradient(colors: [.black, .black.opacity(0.0)], startPoint: .top, endPoint: .bottom))
+                    .opacity(0.5 * (1 - barOpacity))
                 LinearGradient(colors: [Theme.bg.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom).opacity(1 - barOpacity)
                 Rectangle().fill(.ultraThinMaterial).opacity(barOpacity)
-                Theme.bg.opacity(0.55 * barOpacity)
+                Theme.bg.opacity(0.5 * barOpacity)
             }.ignoresSafeArea(edges: .top)
         )
     }
 
     private func pill(_ title: String, _ type: String) -> some View {
         Button { filter = filter == type ? nil : type } label: {
-            Text(title).font(.footnote).foregroundColor(.white)
-                .padding(.horizontal, 14).padding(.vertical, 6)
-                .background(Capsule().fill(filter == type ? Theme.accent : Color.clear))
-                .overlay(Capsule().stroke(Color.white.opacity(0.5)))
+            Text(title).font(.footnote.weight(.medium)).foregroundColor(.white)
+                .padding(.horizontal, 16).padding(.vertical, 7)
+                .background(filter == type ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.35)))
         }
     }
 }
@@ -183,19 +182,10 @@ struct HeroView: View {
                     }
                     HStack(spacing: 10) {
                         NavigationLink(value: m) {
-                            Label(app.t("play"), systemImage: "play.fill").font(.subheadline.bold())
-                                .padding(.horizontal, 24).padding(.vertical, 10)
-                                .background(Color.white).foregroundColor(.black).cornerRadius(8)
-                        }
-                        Button { app.toggleFavorite(m) } label: {
-                            Image(systemName: app.isFavorite(m) ? "heart.fill" : "heart").font(.subheadline)
-                                .padding(.horizontal, 14).padding(.vertical, 10).background(Color.white.opacity(0.22))
-                                .foregroundColor(app.isFavorite(m) ? .pink : .white).cornerRadius(8)
+                            Label(app.t("play"), systemImage: "play.fill").capsuleStyle(filled: true)
                         }
                         Button { app.toggleWatchlist(m) } label: {
-                            Label(app.t("myList"), systemImage: app.inWatchlist(m) ? "checkmark" : "plus").font(.subheadline)
-                                .padding(.horizontal, 18).padding(.vertical, 10)
-                                .background(Color.white.opacity(0.22)).foregroundColor(.white).cornerRadius(8)
+                            Label(app.t("myList"), systemImage: app.inWatchlist(m) ? "checkmark" : "plus").capsuleStyle()
                         }
                     }
                 }.padding(.horizontal, 16).padding(.bottom, 18)
@@ -205,15 +195,56 @@ struct HeroView: View {
     }
 }
 
+
+/// "Continue watching" – first row, like Nuvio.
+struct ContinueRow: View {
+    @EnvironmentObject var app: AppState
+    private var items: [HistItem] {
+        var seen = Set<String>()
+        return (app.current?.history ?? []).filter { !$0.completed && $0.progress > 0.02 && $0.progress < 0.95 && seen.insert($0.imdb).inserted }.prefix(15).map { $0 }
+    }
+    var body: some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(app.t("history")).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 10) {
+                        ForEach(items, id: \.videoID) { h in
+                            let m = Meta(id: h.imdb, type: h.type, name: h.name, poster: h.poster)
+                            NavigationLink(value: m) {
+                                ZStack(alignment: .bottom) {
+                                    PosterCard(meta: m, width: 100)
+                                    GeometryReader { g in
+                                        ZStack(alignment: .leading) {
+                                            Capsule().fill(Color.white.opacity(0.3))
+                                            Capsule().fill(Theme.accent).frame(width: g.size.width * h.progress)
+                                        }.frame(height: 3)
+                                    }.frame(width: 84, height: 3).padding(.bottom, 8)
+                                }
+                            }
+                        }
+                    }.padding(.horizontal)
+                }
+            }.padding(.bottom, 22)
+        }
+    }
+}
+
 private struct CatalogRow: View {
     @EnvironmentObject var app: AppState
-    let def: RowDef
+    let addon: Addon
+    let cat: CatalogDef
     @State private var items: [Meta] = []
+
+    private var taskID: String {
+        let p = app.current
+        return "\(addon.id)\(cat.type)\(cat.id)\(p?.onlyReleased ?? true)\(p?.onlySourced ?? false)\(p?.currentIDForTask ?? "")"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !items.isEmpty {
-                Text(def.cat.name ?? def.cat.id).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
+                Text(app.catalogLabel(addon, cat, suffix: app.current?.showTypeSuffix ?? false)).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 10) {
                         ForEach(items) { m in
@@ -223,9 +254,16 @@ private struct CatalogRow: View {
                 }
             }
         }
-        .task {
-            let all = await AddonClient.catalog(def.addon, def.cat)
-            if let p = app.current, p.kid { items = await Kids.filter(all, maxAge: p.kidMaxAge) } else { items = all }
+        .padding(.bottom, items.isEmpty ? 0 : 22)
+        .task(id: taskID) {
+            var all = await AddonClient.catalog(addon, cat)
+            guard let p = app.current else { items = all; return }
+            if p.kid { all = await Kids.filter(all, maxAge: p.kidMaxAge) }
+            if p.onlyReleased { all = await Released.filter(all) }
+            if p.onlySourced { all = await Sourced.filter(all, addons: app.addons) }
+            items = all
         }
     }
 }
+
+extension Profile { var currentIDForTask: String { id.uuidString } }
