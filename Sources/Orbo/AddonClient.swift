@@ -102,8 +102,10 @@ enum AddonClient {
         if let g = genre { extra.append("genre=" + enc(g)) }
         if let s = search { extra.append("search=" + enc(s)) }
         if skip > 0 { extra.append("skip=\(skip)") }
-        let path = "\(a.base)/catalog/\(c.type)/\(enc(c.id))" + (extra.isEmpty ? "" : "/" + extra.joined(separator: "&")) + ".json"
-        guard let d = search == nil ? await getCached(path) : try? await Net.data(path),
+        var path = "\(a.base)/catalog/\(c.type)/\(enc(c.id))" + (extra.isEmpty ? "" : "/" + extra.joined(separator: "&")) + ".json"
+        if search != nil, a.base.hasPrefix(Cinesense.base) { path += "?lang=" + cineLang }
+        // searches are never served from the HTTP cache (an older empty answer must not stick)
+        guard let d = search == nil ? await getCached(path) : try? await Net.data(path, timeout: 20, fresh: true),
               let r = try? JSONDecoder().decode(MetasResponse.self, from: d) else { return [] }
         return (r.metas ?? []).compactMap { $0.value }
     }
