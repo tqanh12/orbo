@@ -625,6 +625,7 @@ struct TrackingView: View {
     @State private var link: String?
     @State private var syncing: String?
     @State private var synced: String?
+    @State private var infos: [String: Cinesense.LinkInfo]?
     private struct LinkID: Identifiable { let id: String }
     private var prof: Profile? { app.profiles.first { $0.id == profileID } }
 
@@ -642,24 +643,34 @@ struct TrackingView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(app.t("tracking"))
+        .task { await refresh() }
         .sheet(item: Binding(get: { link.map { LinkID(id: $0) } }, set: { if $0 == nil { link = nil } })) { s in
             NavigationStack { LinkServiceView(service: s.id, token: prof?.cinesenseToken ?? "", profileID: profileID) }
         }
+        .onChange(of: link) { v in if v == nil { Task { await refresh() } } }
+    }
+
+    private func refresh() async {
+        guard let t = prof?.cinesenseToken, let k = prof?.appKey, let r = await Cinesense.links(token: t, appKey: k) else { return }
+        infos = r
+        app.edit(profileID) { p in p.linkedServices = r.filter { $0.value.connected }.map { $0.key } }
     }
 
     private func card(_ svc: String, title: String, colors: [Color], font: Font) -> some View {
-        let on = prof?.linkedServices.contains(svc) ?? false
+        let info = infos?[svc]
+        let on = info?.connected ?? (prof?.linkedServices.contains(svc) ?? false)
+        let reauth = info?.needsReauth ?? false
         let soon = svc == "mdblist"
         return VStack(alignment: .leading, spacing: 10) {
             Text(title).font(font).foregroundColor(.white)
-            Text(soon ? app.t("notConnected") : (on ? app.t("connected") : app.t("notConnected"))).font(.subheadline).foregroundColor(.white.opacity(0.9))
+            Text(soon ? app.t("notConnected") : (on ? (reauth ? app.t("needsReauth") : (info?.username.map { app.t("connectedAs") + " " + $0 } ?? app.t("connected"))) : app.t("notConnected"))).font(.subheadline).foregroundColor(.white.opacity(0.9))
             Text(app.t(svc == "trakt" ? "traktDesc" : (svc == "simkl" ? "simklDesc" : "mdblistDesc"))).font(.footnote).foregroundColor(.white.opacity(0.8))
             if soon {
                 Text(app.t("comingSoon")).font(.footnote.weight(.semibold)).foregroundColor(.white.opacity(0.7))
             } else if on {
                 Button {
                     syncing = svc
-                    Task { await app.resyncHistory(); syncing = nil; synced = svc }
+                    Task { await app.resyncHistory(); await refresh(); syncing = nil; synced = svc }
                 } label: {
                     HStack { if syncing == svc { ProgressView() } else { Image(systemName: "arrow.triangle.2.circlepath") }
                         Text(synced == svc && syncing == nil ? app.t("synced") : app.t("syncNow")) }
@@ -668,7 +679,12 @@ struct TrackingView: View {
                 HStack {
                     Button(app.t("relink")) { link = svc }
                     Spacer()
-                    Button(app.t("disconnect")) { app.edit(profileID) { $0.linkedServices.removeAll { $0 == svc } } }
+                    Button(app.t("disconnect")) {
+                        Task {
+                            if let t = prof?.cinesenseToken, let k = prof?.appKey { await Cinesense.unlink(token: t, appKey: k, service: svc) }
+                            await refresh()
+                        }
+                    }
                 }.font(.subheadline.weight(.semibold)).foregroundColor(.white)
             } else {
                 Button { link = svc } label: {

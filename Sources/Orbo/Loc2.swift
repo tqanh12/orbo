@@ -77,6 +77,8 @@ extension Strings {
         "relink": ["en": "Link again", "vi": "Liên kết lại", "de": "Neu verbinden"],
         "disconnect": ["en": "Disconnect", "vi": "Ngắt kết nối", "de": "Trennen"],
         "connect": ["en": "Connect", "vi": "Liên kết", "de": "Verbinden"],
+        "connectedAs": ["en": "Connected as", "vi": "Đã kết nối:", "de": "Verbunden als"],
+        "needsReauth": ["en": "Sign-in expired – link again", "vi": "Hết phiên đăng nhập – hãy liên kết lại", "de": "Anmeldung abgelaufen – neu verbinden"],
         "dlPaused": ["en": "Paused", "vi": "Đã tạm dừng", "de": "Pausiert"],
         "dlCancel": ["en": "Cancel download", "vi": "Hủy tải xuống", "de": "Download abbrechen"],
         "dlCancelTitle": ["en": "Cancel this download?", "vi": "Hủy bản đang tải?", "de": "Download abbrechen?"],
