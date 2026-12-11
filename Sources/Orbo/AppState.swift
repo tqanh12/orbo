@@ -168,10 +168,10 @@ final class AppState: ObservableObject {
         langError = nil
         switchingLanguage = true
         Task {
-            if let t = p.cinesenseToken {
-                var ok = await Cinesense.saveLang(token: t, lang: code)
-                if !ok { try? await Task.sleep(nanoseconds: 1_000_000_000); ok = await Cinesense.saveLang(token: t, lang: code) }
-                if !ok { langError = t("langSyncFailed") }
+            if let tok = p.cinesenseToken {
+                var ok = await Cinesense.saveLang(token: tok, lang: code)
+                if !ok { try? await Task.sleep(nanoseconds: 1_000_000_000); ok = await Cinesense.saveLang(token: tok, lang: code) }
+                if !ok { langError = self.t("langSyncFailed") }
             }
             await ResponseCache.shared.clear()
             URLCache.shared.removeAllCachedResponses()
