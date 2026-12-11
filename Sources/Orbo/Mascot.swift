@@ -6,7 +6,7 @@ enum Mascot {
     static let photoBase = 12
     static let photoCount = 16
     static let total = photoBase + photoCount
-    static let pickerOrder: [Int] = Array(photoBase..<total) + Array(0..<photoBase)
+    static let pickerOrder: [Int] = Array(photoBase..<total)
     static let hues: [Double] = [0.62, 0.72, 0.80, 0.90, 0.97, 0.05, 0.10, 0.15, 0.33, 0.45, 0.52, 0.58]
     static func body(_ i: Int) -> Color { Color(hue: hues[abs(i) % hues.count], saturation: 0.62, brightness: 0.92) }
     static func shade(_ i: Int) -> Color { Color(hue: hues[abs(i) % hues.count], saturation: 0.8, brightness: 0.45) }
@@ -17,11 +17,11 @@ struct MascotView: View {
     var size: CGFloat = 66
 
     var body: some View {
-        if index >= Mascot.photoBase {
-            Image("mascot\(min(index - Mascot.photoBase, Mascot.photoCount - 1))").resizable().scaledToFill()
-                .frame(width: size, height: size).clipShape(Circle())
-                .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
-        } else { drawn }
+        // the first, drawn mascots are retired: old avatar numbers map onto the illustrated ones
+        let n = index >= Mascot.photoBase ? index - Mascot.photoBase : index % Mascot.photoCount
+        return Image("mascot\(min(n, Mascot.photoCount - 1))").resizable().scaledToFill()
+            .frame(width: size, height: size).clipShape(Circle())
+            .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
     }
 
     private var drawn: some View {

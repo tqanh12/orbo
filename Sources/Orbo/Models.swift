@@ -268,7 +268,7 @@ struct Profile: Codable, Identifiable, Hashable {
         kid = (try? c.decode(Bool.self, forKey: .kid)) ?? false
         kidMaxAge = (try? c.decode(Int.self, forKey: .kidMaxAge)) ?? 12
         subOffsets = (try? c.decode([String: Double].self, forKey: .subOffsets)) ?? [:]
-        avatar = (try? c.decode(Int.self, forKey: .avatar)) ?? Int.random(in: 0..<12)
+        avatar = (try? c.decode(Int.self, forKey: .avatar)) ?? Int.random(in: 12..<28)
         pin = try? c.decodeIfPresent(String.self, forKey: .pin)
         showTypeSuffix = (try? c.decode(Bool.self, forKey: .showTypeSuffix)) ?? false
         onlyReleased = (try? c.decode(Bool.self, forKey: .onlyReleased)) ?? true
@@ -291,6 +291,6 @@ struct Profile: Codable, Identifiable, Hashable {
         self.secondarySub = language == "en" ? nil : "en"
         self.preferredSubs = language == "en" ? ["en"] : [language, "en"]
         self.addons = [Addon.openSubtitles]
-        self.avatar = Int.random(in: 0..<12)
+        self.avatar = Int.random(in: 12..<28)
     }
 }
