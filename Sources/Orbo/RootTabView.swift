@@ -2,7 +2,49 @@ import SwiftUI
 
 struct RootTabView: View {
     @EnvironmentObject var app: AppState
+    @State private var tab = 0
+
+    private var profilePage: some View {
+        Group {
+            if app.current?.kid == true {
+                ZStack { Theme.bg.ignoresSafeArea(); Button(app.t("switchProfile")) { app.currentID = nil }.buttonStyle(.borderedProminent) }
+            } else {
+                NavigationStack { ProfileSettingsView(profileID: app.currentID ?? UUID(), standalone: false) }
+            }
+        }
+    }
+
+    /// iPadOS puts a TabView's bar at the top; Orbo wants the same floating bar at the bottom as on iPhone.
+    private var padBody: some View {
+        ZStack {
+            HomeView().opacity(tab == 0 ? 1 : 0).allowsHitTesting(tab == 0)
+            LibraryView().opacity(tab == 1 ? 1 : 0).allowsHitTesting(tab == 1)
+            SearchView().opacity(tab == 2 ? 1 : 0).allowsHitTesting(tab == 2)
+            profilePage.opacity(tab == 3 ? 1 : 0).allowsHitTesting(tab == 3)
+        }
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 6) {
+                padItem(0, "house.fill", app.t("home")); padItem(1, "books.vertical.fill", app.t("library"))
+                padItem(2, "magnifyingglass", app.t("search")); padItem(3, "person.crop.circle.fill", app.t("profile"))
+            }
+            .padding(6).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.12)))
+            .frame(maxWidth: 520).padding(.bottom, 8)
+        }
+    }
+
+    private func padItem(_ i: Int, _ icon: String, _ title: String) -> some View {
+        Button { tab = i } label: {
+            VStack(spacing: 2) { Image(systemName: icon).font(.system(size: 20)); Text(title).font(.caption2) }
+                .foregroundColor(tab == i ? Theme.light : .white.opacity(0.75)).frame(maxWidth: .infinity).padding(.vertical, 8)
+                .background(tab == i ? Color.black.opacity(0.35) : .clear, in: Capsule())
+        }.buttonStyle(.plain)
+    }
+
     var body: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad { padBody.tint(Theme.light) } else { phoneBody }
+    }
+
+    private var phoneBody: some View {
         TabView {
             HomeView().tabItem { Label(app.t("home"), systemImage: "house.fill") }
             LibraryView().tabItem { Label(app.t("library"), systemImage: "books.vertical.fill") }
