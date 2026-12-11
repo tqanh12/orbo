@@ -27,12 +27,13 @@ jobs:
         run: |
           xcodebuild -project Orbo.xcodeproj -scheme Orbo -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+            -derivedDataPath build CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
       - name: Package IPA
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Orbo.app Payload/
           zip -qry Orbo.ipa Payload
+          cp Orbo.ipa Orbo-b${{ github.run_number }}.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: Orbo-unsigned-ipa
@@ -42,5 +43,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest Orbo.ipa --target "$GITHUB_SHA" --title "Orbo (latest build)" \
+          gh release create latest Orbo.ipa Orbo-b${{ github.run_number }}.ipa --target "$GITHUB_SHA" --title "Orbo build ${{ github.run_number }}" \
             --notes "Unsigned IPA from commit $GITHUB_SHA. Re-sign with Feather/KSign."
