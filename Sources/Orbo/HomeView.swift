@@ -380,41 +380,69 @@ struct ContinueRow: View {
         }
     }
 
-    private func card(_ h: HistItem) -> some View {
+    private func card(_ h: HistItem) -> some View { ContinueCard(h: h) }
+}
+
+/// Netflix-style: portrait poster with a big play button and title logo, progress bar under it, then (i) | (…).
+struct ContinueCard: View {
+    @EnvironmentObject var app: AppState
+    let h: HistItem
+    @State private var sheet = false
+    @State private var goDetail = false
+
+    var body: some View {
         let m = Meta(id: h.imdb, type: h.type, name: h.name, poster: h.poster)
-        let w: CGFloat = 200
-        return VStack(alignment: .leading, spacing: 0) {
+        let w = 100 * (app.current?.posterScale ?? 1.2)
+        VStack(spacing: 0) {
             NavigationLink(value: m) {
                 ZStack(alignment: .bottom) {
-                    Theme.surface
-                    FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.4)
-                    LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-                    Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundColor(.white.opacity(0.9)).frame(maxHeight: .infinity)
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Rectangle().fill(Color.white.opacity(0.3))
-                            Rectangle().fill(LinearGradient(colors: [Theme.accent, Color(hex: 0x8A4DFF)], startPoint: .leading, endPoint: .trailing))
-                                .frame(width: g.size.width * h.progress)
-                        }
-                    }.frame(height: 3)
+                    PosterCard(meta: m, width: w)
+                    LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: UnitPoint(x: 0.5, y: 0.5), endPoint: .bottom)
+                    Image(systemName: "play.fill").font(.system(size: 20)).foregroundColor(.white)
+                        .frame(width: 46, height: 46).background(Circle().fill(Color.black.opacity(0.45))).overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                        .frame(maxHeight: .infinity)
+                    LogoView(meta: m, maxWidth: w * 0.7, maxHeight: 28, font: .system(size: 12, weight: .heavy)).padding(.bottom, 8)
                 }
-                .frame(width: w, height: w * 9 / 16).clipped()
+                .frame(width: w, height: w * 1.5).clipShape(RoundedRectangle(cornerRadius: 8))
             }.buttonStyle(.plain)
-            HStack(spacing: 4) {
-                Text(h.name).font(.caption).foregroundColor(.white.opacity(0.85)).lineLimit(1)
-                Spacer(minLength: 4)
-                NavigationLink(value: m) { Image(systemName: "info.circle").font(.system(size: 18)).foregroundColor(.white.opacity(0.85)).padding(6) }
-                Menu {
-                    NavigationLink(value: m) { Label(app.t("details"), systemImage: "info.circle") }
-                    Button { app.rate(m, 1) } label: { Label(app.t("dislike"), systemImage: "hand.thumbsdown") }
-                    Button { app.rate(m, 2) } label: { Label(app.t("like"), systemImage: "hand.thumbsup") }
-                    Button { app.rate(m, 3) } label: { Label(app.t("love"), systemImage: "heart") }
-                    Button(role: .destructive) { app.removeFromContinue(h.imdb) } label: { Label(app.t("removeRow"), systemImage: "xmark.circle") }
-                } label: { Image(systemName: "ellipsis").font(.system(size: 18)).foregroundColor(.white.opacity(0.85)).padding(6) }
-            }
-            .frame(width: w).padding(.top, 4)
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Color.white.opacity(0.25))
+                Rectangle().fill(LinearGradient(colors: [Theme.accent, Color(hex: 0x8A4DFF)], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: w * h.progress)
+            }.frame(width: w, height: 3)
+            HStack(spacing: 0) {
+                NavigationLink(value: m) { Image(systemName: "info.circle").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
+                Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 20)
+                Button { sheet = true } label: { Image(systemName: "ellipsis").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
+            }.foregroundColor(.white.opacity(0.9)).frame(width: w)
+            .background(Color(hex: 0x1A1D2E).opacity(0.9)).clipShape(RoundedRectangle(cornerRadius: 6))
         }
-        .background(Color.white.opacity(0.06)).clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(NavigationLink(destination: DetailView(meta: m), isActive: $goDetail) { EmptyView() }.opacity(0))
+        .sheet(isPresented: $sheet) { optionsSheet(m).presentationDetents([.height(400)]) }
+    }
+
+    private func optionsSheet(_ m: Meta) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(h.name).font(.headline).foregroundColor(.white).lineLimit(1)
+                Spacer()
+                Button { sheet = false } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white).padding(8).background(Circle().fill(Color.white.opacity(0.15))) }
+            }.padding(.horizontal, 20).padding(.vertical, 16)
+            row("info.circle", app.t("details")) { sheet = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { goDetail = true } }
+            row("arrow.down.to.line", app.t("download")) { app.pendingDownload = m.id; sheet = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { goDetail = true } }
+            row("hand.thumbsdown", app.t("dislike")) { app.rate(m, 1); sheet = false }
+            row("hand.thumbsup", app.t("like")) { app.rate(m, 2); sheet = false }
+            row("heart", app.t("love")) { app.rate(m, 3); sheet = false }
+            row("xmark.circle", app.t("removeRow")) { app.removeFromContinue(h.imdb); sheet = false }
+            Spacer()
+        }.background(Color(hex: 0x14172A).ignoresSafeArea())
+    }
+
+    private func row(_ icon: String, _ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 16) { Image(systemName: icon).frame(width: 26); Text(title); Spacer() }
+                .font(.body).foregroundColor(.white).padding(.horizontal, 22).padding(.vertical, 13)
+        }
     }
 }
 

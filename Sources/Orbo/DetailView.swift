@@ -141,6 +141,10 @@ struct DetailView: View {
             }
             if let full = await AddonClient.meta(app.addons, type: meta.type, id: meta.imdbID) { meta = meta.merged(with: full) }
             if let s = seasons.first, !seasons.contains(season) { season = s }
+            if app.pendingDownload == meta.id {
+                app.pendingDownload = nil
+                startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, download: true)
+            }
             if tab.isEmpty { tab = tabs.first?.id ?? "details" }
             async let sim: Void = loadSimilar()
             async let inf: Void = loadInfo()
