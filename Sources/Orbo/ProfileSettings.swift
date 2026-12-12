@@ -203,19 +203,19 @@ struct ProfileSettingsView: View {
     }
 
     @ViewBuilder private var playerExtraSection: some View {
-        Section(app.t("playback")) {
+        Section(footer: Text(app.t("audioLangDesc"))) {
             Toggle(app.t("autoNext"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "autoNext") }, set: { UserDefaults.standard.set($0, forKey: "autoNext") }))
             Toggle(app.t("autoSkipIntro"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "autoSkipIntro") }, set: { UserDefaults.standard.set($0, forKey: "autoSkipIntro") }))
             Picker(app.t("audioLang"), selection: Binding(get: { UserDefaults.standard.string(forKey: "audioLang") ?? "original" }, set: { UserDefaults.standard.set($0, forKey: "audioLang") })) {
                 Text(app.t("audioOriginal")).tag("original")
                 ForEach(Langs.all) { Text($0.name).tag($0.code) }
             }
-        } footer: { Text(app.t("audioLangDesc")) }
-        Section(app.t("moreRatings")) {
+        }
+        Section(footer: Text(app.t("moreRatingsDesc"))) {
             Toggle(app.t("moreRatings"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "moreRatings") }, set: { UserDefaults.standard.set($0, forKey: "moreRatings") }))
             SecureField("MDBList API key", text: Binding(get: { UserDefaults.standard.string(forKey: "mdblistKey") ?? "" }, set: { UserDefaults.standard.set($0, forKey: "mdblistKey") }))
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-        } footer: { Text(app.t("moreRatingsDesc")) }
+        }
     }
 
     @ViewBuilder private func streamSection(_ prof: Profile) -> some View {
