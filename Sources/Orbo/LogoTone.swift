@@ -21,7 +21,9 @@ enum LogoTone {
             let r = Double(px[i]) / 255 / a, g = Double(px[i + 1]) / 255 / a, b = Double(px[i + 2]) / 255 / a
             w += 1
             // readable on a dark background: bright or clearly coloured pixel
-            if max(r, g, b) > 0.5 || (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.4 { vis += 1 }
+            let mx = max(r, g, b), mn = min(r, g, b)
+            let sat = mx > 0 ? (mx - mn) / mx : 0
+            if mx > 0.5 || (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.4 || (sat > 0.45 && mx > 0.3) { vis += 1 }   // coloured (e.g. dark red) logos stay as they are
         }
         let dark = w > 0 && vis / w < 0.2
         lock.lock(); cache[url] = dark; lock.unlock()
