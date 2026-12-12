@@ -113,6 +113,7 @@ struct LogoView: View {
     @State private var tmdbLogo: String?
     @State private var logoDark = false
     @State private var resolved = false
+    @State private var toneURL: String?
 
     private var useTmdb: Bool { !Config.tmdbKey.isEmpty && meta.id.hasPrefix("tt") && !(meta.fromCinesense && !(meta.logo ?? "").isEmpty) }
     private var url: String? {
@@ -124,11 +125,12 @@ struct LogoView: View {
         Group {
             if let u = url {
                 AsyncImage(url: URL(string: u)) { phase in
-                    if let img = phase.image {
+                    if let img = phase.image, toneURL == u {
                         Group { if logoDark { img.renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { img.resizable().scaledToFit() } }
                             .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading)
                             .shadow(color: .black.opacity(0.45), radius: 4)
                     }
+                    else if phase.image != nil { Color.clear.frame(width: 10, height: maxHeight) }
                     else if phase.error != nil { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
                     else { Color.clear.frame(width: 10, height: maxHeight) }
                 }
@@ -136,7 +138,7 @@ struct LogoView: View {
             else { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
         }
         .task(id: url ?? "") {
-            if let u = url { logoDark = await LogoTone.isDark(u) } else { logoDark = false }
+            if let u = url { let d = await LogoTone.isDark(u); logoDark = d; toneURL = u } else { logoDark = false; toneURL = nil }
         }
         .task(id: meta.id + app.lang) {
             guard useTmdb else { return }
