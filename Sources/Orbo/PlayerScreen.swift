@@ -160,9 +160,10 @@ final class PlayerModel: ObservableObject {
         let parts = videoID.split(separator: ":").map(String.init)
         guard parts.count == 3, let sn = Int(parts[1]), let ep = Int(parts[2]), parts[0].hasPrefix("tt"), !request.offline else { return }
         let vid = videoID
-        guard let u = URL(string: "https://api.introdb.app/segments?imdb_id=\(parts[0])&season=\(sn)&episode=\(ep)"),
-              let (d, _) = try? await URLSession.shared.data(from: u),
-              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], vid == videoID else { return }
+        let urlS = "https://api.introdb.app/segments?imdb_id=\(parts[0])&season=\(sn)&episode=\(ep)"
+        var raw = await ResponseCache.shared.get(urlS)
+        if raw == nil, let d = await Inflight.shared.data(urlS, { try? await Net.data(urlS) }) { await ResponseCache.shared.set(urlS, d); raw = d }
+        guard let d = raw, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], vid == videoID else { return }
         var out: [Seg] = []
         for k in ["recap", "intro", "outro"] {
             if let o = j[k] as? [String: Any], let a = (o["start_sec"] as? Double), let b = (o["end_sec"] as? Double), b > a { out.append(Seg(kind: k, start: a, end: b)) }

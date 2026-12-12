@@ -91,8 +91,27 @@ final class AppState: ObservableObject {
     func update(_ p: Profile) {
         if let i = profiles.firstIndex(where: { $0.id == p.id }) { profiles[i] = p } else { profiles.append(p) }
         persistLocal()
-        let b = backend
-        Task { try? await b.save(p) }
+        scheduleSave(p.id)
+    }
+
+    /// Account sync is batched: many quick edits (toggles, progress, ratings) become one Supabase write a few seconds later.
+    private var saveTasks: [UUID: Task<Void, Never>] = [:]
+    private func scheduleSave(_ id: UUID) {
+        saveTasks[id]?.cancel()
+        saveTasks[id] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            await self.flushSave(id)
+        }
+    }
+    private func flushSave(_ id: UUID) async {
+        saveTasks[id] = nil
+        guard let p = profiles.first(where: { $0.id == id }) else { return }
+        try? await backend.save(p)
+    }
+    /// Called when the app goes to the background so nothing waits in the debounce queue.
+    func flushSaves() async {
+        for id in Array(saveTasks.keys) { saveTasks[id]?.cancel(); await flushSave(id) }
     }
     func mutateCurrent(_ f: (inout Profile) -> Void) {
         guard var p = current else { return }
@@ -114,6 +133,7 @@ final class AppState: ObservableObject {
         if let t = profiles.first(where: { $0.id == id })?.cinesenseToken, let b = backend.accessToken {
             Task { await Cinesense.deleteProfile(token: t, bearer: b) }
         }
+        saveTasks[id]?.cancel(); saveTasks[id] = nil
         profiles.removeAll { $0.id == id }
         persistLocal()
         let b = backend
