@@ -96,7 +96,7 @@ struct GateView: View {
             } else {
                 VStack(spacing: 16) {
                     Text(app.t("chooseProfile")).font(.headline).foregroundColor(Theme.light)
-                    let tile: CGFloat = wide ? 84 : min(90, (geo.size.width - 40 - 36) / 3)
+                    let tile: CGFloat = wide ? 74 : min(90, (geo.size.width - 40 - 36) / 3) - 10
                     let items = tiles()
                     if wide {
                         HStack(alignment: .top, spacing: 22) { ForEach(items.indices, id: \.self) { items[$0].view(tile) } }
@@ -107,7 +107,14 @@ struct GateView: View {
                     }
                     Button(app.t("signOut")) { Task { await app.signOut() } }.font(.footnote).foregroundColor(.white.opacity(0.6))
                 }
-                .padding(.horizontal, 20).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.top, 34).padding(.bottom, 24)
+                .frame(maxWidth: .infinity)
+                .background(
+                    UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44)
+                        .fill(.ultraThinMaterial)
+                        .overlay(LinearGradient(colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom).clipShape(UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44)))
+                        .ignoresSafeArea(edges: .bottom)
+                )
             }
         }
         .frame(width: geo.size.width, height: geo.size.height)
