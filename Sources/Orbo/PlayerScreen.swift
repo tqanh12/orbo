@@ -202,6 +202,7 @@ final class PlayerModel: ObservableObject {
         mpv.onSubText = { [weak self] t in self?.embeddedText = t }
         mpv.onFailed = { [weak self] m in guard let self, self.useMPV else { return }; self.note("mpv: \(m)"); self.handleFailure() }
         mpv.onPause = { [weak self] p in self?.paused = p }
+        if request.start > 0 { mark("resume from \(Int(request.start))s") }
         load(request.url, seek: request.start)
     }
 
@@ -619,6 +620,7 @@ struct PlayerScreen: View {
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            if request.meta.id.hasPrefix("ext:"), model.ready { ExtPos.set(request.meta.id, model.time, model.duration) }
             model.stop()
             Task { await app.flushHistory() }
         }
