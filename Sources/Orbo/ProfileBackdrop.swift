@@ -128,7 +128,9 @@ struct ProfileBackdrop: View {
         let poster = best(im.posters, .some(nil)) ?? best(im.posters, nil)
         let back = best(im.backdrops, .some(nil)) ?? best(im.backdrops, nil)
         let logo = best(im.logos, .some(lang)) ?? best(im.logos, .some("en")) ?? best(im.logos, .some(nil))
-        let pick = wide ? (back.map { base + "w1280" + $0 } ?? poster.map { base + "w780" + $0 }) : (poster.map { base + "w780" + $0 } ?? back.map { base + "w1280" + $0 })
+        let posterURL: String? = poster.map { base + "w780" + $0 }
+        let backURL: String? = back.map { base + "w1280" + $0 }
+        let pick: String? = wide ? (backURL ?? posterURL) : (posterURL ?? backURL)
         guard let u = pick.flatMap({ URL(string: $0) }), let (img, focal) = await FocusStore.shared.load(u) else { return nil }
         let type = tv ? seriesLabel : filmLabel
         return Slide(image: img, focal: focal, logo: logo.flatMap { URL(string: base + "w500" + $0) }, subtitle: year.isEmpty ? type : "\(type)  •  \(year)")
