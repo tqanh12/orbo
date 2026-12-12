@@ -140,6 +140,7 @@ struct HomeTopBar: View {
     @Binding var filter: String?
     let onDownloads: () -> Void
     let onNotifs: () -> Void
+    @AppStorage("updateBuild") private var updateBuild = 0
 
     private var barOpacity: Double { min(1, max(0, Double(scroll.y) / 120)) }
 
@@ -149,7 +150,7 @@ struct HomeTopBar: View {
                 Text("ORBO").font(.system(size: UIDevice.current.userInterfaceIdiom == .pad ? 32 : 22, weight: .ultraLight)).tracking(UIDevice.current.userInterfaceIdiom == .pad ? 6 : 4).foregroundColor(Theme.text)
                 Spacer()
                 Button(action: onDownloads) { Image(systemName: "arrow.down.to.line") }
-                Button(action: onNotifs) { Image(systemName: "bell") }
+                Button(action: onNotifs) { Image(systemName: updateBuild > 0 ? "bell.badge" : "bell").symbolRenderingMode(updateBuild > 0 ? .multicolor : .monochrome) }
             }.foregroundColor(.white).padding(.horizontal)
             if scroll.showPills {
                 HStack(spacing: 8) {
@@ -229,6 +230,7 @@ struct HomeView: View {
             }
             .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
             .toolbar(.hidden, for: .navigationBar)
+            .task { await UpdateCheck.refresh() }
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }
             .sheet(isPresented: $showNotifs) { NavigationStack { NotificationsSheet() } }
         }

@@ -304,6 +304,8 @@ struct ProfileSettingsView: View {
         Section {
             Toggle(app.t("notifyNew"), isOn: Binding(get: { UserDefaults.standard.object(forKey: "notifEnabled") as? Bool ?? true },
                                                    set: { v in UserDefaults.standard.set(v, forKey: "notifEnabled"); if v { Task { _ = await Notifier.requestAuth(); Notifier.schedule() } } }))
+            Toggle(app.t("notifyHot"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "notifHot") },
+                                                   set: { v in UserDefaults.standard.set(v, forKey: "notifHot"); if v { Task { _ = await Notifier.requestAuth(); Notifier.schedule() } } }))
         } footer: { Text(app.t("notifyNote")) }
         Section {
             Button(app.t("scanNow")) {

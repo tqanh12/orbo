@@ -10,6 +10,22 @@ final class NotifDelegate: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
 }
 
+/// App update check: only shown inside the app (badge on the bell + row in the notifications list), never pushed.
+enum UpdateCheck {
+    static var current: Int { Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0 }
+    static func refresh() async {
+        guard let u = URL(string: "https://api.github.com/repos/tqanh12/orbo/releases/tags/latest"),
+              let (d, _) = try? await URLSession.shared.data(from: u),
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let assets = j["assets"] as? [[String: Any]] else { return }
+        var best = 0
+        for a in assets {
+            guard let n = a["name"] as? String, let r = n.range(of: "(?<=-b)\\d+", options: .regularExpression), let v = Int(n[r]) else { continue }
+            best = max(best, v)
+        }
+        UserDefaults.standard.set(best > current ? best : 0, forKey: "updateBuild")
+    }
+}
+
 /// Notifies when a title from the library (My List + history) has a *playable source*:
 /// new episodes of series and movies that were not out yet. Cheap: only recent, not yet notified episodes are checked.
 enum Notifier {
@@ -59,7 +75,9 @@ enum Notifier {
     }
 
     static func scan(_ p: Profile) async {
-        guard ud.bool(forKey: "notifEnabled") || ud.object(forKey: "notifEnabled") == nil else { return }
+        let libOn = ud.object(forKey: "notifEnabled") as? Bool ?? true
+        let hotOn = ud.bool(forKey: "notifHot")
+        guard libOn || hotOn else { return }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
         let addons = p.addons.filter { $0.disabled != true } + [Addon.cinemeta]
@@ -74,7 +92,7 @@ enum Notifier {
         let today = Date()
         let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let iso2 = ISO8601DateFormatter()
-        for t in titles.prefix(25) {
+        for t in (libOn ? titles : []).prefix(25) {
             if Task.isCancelled { return }
             if t.type == "series" {
                 guard let meta = await AddonClient.meta(addons, type: "series", id: t.id) else { continue }
@@ -100,6 +118,16 @@ enum Notifier {
                 if s.contains(where: { $0.playable }) { done.insert(key); post(title: t.name, body: "▶", imdb: t.id) }
             }
         }
+        if hotOn {
+            var sent = 0
+            for m in await Tmdb.trendingKind("movie", lang: p.language).prefix(8) where sent < 2 {
+                if Task.isCancelled { break }
+                let key = "hot:" + m.id
+                if done.contains(key) { continue }
+                let st = await AddonClient.streams(streamAddons, type: "movie", id: m.id)
+                if st.contains(where: { $0.playable }) { done.insert(key); sent += 1; post(title: m.name, body: "🔥 ▶", imdb: m.id) }
+            }
+        }
         ud.set(Array(done.suffix(400)), forKey: nk)
     }
 }
@@ -107,21 +135,36 @@ enum Notifier {
 struct NotificationsSheet: View {
     @EnvironmentObject var app: AppState
     @State private var items = Notifier.log
+    @AppStorage("updateBuild") private var updateBuild = 0
     var body: some View {
         Group {
-            if items.isEmpty {
+            if items.isEmpty && updateBuild == 0 {
                 Text(app.t("noNotifications")).foregroundColor(Theme.text).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(items) { n in
+                List {
+                if updateBuild > 0 {
+                    Link(destination: URL(string: "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa")!) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundColor(Theme.light)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(app.t("updateAvail")).bold().foregroundColor(Theme.text)
+                                Text("Build \(updateBuild) · " + app.t("updateNow") + " (build \(UpdateCheck.current))").font(.caption).foregroundColor(Theme.text.opacity(0.7))
+                            }
+                        }
+                    }.listRowBackground(Theme.surface.opacity(0.4))
+                }
+                ForEach(items) { n in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(n.title).bold().foregroundColor(Theme.text)
                         Text(n.body).font(.subheadline).foregroundColor(Theme.text.opacity(0.7))
                         Text(n.date, style: .relative).font(.caption2).foregroundColor(Theme.text.opacity(0.4))
                     }.listRowBackground(Theme.surface.opacity(0.4))
+                }
                 }.scrollContentBackground(.hidden)
             }
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(app.t("notifications"))
+        .task { await UpdateCheck.refresh() }
     }
 }
