@@ -894,6 +894,8 @@ struct PlayerScreen: View {
     // MARK: gestures (Netflix-style)
     @State private var hud: (kind: String, value: CGFloat)?
     @State private var flash: String?
+    @State private var seekTotal = 10
+    @State private var seekTick = 0
     @State private var dragKind: String?
     @State private var dragStartValue: CGFloat = 0
     @State private var hudTask: Task<Void, Never>?
@@ -902,7 +904,10 @@ struct PlayerScreen: View {
         let w = UIScreen.main.bounds.width
         let back = x < w / 2
         model.seek(to: back ? max(0, model.time - 10) : min(model.duration, model.time + 10))
-        flash = back ? "back" : "fwd"
+        let side = back ? "back" : "fwd"
+        seekTotal = (flash == side) ? seekTotal + 10 : 10
+        seekTick += 1
+        flash = side
         hudTask?.cancel()
         hudTask = Task { try? await Task.sleep(nanoseconds: 700_000_000); if !Task.isCancelled { flash = nil } }
     }
@@ -943,20 +948,7 @@ struct PlayerScreen: View {
             }.allowsHitTesting(false).transition(.opacity)
         }
         if let f = flash {
-            let back = f == "back"
-            HStack(spacing: 0) {
-                if !back { Spacer() }
-                ZStack {
-                    Circle().fill(Color.white.opacity(0.18)).frame(width: 420, height: 420).offset(x: back ? -150 : 150)
-                    VStack(spacing: 6) {
-                        HStack(spacing: -6) {
-                            ForEach(0..<3, id: \.self) { _ in Image(systemName: back ? "arrowtriangle.left.fill" : "arrowtriangle.right.fill").font(.title3) }
-                        }
-                        Text("10 \(app.t("seconds"))").font(.subheadline.weight(.semibold))
-                    }.foregroundColor(.white)
-                }.frame(width: 190).clipped()
-                if back { Spacer() }
-            }.allowsHitTesting(false).transition(.opacity)
+            SeekFlash(back: f == "back", total: seekTotal, tick: seekTick).allowsHitTesting(false).transition(.opacity)
         }
     }
 
@@ -1115,3 +1107,38 @@ enum Orient {
 }
 
 struct AudioTrack: Identifiable { let id: String; let title: String; var selected: Bool; var lang: String = "" }
+
+
+/// YouTube-style double-tap seek indicator: "+10 ›" at the edge, chevrons run from the centre outwards.
+struct SeekFlash: View {
+    let back: Bool
+    let total: Int
+    let tick: Int
+    @State private var go = false
+
+    var body: some View {
+        let chevrons = HStack(spacing: -2) {
+            ForEach(0..<3, id: \.self) { i in
+                Image(systemName: back ? "chevron.left" : "chevron.right").font(.title3.weight(.bold))
+                    .offset(x: go ? 0 : (back ? 22 : -22))
+                    .opacity(go ? (i == 2 ? 1 : 0.55) : 0)
+                    .animation(.easeOut(duration: 0.35).delay(Double(back ? 2 - i : i) * 0.07), value: go)
+            }
+        }
+        let label = Text("\(back ? "-" : "+")\(total)").font(.title2.weight(.heavy)).monospacedDigit()
+        HStack(spacing: 8) {
+            if back { chevrons; label } else { label; chevrons }
+        }
+        .foregroundColor(.white).shadow(color: .black.opacity(0.5), radius: 4)
+        .padding(.horizontal, 44)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: back ? .leading : .trailing)
+        .onAppear { replay() }
+        .onChange(of: tick) { _ in replay() }
+    }
+
+    private func replay() {
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) { go = false }
+        DispatchQueue.main.async { go = true }
+    }
+}
