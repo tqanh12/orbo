@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 struct CapsuleButtonStyle: ViewModifier {
     var filled = false
@@ -12,18 +13,35 @@ extension View { func capsuleStyle(filled: Bool = false) -> some View { modifier
 
 /// Reads the enclosing UIScrollView's offset (reliable on iOS 16+, unlike preference-key tricks).
 struct ScrollObserver: UIViewRepresentable {
+    let state: ScrollState      // not observed here: only used to start a refresh and to learn when it ends
     let onUpdate: (CGFloat, Bool) -> Void
-    func makeUIView(context: Context) -> ObserverView { let v = ObserverView(); v.onUpdate = onUpdate; return v }
+    func makeUIView(context: Context) -> ObserverView { let v = ObserverView(); v.onUpdate = onUpdate; v.state = state; return v }
     func updateUIView(_ v: ObserverView, context: Context) { v.onUpdate = onUpdate }
     final class ObserverView: UIView {
         var onUpdate: ((CGFloat, Bool) -> Void)?
+        var state: ScrollState?
         private var obs: NSKeyValueObservation?
+        private var refreshSub: AnyCancellable?
+        private weak var rc: UIRefreshControl?
+
+        @objc private func pulled() { Task { @MainActor in self.state?.pullRefresh() } }
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard window != nil else { obs = nil; return }
             var v: UIView? = superview
             while let s = v, !(s is UIScrollView) { v = s.superview }
             guard let sv = v as? UIScrollView else { return }
+            // Safari-style native pull-to-refresh: the content is held down with a spinner above it while loading
+            if sv.refreshControl == nil {
+                let c = UIRefreshControl()
+                c.tintColor = .white
+                c.addTarget(self, action: #selector(pulled), for: .valueChanged)
+                sv.refreshControl = c
+                rc = c
+            } else { rc = sv.refreshControl }
+            refreshSub = state?.$refreshing.receive(on: DispatchQueue.main).sink { [weak self] r in
+                if !r, self?.rc?.isRefreshing == true { self?.rc?.endRefreshing() }
+            }
             obs = sv.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
                 let y = s.contentOffset.y + s.adjustedContentInset.top
                 let tracking = s.isTracking
@@ -58,10 +76,11 @@ final class ScrollState: ObservableObject {
         if tracking { wasTracking = true; past = over >= Self.threshold }
         else if wasTracking {
             wasTracking = false
-            if past && !refreshing { start() }
             past = false
         }
     }
+
+    func pullRefresh() { if !refreshing { start() } }
 
     private func start() {
         refreshing = true
@@ -219,14 +238,10 @@ struct HomeView: View {
                             }
                             .frame(minHeight: geo.size.height).background(Theme.bg)   // solid black below the hero
                         }
-                        .background(ScrollObserver { y, t in scroll.update(y, t) })
+                        .background(ScrollObserver(state: scroll) { y, t in scroll.update(y, t) })
                     }
                     .ignoresSafeArea(edges: .top)
                     HomeTopBar(scroll: scroll, filter: $filter, onDownloads: { showDownloads = true }, onNotifs: { showNotifs = true })
-                    PullIndicator(scroll: scroll, finalY: geo.safeAreaInsets.top + 74)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .ignoresSafeArea()
-                        .zIndex(10)
                 }
             }
             .environment(\.zoomNS, zoomNS)
