@@ -62,8 +62,22 @@ struct RootTabView: View {
     }
 }
 
+private struct ZoomNSKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
+extension EnvironmentValues { var zoomNS: Namespace.ID? { get { self[ZoomNSKey.self] } set { self[ZoomNSKey.self] = newValue } } }
+
+extension View {
+    /// Netflix-style: the poster zooms from where it sits to the detail page (iOS 18+), and shrinks back to the same place.
+    @ViewBuilder func zoomSource(_ id: String, _ ns: Namespace.ID?) -> some View {
+        if #available(iOS 18.0, *), let ns { self.matchedTransitionSource(id: id, in: ns) } else { self }
+    }
+    @ViewBuilder func zoomDest(_ id: String, _ ns: Namespace.ID?) -> some View {
+        if #available(iOS 18.0, *), let ns { self.navigationTransition(.zoom(sourceID: id, in: ns)) } else { self }
+    }
+}
+
 struct PosterCard: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.zoomNS) private var zns
     let meta: Meta
     var width: CGFloat? = nil
     var body: some View {
@@ -75,6 +89,7 @@ struct PosterCard: View {
         }
         .frame(width: w, height: w * 1.5)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .zoomSource(meta.id, zns)
     }
 }
 
