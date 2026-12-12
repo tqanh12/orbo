@@ -211,8 +211,10 @@ struct ProfileSettingsView: View {
                 ForEach(Langs.all) { Text($0.name).tag($0.code) }
             }
         }
-        Section(header: Text(app.t("ratingsShown")), footer: Text(app.t("moreRatingsDesc"))) {
+        Section(header: Text(app.t("ratingsShown")), footer: Text(app.t("ratingsFreeDesc"))) {
             ratingToggle("imdb", "IMDb", defaultOn: true)
+        }
+        Section(header: Text(app.t("ratingsKeyHeader")), footer: Text(app.t("moreRatingsDesc"))) {
             ratingToggle("tomatoes", "Rotten Tomatoes (critics)")
             ratingToggle("tomatoesaudience", "Rotten Tomatoes (audience)")
             ratingToggle("metacritic", "Metacritic")
