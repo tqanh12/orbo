@@ -896,6 +896,7 @@ struct PlayerScreen: View {
     @State private var hud: (kind: String, value: CGFloat)?
     @State private var flash: String?
     @State private var seekTotal = 10
+    @State private var seekDelta: Int?
     @State private var seekTick = 0
     @State private var dragKind: String?
     @State private var dragStartValue: CGFloat = 0
@@ -916,11 +917,19 @@ struct PlayerScreen: View {
     private func dragChanged(_ v: DragGesture.Value) {
         let w = UIScreen.main.bounds.width
         if dragKind == nil {
-            guard abs(v.translation.height) > abs(v.translation.width) else { return }
-            dragKind = v.startLocation.x < w / 2 ? "brightness" : "volume"
-            dragStartValue = dragKind == "brightness" ? UIScreen.main.brightness : CGFloat(SystemVolume.value)
+            if abs(v.translation.width) > abs(v.translation.height) {
+                dragKind = "seek"; dragStartValue = CGFloat(model.time)
+            } else {
+                dragKind = v.startLocation.x < w / 2 ? "brightness" : "volume"
+                dragStartValue = dragKind == "brightness" ? UIScreen.main.brightness : CGFloat(SystemVolume.value)
+            }
         }
         guard let k = dragKind else { return }
+        if k == "seek" {
+            let target = min(max(0, Double(dragStartValue) + Double(v.translation.width / w) * 180), max(model.duration, 0))
+            seekDelta = Int((target - Double(dragStartValue)).rounded())
+            return
+        }
         let h = max(UIScreen.main.bounds.height, 1)
         let nv = min(1, max(0, dragStartValue - v.translation.height / (h * 0.6)))
         if k == "brightness" { UIScreen.main.brightness = nv } else { SystemVolume.set(Float(nv)) }
@@ -929,6 +938,10 @@ struct PlayerScreen: View {
     }
 
     private func dragEnd() {
+        if dragKind == "seek", let d = seekDelta {
+            model.seek(to: min(max(0, Double(dragStartValue) + Double(d)), max(model.duration, 0)))
+            seekDelta = nil
+        }
         dragKind = nil
         hudTask?.cancel()
         hudTask = Task { try? await Task.sleep(nanoseconds: 900_000_000); if !Task.isCancelled { hud = nil } }
@@ -946,7 +959,13 @@ struct PlayerScreen: View {
                     }.frame(width: 6, height: 150)
                 }.padding(.vertical, 14).padding(.horizontal, 12).background(.black.opacity(0.5), in: Capsule())
                 if h.kind == "brightness" { Spacer() }
-            }.padding(.horizontal, 14).ignoresSafeArea().allowsHitTesting(false).transition(.opacity)
+            }.padding(.horizontal, 76).ignoresSafeArea().allowsHitTesting(false).transition(.opacity)
+        }
+        if let d = seekDelta {
+            VStack(spacing: 4) {
+                Text("\(d >= 0 ? "+" : "-")\(abs(d))s").font(.system(size: 44, weight: .heavy)).monospacedDigit()
+                Text(timeString(max(0, min(model.duration, Double(dragStartValue) + Double(d))))).font(.title3.weight(.semibold)).monospacedDigit().opacity(0.85)
+            }.foregroundColor(.white).shadow(color: .black.opacity(0.6), radius: 6).allowsHitTesting(false)
         }
         if let f = flash {
             SeekFlash(back: f == "back", total: seekTotal, tick: seekTick).allowsHitTesting(false).transition(.opacity)
