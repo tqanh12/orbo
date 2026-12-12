@@ -205,7 +205,8 @@ struct DetailView: View {
 
     private func loadRatings() async {
         let ud = UserDefaults.standard
-        guard ud.bool(forKey: "moreRatings"), let key = ud.string(forKey: "mdblistKey"), !key.isEmpty,
+        let wanted = ["tomatoes", "tomatoesaudience", "metacritic", "trakt", "letterboxd", "tmdb"].filter { ud.bool(forKey: "rate_" + $0) }
+        guard !wanted.isEmpty, let key = ud.string(forKey: "mdblistKey"), !key.isEmpty,
               case let urlS = "https://api.mdblist.com/imdb/\(meta.isSeries ? "show" : "movie")/\(meta.imdbID)?apikey=\(key)",
               let d = await { () -> Data? in
                   if let c = await ResponseCache.shared.get(urlS) { return c }

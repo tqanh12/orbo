@@ -97,7 +97,6 @@ struct GateView: View {
                         .frame(minHeight: geo.size.height)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .scrollBounceBehavior(.basedOnSize)
                 .contentShape(Rectangle())
                 .onTapGesture { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
             } else {
