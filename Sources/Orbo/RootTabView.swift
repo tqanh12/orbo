@@ -23,19 +23,19 @@ struct RootTabView: View {
             profilePage.opacity(tab == 3 ? 1 : 0).allowsHitTesting(tab == 3)
         }
         .overlay(alignment: .bottom) {
-            HStack(spacing: 6) {
+            HStack(spacing: 0) {
                 padItem(0, "house.fill", app.t("home")); padItem(1, "books.vertical.fill", app.t("library"))
                 padItem(2, "magnifyingglass", app.t("search")); padItem(3, "person.crop.circle.fill", app.t("profile"))
             }
-            .padding(6).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.12)))
-            .frame(maxWidth: 520).padding(.bottom, 8)
+            .padding(4).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.12)))
+            .fixedSize().padding(.bottom, 6)
         }
     }
 
     private func padItem(_ i: Int, _ icon: String, _ title: String) -> some View {
         Button { tab = i } label: {
-            VStack(spacing: 2) { Image(systemName: icon).font(.system(size: 20)); Text(title).font(.caption2) }
-                .foregroundColor(tab == i ? Theme.light : .white.opacity(0.75)).frame(maxWidth: .infinity).padding(.vertical, 8)
+            VStack(spacing: 1) { Image(systemName: icon).font(.system(size: 16)); Text(title).font(.system(size: 9.5)) }
+                .foregroundColor(tab == i ? Theme.light : .white.opacity(0.75)).frame(width: 66).padding(.vertical, 5)
                 .background(tab == i ? Color.black.opacity(0.35) : .clear, in: Capsule())
         }.buttonStyle(.plain)
     }
