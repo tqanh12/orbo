@@ -32,7 +32,9 @@ enum Tmdb {
         if key.hasPrefix("eyJ") { headers["Authorization"] = "Bearer " + key } else { q.append("api_key=" + key) }
         let url = "https://api.themoviedb.org/3" + path + "?" + q.joined(separator: "&")
         if let d = await ResponseCache.shared.get(url) { return d }
-        guard let d = try? await Net.data(url, headers: headers, timeout: 20) else { return await ResponseCache.shared.stale(url) }
+        let h = headers
+        let d = await Inflight.shared.data(url) { try? await Net.data(url, headers: h, timeout: 20) }
+        guard let d else { return await ResponseCache.shared.stale(url) }
         await ResponseCache.shared.set(url, d)
         return d
     }

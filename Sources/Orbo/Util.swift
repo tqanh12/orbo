@@ -60,6 +60,20 @@ enum Net {
 
 /// Memory + disk cache for addon/TMDB responses. Fresh entries are served without touching the network (saves bandwidth for
 /// addon hosts and TMDB); stale ones are still returned when the network fails.
+/// Identical GET requests that are in flight at the same time share one network call (several rows / screens asking for the same thing).
+actor Inflight {
+    static let shared = Inflight()
+    private var tasks: [String: Task<Data?, Never>] = [:]
+    func data(_ key: String, _ work: @escaping @Sendable () async -> Data?) async -> Data? {
+        if let t = tasks[key] { return await t.value }
+        let t = Task { await work() }
+        tasks[key] = t
+        let r = await t.value
+        tasks[key] = nil
+        return r
+    }
+}
+
 actor ResponseCache {
     static let shared = ResponseCache()
     private var store: [String: (Data, Date)] = [:]
@@ -70,6 +84,9 @@ actor ResponseCache {
     }()
 
     private static func ttl(_ k: String) -> TimeInterval {
+        if k.contains("/find/") { return 30 * 24 * 3600 }                       // imdb -> tmdb id never changes
+        if k.contains("/person/") || k.contains("/images") || k.contains("introdb") { return 7 * 24 * 3600 }
+        if k.contains("mdblist") { return 24 * 3600 }
         if k.contains("/meta/") || k.contains("/movie/") && k.contains("themoviedb") || k.contains("/tv/") && k.contains("themoviedb") || k.contains("/find/") { return 24 * 3600 }
         if k.contains("trending") || k.contains("discover") { return 6 * 3600 }
         return 3 * 3600

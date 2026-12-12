@@ -206,8 +206,12 @@ struct DetailView: View {
     private func loadRatings() async {
         let ud = UserDefaults.standard
         guard ud.bool(forKey: "moreRatings"), let key = ud.string(forKey: "mdblistKey"), !key.isEmpty,
-              let u = URL(string: "https://api.mdblist.com/imdb/\(meta.isSeries ? "show" : "movie")/\(meta.imdbID)?apikey=\(key)"),
-              let (d, _) = try? await URLSession.shared.data(from: u),
+              case let urlS = "https://api.mdblist.com/imdb/\(meta.isSeries ? "show" : "movie")/\(meta.imdbID)?apikey=\(key)",
+              let d = await { () -> Data? in
+                  if let c = await ResponseCache.shared.get(urlS) { return c }
+                  guard let n = await Inflight.shared.data(urlS, { try? await Net.data(urlS) }) else { return nil }
+                  await ResponseCache.shared.set(urlS, n); return n
+              }(),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let arr = j["ratings"] as? [[String: Any]] else { return }
         let names = ["tomatoes": "🍅 RT", "tomatoesaudience": "🍿", "metacritic": "MC", "trakt": "Trakt", "letterboxd": "LB", "tmdb": "TMDB"]
         var out: [(String, String)] = []

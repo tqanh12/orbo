@@ -93,7 +93,7 @@ enum AddonClient {
     private static func getCached(_ raw: String) async -> Data? {
         let url = raw.hasPrefix(Cinesense.base) ? raw + (raw.contains("?") ? "&" : "?") + "lang=" + cineLang : raw
         if let d = await ResponseCache.shared.get(url) { return d }
-        guard let d = try? await Net.data(url) else { return await ResponseCache.shared.stale(url) }
+        guard let d = await Inflight.shared.data(url, { try? await Net.data(url) }) else { return await ResponseCache.shared.stale(url) }
         await ResponseCache.shared.set(url, d)
         return d
     }
