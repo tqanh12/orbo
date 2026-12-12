@@ -167,6 +167,7 @@ struct SubItem: Identifiable, Hashable {
     var matched = false  // external sub whose file name equals the playing stream's file name
     var headers: [String: String]? = nil
     var stream = false   // delivered by the stream addon itself -> shown as "Unknown", always first
+    var bitmap = false   // picture subtitle muxed in the file (PGS / VobSub)
 }
 
 // MARK: - Per-profile data

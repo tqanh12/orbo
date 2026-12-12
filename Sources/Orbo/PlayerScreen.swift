@@ -387,7 +387,9 @@ final class PlayerModel: ObservableObject {
         subs.removeAll { $0.url.hasPrefix("embedded:") }
         let items = tracks.map { t -> SubItem in
             let lang = t.lang.isEmpty ? "und" : t.lang
-            var it = SubItem(id: t.title.isEmpty ? "#\(t.id)" : t.title, url: "embedded:" + t.id, lang: lang, addon: "In file")
+            let base = t.title.isEmpty ? "#\(t.id)" : t.title
+            var it = SubItem(id: t.bitmap ? base + " · PGS" : base, url: "embedded:" + t.id, lang: lang, addon: "Built-in")
+            it.bitmap = t.bitmap
             it.stream = t.lang.isEmpty || lang == "und"
             return it
         }
@@ -441,7 +443,7 @@ final class PlayerModel: ObservableObject {
         primary = p; secondary = s
         embeddedText = ""
         if useMPV {
-            if let e = p, e.url.hasPrefix("embedded:") { mpv.setSub(String(e.url.dropFirst(9))); mpv.setSubDelay(subOffset) } else { mpv.setSub(nil) }
+            if let e = p, e.url.hasPrefix("embedded:") { mpv.setSub(String(e.url.dropFirst(9)), bitmap: e.bitmap); mpv.setSubDelay(subOffset) } else { mpv.setSub(nil) }
         }
         let emb = p?.url.hasPrefix("embedded:") == true
         primaryCues = (p == nil || emb) ? [] : await SubtitleParser.load(p!.url, headers: p!.headers)

@@ -145,7 +145,8 @@ final class MPVHostView: UIView {
         }
         return out
     }
-    struct SubTrack { let id: String; let lang: String; let title: String }
+    struct SubTrack { let id: String; let lang: String; let title: String; let codec: String
+        var bitmap: Bool { ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "dvb_teletext", "xsub"].contains(codec) } }
     func subTracks() -> [SubTrack] {
         guard let h = mpv else { return [] }
         func prop(_ n: String) -> String? { guard let c = mpv_get_property_string(h, n) else { return nil }; defer { mpv_free(c) }; return String(cString: c) }
@@ -153,11 +154,16 @@ final class MPVHostView: UIView {
         var out: [SubTrack] = []
         for i in 0..<n where prop("track-list/\(i)/type") == "sub" && prop("track-list/\(i)/external") != "yes" {
             let id = prop("track-list/\(i)/id") ?? "\(i)"
-            out.append(SubTrack(id: id, lang: prop("track-list/\(i)/lang") ?? "", title: prop("track-list/\(i)/title") ?? ""))
+            out.append(SubTrack(id: id, lang: prop("track-list/\(i)/lang") ?? "", title: prop("track-list/\(i)/title") ?? "", codec: prop("track-list/\(i)/codec") ?? ""))
         }
         return out
     }
-    func setSub(_ id: String?) { if let h = mpv { mpv_set_property_string(h, "sid", id ?? "no") } }
+    /// Text tracks are read through sub-text and drawn by Orbo; picture tracks (PGS/VobSub) can't be, so mpv draws them itself.
+    func setSub(_ id: String?, bitmap: Bool = false) {
+        guard let h = mpv else { return }
+        mpv_set_property_string(h, "sub-visibility", bitmap ? "yes" : "no")
+        mpv_set_property_string(h, "sid", id ?? "no")
+    }
     func setSubDelay(_ d: Double) { if let h = mpv { mpv_set_property_string(h, "sub-delay", String(d)) } }
     func setAudio(_ id: String) { if let h = mpv { mpv_set_property_string(h, "aid", id) } }
 
