@@ -14,6 +14,10 @@ enum Tmdb {
         var name: String?
         var poster_path: String?
         var popularity: Double?
+        var genre_ids: [Int]?
+        var character: String?
+        var episode_count: Int?
+        var vote_count: Int?
     }
     private struct Ext: Decodable { var imdb_id: String? }
 

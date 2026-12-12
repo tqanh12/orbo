@@ -133,6 +133,26 @@ final class PlayerModel: ObservableObject {
     // MARK: skip intro / recap / credits (IntroDB)
     struct Seg: Equatable { var kind: String; var start: Double; var end: Double }
     @Published var segments: [Seg] = []
+    @Published var nextCountdown: Int?
+    @Published var fireNext = false
+    var nextCancelled = false
+    private var skipped = Set<Double>()
+    private var audioApplied = false
+    private var origLang = ""
+
+    /// Audio track: the chosen language (default: original language of the video) when the stream has several tracks.
+    func applyAudioPref() async {
+        let want = UserDefaults.standard.string(forKey: "audioLang") ?? "original"
+        if want == "original", origLang.isEmpty {
+            origLang = await TmdbDetail.originalLanguage(imdb: request.meta.imdbID, series: request.meta.isSeries) ?? ""
+        }
+        let target = want == "original" ? origLang : want
+        guard !target.isEmpty else { return }
+        refreshAudio()
+        guard audio.count > 1, !audio.contains(where: { $0.selected && Langs.matches($0.lang, target) }),
+              let t = audio.first(where: { Langs.matches($0.lang, target) }) else { return }
+        selectAudio(t)
+    }
     var activeSegment: Seg? { segments.first { time >= $0.start - 1 && time < $0.end - 1 } }
 
     func loadSegments() async {
@@ -157,7 +177,7 @@ final class PlayerModel: ObservableObject {
         sources = request.streams
         fallback = request.fallback
         currentURL = request.url
-        player.allowsExternalPlayback = true
+        player.allowsExternalPlayback = false   // AirPlay mirrors the screen: Orbo-drawn subtitles stay visible and MKV (mpv) works too
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
         player.preventsDisplaySleepDuringVideoPlayback = true
         obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
@@ -182,6 +202,17 @@ final class PlayerModel: ObservableObject {
 
     private func tick() {
         if ready && time - lastSave > 20 { lastSave = time; onProgress?(time, duration) }
+        if ready && !audioApplied { audioApplied = true; Task { try? await Task.sleep(nanoseconds: 600_000_000); await applyAudioPref() } }
+        let ud = UserDefaults.standard
+        if ready, ud.bool(forKey: "autoSkipIntro"), let seg = activeSegment, seg.kind != "outro", !skipped.contains(seg.start) {
+            skipped.insert(seg.start); seek(to: seg.end)
+        }
+        if ready, ud.bool(forKey: "autoNext"), nextEpisode != nil, duration > 120, !nextCancelled {
+            let rem = duration - time
+            if rem <= 10 && rem > 0.4 { nextCountdown = Int(ceil(rem)) }
+            else if rem <= 0.4 { nextCountdown = nil; if !fireNext { fireNext = true } }
+            else { nextCountdown = nil }
+        } else if nextCountdown != nil { nextCountdown = nil }
         // Audio + clock but no picture: AVPlayer can't decode this video track (HEVC10/DV/AV1...) -> hand over to mpv.
         if ready, !useMPV, time > 2.5, !mpvTried.contains(currentURL), let it = player.currentItem, it.presentationSize == .zero {
             note("AVPlayer: no video frames (presentationSize 0)")
@@ -284,7 +315,7 @@ final class PlayerModel: ObservableObject {
         guard let item = player.currentItem, let g = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible) else { audio = []; return }
         avAudioOptions = g.options
         let cur = item.currentMediaSelection.selectedMediaOption(in: g)
-        audio = g.options.enumerated().map { AudioTrack(id: "\($0.offset)", title: $0.element.displayName, selected: $0.element == cur) }
+        audio = g.options.enumerated().map { AudioTrack(id: "\($0.offset)", title: $0.element.displayName, selected: $0.element == cur, lang: $0.element.locale?.language.languageCode?.identifier ?? "") }
     }
 
     func selectAudio(_ t: AudioTrack) {
@@ -315,6 +346,7 @@ final class PlayerModel: ObservableObject {
         let ranked = StreamPicker.order(all, prefs)
         guard let first = ranked.first, let u = first.url else { switchingEpisode = false; failed = true; errors.append("No playable source for the next episode"); return }
         videoID = v.id
+        audioApplied = false; skipped = []; nextCancelled = false; fireNext = false; nextCountdown = nil
         Task { await loadSegments() }
         extraSubs = first.subs
         subs = []; primary = nil; secondary = nil; primaryCues = []; secondaryCues = []
@@ -360,7 +392,7 @@ final class PlayerModel: ObservableObject {
         func rank(_ s: SubItem) -> Int { Self.isUnknown(s) ? (prio.firstIndex(of: "unknown") ?? 999) : (prio.firstIndex { Langs.matches(s.lang, $0) } ?? 999) }
         if let cur = primary {
             // an addon subtitle was already picked: switch to a subtitle muxed in the file when it ranks the same or better
-            guard !cur.matched, !cur.url.hasPrefix("embedded:"), let best = items.min(by: { rank($0) < rank($1) }), rank(best) < 999, rank(best) <= rank(cur) else { return }
+            guard !cur.matched, !(p.preferLooseSubs && Self.isUnknown(cur) && !cur.url.hasPrefix("embedded:")), !cur.url.hasPrefix("embedded:"), let best = items.min(by: { rank($0) < rank($1) }), rank(best) < 999, rank(best) <= rank(cur) else { return }
             subsOn = true
             Task { await choose(primary: best, secondary: nil) }
             return
@@ -383,7 +415,7 @@ final class PlayerModel: ObservableObject {
         guard let p = profile, !userPickedSub else { return }
         guard p.autoSubs else { subsOn = false; await choose(primary: nil, secondary: nil); return }
         // highest-priority language that has a subtitle (never an "unknown" one, never auto-bilingual)
-        var first: SubItem? = subs.first(where: { $0.matched })
+        var first: SubItem? = subs.first(where: { $0.matched }) ?? (p.preferLooseSubs ? subs.first(where: { !$0.url.hasPrefix("embedded:") && Self.isUnknown($0) }) : nil)
         for c in p.subPriority where first == nil {
             if c == "unknown" { if let s = subs.first(where: { Self.isUnknown($0) }) { first = s; break } }
             else if let s = subs.first(where: { !Self.isUnknown($0) && Langs.matches($0.lang, c) }) { first = s; break }
@@ -428,6 +460,15 @@ final class PlayerModel: ObservableObject {
 final class PlayerUIView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+
+struct AirPlayButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let v = AVRoutePickerView()
+        v.tintColor = .white; v.activeTintColor = .systemBlue; v.prioritizesVideoDevices = true
+        return v
+    }
+    func updateUIView(_ v: AVRoutePickerView, context: Context) {}
 }
 
 struct PlayerLayerView: UIViewRepresentable {
@@ -494,6 +535,19 @@ struct PlayerScreen: View {
                 }.padding(.trailing, 40).padding(.bottom, showControls ? 110 : 60) }
                 .transition(.opacity)
             }
+            if let n = model.nextCountdown, !locked, panel == nil {
+                VStack { Spacer(); HStack { Spacer()
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Text("\(app.t("nextEpIn")) \(n)s").font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                        HStack(spacing: 10) {
+                            Button(app.t("cancel")) { model.nextCancelled = true; model.nextCountdown = nil }
+                                .padding(.horizontal, 14).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule())
+                            Button(app.t("playNow")) { model.nextCancelled = true; model.nextCountdown = nil; playNext() }
+                                .padding(.horizontal, 14).padding(.vertical, 8).background(Color.white, in: Capsule()).foregroundColor(.black)
+                        }.font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                    }.padding(12).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+                }.padding(.trailing, 40).padding(.bottom, 60) }
+            }
             Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls() }
                 .gesture(MagnificationGesture().onEnded { v in
                     if v > 1.08 { withAnimation { model.fill = true } } else if v < 0.92 { withAnimation { model.fill = false } }
@@ -508,6 +562,7 @@ struct PlayerScreen: View {
             if !model.ready && !model.failed { loadingView }
         }
         .task { await model.loadSegments() }
+        .onChange(of: model.fireNext) { v in if v { model.fireNext = false; playNext() } }
         .animation(.easeInOut(duration: 0.2), value: showControls)
         .animation(.easeInOut(duration: 0.2), value: panel)
         .statusBarHidden(true)
@@ -588,6 +643,7 @@ struct PlayerScreen: View {
                         icon("captions.bubble") { model.addEmbedded(); openPanel(.subs) }
                         icon("speaker.wave.2") { model.refreshAudio(); openPanel(.audio) }
                         icon("cloud") { openPanel(.sources) }
+                        AirPlayButton().frame(width: 44, height: 44)
                         icon(model.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") { model.fill.toggle(); scheduleHide() }
                         if !model.episodes.isEmpty { icon("square.on.square") { epSeason = model.currentEpisode?.season ?? 1; openPanel(.episodes) } }
                         Spacer()
@@ -943,4 +999,4 @@ enum Orient {
     }
 }
 
-struct AudioTrack: Identifiable { let id: String; let title: String; var selected: Bool }
+struct AudioTrack: Identifiable { let id: String; let title: String; var selected: Bool; var lang: String = "" }

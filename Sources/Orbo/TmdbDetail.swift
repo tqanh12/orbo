@@ -21,7 +21,7 @@ struct TmdbInfo {
 
 enum TmdbDetail {
     private struct Find: Decodable {
-        struct R: Decodable { var id: Int }
+        struct R: Decodable { var id: Int; var original_language: String? }
         var movie_results: [R]?
         var tv_results: [R]?
     }
@@ -102,6 +102,16 @@ enum TmdbDetail {
         return await Tmdb.resolve(p.results.compactMap { $0.value }.map { var x = $0; x.media_type = kind; return x }, defaultType: kind, limit: 16)
     }
 
+    /// Original spoken language of a title (TMDB), e.g. "ko" for a Korean film.
+    static func originalLanguage(imdb: String, series: Bool) async -> String? {
+        guard !Config.tmdbKey.isEmpty, let fd = await Tmdb.get("/find/\(imdb)", ["external_source=imdb_id"]),
+              let f = try? JSONDecoder().decode(Find.self, from: fd),
+              let r = (series ? f.tv_results : f.movie_results)?.first ?? (series ? f.movie_results : f.tv_results)?.first,
+              var l = r.original_language else { return nil }
+        if l == "cn" { l = "zh" }
+        return l
+    }
+
     /// Titles an actor / crew member / company is known for (resolved to IMDb ids so they open like any other title).
     static func known(for ref: PersonRef, lang: String) async -> [Meta] {
         if ref.company {
@@ -115,7 +125,17 @@ enum TmdbDetail {
         }
         guard let d = await Tmdb.get("/person/\(ref.id)/combined_credits", ["language=\(lang)"]),
               let p = try? JSONDecoder().decode(Tmdb.Page.self, from: d, key: "cast") else { return [] }
-        return await Tmdb.resolve(p.results.compactMap { $0.value }.sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }, defaultType: nil, limit: 30)
+        // real acting roles only: no talk shows / news / awards / "Self" appearances
+        let blockedGenres: Set<Int> = [10767, 10763, 10764]
+        let selfRole = try! NSRegularExpression(pattern: "\\b(self|himself|herself|themselves|host|presenter|narrator|guest)\\b", options: .caseInsensitive)
+        let real = p.results.compactMap { $0.value }.filter { it in
+            if (it.genre_ids ?? []).contains(where: { blockedGenres.contains($0) }) { return false }
+            let ch = it.character ?? ""
+            if !ch.isEmpty, selfRole.firstMatch(in: ch, range: NSRange(ch.startIndex..., in: ch)) != nil { return false }
+            if (it.vote_count ?? 1) < 5 { return false }
+            return true
+        }
+        return await Tmdb.resolve(real.sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }, defaultType: nil, limit: 30)
     }
 }
 

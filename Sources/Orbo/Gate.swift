@@ -291,33 +291,116 @@ struct NewProfileSheet: View {
     @State private var lang = Langs.deviceDefault()
     @State private var kid = false
     @State private var age = 12
+    @State private var avatar = Mascot.pickerOrder.first ?? 12
+    @State private var showAvatars = false
+    @State private var pin = ""
+    @State private var subs: [String] = []
     @State private var busy = false
+
+    private var chipItems: [String] {
+        var out: [String] = [lang]
+        for c in ["en", "vi", "de", "fr", "es", "ja", "ko", "zh"] where !out.contains(c) { out.append(c) }
+        return out
+    }
+    private var effectiveSubs: [String] { subs.isEmpty ? (lang == "en" ? ["en"] : [lang, "en"]) : subs }
+
+    private func card<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.footnote.weight(.semibold)).foregroundColor(Theme.text.opacity(0.6)).textCase(.uppercase)
+            c()
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                TextField(app.t("name"), text: $name)
-                Picker(app.t("language"), selection: $lang) {
-                    ForEach(Langs.all) { Text($0.name).tag($0.code) }
-                }
-                Toggle(app.t("kidProfile"), isOn: $kid)
-                if kid {
-                    Picker(app.t("kidAge"), selection: $age) {
-                        Text(app.t("age7")).tag(7)
-                        Text(app.t("age12")).tag(12)
-                        Text(app.t("age16")).tag(16)
+            ScrollView {
+                VStack(spacing: 18) {
+                    Button { showAvatars = true } label: {
+                        ZStack(alignment: .bottomTrailing) {
+                            MascotView(index: avatar, size: 104)
+                            Image(systemName: "pencil.circle.fill").font(.title2).foregroundColor(.white).background(Circle().fill(Theme.bg)).offset(x: 4, y: 4)
+                        }
+                    }.buttonStyle(.plain).padding(.top, 8)
+                    TextField(app.t("name"), text: $name)
+                        .font(.title3.weight(.semibold)).multilineTextAlignment(.center).padding(14)
+                        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+
+                    card(app.t("language")) {
+                        Menu {
+                            ForEach(Langs.all) { l in Button(l.name) { lang = l.code } }
+                        } label: {
+                            HStack { Text(Langs.name(lang)).foregroundColor(.white); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundColor(.white.opacity(0.6)) }
+                        }
                     }
+                    card(app.t("subPriority")) {
+                        Text(app.t("subPickHint")).font(.caption).foregroundColor(Theme.text.opacity(0.6))
+                        FlowChips(items: chipItems, selected: effectiveSubs) { c in
+                            if subs.isEmpty { subs = effectiveSubs }
+                            if let i = subs.firstIndex(of: c) { subs.remove(at: i) } else { subs.append(c) }
+                        }
+                    }
+                    card(app.t("kidProfile")) {
+                        Toggle(app.t("kidProfile"), isOn: $kid).tint(Theme.light)
+                        if kid {
+                            Picker(app.t("kidAge"), selection: $age) {
+                                Text(app.t("age7")).tag(7); Text(app.t("age12")).tag(12); Text(app.t("age16")).tag(16)
+                            }.pickerStyle(.segmented)
+                        }
+                    }
+                    card(app.t("setPin")) {
+                        SecureField("4 " + app.t("digits"), text: $pin).keyboardType(.numberPad)
+                            .onChange(of: pin) { v in pin = String(v.filter { $0.isNumber }.prefix(4)) }
+                            .padding(12).background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                        Text(app.t("pinNote")).font(.caption).foregroundColor(Theme.text.opacity(0.5))
+                    }
+                    Button {
+                        busy = true
+                        Task { await app.createProfile(name: name, language: lang, kid: kid, kidMaxAge: age, avatar: avatar, pin: pin.count == 4 ? pin : nil, subs: effectiveSubs); dismiss() }
+                    } label: {
+                        Text(app.t("create")).font(.headline).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(Color.white.opacity(name.isEmpty || busy ? 0.4 : 1), in: Capsule())
+                    }.disabled(name.isEmpty || busy)
+                }.padding(.horizontal, 20).padding(.bottom, 30)
+            }
+            .background(Theme.bg.ignoresSafeArea())
+            .navigationTitle(app.t("addProfile")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { dismiss() } } }
+            .sheet(isPresented: $showAvatars) {
+                NavigationStack {
+                    ScrollView {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
+                            ForEach(Mascot.pickerOrder, id: \.self) { i in
+                                Button { avatar = i; showAvatars = false } label: {
+                                    MascotView(index: i, size: 74).overlay(Circle().stroke(Color.white, lineWidth: avatar == i ? 3 : 0))
+                                }.buttonStyle(.plain)
+                            }
+                        }.padding()
+                    }
+                    .background(Theme.bg.ignoresSafeArea())
+                    .navigationTitle(app.t("chooseAvatar")).navigationBarTitleDisplayMode(.inline)
                 }
             }
-            .navigationTitle(app.t("addProfile"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(app.t("create")) {
-                        busy = true
-                        Task { await app.createProfile(name: name, language: lang, kid: kid, kidMaxAge: age); dismiss() }
-                    }.disabled(name.isEmpty || busy)
-                }
+        }
+    }
+}
+
+/// Wrapping row of language chips; the number shows the priority order.
+struct FlowChips: View {
+    let items: [String]
+    let selected: [String]
+    let tap: (String) -> Void
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
+            ForEach(items, id: \.self) { c in
+                let i = selected.firstIndex(of: c)
+                Button { tap(c) } label: {
+                    HStack(spacing: 6) {
+                        if let i { Text("\(i + 1)").font(.caption.bold()).foregroundColor(.black).frame(width: 18, height: 18).background(Circle().fill(Color.white)) }
+                        Text(Langs.name(c)).font(.subheadline).lineLimit(1)
+                    }.padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity)
+                        .foregroundColor(.white)
+                        .background(i != nil ? Theme.light.opacity(0.55) : Color.white.opacity(0.1), in: Capsule())
+                }.buttonStyle(.plain)
             }
         }
     }

@@ -57,6 +57,8 @@ struct DetailView: View {
         return t
     }
 
+    @State private var overviewOpen = false
+    @State private var extraRatings: [(String, String)] = []
     private var overview: String {
         if meta.fromCinesense, let c = meta.description, !c.isEmpty { return c }
         return (info?.overview.isEmpty == false ? info?.overview : nil) ?? meta.description ?? ""
@@ -101,6 +103,9 @@ struct DetailView: View {
                         if let y = meta.yearText { Text(y).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
                         if let r = meta.runtime { Text(r).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
                         if let r = meta.imdbRating { imdbBadge(r) }
+                        ForEach(extraRatings, id: \.0) { r in
+                            HStack(spacing: 4) { Text(r.0).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.text.opacity(0.7)); Text(r.1).font(.footnote.weight(.semibold)).foregroundColor(Theme.text) }
+                        }
                     }
                     if let g = ((meta.fromCinesense ? meta.genres : nil) ?? (info?.genres.isEmpty == false ? info?.genres : nil) ?? meta.genres), !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
                     VStack(spacing: 8) {
@@ -115,7 +120,15 @@ struct DetailView: View {
                         }.frame(maxWidth: .infinity).capsuleStyle()
                     }
                     }
-                    if !overview.isEmpty { Text(overview).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)).fixedSize(horizontal: false, vertical: true) }
+                    if !overview.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(overview).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)).lineLimit(overviewOpen ? nil : 3).fixedSize(horizontal: false, vertical: true)
+                            if overview.count > 150 {
+                                Button(overviewOpen ? app.t("showLess") : app.t("showMore")) { withAnimation { overviewOpen.toggle() } }
+                                    .font(.subheadline.weight(.semibold)).foregroundColor(Theme.light)
+                            }
+                        }
+                    }
                     if let c = meta.cast, !c.isEmpty {
                         Text("\(app.t("cast")): \(c.prefix(6).joined(separator: ", "))").font(.footnote).foregroundColor(Theme.text.opacity(0.6))
                     }
@@ -190,7 +203,24 @@ struct DetailView: View {
         }
     }
 
+    private func loadRatings() async {
+        let ud = UserDefaults.standard
+        guard ud.bool(forKey: "moreRatings"), let key = ud.string(forKey: "mdblistKey"), !key.isEmpty,
+              let u = URL(string: "https://api.mdblist.com/imdb/\(meta.isSeries ? "show" : "movie")/\(meta.imdbID)?apikey=\(key)"),
+              let (d, _) = try? await URLSession.shared.data(from: u),
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let arr = j["ratings"] as? [[String: Any]] else { return }
+        let names = ["tomatoes": "🍅 RT", "tomatoesaudience": "🍿", "metacritic": "MC", "trakt": "Trakt", "letterboxd": "LB", "tmdb": "TMDB"]
+        var out: [(String, String)] = []
+        for (k, n) in names.sorted(by: { $0.key < $1.key }) {
+            guard let r = arr.first(where: { ($0["source"] as? String) == k }) else { continue }
+            let v: Double? = (r["value"] as? Double) ?? (r["value"] as? Int).map(Double.init)
+            if let v, v > 0 { out.append((n, k == "letterboxd" || k == "tmdb" ? String(format: "%.1f", v) : String(Int(v.rounded())) + (["tomatoes", "tomatoesaudience", "trakt", "metacritic"].contains(k) ? "%" : ""))) }
+        }
+        extraRatings = out
+    }
+
     private func loadInfo() async {
+        Task { await loadRatings() }
         info = await TmdbDetail.load(imdb: meta.imdbID, series: meta.isSeries, lang: app.lang, seasons: seasons)
         // Episodes TMDB knows but the addons don't (e.g. a season that just started) are added; addon entries win on conflicts.
         if meta.isSeries, let extra = info?.extraVideos, !extra.isEmpty {
