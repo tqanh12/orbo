@@ -129,6 +129,9 @@ extension Strings {
 extension Strings {
     static let extra4: [String: [String: String]] = [
         "subMatched": ["en": "matches file", "vi": "khớp file", "de": "passt zur Datei"],
+        "skipIntro": ["en": "Skip intro", "vi": "Bỏ qua phần mở đầu", "de": "Intro überspringen"],
+        "skipRecap": ["en": "Skip recap", "vi": "Bỏ qua tóm tắt", "de": "Rückblick überspringen"],
+        "skipOutro": ["en": "Skip credits", "vi": "Bỏ qua credit", "de": "Abspann überspringen"],
         "unknown": ["en": "External subtitles", "vi": "Phụ đề rời", "de": "Externe Untertitel"],
         "openingStream": ["en": "Opening stream…", "vi": "Đang mở luồng phát…", "de": "Stream wird geöffnet…"],
     ]

@@ -227,20 +227,20 @@ enum AddonClient {
     static func subtitles(_ addons: [Addon], type: String, id: String, extra: [String: String] = [:]) async -> [SubItem] {
         let extraPath = extra.isEmpty ? "" : "/" + extra.sorted { $0.key < $1.key }.map { "\($0.key)=\(enc($0.value))" }.joined(separator: "&")
         let list = addons.filter { $0.has("subtitles") }
-        return await withTaskGroup(of: [SubItem].self) { g in
-            for a in list {
+        return await withTaskGroup(of: (Int, [SubItem]).self) { g in
+            for (ai, a) in list.enumerated() {
                 g.addTask {
                     let url = "\(a.base)/subtitles/\(type)/\(enc(id))\(extraPath).json"
-                    guard let d = try? await Net.data(url, timeout: 20), let r = try? JSONDecoder().decode(SubsResponse.self, from: d) else { return [] }
-                    return (r.subtitles ?? []).compactMap { $0.value }.compactMap { s in
+                    guard let d = try? await Net.data(url, timeout: 20), let r = try? JSONDecoder().decode(SubsResponse.self, from: d) else { return (ai, []) }
+                    return (ai, (r.subtitles ?? []).compactMap { $0.value }.compactMap { s in
                         guard let u = s.url, let l = s.lang else { return nil }
                         return SubItem(id: s.id ?? u, url: u, lang: l, addon: a.name)
-                    }
+                    })
                 }
             }
-            var out: [SubItem] = []
-            for await x in g { out += x }
-            return out
+            var res: [(Int, [SubItem])] = []
+            for await x in g { res.append(x) }
+            return res.sorted { $0.0 < $1.0 }.flatMap { $0.1 }
         }
     }
 }
