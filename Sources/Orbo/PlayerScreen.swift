@@ -414,7 +414,14 @@ final class PlayerModel: ObservableObject {
 
     func loadSubs(addons: [Addon], profile: Profile?, extra: [String: String] = [:]) async {
         let net = request.offline ? [] : await AddonClient.subtitles(addons, type: request.meta.type, id: videoID, extra: extra)
-        let all = extraSubs.map { var x = $0; x.stream = true; return x } + net
+        let fresh = extraSubs.map { var x = $0; x.stream = true; return x } + net
+        // union with what is already listed (a narrower re-query by file name must not shrink the list), then drop duplicates
+        var seen = Set<String>(), all: [SubItem] = []
+        for x in fresh + subs.filter({ !$0.url.hasPrefix("embedded:") }) {
+            let k1 = "u|" + x.url, k2 = x.id.count > 8 ? "i|" + x.id : k1
+            if seen.contains(k1) || seen.contains(k2) { continue }
+            seen.insert(k1); seen.insert(k2); all.append(x)
+        }
         subs = subs.filter { $0.url.hasPrefix("embedded:") } + all
         currentProfile = profile
         guard let p = profile, !userPickedSub else { return }
@@ -895,7 +902,7 @@ struct PlayerScreen: View {
         let w = UIScreen.main.bounds.width
         let back = x < w / 2
         model.seek(to: back ? max(0, model.time - 10) : min(model.duration, model.time + 10))
-        flash = back ? "⏪ 10" : "10 ⏩"
+        flash = back ? "back" : "fwd"
         hudTask?.cancel()
         hudTask = Task { try? await Task.sleep(nanoseconds: 700_000_000); if !Task.isCancelled { flash = nil } }
     }
@@ -931,14 +938,25 @@ struct PlayerScreen: View {
                         Capsule().fill(Color.white.opacity(0.25))
                         Capsule().fill(Color.white).frame(height: 150 * h.value)
                     }.frame(width: 6, height: 150)
-                    Text("\(Int(h.value * 100))").font(.caption.monospacedDigit()).foregroundColor(.white)
                 }.padding(.vertical, 14).padding(.horizontal, 12).background(.black.opacity(0.5), in: Capsule()).padding(.horizontal, 36)
                 if h.kind == "brightness" { Spacer() }
             }.allowsHitTesting(false).transition(.opacity)
         }
         if let f = flash {
-            Text(f).font(.title2.bold()).foregroundColor(.white).padding(.horizontal, 22).padding(.vertical, 12)
-                .background(.black.opacity(0.5), in: Capsule()).allowsHitTesting(false)
+            let back = f == "back"
+            HStack(spacing: 0) {
+                if !back { Spacer() }
+                ZStack {
+                    Circle().fill(Color.white.opacity(0.18)).frame(width: 420, height: 420).offset(x: back ? -150 : 150)
+                    VStack(spacing: 6) {
+                        HStack(spacing: -6) {
+                            ForEach(0..<3, id: \.self) { _ in Image(systemName: back ? "arrowtriangle.left.fill" : "arrowtriangle.right.fill").font(.title3) }
+                        }
+                        Text("10 \(app.t("seconds"))").font(.subheadline.weight(.semibold))
+                    }.foregroundColor(.white)
+                }.frame(width: 190).clipped()
+                if back { Spacer() }
+            }.allowsHitTesting(false).transition(.opacity)
         }
     }
 

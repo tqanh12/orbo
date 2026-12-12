@@ -14,15 +14,16 @@ enum LogoTone {
         guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
         ctx.draw(img, in: CGRect(x: 0, y: 0, width: n, height: n))
-        var sum = 0.0, w = 0.0
+        var vis = 0.0, w = 0.0
         for i in stride(from: 0, to: px.count, by: 4) {
             let a = Double(px[i + 3]) / 255
             guard a > 0.4 else { continue }
-            // premultiplied -> straight colour
             let r = Double(px[i]) / 255 / a, g = Double(px[i + 1]) / 255 / a, b = Double(px[i + 2]) / 255 / a
-            sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) * a; w += a
+            w += 1
+            // readable on a dark background: bright or clearly coloured pixel
+            if max(r, g, b) > 0.5 || (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.4 { vis += 1 }
         }
-        let dark = w > 0 && sum / w < 0.52
+        let dark = w > 0 && vis / w < 0.2
         lock.lock(); cache[url] = dark; lock.unlock()
         return dark
     }

@@ -131,6 +131,7 @@ extension Strings {
 
 extension Strings {
     static let extra4: [String: [String: String]] = [
+        "seconds": ["en": "seconds", "vi": "giây", "de": "Sekunden"],
         "subMatched": ["en": "matches file", "vi": "khớp file", "de": "passt zur Datei"],
         "skipIntro": ["en": "Skip intro", "vi": "Bỏ qua phần mở đầu", "de": "Intro überspringen"],
         "skipRecap": ["en": "Skip recap", "vi": "Bỏ qua tóm tắt", "de": "Rückblick überspringen"],
@@ -145,7 +146,9 @@ extension Strings {
         "audioOriginal": ["en": "Original language of the video", "vi": "Ngôn ngữ gốc của phim", "de": "Originalsprache"],
         "audioLangDesc": ["en": "If the stream has several audio tracks, this language is picked; otherwise the default track plays.", "vi": "Nếu stream có nhiều track âm thanh sẽ chọn ngôn ngữ này, không có thì phát track mặc định.", "de": "Wenn der Stream mehrere Tonspuren hat, wird diese Sprache gewählt."],
         "moreRatings": ["en": "Show more ratings (Rotten Tomatoes, Metacritic…)", "vi": "Hiện thêm điểm (Rotten Tomatoes, Metacritic…)", "de": "Weitere Bewertungen anzeigen"],
-        "moreRatingsDesc": ["en": "Off: IMDb only. Needs your free MDBList API key (mdblist.com).", "vi": "Tắt: chỉ IMDb. Cần API key MDBList miễn phí của bạn (mdblist.com).", "de": "Aus: nur IMDb. Benötigt deinen kostenlosen MDBList-Schlüssel."],
+        "moreRatingsDesc": ["en": "These sources need your free MDBList API key (mdblist.com). Without a key they stay hidden.", "vi": "Các nguồn này cần API key MDBList miễn phí của bạn (mdblist.com). Không có key thì sẽ không hiện.", "de": "Diese Quellen benötigen deinen kostenlosen MDBList-Schlüssel. Ohne Schlüssel bleiben sie verborgen."],
+        "ratingsFreeDesc": ["en": "Works without any key.", "vi": "Dùng được mà không cần key.", "de": "Funktioniert ohne Schlüssel."],
+        "ratingsKeyHeader": ["en": "Sources that need an MDBList key", "vi": "Nguồn cần key MDBList", "de": "Quellen mit MDBList-Schlüssel"],
         "nextEpIn": ["en": "Next episode in", "vi": "Tập tiếp theo sau", "de": "Nächste Folge in"],
         "playNow": ["en": "Play now", "vi": "Phát ngay", "de": "Jetzt"],
         "subPickHint": ["en": "Tap in order: 1 is tried first. Only these languages are listed in the player.", "vi": "Bấm theo thứ tự: số 1 được ưu tiên trước. Player chỉ hiện các ngôn ngữ này.", "de": "In Reihenfolge antippen: 1 zuerst. Der Player zeigt nur diese Sprachen."],
