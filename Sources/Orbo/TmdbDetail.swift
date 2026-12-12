@@ -153,18 +153,21 @@ extension TmdbDetail {
         struct L: Decodable { var file_path: String?; var iso_639_1: String?; var vote_average: Double?; var width: Int? }
         var logos: [L]?
     }
-    /// Title logo from TMDB: the profile's language first, then English, then a language-less one. Other languages are dropped.
-    static func logo(imdb: String, series: Bool, lang: String) async -> String? {
+    /// Title logos from TMDB, best first: the profile's language, then English, then language-less. Other languages are dropped.
+    static func logos(imdb: String, series: Bool, lang: String) async -> [String] {
         guard !Config.tmdbKey.isEmpty, let fd = await Tmdb.get("/find/\(imdb)", ["external_source=imdb_id"]),
               let f = try? JSONDecoder().decode(Find.self, from: fd),
-              let tid = (series ? f.tv_results : f.movie_results)?.first?.id ?? (series ? f.movie_results : f.tv_results)?.first?.id else { return nil }
+              let tid = (series ? f.tv_results : f.movie_results)?.first?.id ?? (series ? f.movie_results : f.tv_results)?.first?.id else { return [] }
         let kind = (series ? f.tv_results : f.movie_results)?.first != nil ? (series ? "tv" : "movie") : (series ? "movie" : "tv")
         guard let d = await Tmdb.get("/\(kind)/\(tid)/images", ["include_image_language=\(lang),en,null"]),
-              let r = try? JSONDecoder().decode(Imgs.self, from: d), let logos = r.logos else { return nil }
-        func best(_ code: String?) -> String? {
-            logos.filter { $0.iso_639_1 == code && $0.file_path != nil }.sorted { ($0.vote_average ?? 0) > ($1.vote_average ?? 0) }.first?.file_path
+              let r = try? JSONDecoder().decode(Imgs.self, from: d), let logos = r.logos else { return [] }
+        func all(_ code: String?) -> [String] {
+            logos.filter { $0.iso_639_1 == code && $0.file_path != nil }.sorted { ($0.vote_average ?? 0) > ($1.vote_average ?? 0) }.compactMap { $0.file_path }
         }
-        guard let p = best(lang) ?? best("en") ?? best(nil) else { return nil }
-        return "https://image.tmdb.org/t/p/w500" + p
+        return (all(lang) + all("en") + all(nil)).map { "https://image.tmdb.org/t/p/w500" + $0 }
+    }
+
+    static func logo(imdb: String, series: Bool, lang: String) async -> String? {
+        await logos(imdb: imdb, series: series, lang: lang).first
     }
 }

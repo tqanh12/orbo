@@ -86,6 +86,7 @@ struct LogoView: View {
     var maxHeight: CGFloat = 90
     var font: Font = .system(size: 30, weight: .heavy)
     @State private var tmdbLogo: String?
+    @State private var logoDark = false
     @State private var resolved = false
 
     private var useTmdb: Bool { !Config.tmdbKey.isEmpty && meta.id.hasPrefix("tt") && !(meta.fromCinesense && !(meta.logo ?? "").isEmpty) }
@@ -98,17 +99,28 @@ struct LogoView: View {
         Group {
             if let u = url {
                 AsyncImage(url: URL(string: u)) { phase in
-                    if let img = phase.image { img.resizable().scaledToFit().frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading) }
+                    if let img = phase.image {
+                        Group { if logoDark { img.renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { img.resizable().scaledToFit() } }
+                            .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading)
+                            .shadow(color: .black.opacity(0.45), radius: 4)
+                    }
                     else if phase.error != nil { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
                     else { Color.clear.frame(width: 10, height: maxHeight) }
                 }
             } else if useTmdb && !resolved { Color.clear.frame(width: 10, height: maxHeight) }
             else { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
         }
+        .task(id: url ?? "") {
+            if let u = url { logoDark = await LogoTone.isDark(u) } else { logoDark = false }
+        }
         .task(id: meta.id + app.lang) {
             guard useTmdb else { return }
             resolved = false
-            tmdbLogo = await TmdbDetail.logo(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang)
+            // prefer a logo that is readable on the dark fade; if every candidate is dark, draw the first one in white
+            let cands = await TmdbDetail.logos(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang)
+            var pick: String?
+            for c in cands.prefix(4) { if !(await LogoTone.isDark(c)) { pick = c; break } }
+            tmdbLogo = pick ?? cands.first
             resolved = true
         }
     }

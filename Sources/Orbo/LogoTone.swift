@@ -1,0 +1,29 @@
+import UIKit
+
+/// Is a title logo too dark to read on the dark poster fade? (average luminance of its visible pixels)
+enum LogoTone {
+    private static var cache: [String: Bool] = [:]
+    private static let lock = NSLock()
+
+    static func isDark(_ url: String) async -> Bool {
+        lock.lock(); let hit = cache[url]; lock.unlock()
+        if let hit { return hit }
+        guard let u = URL(string: url), let (d, _) = try? await URLSession.shared.data(from: u), let img = UIImage(data: d)?.cgImage else { return false }
+        let n = 32
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: n, height: n))
+        var sum = 0.0, w = 0.0
+        for i in stride(from: 0, to: px.count, by: 4) {
+            let a = Double(px[i + 3]) / 255
+            guard a > 0.4 else { continue }
+            // premultiplied -> straight colour
+            let r = Double(px[i]) / 255 / a, g = Double(px[i + 1]) / 255 / a, b = Double(px[i + 2]) / 255 / a
+            sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) * a; w += a
+        }
+        let dark = w > 0 && sum / w < 0.38
+        lock.lock(); cache[url] = dark; lock.unlock()
+        return dark
+    }
+}
