@@ -6,6 +6,7 @@ struct LibraryView: View {
     @EnvironmentObject var app: AppState
     @State private var typeFilter = "all"
     @State private var showDownloads = false
+    @State private var showSources = false
     private let cols = [GridItem(.adaptive(minimum: 105), spacing: 10)]
 
     private var items: [Meta] {
@@ -26,6 +27,7 @@ struct LibraryView: View {
                 HStack {
                     Text(app.t("myList")).font(.largeTitle.bold()).foregroundColor(Theme.text)
                     Spacer()
+                    Button { showSources = true } label: { Image(systemName: "externaldrive.connected.to.line.below").font(.title3).foregroundColor(.white) }.padding(.trailing, 8)
                     Button { showDownloads = true } label: { Image(systemName: "arrow.down.to.line").font(.title3).foregroundColor(.white) }
                 }.padding(.horizontal).padding(.top, 8)
                 HStack(spacing: 8) {
@@ -52,6 +54,7 @@ struct LibraryView: View {
             .toolbar(.hidden, for: .navigationBar)
             .environment(\.zoomNS, zoomNS)
             .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.id, zoomNS) }
+            .sheet(isPresented: $showSources) { SourcesView() }
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }
         }
     }
