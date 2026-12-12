@@ -100,7 +100,7 @@ enum JF {
         guard let u = c.url else { throw URLError(.badURL) }
         var r = URLRequest(url: u)
         r.timeoutInterval = 20
-        r.setValue(header(token), forHTTPHeaderField: "X-Emby-Authorization")
+        r.setValue(header(token), forHTTPHeaderField: base.hasSuffix("/emby") ? "X-Emby-Authorization" : "Authorization")   // Jellyfin 12 only accepts the standard header
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         if let b = body {
             r.httpMethod = "POST"
