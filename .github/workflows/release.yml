@@ -45,7 +45,7 @@ jobs:
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Orbo.app Payload/
           zip -qry Orbo.ipa Payload
-                - name: Publish stable release and update remote config
+      - name: Publish stable release and update remote config
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.event.inputs.version }}
