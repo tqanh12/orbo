@@ -944,9 +944,9 @@ struct PlayerScreen: View {
                         Capsule().fill(Color.white.opacity(0.25))
                         Capsule().fill(Color.white).frame(height: 150 * h.value)
                     }.frame(width: 6, height: 150)
-                }.padding(.vertical, 14).padding(.horizontal, 12).background(.black.opacity(0.5), in: Capsule()).padding(.horizontal, 36)
+                }.padding(.vertical, 14).padding(.horizontal, 12).background(.black.opacity(0.5), in: Capsule())
                 if h.kind == "brightness" { Spacer() }
-            }.allowsHitTesting(false).transition(.opacity)
+            }.padding(.horizontal, 14).ignoresSafeArea().allowsHitTesting(false).transition(.opacity)
         }
         if let f = flash {
             SeekFlash(back: f == "back", total: seekTotal, tick: seekTick).allowsHitTesting(false).transition(.opacity)
@@ -1118,17 +1118,13 @@ struct SeekFlash: View {
     @State private var go = false
 
     var body: some View {
-        let chevrons = HStack(spacing: -2) {
-            ForEach(0..<3, id: \.self) { i in
-                Image(systemName: back ? "chevron.left" : "chevron.right").font(.title3.weight(.bold))
-                    .offset(x: go ? 0 : (back ? 22 : -22))
-                    .opacity(go ? (i == 2 ? 1 : 0.55) : 0)
-                    .animation(.easeOut(duration: 0.35).delay(Double(back ? 2 - i : i) * 0.07), value: go)
-            }
-        }
+        let chevron = Image(systemName: back ? "chevron.left" : "chevron.right").font(.title2.weight(.bold))
+            .offset(x: go ? (back ? -34 : 34) : 0)
+            .opacity(go ? 0 : 1)
+            .animation(.easeOut(duration: 0.45), value: go)
         let label = Text("\(back ? "-" : "+")\(total)").font(.title2.weight(.heavy)).monospacedDigit()
         HStack(spacing: 8) {
-            if back { chevrons; label } else { label; chevrons }
+            if back { chevron; label } else { label; chevron }
         }
         .foregroundColor(.white).shadow(color: .black.opacity(0.5), radius: 4)
         .padding(.horizontal, 44)
