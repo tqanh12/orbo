@@ -196,6 +196,7 @@ struct DownloadRing: View {
     @EnvironmentObject var dl: DownloadManager
     let videoID: String
     var size: CGFloat = 30
+    var pad: CGFloat = 8
     let start: () -> Void
 
     var body: some View {
@@ -213,7 +214,7 @@ struct DownloadRing: View {
                     }
                 } else { Image(systemName: "arrow.down.to.line").font(.system(size: size * 0.55)) }
             }
-            .foregroundColor(.white).frame(width: size, height: size).padding(8).contentShape(Rectangle())
+            .foregroundColor(.white).frame(width: size, height: size).padding(pad).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 }

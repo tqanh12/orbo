@@ -110,7 +110,7 @@ struct DetailView: View {
                         .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
                     if !meta.isSeries {
                         HStack(spacing: 6) {
-                            DownloadRing(videoID: meta.id, size: 22) { startPick(meta.id, title: meta.name, download: true) }
+                            DownloadRing(videoID: meta.id, size: 20, pad: 0) { startPick(meta.id, title: meta.name, download: true) }
                             Text(app.t("download"))
                         }.frame(maxWidth: .infinity).capsuleStyle()
                     }
