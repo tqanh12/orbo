@@ -112,6 +112,7 @@ struct GateView: View {
         .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
+        .ignoresSafeArea(.keyboard)
         .sheet(isPresented: $showCreate) { NewProfileSheet() }
         .sheet(item: $pinTarget) { p in PinGate(profile: p) { pinTarget = nil; app.select(p.id) } }
         .sheet(item: $editTarget) { p in
