@@ -4,6 +4,45 @@ import Combine
 
 struct Cue { var start: Double; var end: Double; var text: String }
 
+/// Keeps bold / italic / underline (HTML tags and ASS overrides) and drops everything else.
+enum StyledSub {
+    static func normalize(_ raw: String) -> String {
+        var b = raw
+        for (k, t) in [("i", "i"), ("b", "b"), ("u", "u")] {
+            b = b.replacingOccurrences(of: "\\{\\\\\(k)1\\}", with: "<\(t)>", options: .regularExpression)
+            b = b.replacingOccurrences(of: "\\{\\\\\(k)0\\}", with: "</\(t)>", options: .regularExpression)
+        }
+        b = b.replacingOccurrences(of: "\\{[^}]*\\}", with: "", options: .regularExpression)
+        b = b.replacingOccurrences(of: "\\\\[Nn]", with: "\n", options: .regularExpression)
+        b = b.replacingOccurrences(of: "<(?!/?[biu]>)[^>]*>", with: "", options: [.regularExpression, .caseInsensitive])
+        return b
+    }
+
+    static func attributed(_ raw: String, size: CGFloat, color: Color) -> AttributedString {
+        var out = AttributedString()
+        var bold = false, ital = false, und = false
+        var rest = Substring(raw)
+        func add(_ t: Substring) {
+            guard !t.isEmpty else { return }
+            var a = AttributedString(String(t))
+            var f = Font.system(size: size, weight: bold ? .heavy : .semibold)
+            if ital { f = f.italic() }
+            a.font = f; a.foregroundColor = color
+            if und { a.underlineStyle = .single }
+            out += a
+        }
+        while let r = rest.range(of: "<[/]?[biuBIU]>", options: .regularExpression) {
+            add(rest[rest.startIndex..<r.lowerBound])
+            let tag = rest[r].lowercased()
+            let on = !tag.hasPrefix("</")
+            if tag.contains("b") { bold = on } else if tag.contains("i") { ital = on } else { und = on }
+            rest = rest[r.upperBound...]
+        }
+        add(rest)
+        return out
+    }
+}
+
 enum SubtitleParser {
     static func parse(_ raw: String) -> [Cue] {
         let text = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
@@ -14,8 +53,7 @@ enum SubtitleParser {
             let parts = lines[i].components(separatedBy: "-->")
             guard parts.count == 2, let s = time(parts[0]), let e = time(parts[1]) else { continue }
             var body = lines[(i + 1)...].joined(separator: "\n")
-            body = body.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-            body = body.replacingOccurrences(of: "\\{[^}]*\\}", with: "", options: .regularExpression)
+            body = StyledSub.normalize(body)
             body = body.trimmingCharacters(in: .whitespacesAndNewlines)
             if !body.isEmpty { cues.append(Cue(start: s, end: e, text: body)) }
         }
@@ -814,8 +852,9 @@ struct PlayerScreen: View {
     }
 
     private func cueText(_ s: String, size: CGFloat, color: Color) -> some View {
-        Text(s).font(.system(size: size, weight: .semibold)).foregroundColor(color).multilineTextAlignment(.center)
-            .shadow(color: .black, radius: 2).padding(.horizontal, 8).padding(.vertical, 2).background(Color.black.opacity(0.35)).cornerRadius(4)
+        Text(StyledSub.attributed(s, size: size, color: color)).multilineTextAlignment(.center)
+            .shadow(color: .black, radius: 1).shadow(color: .black, radius: 1).shadow(color: .black.opacity(0.9), radius: 3)
+            .padding(.horizontal, 8).padding(.vertical, 2)
     }
 
     /// Unknown (addon-supplied) first, then the main / second language, then the rest; "only preferred" hides the rest.
