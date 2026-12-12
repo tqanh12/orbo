@@ -468,28 +468,118 @@ struct DetailView: View {
 struct PersonView: View {
     @EnvironmentObject var app: AppState
     let ref: PersonRef
-    @State private var items: [Meta] = []
+    @State private var info = PersonInfo()
+    @State private var items: [KnownItem] = []
     @State private var loading = true
+    @State private var bioOpen = false
+
+    private func infoRow(_ icon: String, _ k: String, _ v: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).foregroundColor(Theme.text.opacity(0.5)).frame(width: 22)
+            Text(k).foregroundColor(Theme.text.opacity(0.55)).frame(width: 82, alignment: .leading)
+            Text(v).foregroundColor(Theme.text).frame(maxWidth: .infinity, alignment: .leading)
+        }.font(.subheadline)
+    }
+
+    private func born() -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
+        guard let d = f.date(from: info.birthday) else { return info.birthday }
+        let out = DateFormatter(); out.dateStyle = .long; out.locale = Locale(identifier: app.lang)
+        let age = Calendar.current.dateComponents([.year], from: d, to: Date()).year ?? 0
+        return "\(out.string(from: d)) (\(age))"
+    }
+
+    private var photoURL: URL? { URL(string: info.photo ?? ref.photo ?? "") }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                AsyncImage(url: URL(string: ref.photo ?? "")) { $0.resizable().scaledToFill() } placeholder: {
-                    ZStack { Theme.surface; Image(systemName: ref.company ? "building.2" : "person.fill").foregroundColor(Theme.light) }
-                }.frame(width: 96, height: 96).clipShape(Circle()).padding(.top, 8)
-                Text(ref.name).font(.title2.bold()).foregroundColor(Theme.text)
-                if loading { ProgressView() }
-                else if items.isEmpty { Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 12) {
-                    ForEach(items) { m in NavigationLink(value: m) { PosterCard(meta: m, width: 100) } }
-                }.padding(.horizontal)
-            }.padding(.bottom, 100)
+        ZStack(alignment: .top) {
+            Theme.bg.ignoresSafeArea()
+            AsyncImage(url: photoURL) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                .frame(height: 520).clipped().blur(radius: 28).opacity(0.5)
+                .overlay(LinearGradient(colors: [.clear, Theme.bg], startPoint: .center, endPoint: .bottom))
+                .ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(alignment: .bottom, spacing: 16) {
+                        AsyncImage(url: photoURL) { $0.resizable().scaledToFill() } placeholder: {
+                            ZStack { Theme.surface; Image(systemName: ref.company ? "building.2" : "person.fill").foregroundColor(Theme.light) }
+                        }.frame(width: 118, height: 160).clipShape(RoundedRectangle(cornerRadius: 14))
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(ref.name).font(.largeTitle.bold()).foregroundColor(Theme.text).minimumScaleFactor(0.6).lineLimit(2)
+                            if !info.department.isEmpty { Text(info.department).foregroundColor(Theme.text.opacity(0.7)) }
+                            if info.movies + info.shows > 0 {
+                                Text("\(info.movies) \(app.t("films"))   \(info.shows) \(app.t("series"))").font(.subheadline).foregroundColor(Theme.text.opacity(0.6))
+                            }
+                        }
+                    }.padding(.top, 70)
+
+                    if !info.birthday.isEmpty || !info.place.isEmpty || info.movies + info.shows > 0 {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if !info.birthday.isEmpty { infoRow("calendar", app.t("born"), born()) }
+                            if !info.place.isEmpty { infoRow("mappin.and.ellipse", app.t("birthplace"), info.place) }
+                            if info.movies + info.shows > 0 { infoRow("film", app.t("credits"), "\(info.movies + info.shows)" + (info.since.isEmpty ? "" : " · " + app.t("since") + " " + info.since)) }
+                        }.padding(16).background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    if !info.bio.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(app.t("biography")).font(.title3.bold()).foregroundColor(Theme.text)
+                            Text(info.bio).font(.subheadline).foregroundColor(Theme.text.opacity(0.75)).lineLimit(bioOpen ? nil : 4)
+                            if info.bio.count > 220 {
+                                Button { withAnimation { bioOpen.toggle() } } label: {
+                                    Label(bioOpen ? app.t("showLess") : app.t("showMore"), systemImage: bioOpen ? "chevron.up" : "chevron.down")
+                                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 8)
+                                        .background(Color.white.opacity(0.1), in: Capsule())
+                                }.buttonStyle(.plain).foregroundColor(Theme.text)
+                            }
+                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    if loading { ProgressView().frame(maxWidth: .infinity) }
+                    else if items.isEmpty { Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)) }
+                    if !items.isEmpty {
+                        Text(app.t("knownFor")).font(.title2.bold()).foregroundColor(Theme.text)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(alignment: .top, spacing: 12) {
+                                ForEach(items.prefix(10)) { k in
+                                    NavigationLink(value: k.meta) {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            PosterCard(meta: k.meta, width: 130)
+                                            Text(k.meta.name).font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(1)
+                                            if !k.role.isEmpty { Text(k.role).font(.caption).foregroundColor(Theme.text.opacity(0.6)).lineLimit(1) }
+                                            HStack(spacing: 6) {
+                                                if !k.year.isEmpty { Text(k.year) }
+                                                if let r = k.rating { Image(systemName: "star.fill").font(.system(size: 9)).foregroundColor(Color(hex: 0xF5C518)); Text(String(format: "%.1f", r)) }
+                                            }.font(.caption).foregroundColor(Theme.text.opacity(0.6))
+                                        }.frame(width: 130, alignment: .leading)
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        if items.count > 10 {
+                            Text(app.t("allTitles")).font(.title3.bold()).foregroundColor(Theme.text).padding(.top, 6)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 12) {
+                                ForEach(items.dropFirst(10)) { k in NavigationLink(value: k.meta) { PosterCard(meta: k.meta, width: 100) } }
+                            }
+                        }
+                    }
+                }.padding(.horizontal, 20).padding(.bottom, 110)
+            }
         }
-        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            var r = await TmdbDetail.known(for: ref, lang: app.lang)
-            if let p = app.current, p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
-            items = r; loading = false
+            if ref.company {
+                var r = await TmdbDetail.known(for: ref, lang: app.lang)
+                if let p = app.current, p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
+                items = r.map { KnownItem(meta: $0, role: "", year: "", rating: nil) }
+            } else {
+                let (i, its) = await TmdbDetail.person(ref, lang: app.lang)
+                info = i
+                var metas = its.map { $0.meta }
+                if let p = app.current, p.kid { metas = await Kids.filter(metas, maxAge: p.kidMaxAge) }
+                let keep = Set(metas.map { $0.id })
+                items = its.filter { keep.contains($0.id) }
+            }
+            loading = false
         }
     }
 }

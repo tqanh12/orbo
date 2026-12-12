@@ -16,6 +16,9 @@ enum Tmdb {
         var popularity: Double?
         var genre_ids: [Int]?
         var character: String?
+        var release_date: String?
+        var first_air_date: String?
+        var vote_average: Double?
         var episode_count: Int?
         var vote_count: Int?
     }
