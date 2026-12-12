@@ -176,6 +176,26 @@ struct GateView: View {
     }
 }
 
+/// Password box with an eye button to show / hide the text.
+struct PasswordField: View {
+    let placeholder: String
+    @Binding var text: String
+    var type: UITextContentType = .password
+    @State private var shown = false
+    var body: some View {
+        HStack(spacing: 8) {
+            Group {
+                if shown { TextField(placeholder, text: $text).textInputAutocapitalization(.never).autocorrectionDisabled() }
+                else { SecureField(placeholder, text: $text) }
+            }.textContentType(type)
+            Button { shown.toggle() } label: {
+                Image(systemName: shown ? "eye.slash" : "eye").foregroundColor(.white.opacity(0.7)).frame(width: 28, height: 24)
+            }.buttonStyle(.plain)
+        }
+        .padding().background(Color.white.opacity(0.1)).cornerRadius(10)
+    }
+}
+
 struct LoginCard: View {
     @EnvironmentObject var app: AppState
     enum Mode { case signIn, signUp, forgot }
@@ -195,13 +215,10 @@ struct LoginCard: View {
                 .textInputAutocapitalization(.never).keyboardType(.emailAddress).autocorrectionDisabled().textContentType(.emailAddress)
                 .padding().background(Color.white.opacity(0.1)).cornerRadius(10)
             if mode != .forgot {
-                SecureField(app.t("password"), text: $password)
-                    .textContentType(mode == .signUp ? .newPassword : .password)
-                    .padding().background(Color.white.opacity(0.1)).cornerRadius(10)
+                PasswordField(placeholder: app.t("password"), text: $password, type: mode == .signUp ? .newPassword : .password)
             }
             if mode == .signUp {
-                SecureField(app.t("confirmPassword"), text: $confirm)
-                    .padding().background(Color.white.opacity(0.1)).cornerRadius(10)
+                PasswordField(placeholder: app.t("confirmPassword"), text: $confirm, type: .newPassword)
             }
             if let m = message { Text(m).font(.footnote).foregroundColor(isError ? .red : Theme.light).multilineTextAlignment(.center) }
             Button(action: submit) {
