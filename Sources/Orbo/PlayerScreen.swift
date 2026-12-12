@@ -279,7 +279,8 @@ final class PlayerModel: ObservableObject {
 
     /// Sub whose language is not a real language label (e.g. an addon's release name) – shown first, as "Unknown".
     static func isUnknown(_ s: SubItem) -> Bool {
-        s.stream || s.lang.count > 8 || s.lang.contains { !$0.isLetter && $0 != "-" && $0 != "_" }
+        if s.url.hasPrefix("embedded:") { return s.stream }
+        return s.stream || s.lang.count > 8 || s.lang.contains { !$0.isLetter && $0 != "-" && $0 != "_" }
     }
 
     /// Subtitle tracks muxed into the file (mpv only): listed next to the addon subtitles; auto-picked by the language priority.

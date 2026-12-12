@@ -128,7 +128,7 @@ extension Strings {
 
 extension Strings {
     static let extra4: [String: [String: String]] = [
-        "unknown": ["en": "Unknown", "vi": "Không rõ (từ addon)", "de": "Unbekannt"],
+        "unknown": ["en": "External subtitles", "vi": "Phụ đề rời", "de": "Externe Untertitel"],
         "openingStream": ["en": "Opening stream…", "vi": "Đang mở luồng phát…", "de": "Stream wird geöffnet…"],
     ]
 }
