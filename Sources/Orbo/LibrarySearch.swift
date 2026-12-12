@@ -85,6 +85,7 @@ struct SearchView: View {
     @State private var recommended: [Meta] = []
     @State private var searching = false
     @State private var done = false
+    @State private var suggestions: [Tmdb.Suggestion] = []
     @FocusState private var focused: Bool
 
     private var isQuery: Bool { q.trimmingCharacters(in: .whitespaces).count >= 2 }
@@ -100,6 +101,27 @@ struct SearchView: View {
                     if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) } }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12).background(.ultraThinMaterial, in: Capsule()).padding(.horizontal)
+                if focused, isQuery, !suggestions.isEmpty {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(suggestions) { sg in
+                                Button { q = sg.title; focused = false; suggestions = [] } label: {
+                                    HStack(spacing: 12) {
+                                        AsyncImage(url: URL(string: sg.poster ?? "")) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.08) }
+                                            .frame(width: 34, height: 50).clipShape(RoundedRectangle(cornerRadius: 4))
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(sg.title).font(.body.weight(.semibold)).foregroundColor(Theme.text).lineLimit(1)
+                                            Text([sg.year, sg.kind == "tv" ? app.t("series") : app.t("films")].filter { !$0.isEmpty }.joined(separator: " · "))
+                                                .font(.caption).foregroundColor(Theme.text.opacity(0.6))
+                                        }
+                                        Spacer(minLength: 0)
+                                        Image(systemName: "arrow.up.left").font(.footnote).foregroundColor(Theme.text.opacity(0.4))
+                                    }.padding(.horizontal).padding(.vertical, 8).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }.scrollDismissesKeyboard(.never)
+                } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         if !isQuery {
@@ -118,6 +140,7 @@ struct SearchView: View {
                         }
                     }.padding(.horizontal).padding(.bottom, 100)
                 }.scrollDismissesKeyboard(.immediately)
+                }
             }
             .background(Theme.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
@@ -133,6 +156,14 @@ struct SearchView: View {
                 recommended = r
             }
             .task(id: q) { await runSearch() }
+            .task(id: q) {
+                let t = q.trimmingCharacters(in: .whitespaces)
+                guard t.count >= 2, focused else { suggestions = []; return }
+                try? await Task.sleep(nanoseconds: 220_000_000)
+                if Task.isCancelled { return }
+                let r = await Tmdb.suggest(t, lang: app.lang)
+                if !Task.isCancelled { suggestions = r }
+            }
         }
     }
 

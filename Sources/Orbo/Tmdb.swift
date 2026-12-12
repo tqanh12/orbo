@@ -87,6 +87,32 @@ enum Tmdb {
         return await resolve(all.sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }, defaultType: nil)
     }
 
+    struct Suggestion: Identifiable, Hashable {
+        let id: String
+        let title: String
+        let year: String
+        let kind: String
+        let poster: String?
+    }
+
+    /// Fast type-ahead: raw TMDB multi-search (titles only, no IMDb resolution), best matches by popularity.
+    static func suggest(_ q: String, lang: String) async -> [Suggestion] {
+        let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+        guard let d = await get("/search/multi", ["query=\(enc)", "language=\(lang)", "include_adult=false"]),
+              let p = try? JSONDecoder().decode(Page.self, from: d) else { return [] }
+        var seen = Set<String>()
+        var out: [Suggestion] = []
+        for it in p.results.compactMap({ $0.value }) where it.media_type == "movie" || it.media_type == "tv" {
+            let title = (it.title ?? it.name ?? "").trimmingCharacters(in: .whitespaces)
+            guard !title.isEmpty, seen.insert(title.lowercased()).inserted else { continue }
+            let y = String((it.release_date ?? it.first_air_date ?? "").prefix(4))
+            out.append(Suggestion(id: "\(it.media_type ?? "")\(it.id)", title: title, year: y, kind: it.media_type ?? "",
+                                  poster: it.poster_path.map { "https://image.tmdb.org/t/p/w92" + $0 }))
+            if out.count >= 8 { break }
+        }
+        return out
+    }
+
     /// Search ranked by TMDB popularity (hot / new titles first), resolved to IMDb ids.
     static func search(_ q: String, lang: String) async -> [Meta] {
         let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
