@@ -81,6 +81,7 @@ struct PosterCard: View {
     @AppStorage("showTitles") private var showTitles = false
     let meta: Meta
     var width: CGFloat? = nil
+    var hideTitle = false
     var body: some View {
         let w = width ?? 100 * (app.current?.posterScale ?? 1.2)
         VStack(alignment: .leading, spacing: 5) {
@@ -92,7 +93,12 @@ struct PosterCard: View {
             .frame(width: w, height: w * 1.5)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .zoomSource(meta.id, zns)
-            if showTitles { Text(meta.name).font(.caption).foregroundColor(Theme.text.opacity(0.85)).lineLimit(1).frame(width: w, alignment: .leading) }
+            if showTitles && !hideTitle { Text(meta.name).font(.footnote).foregroundColor(Theme.text.opacity(0.85)).lineLimit(1).frame(width: w, alignment: .leading) }
+        }
+        .contextMenu {
+            Button { app.toggleWatchlist(meta) } label: { Label(app.inWatchlist(meta) ? app.t("removeFromList") : app.t("addToList"), systemImage: app.inWatchlist(meta) ? "minus.circle" : "plus.circle") }
+            if !app.isWatched(meta) { Button { app.markWatched(meta) } label: { Label(app.t("markWatched"), systemImage: "checkmark.circle") } }
+            Button(role: .destructive) { app.hide(meta) } label: { Label(app.t("hideTitle"), systemImage: "eye.slash") }
         }
     }
 }

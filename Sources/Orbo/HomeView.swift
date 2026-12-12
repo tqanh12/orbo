@@ -312,6 +312,7 @@ struct HomeView: View {
         if pool.isEmpty { pool = Array((await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0])).prefix(10)) }
         if p.kid { pool = await Kids.filter(pool, maxAge: p.kidMaxAge) }
         if p.onlyReleased { pool = await Released.filter(pool) }
+        pool = app.unhidden(pool)
         var seen = Set<String>()
         let picks = Array(pool.shuffled().filter { seen.insert($0.id).inserted }.prefix(8))
         let addons = app.addons
@@ -410,6 +411,7 @@ struct ContinueRow: View {
 /// Tapping the card plays straight away with the source last used (else the best-ranked one).
 struct ContinueCard: View {
     @EnvironmentObject var app: AppState
+    @AppStorage("showTitles") private var showTitles = false
     let h: HistItem
     @State private var sheet = false
     @State private var goDetail = false
@@ -433,7 +435,7 @@ struct ContinueCard: View {
             Button { launch(m) } label: {
                 ZStack(alignment: .bottom) {
                     if portrait {
-                        PosterCard(meta: m, width: w)
+                        PosterCard(meta: m, width: w, hideTitle: true)
                         // the poster already carries the title logo: nothing is drawn over it
                     } else {
                         Theme.surface
@@ -456,6 +458,7 @@ struct ContinueCard: View {
                 Button { sheet = true } label: { Image(systemName: "ellipsis").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
             }.foregroundColor(.white.opacity(0.9)).frame(width: w)
             .background(Color(hex: 0x1A1D2E).opacity(0.9)).clipShape(RoundedRectangle(cornerRadius: 6))
+            if showTitles { Text(h.name).font(.footnote).foregroundColor(Theme.text.opacity(0.85)).lineLimit(1).frame(width: w, alignment: .leading).padding(.top, 5) }
         }
         .background(NavigationLink(destination: DetailView(meta: m), isActive: $goDetail) { EmptyView() }.opacity(0))
         .sheet(isPresented: $sheet) { optionsSheet(m).presentationDetents([.height(400)]) }
@@ -536,14 +539,13 @@ private struct CatalogRow: View {
         if p.kid { more = await Kids.filter(more, maxAge: p.kidMaxAge) }
         if !addon.base.hasPrefix(Cinesense.base) {
             if p.onlyReleased { more = await Released.filter(more) }
-            if p.onlySourced { more = await Sourced.filter(more, addons: app.addons) }
         }
-        items += more
+        items += app.unhidden(more)
     }
 
     private var taskID: String {
         let p = app.current
-        return "\(addon.id)\(cat.type)\(cat.id)\(p?.onlyReleased ?? true)\(p?.onlySourced ?? false)\(p?.currentIDForTask ?? "")\(app.reloadTick)"
+        return "\(addon.id)\(cat.type)\(cat.id)\(p?.onlyReleased ?? true)\(p?.currentIDForTask ?? "")\(app.reloadTick)"
     }
 
     var body: some View {
@@ -574,8 +576,8 @@ private struct CatalogRow: View {
             if p.kid { all = await Kids.filter(all, maxAge: p.kidMaxAge) }
             if !addon.base.hasPrefix(Cinesense.base) {   // Cinesense filters server-side
                 if p.onlyReleased { all = await Released.filter(all) }
-                if p.onlySourced { all = await Sourced.filter(all, addons: app.addons) }
             }
+            all = app.unhidden(all)
             items = all; loaded = true
             // Fill the row: a catalog should hold at least ~24 titles so it covers an iPad's width and can be swiped.
             var guardLoops = 0

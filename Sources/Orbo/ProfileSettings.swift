@@ -211,11 +211,22 @@ struct ProfileSettingsView: View {
                 ForEach(Langs.all) { Text($0.name).tag($0.code) }
             }
         }
-        Section(footer: Text(app.t("moreRatingsDesc"))) {
-            Toggle(app.t("moreRatings"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "moreRatings") }, set: { UserDefaults.standard.set($0, forKey: "moreRatings") }))
+        Section(header: Text(app.t("ratingsShown")), footer: Text(app.t("moreRatingsDesc"))) {
+            ratingToggle("imdb", "IMDb", defaultOn: true)
+            ratingToggle("tomatoes", "Rotten Tomatoes (critics)")
+            ratingToggle("tomatoesaudience", "Rotten Tomatoes (audience)")
+            ratingToggle("metacritic", "Metacritic")
+            ratingToggle("trakt", "Trakt")
+            ratingToggle("letterboxd", "Letterboxd")
+            ratingToggle("tmdb", "TMDB")
             SecureField("MDBList API key", text: Binding(get: { UserDefaults.standard.string(forKey: "mdblistKey") ?? "" }, set: { UserDefaults.standard.set($0, forKey: "mdblistKey") }))
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
         }
+    }
+
+    private func ratingToggle(_ key: String, _ title: String, defaultOn: Bool = false) -> some View {
+        Toggle(title, isOn: Binding(get: { UserDefaults.standard.object(forKey: "rate_" + key) as? Bool ?? defaultOn },
+                                    set: { UserDefaults.standard.set($0, forKey: "rate_" + key) }))
     }
 
     @ViewBuilder private func streamSection(_ prof: Profile) -> some View {
@@ -456,7 +467,7 @@ struct HomeRowsView: View {
 
     private func syncFlags() {
         guard let p = prof, let t = p.cinesenseToken else { return }
-        Task { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: p.onlySourced) }
+        Task { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: false) }
     }
 
     private func label(_ r: HomeRow) -> String {
@@ -491,11 +502,13 @@ struct HomeRowsView: View {
                 Toggle(isOn: Binding(get: { prof?.onlyReleased ?? true }, set: { v in app.edit(profileID) { $0.onlyReleased = v }; syncFlags() })) {
                     VStack(alignment: .leading) { Text(app.t("onlyReleased")); Text(app.t("onlyReleasedDesc")).font(.caption).foregroundColor(.secondary) }
                 }
-                Toggle(isOn: Binding(get: { prof?.onlySourced ?? false }, set: { v in app.edit(profileID) { $0.onlySourced = v }; syncFlags() })) {
-                    VStack(alignment: .leading) { Text(app.t("onlySourced")); Text(app.t("onlySourcedDesc")).font(.caption).foregroundColor(.secondary) }
-                }
                 Toggle(app.t("showTitles"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "showTitles") }, set: { UserDefaults.standard.set($0, forKey: "showTitles") }))
                 Toggle(app.t("showType"), isOn: Binding(get: { prof?.showTypeSuffix ?? false }, set: { v in app.edit(profileID) { $0.showTypeSuffix = v } }))
+            }
+            Section {
+                NavigationLink { HiddenTitlesView(profileID: profileID) } label: {
+                    HStack { Text(app.t("hiddenTitles")); Spacer(); Text("\(prof?.hidden.count ?? 0)").foregroundColor(.secondary) }
+                }
             }
             Section { ForEach(rows) { r in
                 HStack {
@@ -736,5 +749,28 @@ struct AddonLogo: View {
     }
     private var fallback: some View {
         Text(String(addon.name.prefix(1)).uppercased()).font(.title2.bold()).foregroundColor(Theme.light)
+    }
+}
+
+
+struct HiddenTitlesView: View {
+    @EnvironmentObject var app: AppState
+    let profileID: UUID
+    private var items: [Saved] { app.profiles.first { $0.id == profileID }?.hidden ?? [] }
+    var body: some View {
+        List {
+            if items.isEmpty { Text(app.t("noHidden")).foregroundColor(.secondary) }
+            ForEach(items) { s in
+                HStack(spacing: 12) {
+                    AsyncImage(url: URL(string: s.poster ?? "")) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }
+                        .frame(width: 40, height: 60).clipShape(RoundedRectangle(cornerRadius: 6))
+                    Text(s.name).lineLimit(2)
+                    Spacer()
+                    Button(app.t("unhide")) { app.unhide(s.id) }.buttonStyle(.bordered)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea())
+        .navigationTitle(app.t("hiddenTitles"))
     }
 }

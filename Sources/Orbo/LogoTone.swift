@@ -22,7 +22,7 @@ enum LogoTone {
             let r = Double(px[i]) / 255 / a, g = Double(px[i + 1]) / 255 / a, b = Double(px[i + 2]) / 255 / a
             sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) * a; w += a
         }
-        let dark = w > 0 && sum / w < 0.38
+        let dark = w > 0 && sum / w < 0.52
         lock.lock(); cache[url] = dark; lock.unlock()
         return dark
     }

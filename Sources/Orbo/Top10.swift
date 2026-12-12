@@ -75,6 +75,7 @@ private struct OutlinedNumber: View {
 
 struct Top10Row: View {
     @EnvironmentObject var app: AppState
+    @AppStorage("showTitles") private var showTitles = false
     let title: String
     let load: () async -> [Meta]
     @State private var items: [Meta] = []
@@ -99,7 +100,7 @@ struct Top10Row: View {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
                             NavigationLink(value: m) {
                                 HStack(alignment: .bottom, spacing: -w * (i >= 9 ? 0.52 : 0.27)) {
-                                    OutlinedNumber(n: i + 1, size: size).frame(height: w * 1.5, alignment: .bottom).offset(y: size * 0.17)
+                                    OutlinedNumber(n: i + 1, size: size).frame(height: w * 1.5, alignment: .bottom).offset(y: showTitles ? 0 : size * 0.17)
                                     PosterCard(meta: m, width: w)
                                 }
                             }
@@ -115,7 +116,7 @@ struct Top10Row: View {
                 if p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
                 if p.onlyReleased { r = await Released.filter(r) }
             }
-            items = Array(r.prefix(10)); loaded = true
+            items = Array(app.unhidden(r).prefix(10)); loaded = true
         }
     }
 }

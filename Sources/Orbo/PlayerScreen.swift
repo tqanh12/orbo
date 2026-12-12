@@ -1,6 +1,7 @@
 import SwiftUI
 import AVKit
 import Combine
+import MediaPlayer
 
 struct Cue { var start: Double; var end: Double; var text: String }
 
@@ -45,10 +46,10 @@ enum StyledSub {
 
 enum SubtitleParser {
     static func parse(_ raw: String) -> [Cue] {
-        let text = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let text = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").replacingOccurrences(of: "\n[ \t]+\n", with: "\n\n", options: .regularExpression)
         var cues: [Cue] = []
         for block in text.components(separatedBy: "\n\n") {
-            let lines = block.components(separatedBy: "\n")
+            let lines = block.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             guard let i = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
             let parts = lines[i].components(separatedBy: "-->")
             guard parts.count == 2, let s = time(parts[0]), let e = time(parts[1]) else { continue }
@@ -69,9 +70,12 @@ enum SubtitleParser {
         return nums.reduce(0) { $0 * 60 + $1 }
     }
 
-    static func load(_ url: String) async -> [Cue] {
-        guard let d = try? await Net.data(url, timeout: 20) else { return [] }
-        let s = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .isoLatin1) ?? ""
+    static func load(_ url: String, headers: [String: String]? = nil) async -> [Cue] {
+        guard let d = try? await Net.data(url, headers: headers ?? [:], timeout: 25) else { return [] }
+        var s: String
+        if d.starts(with: [0xFF, 0xFE]) || d.starts(with: [0xFE, 0xFF]) { s = String(data: d, encoding: .utf16) ?? "" }
+        else { s = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .windowsCP1252) ?? String(data: d, encoding: .isoLatin1) ?? "" }
+        s = s.replacingOccurrences(of: "\u{FEFF}", with: "")
         return parse(s)
     }
 }
@@ -178,7 +182,7 @@ final class PlayerModel: ObservableObject {
         sources = request.streams
         fallback = request.fallback
         currentURL = request.url
-        player.allowsExternalPlayback = false   // AirPlay mirrors the screen: Orbo-drawn subtitles stay visible and MKV (mpv) works too
+        player.allowsExternalPlayback = true   // AirPlay video for AVPlayer; mpv (MKV) cannot do this: use system Screen Mirroring
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
         player.preventsDisplaySleepDuringVideoPlayback = true
         obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
@@ -433,8 +437,8 @@ final class PlayerModel: ObservableObject {
             if let e = p, e.url.hasPrefix("embedded:") { mpv.setSub(String(e.url.dropFirst(9))); mpv.setSubDelay(subOffset) } else { mpv.setSub(nil) }
         }
         let emb = p?.url.hasPrefix("embedded:") == true
-        primaryCues = (p == nil || emb) ? [] : await SubtitleParser.load(p!.url)
-        secondaryCues = (s == nil || s!.url.hasPrefix("embedded:")) ? [] : await SubtitleParser.load(s!.url)
+        primaryCues = (p == nil || emb) ? [] : await SubtitleParser.load(p!.url, headers: p!.headers)
+        secondaryCues = (s == nil || s!.url.hasPrefix("embedded:")) ? [] : await SubtitleParser.load(s!.url, headers: s!.headers)
     }
 
     func text(_ cues: [Cue]) -> String? {
@@ -461,6 +465,19 @@ final class PlayerModel: ObservableObject {
 final class PlayerUIView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+
+enum SystemVolume {
+    static let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+    static var value: Float { AVAudioSession.sharedInstance().outputVolume }
+    static func set(_ v: Float) {
+        guard let sl = view.subviews.compactMap({ $0 as? UISlider }).first else { return }
+        DispatchQueue.main.async { sl.value = v }
+    }
+}
+struct VolumeHost: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView { SystemVolume.view }
+    func updateUIView(_ v: MPVolumeView, context: Context) {}
 }
 
 struct AirPlayButton: UIViewRepresentable {
@@ -494,6 +511,7 @@ struct PlayerScreen: View {
     let request: PlayRequest
     @StateObject private var model: PlayerModel
     @State private var showControls = true
+    @State private var showMirrorHint = false
     @State private var locked = false
     @State private var panel: Panel?
     @State private var hideTask: Task<Void, Never>?
@@ -526,34 +544,18 @@ struct PlayerScreen: View {
             .padding(.bottom, max(showControls && !locked ? 130 : 0, 12 + subPos * (min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) - 120))).padding(.horizontal, 60).allowsHitTesting(false)
             .animation(.easeInOut(duration: 0.2), value: showControls)
 
-            if let seg = model.activeSegment, !locked, panel == nil {
-                VStack { Spacer(); HStack { Spacer()
-                    Button { model.seek(to: seg.end) } label: {
-                        HStack(spacing: 6) { Text(app.t(seg.kind == "intro" ? "skipIntro" : seg.kind == "recap" ? "skipRecap" : "skipOutro")); Image(systemName: "forward.fill") }
-                            .font(.subheadline.weight(.semibold)).foregroundColor(.white).padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.5), lineWidth: 1))
-                    }
-                }.padding(.trailing, 40).padding(.bottom, showControls ? 110 : 60) }
-                .transition(.opacity)
-            }
-            if let n = model.nextCountdown, !locked, panel == nil {
-                VStack { Spacer(); HStack { Spacer()
-                    VStack(alignment: .trailing, spacing: 8) {
-                        Text("\(app.t("nextEpIn")) \(n)s").font(.subheadline.weight(.semibold)).foregroundColor(.white)
-                        HStack(spacing: 10) {
-                            Button(app.t("cancel")) { model.nextCancelled = true; model.nextCountdown = nil }
-                                .padding(.horizontal, 14).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule())
-                            Button(app.t("playNow")) { model.nextCancelled = true; model.nextCountdown = nil; playNext() }
-                                .padding(.horizontal, 14).padding(.vertical, 8).background(Color.white, in: Capsule()).foregroundColor(.black)
-                        }.font(.subheadline.weight(.semibold)).foregroundColor(.white)
-                    }.padding(12).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
-                }.padding(.trailing, 40).padding(.bottom, 60) }
-            }
-            Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls() }
+            Color.clear.contentShape(Rectangle())
+                .gesture(SpatialTapGesture(count: 2).onEnded { v in doubleTap(at: v.location.x) })
+                .simultaneousGesture(SpatialTapGesture(count: 1).onEnded { _ in toggleControls() })
+                .gesture(DragGesture(minimumDistance: 14).onChanged { v in dragChanged(v) }.onEnded { _ in dragEnd() })
                 .gesture(MagnificationGesture().onEnded { v in
                     if v > 1.08 { withAnimation { model.fill = true } } else if v < 0.92 { withAnimation { model.fill = false } }
                 })
-                .allowsHitTesting(panel == nil)
+                .allowsHitTesting(panel == nil && !locked)
+            Color.clear.frame(width: 0, height: 0).alert(app.t("mirrorTitle"), isPresented: $showMirrorHint) { Button("OK", role: .cancel) {} } message: { Text(app.t("mirrorHint")) }
+            VolumeHost().frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
+            gestureHUD
+            skipOverlay
 
             if showGuide && !guide.isEmpty { guideView }
             if showControls && !locked && panel == nil { controls.transition(.opacity) }
@@ -644,7 +646,9 @@ struct PlayerScreen: View {
                         icon("captions.bubble") { model.addEmbedded(); openPanel(.subs) }
                         icon("speaker.wave.2") { model.refreshAudio(); openPanel(.audio) }
                         icon("cloud") { openPanel(.sources) }
-                        AirPlayButton().frame(width: 44, height: 44)
+                        if model.useMPV {
+                            icon("rectangle.on.rectangle") { showMirrorHint = true }
+                        } else { AirPlayButton().frame(width: 44, height: 44) }
                         icon(model.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") { model.fill.toggle(); scheduleHide() }
                         if !model.episodes.isEmpty { icon("square.on.square") { epSeason = model.currentEpisode?.season ?? 1; openPanel(.episodes) } }
                         Spacer()
@@ -879,6 +883,98 @@ struct PlayerScreen: View {
     }
 
     // MARK: logic
+
+    // MARK: gestures (Netflix-style)
+    @State private var hud: (kind: String, value: CGFloat)?
+    @State private var flash: String?
+    @State private var dragKind: String?
+    @State private var dragStartValue: CGFloat = 0
+    @State private var hudTask: Task<Void, Never>?
+
+    private func doubleTap(at x: CGFloat) {
+        let w = UIScreen.main.bounds.width
+        let back = x < w / 2
+        model.seek(to: back ? max(0, model.time - 10) : min(model.duration, model.time + 10))
+        flash = back ? "⏪ 10" : "10 ⏩"
+        hudTask?.cancel()
+        hudTask = Task { try? await Task.sleep(nanoseconds: 700_000_000); if !Task.isCancelled { flash = nil } }
+    }
+
+    private func dragChanged(_ v: DragGesture.Value) {
+        let w = UIScreen.main.bounds.width
+        if dragKind == nil {
+            guard abs(v.translation.height) > abs(v.translation.width) else { return }
+            dragKind = v.startLocation.x < w / 2 ? "brightness" : "volume"
+            dragStartValue = dragKind == "brightness" ? UIScreen.main.brightness : CGFloat(SystemVolume.value)
+        }
+        guard let k = dragKind else { return }
+        let h = max(UIScreen.main.bounds.height, 1)
+        let nv = min(1, max(0, dragStartValue - v.translation.height / (h * 0.6)))
+        if k == "brightness" { UIScreen.main.brightness = nv } else { SystemVolume.set(Float(nv)) }
+        hud = (k, nv)
+        hudTask?.cancel()
+    }
+
+    private func dragEnd() {
+        dragKind = nil
+        hudTask?.cancel()
+        hudTask = Task { try? await Task.sleep(nanoseconds: 900_000_000); if !Task.isCancelled { hud = nil } }
+    }
+
+    @ViewBuilder private var gestureHUD: some View {
+        if let h = hud {
+            HStack {
+                if h.kind == "volume" { Spacer() }
+                VStack(spacing: 10) {
+                    Image(systemName: h.kind == "brightness" ? "sun.max.fill" : (h.value <= 0.01 ? "speaker.slash.fill" : "speaker.wave.2.fill")).foregroundColor(.white)
+                    ZStack(alignment: .bottom) {
+                        Capsule().fill(Color.white.opacity(0.25))
+                        Capsule().fill(Color.white).frame(height: 150 * h.value)
+                    }.frame(width: 6, height: 150)
+                    Text("\(Int(h.value * 100))").font(.caption.monospacedDigit()).foregroundColor(.white)
+                }.padding(.vertical, 14).padding(.horizontal, 12).background(.black.opacity(0.5), in: Capsule()).padding(.horizontal, 36)
+                if h.kind == "brightness" { Spacer() }
+            }.allowsHitTesting(false).transition(.opacity)
+        }
+        if let f = flash {
+            Text(f).font(.title2.bold()).foregroundColor(.white).padding(.horizontal, 22).padding(.vertical, 12)
+                .background(.black.opacity(0.5), in: Capsule()).allowsHitTesting(false)
+        }
+    }
+
+    /// Skip intro / recap / credits, and "Next episode" at the end of a series episode (always offered, even with auto-play off).
+    @ViewBuilder private var skipOverlay: some View {
+        let seg = model.activeSegment
+        let rem = model.duration - model.time
+        let nextVisible = model.nextEpisode != nil && model.nextCountdown == nil && !model.nextCancelled && model.duration > 300 && ((seg?.kind == "outro") || rem <= 40)
+        if !locked, panel == nil {
+            VStack { Spacer(); HStack { Spacer()
+                if let n = model.nextCountdown {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Text("\(app.t("nextEpIn")) \(n)s").font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                        HStack(spacing: 10) {
+                            Button(app.t("cancel")) { model.nextCancelled = true; model.nextCountdown = nil }
+                                .padding(.horizontal, 14).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule())
+                            Button(app.t("playNow")) { model.nextCancelled = true; model.nextCountdown = nil; playNext() }
+                                .padding(.horizontal, 14).padding(.vertical, 8).background(Color.white, in: Capsule()).foregroundColor(.black)
+                        }.font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                    }.padding(12).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+                } else if nextVisible {
+                    Button { model.nextCancelled = true; playNext() } label: {
+                        HStack(spacing: 6) { Text(app.t("nextEpisode")); Image(systemName: "forward.end.fill") }
+                            .font(.subheadline.weight(.semibold)).foregroundColor(.black).padding(.horizontal, 18).padding(.vertical, 11)
+                            .background(Color.white, in: Capsule())
+                    }
+                } else if let seg, seg.kind != "outro" || model.nextEpisode == nil {
+                    Button { model.seek(to: seg.end) } label: {
+                        HStack(spacing: 6) { Text(app.t(seg.kind == "intro" ? "skipIntro" : seg.kind == "recap" ? "skipRecap" : "skipOutro")); Image(systemName: "forward.fill") }
+                            .font(.subheadline.weight(.semibold)).foregroundColor(.white).padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.5), lineWidth: 1))
+                    }
+                }
+            }.padding(.trailing, 40).padding(.bottom, showControls ? 110 : 60) }
+        }
+    }
 
     private func toggleControls() {
         showControls.toggle()
