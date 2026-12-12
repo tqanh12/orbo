@@ -130,6 +130,26 @@ final class PlayerModel: ObservableObject {
     var fallback: Bool
     var onProgress: ((Double, Double) -> Void)?
 
+    // MARK: skip intro / recap / credits (IntroDB)
+    struct Seg: Equatable { var kind: String; var start: Double; var end: Double }
+    @Published var segments: [Seg] = []
+    var activeSegment: Seg? { segments.first { time >= $0.start - 1 && time < $0.end - 1 } }
+
+    func loadSegments() async {
+        segments = []
+        let parts = videoID.split(separator: ":").map(String.init)
+        guard parts.count == 3, let sn = Int(parts[1]), let ep = Int(parts[2]), parts[0].hasPrefix("tt"), !request.offline else { return }
+        let vid = videoID
+        guard let u = URL(string: "https://api.introdb.app/segments?imdb_id=\(parts[0])&season=\(sn)&episode=\(ep)"),
+              let (d, _) = try? await URLSession.shared.data(from: u),
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], vid == videoID else { return }
+        var out: [Seg] = []
+        for k in ["recap", "intro", "outro"] {
+            if let o = j[k] as? [String: Any], let a = (o["start_sec"] as? Double), let b = (o["end_sec"] as? Double), b > a { out.append(Seg(kind: k, start: a, end: b)) }
+        }
+        segments = out
+    }
+
     init(request: PlayRequest) {
         self.request = request
         videoID = request.videoID
@@ -295,6 +315,7 @@ final class PlayerModel: ObservableObject {
         let ranked = StreamPicker.order(all, prefs)
         guard let first = ranked.first, let u = first.url else { switchingEpisode = false; failed = true; errors.append("No playable source for the next episode"); return }
         videoID = v.id
+        Task { await loadSegments() }
         extraSubs = first.subs
         subs = []; primary = nil; secondary = nil; primaryCues = []; secondaryCues = []
         userPickedSub = false; subOffset = 0; time = 0; duration = 0; errors = []
@@ -463,6 +484,16 @@ struct PlayerScreen: View {
             .padding(.bottom, max(showControls && !locked ? 130 : 0, 12 + subPos * (min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) - 120))).padding(.horizontal, 60).allowsHitTesting(false)
             .animation(.easeInOut(duration: 0.2), value: showControls)
 
+            if let seg = model.activeSegment, !locked, panel == nil {
+                VStack { Spacer(); HStack { Spacer()
+                    Button { model.seek(to: seg.end) } label: {
+                        HStack(spacing: 6) { Text(app.t(seg.kind == "intro" ? "skipIntro" : seg.kind == "recap" ? "skipRecap" : "skipOutro")); Image(systemName: "forward.fill") }
+                            .font(.subheadline.weight(.semibold)).foregroundColor(.white).padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.5), lineWidth: 1))
+                    }
+                }.padding(.trailing, 40).padding(.bottom, showControls ? 110 : 60) }
+                .transition(.opacity)
+            }
             Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls() }
                 .gesture(MagnificationGesture().onEnded { v in
                     if v > 1.08 { withAnimation { model.fill = true } } else if v < 0.92 { withAnimation { model.fill = false } }
@@ -476,6 +507,7 @@ struct PlayerScreen: View {
             if model.failed { failureView }
             if !model.ready && !model.failed { loadingView }
         }
+        .task { await model.loadSegments() }
         .animation(.easeInOut(duration: 0.2), value: showControls)
         .animation(.easeInOut(duration: 0.2), value: panel)
         .statusBarHidden(true)
