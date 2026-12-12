@@ -108,9 +108,7 @@ struct SearchView: View {
                             NavigationLink(value: SearchFolder.hidden) {
                                 Text(app.t("searchHiddenAddons")).font(.footnote).underline().foregroundColor(.white)
                             }.padding(.top, 6)
-                            if !diag.isEmpty {
-                                Text(diag.joined(separator: "\n")).font(.system(size: 10)).foregroundColor(.white.opacity(0.35)).padding(.top, 14)
-                            }
+                            
                         }
                     }.padding(.horizontal).padding(.bottom, 100)
                 }.scrollDismissesKeyboard(.immediately)
