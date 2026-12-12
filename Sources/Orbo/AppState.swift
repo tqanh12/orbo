@@ -29,7 +29,16 @@ final class AppState: ObservableObject {
     var addons: [Addon] { (current?.addons ?? [Addon.openSubtitles]).filter { $0.disabled != true } + [Addon.cinemeta] }
 
     // MARK: session
+    @Published var remote: RemoteConfig? = RemoteConfig.saved
+    @Published var showNotice: RemoteConfig.Notice?
+    func refreshRemote() async {
+        guard let c = await RemoteConfig.fetch() else { return }
+        remote = c
+        if let n = c.notice, let id = n.id, !id.isEmpty, (n.title ?? "").count + (n.body ?? "").count > 0,
+           d.string(forKey: "seenNotice") != id || n.force == true { showNotice = n }
+    }
     func boot() async {
+        Task { await refreshRemote() }
         if let e = await backend.restore() { email = e; await pull() }
         booting = false
     }

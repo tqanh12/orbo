@@ -12,18 +12,9 @@ final class NotifDelegate: NSObject, UNUserNotificationCenterDelegate {
 
 /// App update check: only shown inside the app (badge on the bell + row in the notifications list), never pushed.
 enum UpdateCheck {
-    static var current: Int { Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0 }
-    static func refresh() async {
-        guard let u = URL(string: "https://api.github.com/repos/tqanh12/orbo/releases/tags/latest"),
-              let (d, _) = try? await URLSession.shared.data(from: u),
-              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let assets = j["assets"] as? [[String: Any]] else { return }
-        var best = 0
-        for a in assets {
-            guard let n = a["name"] as? String, let r = n.range(of: "(?<=-b)\\d+", options: .regularExpression), let v = Int(n[r]) else { continue }
-            best = max(best, v)
-        }
-        UserDefaults.standard.set(best > current ? best : 0, forKey: "updateBuild")
-    }
+    static var current: Int { RemoteConfig.currentBuild }
+    /// Only the "stable" entry of the remote config counts; test builds never trigger a notice.
+    static func refresh() async { _ = await RemoteConfig.fetch() }
 }
 
 /// Notifies when a title from the library (My List + history) has a *playable source*:
@@ -143,12 +134,12 @@ struct NotificationsSheet: View {
             } else {
                 List {
                 if updateBuild > 0 {
-                    Link(destination: URL(string: "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa")!) {
+                    Link(destination: RemoteConfig.saved?.downloadURL ?? URL(string: RemoteConfig.defaultDownload)!) {
                         HStack(spacing: 10) {
                             Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundColor(Theme.light)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(app.t("updateAvail")).bold().foregroundColor(Theme.text)
-                                Text("Build \(updateBuild) · " + app.t("updateNow") + " (build \(UpdateCheck.current))").font(.caption).foregroundColor(Theme.text.opacity(0.7))
+                                Text(((RemoteConfig.saved?.stable?.version).map { "v\($0) · " } ?? "") + app.t("updateNow") + ((RemoteConfig.saved?.stable?.notes).flatMap { $0.isEmpty ? nil : "\n" + $0 } ?? "")).font(.caption).foregroundColor(Theme.text.opacity(0.7))
                             }
                         }
                     }.listRowBackground(Theme.surface.opacity(0.4))
