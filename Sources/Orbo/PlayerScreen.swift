@@ -600,12 +600,13 @@ struct PlayerScreen: View {
             UIApplication.shared.isIdleTimerDisabled = true
             let meta = request.meta
             model.onProgress = { pos, dur in
+                if meta.id.hasPrefix("ext:") { ExtPos.set(meta.id, pos, dur); return }   // external sources keep their own resume position
                 app.record(meta: meta, videoID: model.videoID, position: pos, duration: dur)
                 app.rememberLink(model.videoID, model.currentURL)
             }
         }
         .task {
-            if model.sources.isEmpty {
+            if model.sources.isEmpty, !request.offline {
                 try? await Task.sleep(nanoseconds: 4_000_000_000)   // don't compete with the stream that is being opened
                 let prefs = app.current?.stream ?? StreamPrefs()
                 let list = app.addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
