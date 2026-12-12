@@ -128,6 +128,7 @@ extension Strings {
 
 extension Strings {
     static let extra4: [String: [String: String]] = [
+        "subMatched": ["en": "matches file", "vi": "khớp file", "de": "passt zur Datei"],
         "unknown": ["en": "External subtitles", "vi": "Phụ đề rời", "de": "Externe Untertitel"],
         "openingStream": ["en": "Opening stream…", "vi": "Đang mở luồng phát…", "de": "Stream wird geöffnet…"],
     ]

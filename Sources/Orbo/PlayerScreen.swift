@@ -301,7 +301,7 @@ final class PlayerModel: ObservableObject {
         func rank(_ s: SubItem) -> Int { Self.isUnknown(s) ? (prio.firstIndex(of: "unknown") ?? 999) : (prio.firstIndex { Langs.matches(s.lang, $0) } ?? 999) }
         if let cur = primary {
             // an addon subtitle was already picked: switch to a subtitle muxed in the file when it ranks the same or better
-            guard !cur.url.hasPrefix("embedded:"), let best = items.min(by: { rank($0) < rank($1) }), rank(best) < 999, rank(best) <= rank(cur) else { return }
+            guard !cur.matched, !cur.url.hasPrefix("embedded:"), let best = items.min(by: { rank($0) < rank($1) }), rank(best) < 999, rank(best) <= rank(cur) else { return }
             subsOn = true
             Task { await choose(primary: best, secondary: nil) }
             return
@@ -324,8 +324,8 @@ final class PlayerModel: ObservableObject {
         guard let p = profile, !userPickedSub else { return }
         guard p.autoSubs else { subsOn = false; await choose(primary: nil, secondary: nil); return }
         // highest-priority language that has a subtitle (never an "unknown" one, never auto-bilingual)
-        var first: SubItem?
-        for c in p.subPriority {
+        var first: SubItem? = subs.first(where: { $0.matched })
+        for c in p.subPriority where first == nil {
             if c == "unknown" { if let s = subs.first(where: { Self.isUnknown($0) }) { first = s; break } }
             else if let s = subs.first(where: { !Self.isUnknown($0) && Langs.matches($0.lang, c) }) { first = s; break }
         }
@@ -710,7 +710,7 @@ struct PlayerScreen: View {
                         Text(app.t("subtitles")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
                         ScrollView { VStack(spacing: 8) {
                             ForEach(groups.first { $0.0 == selLang }?.1 ?? []) { s in
-                                subRow(s.addon, PlayerModel.isUnknown(s) ? "\(s.lang) · \(s.id)" : "\(langName(s)) · \(s.id)", s)
+                                subRow(s.matched ? s.addon + " · " + app.t("subMatched") : s.addon, s.lang == "und" ? s.id : (PlayerModel.isUnknown(s) ? "\(s.lang) · \(s.id)" : "\(langName(s)) · \(s.id)"), s)
                             }
                         } }
                     }.frame(maxWidth: .infinity)
