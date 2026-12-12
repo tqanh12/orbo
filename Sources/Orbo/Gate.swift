@@ -321,6 +321,8 @@ struct NewProfileSheet: View {
     @State private var showAvatars = false
     @State private var pin = ""
     @State private var subs: [String] = []
+    @State private var showLangPicker = false
+    @State private var showPinFlow = false
     @State private var busy = false
 
     private var chipItems: [String] {
@@ -328,7 +330,7 @@ struct NewProfileSheet: View {
         for c in ["en", "vi", "de", "fr", "es", "ja", "ko", "zh"] where !out.contains(c) { out.append(c) }
         return out
     }
-    private var effectiveSubs: [String] { subs.isEmpty ? (lang == "en" ? ["en"] : [lang, "en"]) : subs }
+    private var effectiveSubs: [String] { subs.isEmpty ? [lang] : subs }
 
     private func card<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -358,11 +360,21 @@ struct NewProfileSheet: View {
                             HStack { Text(Langs.name(lang)).foregroundColor(.white); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundColor(.white.opacity(0.6)) }
                         }
                     }
-                    card(app.t("subPriority")) {
-                        Text(app.t("subPickHint")).font(.caption).foregroundColor(Theme.text.opacity(0.6))
-                        FlowChips(items: chipItems, selected: effectiveSubs) { c in
-                            if subs.isEmpty { subs = effectiveSubs }
-                            if let i = subs.firstIndex(of: c) { subs.remove(at: i) } else { subs.append(c) }
+                    card(app.t("subLanguage")) {
+                        Text(app.t("subOrderDesc")).font(.caption).foregroundColor(Theme.text.opacity(0.6))
+                        ForEach(Array(subs.enumerated()), id: \.element) { i, c in
+                            HStack(spacing: 10) {
+                                Text("\(i + 1)").font(.caption.bold()).foregroundColor(.black).frame(width: 22, height: 22).background(Circle().fill(Color.white))
+                                Text(Langs.name(c)).foregroundColor(.white)
+                                Spacer()
+                                Button { subs.removeAll { $0 == c } } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) }.buttonStyle(.plain)
+                            }.padding(10).background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        if subs.count < Langs.all.count {
+                            Button { showLangPicker = true } label: {
+                                Image(systemName: "plus").font(.headline).foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 12)
+                                    .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                            }.buttonStyle(.plain)
                         }
                     }
                     card(app.t("kidProfile")) {
@@ -374,10 +386,18 @@ struct NewProfileSheet: View {
                         }
                     }
                     card(app.t("setPin")) {
-                        SecureField("4 " + app.t("digits"), text: $pin).keyboardType(.numberPad)
-                            .onChange(of: pin) { v in pin = String(v.filter { $0.isNumber }.prefix(4)) }
-                            .padding(12).background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-                        Text(app.t("pinNote")).font(.caption).foregroundColor(Theme.text.opacity(0.5))
+                        if pin.count == 4 {
+                            HStack {
+                                Label(app.t("pinSet"), systemImage: "lock.fill").foregroundColor(.white)
+                                Spacer()
+                                Button(app.t("change")) { showPinFlow = true }.buttonStyle(.bordered)
+                            }
+                        } else {
+                            Button { showPinFlow = true } label: {
+                                Label(app.t("setPin"), systemImage: "lock").foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 12)
+                                    .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                            }.buttonStyle(.plain)
+                        }
                     }
                     Button {
                         busy = true
@@ -391,6 +411,16 @@ struct NewProfileSheet: View {
             .background(Theme.bg.ignoresSafeArea())
             .navigationTitle(app.t("addProfile")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { dismiss() } } }
+            .sheet(isPresented: $showLangPicker) {
+                NavigationStack {
+                    List(Langs.all.filter { !subs.contains($0.code) }) { l in
+                        Button(l.name) { subs.append(l.code); showLangPicker = false }.foregroundColor(.primary)
+                    }
+                    .navigationTitle(app.t("subLanguage")).navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { showLangPicker = false } } }
+                }
+            }
+            .sheet(isPresented: $showPinFlow) { PinFlowSheet(existing: pin.count == 4 ? pin : nil) { pin = $0 } }
             .sheet(isPresented: $showAvatars) {
                 NavigationStack {
                     ScrollView {
@@ -407,6 +437,67 @@ struct NewProfileSheet: View {
                 }
             }
         }
+    }
+}
+
+/// PIN button flow: (old PIN or account password when changing) -> enter new 4-digit PIN -> confirm.
+struct PinFlowSheet: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    let existing: String?
+    let onSet: (String) -> Void
+    @State private var verified = false
+    @State private var forgot = false
+    @State private var old = ""
+    @State private var password = ""
+    @State private var new = ""
+    @State private var wrong = false
+    @State private var busy = false
+
+    private func digits(_ t: Binding<String>) -> some View {
+        SecureField("••••", text: t).keyboardType(.numberPad).multilineTextAlignment(.center).font(.title.bold())
+            .onChange(of: t.wrappedValue) { v in t.wrappedValue = String(v.filter { $0.isNumber }.prefix(4)) }
+            .padding().background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                if existing != nil && !verified {
+                    if forgot {
+                        Text(app.t("forgotPinDesc")).font(.footnote).foregroundColor(Theme.text.opacity(0.7)).multilineTextAlignment(.center)
+                        SecureField(app.t("password"), text: $password).padding().background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+                        if wrong { Text(app.t("wrongPassword")).font(.footnote).foregroundColor(.red) }
+                        confirmButton(enabled: !password.isEmpty && !busy) {
+                            busy = true
+                            Task { if await app.verifyPassword(password) { verified = true; wrong = false } else { wrong = true }; busy = false }
+                        }
+                    } else {
+                        Text(app.t("enterOldPin")).foregroundColor(Theme.text)
+                        digits($old)
+                        if wrong { Text(app.t("wrongPin")).font(.footnote).foregroundColor(.red) }
+                        confirmButton(enabled: old.count == 4) { if old == existing { verified = true; wrong = false } else { wrong = true; old = "" } }
+                        Button(app.t("forgotPin")) { forgot = true; wrong = false }.font(.footnote)
+                    }
+                } else {
+                    Text(app.t("enterNewPin")).foregroundColor(Theme.text)
+                    digits($new)
+                    confirmButton(enabled: new.count == 4) { onSet(new); dismiss() }
+                }
+                Spacer()
+            }
+            .padding(24).background(Theme.bg.ignoresSafeArea())
+            .navigationTitle(app.t("setPin")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { dismiss() } } }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func confirmButton(enabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(app.t("confirm")).font(.headline).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 13)
+                .background(Color.white.opacity(enabled ? 1 : 0.4), in: Capsule())
+        }.disabled(!enabled)
     }
 }
 

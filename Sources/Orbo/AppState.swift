@@ -133,7 +133,7 @@ final class AppState: ObservableObject {
         if let p = current { lastLang = p.language; AddonClient.cineLang = p.language }
         Task {
             await refreshAddons(); syncCatalogRows(); await flushHistory()
-            if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: p.onlySourced); await Cinesense.saveMaxAge(token: t, age: p.kid ? p.kidMaxAge : nil) }
+            if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: false); await Cinesense.saveMaxAge(token: t, age: p.kid ? p.kidMaxAge : nil) }
         }
     }
     static let maxProfiles = 5
@@ -386,6 +386,16 @@ final class AppState: ObservableObject {
         }
         if rows != p.homeRows { mutateCurrent { $0.homeRows = rows } }
     }
+
+    // MARK: hidden titles & watched
+    func hide(_ m: Meta) { mutateCurrent { p in if !p.hidden.contains(where: { $0.id == m.id }) { p.hidden.insert(Saved(id: m.id, type: m.type, name: m.name, poster: m.poster), at: 0) } }; reloadTick += 1 }
+    func unhide(_ id: String) { mutateCurrent { p in p.hidden.removeAll { $0.id == id } }; reloadTick += 1 }
+    func unhidden(_ metas: [Meta]) -> [Meta] {
+        guard let h = current?.hidden, !h.isEmpty else { return metas }
+        let ids = Set(h.map { $0.id }); return metas.filter { !ids.contains($0.id) }
+    }
+    func isWatched(_ m: Meta) -> Bool { current?.history.contains { $0.imdb == m.imdbID && $0.completed } ?? false }
+    func markWatched(_ m: Meta) { record(meta: m, videoID: m.id, position: 1, duration: 1) }
 
     func isFavorite(_ m: Meta) -> Bool { current?.favorites.contains { $0.id == m.id } ?? false }
 

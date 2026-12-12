@@ -102,7 +102,7 @@ struct DetailView: View {
                     HStack(spacing: 10) {
                         if let y = meta.yearText { Text(y).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
                         if let r = meta.runtime { Text(r).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
-                        if let r = meta.imdbRating { imdbBadge(r) }
+                        if let r = meta.imdbRating, UserDefaults.standard.object(forKey: "rate_imdb") as? Bool ?? true { imdbBadge(r) }
                         ForEach(extraRatings, id: \.0) { r in
                             HStack(spacing: 4) { Text(r.0).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.text.opacity(0.7)); Text(r.1).font(.footnote.weight(.semibold)).foregroundColor(Theme.text) }
                         }
@@ -215,7 +215,7 @@ struct DetailView: View {
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let arr = j["ratings"] as? [[String: Any]] else { return }
         let names = ["tomatoes": "🍅 RT", "tomatoesaudience": "🍿", "metacritic": "MC", "trakt": "Trakt", "letterboxd": "LB", "tmdb": "TMDB"]
         var out: [(String, String)] = []
-        for (k, n) in names.sorted(by: { $0.key < $1.key }) {
+        for (k, n) in names.sorted(by: { $0.key < $1.key }) where wanted.contains(k) {
             guard let r = arr.first(where: { ($0["source"] as? String) == k }) else { continue }
             let v: Double? = (r["value"] as? Double) ?? (r["value"] as? Int).map(Double.init)
             if let v, v > 0 { out.append((n, k == "letterboxd" || k == "tmdb" ? String(format: "%.1f", v) : String(Int(v.rounded())) + (["tomatoes", "tomatoesaudience", "trakt", "metacritic"].contains(k) ? "%" : ""))) }
@@ -300,6 +300,21 @@ struct DetailView: View {
                         AsyncImage(url: URL(string: still ?? "")) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }
                             .frame(width: 134, height: 76).clipShape(RoundedRectangle(cornerRadius: 8))
                             .overlay(Image(systemName: "play.circle").font(.title2).foregroundColor(.white.opacity(0.85)))
+                            .overlay(alignment: .bottom) {
+                                if let hi = app.current?.history.first(where: { $0.videoID == v.id }), !hi.completed, hi.progress > 0.01 {
+                                    GeometryReader { g in
+                                        ZStack(alignment: .leading) {
+                                            Rectangle().fill(Color.black.opacity(0.55))
+                                            Rectangle().fill(Theme.accent).frame(width: g.size.width * hi.progress)
+                                        }
+                                    }.frame(height: 4)
+                                }
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if app.current?.history.contains(where: { $0.videoID == v.id && $0.completed }) == true {
+                                    Image(systemName: "checkmark.circle.fill").font(.callout).foregroundColor(.white).background(Circle().fill(Theme.accent)).padding(5)
+                                }
+                            }
                         VStack(alignment: .leading, spacing: 3) {
                             Text("\(v.episode ?? 0). \(v.title ?? "")").font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(2)
                             if let r = extra?.runtime { Text("\(r) \(app.t("min"))").font(.caption).foregroundColor(Theme.text.opacity(0.55)) }
@@ -497,11 +512,7 @@ struct PersonView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Theme.bg.ignoresSafeArea()
-            AsyncImage(url: photoURL) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
-                .frame(height: 520).clipped().blur(radius: 28).opacity(0.5)
-                .overlay(LinearGradient(colors: [.clear, Theme.bg], startPoint: .center, endPoint: .bottom))
-                .ignoresSafeArea()
+            Color.black.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .bottom, spacing: 16) {

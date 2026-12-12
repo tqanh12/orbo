@@ -200,19 +200,21 @@ enum AddonClient {
                         it.headers = s.headers; it.filename = s.filename; it.videoHash = s.videoHash; it.videoSize = s.videoSize
                         it.subs = (s.subtitles ?? []).compactMap { $0.value }.compactMap { x in
                             guard let u = x.url, let l = x.lang else { return nil }
-                            return SubItem(id: x.id ?? u, url: u, lang: l, addon: a.name)
+                            var si = SubItem(id: x.id ?? u, url: u, lang: l, addon: a.name); si.headers = s.headers; return si
                         }
                         let vkey = fileKey(streamFile(s))
                         var extra: [SubItem] = rawSubs.compactMap { x in
                             guard let u = x.url else { return nil }
                             let f = subFile(x)
-                            var si = SubItem(id: f.isEmpty ? u : f, url: u, lang: "und", addon: a.name)
+                            var si = SubItem(id: f.isEmpty ? u : f, url: u, lang: "und", addon: a.name); si.headers = x.headers
                             si.stream = true
                             let k = fileKey(f)
                             si.matched = !vkey.isEmpty && !k.isEmpty && (k == vkey || k.hasPrefix(vkey) || vkey.hasPrefix(k))
                             return si
                         }
                         extra.sort { $0.matched && !$1.matched }
+                        // the addon often lists the same file again inside the stream (with a release name as "language"): keep one
+                        if !extra.isEmpty { it.subs = it.subs.filter { $0.lang.count <= 8 && !$0.lang.contains { !$0.isLetter && $0 != "-" && $0 != "_" } } }
                         it.subs += extra
                         return it
                     }

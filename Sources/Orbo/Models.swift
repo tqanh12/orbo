@@ -165,6 +165,7 @@ struct SubItem: Identifiable, Hashable {
     var lang: String
     var addon: String
     var matched = false  // external sub whose file name equals the playing stream's file name
+    var headers: [String: String]? = nil
     var stream = false   // delivered by the stream addon itself -> shown as "Unknown", always first
 }
 
@@ -246,7 +247,8 @@ struct Profile: Codable, Identifiable, Hashable {
     var pin: String?
     var showTypeSuffix = false
     var onlyReleased = true
-    var onlySourced = false
+    var onlySourced = false   // legacy, feature removed
+    var hidden: [Saved] = []
     var heroKeys: [String] = []
     var ratings: [String: Int] = [:]
     var libSort = "added"
@@ -261,7 +263,7 @@ struct Profile: Codable, Identifiable, Hashable {
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
         case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
-        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, preferLooseSubs
+        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, preferLooseSubs, hidden
     }
 
     init(from d: Decoder) throws {
@@ -298,6 +300,7 @@ struct Profile: Codable, Identifiable, Hashable {
         onlyPreferredSubs = (try? c.decode(Bool.self, forKey: .onlyPreferredSubs)) ?? false
         continuePortrait = (try? c.decode(Bool.self, forKey: .continuePortrait)) ?? true
         autoSubs = (try? c.decode(Bool.self, forKey: .autoSubs)) ?? true
+        hidden = (try? c.decode([Saved].self, forKey: .hidden)) ?? []
         preferLooseSubs = (try? c.decode(Bool.self, forKey: .preferLooseSubs)) ?? true
         linkedServices = (try? c.decode([String].self, forKey: .linkedServices)) ?? []
         searchRows = (try? c.decode([HomeRow].self, forKey: .searchRows)) ?? []
