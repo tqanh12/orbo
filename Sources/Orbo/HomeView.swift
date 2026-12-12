@@ -183,6 +183,7 @@ struct HomeTopBar: View {
 }
 
 struct HomeView: View {
+    @Namespace private var zoomNS
     @EnvironmentObject var app: AppState
     @StateObject private var scroll = ScrollState()
     @State private var filter: String?
@@ -228,7 +229,8 @@ struct HomeView: View {
                         .zIndex(10)
                 }
             }
-            .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
+            .environment(\.zoomNS, zoomNS)
+            .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.id, zoomNS) }
             .toolbar(.hidden, for: .navigationBar)
             .task { await UpdateCheck.refresh() }
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }

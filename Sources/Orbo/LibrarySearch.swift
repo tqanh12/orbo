@@ -2,6 +2,7 @@ import SwiftUI
 
 /// "My List" only – like Nuvio: sort + type filter, downloads behind an icon.
 struct LibraryView: View {
+    @Namespace private var zoomNS
     @EnvironmentObject var app: AppState
     @State private var typeFilter = "all"
     @State private var showDownloads = false
@@ -49,7 +50,8 @@ struct LibraryView: View {
             }
             .background(Theme.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
+            .environment(\.zoomNS, zoomNS)
+            .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.id, zoomNS) }
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }
         }
     }
@@ -70,6 +72,7 @@ enum SearchFolder: String, Hashable { case movies, series, hidden }
 /// Search like Nuvio / Stremio: type "folders" (Movies, Series) that open the results in the addon's own order;
 /// streams-only addons (Google Drive …) sit behind a small underlined link.
 struct SearchView: View {
+    @Namespace private var zoomNS
     @EnvironmentObject var app: AppState
     @State private var q = ""
     @State private var series: [Meta] = []
@@ -115,7 +118,8 @@ struct SearchView: View {
             }
             .background(Theme.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
+            .environment(\.zoomNS, zoomNS)
+            .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.id, zoomNS) }
             .navigationDestination(for: SearchFolder.self) { f in
                 SearchResultsList(title: f == .movies ? app.t("films") : f == .series ? app.t("series") : app.t("searchHiddenAddons"),
                                   items: f == .movies ? movies : f == .series ? series : hidden)
