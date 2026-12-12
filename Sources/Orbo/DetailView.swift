@@ -69,7 +69,7 @@ struct DetailView: View {
             Text("IMDb").font(.system(size: 11, weight: .black)).foregroundColor(.black)
                 .padding(.horizontal, 5).padding(.vertical, 2).background(Color(hex: 0xF5C518), in: RoundedRectangle(cornerRadius: 4))
             Text(r).font(.footnote.weight(.semibold)).foregroundColor(Theme.text)
-        }
+        }.lineLimit(1).fixedSize()
     }
 
     private var ratingIcon: String {
@@ -99,12 +99,12 @@ struct DetailView: View {
                         }.padding(.horizontal, 16).padding(.bottom, 8)
                     }
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 10) {
+                    MetaFlow(spacing: 10, lineSpacing: 6) {
                         if let y = meta.yearText { Text(y).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
                         if let r = meta.runtime { Text(r).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
                         if let r = meta.imdbRating, UserDefaults.standard.object(forKey: "rate_imdb") as? Bool ?? true { imdbBadge(r) }
                         ForEach(extraRatings, id: \.0) { r in
-                            HStack(spacing: 4) { Text(r.0).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.text.opacity(0.7)); Text(r.1).font(.footnote.weight(.semibold)).foregroundColor(Theme.text) }
+                            HStack(spacing: 4) { Text(r.0).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.text.opacity(0.7)); Text(r.1).font(.footnote.weight(.semibold)).foregroundColor(Theme.text) }.lineLimit(1).fixedSize()
                         }
                     }
                     if let g = ((meta.fromCinesense ? meta.genres : nil) ?? (info?.genres.isEmpty == false ? info?.genres : nil) ?? meta.genres), !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
@@ -597,5 +597,31 @@ struct PersonView: View {
             }
             loading = false
         }
+    }
+}
+
+
+/// Wraps its children onto new lines instead of squeezing them (year, runtime and rating badges never break inside).
+struct MetaFlow: Layout {
+    var spacing: CGFloat = 8
+    var lineSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(proposal.width ?? .infinity, subviews).size
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let r = arrange(bounds.width, subviews)
+        for (i, p) in r.points.enumerated() { subviews[i].place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y), proposal: .unspecified) }
+    }
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> (size: CGSize, points: [CGPoint]) {
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, maxW: CGFloat = 0
+        var pts: [CGPoint] = []
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0, x + s.width > width { x = 0; y += rowH + lineSpacing; rowH = 0 }
+            pts.append(CGPoint(x: x, y: y))
+            x += s.width + spacing; rowH = max(rowH, s.height); maxW = max(maxW, x - spacing)
+        }
+        return (CGSize(width: maxW, height: y + rowH), pts)
     }
 }
