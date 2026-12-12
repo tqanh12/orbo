@@ -66,8 +66,10 @@ struct ProfileBackdrop: View {
                     LinearGradient(colors: [Color.black.opacity(0.45), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.18))
                     if showTitle {
                         TimelineView(.periodic(from: t0, by: 0.5)) { tl in
-                            let idx = Int(max(0, tl.date.timeIntervalSince(t0) + fade) / period) % max(1, slides.count)
-                            titleBlock(slides[idx], height: g.size.height).id(slides[idx].id).transition(.opacity)
+                            // the logo changes only once the new picture has fully faded in
+                            let idx = Int(max(0, tl.date.timeIntervalSince(t0) - fade) / period) % max(1, slides.count)
+                            ZStack { titleBlock(slides[idx], height: g.size.height).id(slides[idx].id).transition(.opacity) }
+                                .animation(.easeInOut(duration: 0.6), value: idx)
                         }
                     }
                 }
