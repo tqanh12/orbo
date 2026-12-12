@@ -17,6 +17,7 @@ private struct RawCat: Decodable {
     var extraRequired: [String]?
 }
 private struct RawManifest: Decodable {
+    var logo: String?
     var id: String
     var name: String?
     var description: String?
@@ -83,7 +84,7 @@ enum AddonClient {
                               requiresExtra: reqOther)
         }
         let res = (m.resources ?? []).compactMap { $0.value?.name }
-        return Addon(id: m.id, name: m.name ?? m.id, base: base, catalogs: cats, provides: res, builtin: builtin, disabled: nil, about: m.description)
+        return Addon(id: m.id, name: m.name ?? m.id, base: base, catalogs: cats, provides: res, builtin: builtin, disabled: nil, about: m.description, logo: m.logo)
     }
 
     /// Language the Cinesense addon should answer in (also keeps stale CDN/cache entries of another language apart).

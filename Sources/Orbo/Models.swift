@@ -129,6 +129,7 @@ struct Addon: Codable, Identifiable, Hashable {
     var builtin: Bool = false
     var disabled: Bool? = nil
     var about: String? = nil
+    var logo: String? = nil
 
     func has(_ r: String) -> Bool { provides.contains(r) }
 

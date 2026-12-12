@@ -531,20 +531,21 @@ struct AddonsView: View {
             }
             Section(footer: Text(app.t("addonOrderNote"))) {
                 ForEach(prof?.addons ?? []) { a in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(a.name).font(.headline)
-                            Spacer()
-                            if let u = configURL(a) { Link(destination: u) { Image(systemName: "gearshape.fill").foregroundColor(Theme.light) } }
+                    HStack(alignment: .top, spacing: 12) {
+                        AddonLogo(addon: a)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(a.name).font(.headline).lineLimit(2)
+                            let desc = (a.about?.isEmpty == false ? a.about! : a.provides.joined(separator: ", "))
+                            Text(desc).font(.caption).foregroundColor(Theme.text.opacity(0.7)).lineLimit(4)
+                            Text(a.provides.joined(separator: " · ")).font(.system(size: 10)).foregroundColor(Theme.text.opacity(0.4))
+                        }
+                        Spacer(minLength: 4)
+                        VStack(spacing: 12) {
                             Toggle("", isOn: Binding(get: { a.disabled != true }, set: { on in
                                 app.edit(profileID) { p in if let i = p.addons.firstIndex(where: { $0.id == a.id }) { p.addons[i].disabled = on ? nil : true } }
                             })).labelsHidden()
+                            if let u = configURL(a) { Link(destination: u) { Image(systemName: "gearshape.fill").foregroundColor(Theme.light) } }
                         }
-                        let desc = (a.about?.isEmpty == false ? a.about! : a.provides.joined(separator: ", "))
-                        Text(desc).font(.caption).foregroundColor(Theme.text.opacity(0.75)).lineLimit(5)
-                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Theme.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
-                        Text(a.provides.joined(separator: " · ")).font(.system(size: 10)).foregroundColor(Theme.text.opacity(0.4))
                     }
                     .padding(.vertical, 4)
                     .swipeActions {
@@ -694,5 +695,25 @@ struct TrackingView: View {
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
+    }
+}
+
+
+struct AddonLogo: View {
+    let addon: Addon
+    var body: some View {
+        Group {
+            if let l = addon.logo, let u = URL(string: l) {
+                AsyncImage(url: u) { ph in
+                    if let i = ph.image { i.resizable().scaledToFit().padding(6) } else { fallback }
+                }
+            } else { fallback }
+        }
+        .frame(width: 54, height: 54)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+    private var fallback: some View {
+        Text(String(addon.name.prefix(1)).uppercased()).font(.title2.bold()).foregroundColor(Theme.light)
     }
 }
