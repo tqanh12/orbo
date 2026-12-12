@@ -86,6 +86,7 @@ extension Strings {
         "specials": ["en": "Specials", "vi": "Đặc biệt", "de": "Specials"],
         "searchHiddenAddons": ["en": "Search in hidden addons", "vi": "Tìm kiếm trong add on ẩn", "de": "Suche in versteckten Addons"],
         "resultsCount": ["en": "%d results", "vi": "%d kết quả", "de": "%d Ergebnisse"],
+        "chooseProfile": ["en": "Choose profile", "vi": "Chọn hồ sơ", "de": "Profil wählen"],
         "dlPaused": ["en": "Paused", "vi": "Đã tạm dừng", "de": "Pausiert"],
         "dlCancel": ["en": "Cancel download", "vi": "Hủy tải xuống", "de": "Download abbrechen"],
         "dlCancelTitle": ["en": "Cancel this download?", "vi": "Hủy bản đang tải?", "de": "Download abbrechen?"],

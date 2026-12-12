@@ -86,41 +86,32 @@ struct GateView: View {
     @State private var pinTarget: Profile?
 
     var body: some View {
+        GeometryReader { geo in
+        let wide = geo.size.width > 700
         ZStack(alignment: .bottom) {
-            PosterWall()
+            ProfileBackdrop(showTitle: app.email != nil)
             if app.email == nil {
                 LoginCard().padding(.bottom, 60)
             } else {
-                VStack(spacing: 18) {
-                    Text(app.t("whoIsWatching")).font(.headline).foregroundColor(Theme.text)
-                    let row = HStack(spacing: 22) {
-                            ForEach(app.profiles) { p in
-                                Button {
-                                    if editing { editTarget = p } else if p.pin != nil { pinTarget = p } else { app.select(p.id) }
-                                } label: { avatar(p) }
-                            }
-                            if app.profiles.count < AppState.maxProfiles { Button { showCreate = true } label: {
-                                VStack {
-                                    Circle().strokeBorder(Theme.light, lineWidth: 2).frame(width: 66, height: 66)
-                                        .overlay(Image(systemName: "plus").foregroundColor(Theme.light))
-                                    Text(app.t("addProfile")).font(.caption).foregroundColor(Theme.text)
-                                }
-                            } }
+                VStack(spacing: 16) {
+                    Text(app.t("chooseProfile")).font(.headline).foregroundColor(Theme.light)
+                    let tile: CGFloat = wide ? 104 : min(112, (geo.size.width - 40 - 36) / 3)
+                    let items = tiles()
+                    if wide {
+                        HStack(alignment: .top, spacing: 22) { ForEach(items.indices, id: \.self) { items[$0].view(tile) } }
+                    } else {
+                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile), spacing: 18, alignment: .top), count: 3), spacing: 18) {
+                            ForEach(items.indices, id: \.self) { items[$0].view(tile) }
+                        }
                     }
-                    ViewThatFits(in: .horizontal) {
-                        row.padding(.horizontal, 8)
-                        ScrollView(.horizontal, showsIndicators: false) { row.padding(.horizontal, 24) }
-                    }
-                    HStack(spacing: 24) {
-                        Button(editing ? app.t("done") : app.t("edit")) { editing.toggle() }
-                        Button(app.t("signOut")) { Task { await app.signOut() } }
-                    }.font(.footnote).foregroundColor(Theme.light)
+                    Button(app.t("signOut")) { Task { await app.signOut() } }.font(.footnote).foregroundColor(.white.opacity(0.6))
                 }
-                .padding(.vertical, 20).padding(.horizontal, 20)
-                .background(.ultraThinMaterial).cornerRadius(18)
-                .frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.bottom, 36)
+                .padding(.horizontal, 20).padding(.bottom, 24)
             }
         }
+        .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .ignoresSafeArea()
         .sheet(isPresented: $showCreate) { NewProfileSheet() }
         .sheet(item: $pinTarget) { p in PinGate(profile: p) { pinTarget = nil; app.select(p.id) } }
         .sheet(item: $editTarget) { p in
@@ -128,15 +119,44 @@ struct GateView: View {
         }
     }
 
-    private func avatar(_ p: Profile) -> some View {
-        VStack {
-            MascotView(index: p.avatar, size: 70)
-                .overlay(alignment: .bottomTrailing) {
-                    if editing { Image(systemName: "pencil.circle.fill").foregroundColor(.white) }
-                    else if p.pin != nil { Image(systemName: "lock.fill").font(.caption2).padding(4).background(Circle().fill(Theme.bg)).foregroundColor(.white) }
-                }
-            Text(p.name).font(.caption).foregroundColor(Theme.text)
+    private struct Tile { let view: (CGFloat) -> AnyView }
+
+    /// Profiles, then "add" (while under the limit), then "edit": at most 6 tiles = 3 + 3 on iPhone.
+    private func tiles() -> [Tile] {
+        var out: [Tile] = app.profiles.map { p in
+            Tile { size in AnyView(
+                Button {
+                    if editing { editTarget = p } else if p.pin != nil { pinTarget = p } else { app.select(p.id) }
+                } label: {
+                    VStack(spacing: 6) {
+                        MascotTile(index: p.avatar, size: size)
+                            .overlay(alignment: .bottomTrailing) {
+                                if editing { Image(systemName: "pencil.circle.fill").foregroundColor(.white).padding(6) }
+                                else if p.pin != nil { Image(systemName: "lock.fill").font(.caption2).padding(5).background(Circle().fill(Theme.bg)).foregroundColor(.white).padding(4) }
+                            }
+                        Text(p.name).font(.footnote).foregroundColor(.white).lineLimit(1)
+                    }.frame(width: size)
+                }.buttonStyle(.plain)) }
         }
+        if app.profiles.count < AppState.maxProfiles {
+            out.append(Tile { size in AnyView(
+                Button { showCreate = true } label: {
+                    VStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).fill(Color.white.opacity(0.12)).frame(width: size, height: size)
+                            .overlay(Image(systemName: "plus").font(.system(size: size * 0.32, weight: .semibold)).foregroundColor(.white))
+                        Text(app.t("addProfile")).font(.footnote).foregroundColor(.white).lineLimit(1)
+                    }.frame(width: size)
+                }.buttonStyle(.plain)) })
+        }
+        out.append(Tile { size in AnyView(
+            Button { editing.toggle() } label: {
+                VStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).fill(Color(hex: 0x3A3A66)).frame(width: size, height: size)
+                        .overlay(Image(systemName: editing ? "checkmark" : "pencil").font(.system(size: size * 0.32, weight: .semibold)).foregroundColor(.white))
+                    Text(editing ? app.t("done") : app.t("edit")).font(.footnote).foregroundColor(.white).lineLimit(1)
+                }.frame(width: size)
+            }.buttonStyle(.plain)) })
+        return out
     }
 }
 
