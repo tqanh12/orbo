@@ -78,18 +78,22 @@ extension View {
 struct PosterCard: View {
     @EnvironmentObject var app: AppState
     @Environment(\.zoomNS) private var zns
+    @AppStorage("showTitles") private var showTitles = false
     let meta: Meta
     var width: CGFloat? = nil
     var body: some View {
         let w = width ?? 100 * (app.current?.posterScale ?? 1.2)
-        AsyncImage(url: URL(string: meta.poster ?? "")) { img in
-            img.resizable().scaledToFill()
-        } placeholder: {
-            ZStack { Theme.surface; Text(meta.name).font(.caption2).foregroundColor(Theme.text).padding(4) }
+        VStack(alignment: .leading, spacing: 5) {
+            AsyncImage(url: URL(string: meta.poster ?? "")) { img in
+                img.resizable().scaledToFill()
+            } placeholder: {
+                ZStack { Theme.surface; Text(meta.name).font(.caption2).foregroundColor(Theme.text).padding(4) }
+            }
+            .frame(width: w, height: w * 1.5)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .zoomSource(meta.id, zns)
+            if showTitles { Text(meta.name).font(.caption).foregroundColor(Theme.text.opacity(0.85)).lineLimit(1).frame(width: w, alignment: .leading) }
         }
-        .frame(width: w, height: w * 1.5)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .zoomSource(meta.id, zns)
     }
 }
 

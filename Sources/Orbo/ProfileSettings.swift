@@ -494,6 +494,7 @@ struct HomeRowsView: View {
                 Toggle(isOn: Binding(get: { prof?.onlySourced ?? false }, set: { v in app.edit(profileID) { $0.onlySourced = v }; syncFlags() })) {
                     VStack(alignment: .leading) { Text(app.t("onlySourced")); Text(app.t("onlySourcedDesc")).font(.caption).foregroundColor(.secondary) }
                 }
+                Toggle(app.t("showTitles"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "showTitles") }, set: { UserDefaults.standard.set($0, forKey: "showTitles") }))
                 Toggle(app.t("showType"), isOn: Binding(get: { prof?.showTypeSuffix ?? false }, set: { v in app.edit(profileID) { $0.showTypeSuffix = v } }))
             }
             Section { ForEach(rows) { r in

@@ -150,6 +150,7 @@ extension Strings {
         "playNow": ["en": "Play now", "vi": "Phát ngay", "de": "Jetzt"],
         "subPickHint": ["en": "Tap in order: 1 is tried first. Only these languages are listed in the player.", "vi": "Bấm theo thứ tự: số 1 được ưu tiên trước. Player chỉ hiện các ngôn ngữ này.", "de": "In Reihenfolge antippen: 1 zuerst. Der Player zeigt nur diese Sprachen."],
         "digits": ["en": "digits", "vi": "chữ số", "de": "Ziffern"],
+        "showTitles": ["en": "Show title under posters", "vi": "Hiện tên phim dưới poster", "de": "Titel unter Postern anzeigen"],
         "unknown": ["en": "External subtitles", "vi": "Phụ đề rời", "de": "Externe Untertitel"],
         "openingStream": ["en": "Opening stream…", "vi": "Đang mở luồng phát…", "de": "Stream wird geöffnet…"],
     ]
