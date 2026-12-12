@@ -92,7 +92,14 @@ struct GateView: View {
             if app.email == nil { PosterWall() } else { ProfileBackdrop(showTitle: true) }
             if app.email == nil {
                 // fixed in the middle of the screen: the keyboard never covers it and the background never re-lays out
-                LoginCard().frame(maxWidth: 420).padding(.horizontal, 24)
+                ScrollView {
+                    LoginCard().frame(maxWidth: 420).padding(.horizontal, 24)
+                        .frame(minHeight: geo.size.height)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .scrollBounceBehavior(.basedOnSize)
+                .contentShape(Rectangle())
+                .onTapGesture { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
             } else {
                 VStack(spacing: 16) {
                     Text(app.t("chooseProfile")).font(.headline).foregroundColor(Theme.light)
@@ -184,6 +191,7 @@ struct LoginCard: View {
         VStack(spacing: 12) {
             Text("ORBO").font(.system(size: 34, weight: .ultraLight)).tracking(6).foregroundColor(Theme.text)
             TextField(app.t("email"), text: $email)
+                .submitLabel(.done)
                 .textInputAutocapitalization(.never).keyboardType(.emailAddress).autocorrectionDisabled().textContentType(.emailAddress)
                 .padding().background(Color.white.opacity(0.1)).cornerRadius(10)
             if mode != .forgot {
@@ -226,6 +234,7 @@ struct LoginCard: View {
         }
         .frame(maxWidth: 380).padding(24)
         .background(.ultraThinMaterial).cornerRadius(18).padding(.horizontal, 20)
+        .onSubmit { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
     }
 
     private var title: String {
