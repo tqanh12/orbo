@@ -38,6 +38,10 @@ struct ProfileSettingsView: View {
     @State private var notifStatus = ""
     @State private var pinMode: PinMode?
     @State private var showAvatars = false
+    @State private var mdbKey = UserDefaults.standard.string(forKey: "mdblistKey") ?? ""
+    @State private var mdbChecking = false
+    @State private var mdbCheckTask: Task<Void, Never>?
+    @State private var mdbValidKey = UserDefaults.standard.string(forKey: "mdblistValidKey") ?? ""
     enum PinMode: Identifiable { case set, remove; var id: Int { self == .set ? 0 : 1 } }
 
     private var p: Profile? { app.profiles.first { $0.id == profileID } }
@@ -215,15 +219,58 @@ struct ProfileSettingsView: View {
             ratingToggle("imdb", "IMDb", defaultOn: true)
         }
         Section(header: Text(app.t("ratingsKeyHeader")), footer: Text(app.t("moreRatingsDesc"))) {
-            ratingToggle("tomatoes", "Rotten Tomatoes (critics)")
-            ratingToggle("tomatoesaudience", "Rotten Tomatoes (audience)")
-            ratingToggle("metacritic", "Metacritic")
-            ratingToggle("trakt", "Trakt")
-            ratingToggle("letterboxd", "Letterboxd")
-            ratingToggle("tmdb", "TMDB")
-            SecureField("MDBList API key", text: Binding(get: { UserDefaults.standard.string(forKey: "mdblistKey") ?? "" }, set: { UserDefaults.standard.set($0, forKey: "mdblistKey") }))
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            HStack {
+                SecureField("MDBList API key", text: $mdbKey)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                if mdbChecking { ProgressView() }
+                else if mdbKeyValid { Image(systemName: "checkmark.circle.fill").foregroundColor(.green) }
+                else if !mdbKey.isEmpty { Image(systemName: "xmark.circle.fill").foregroundColor(.red) }
+            }
+            .onChange(of: mdbKey) { v in
+                UserDefaults.standard.set(v, forKey: "mdblistKey")
+                mdbCheckTask?.cancel()
+                let k = v.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !k.isEmpty else { mdbChecking = false; return }
+                if k == mdbValidKey { return }
+                mdbChecking = true
+                mdbCheckTask = Task {
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    if Task.isCancelled { return }
+                    let ok = await ProfileSettingsView.checkMDBKey(k)
+                    if Task.isCancelled { return }
+                    mdbChecking = false
+                    if ok { mdbValidKey = k; UserDefaults.standard.set(k, forKey: "mdblistValidKey") }
+                }
+            }
+            .task {
+                let k = mdbKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !k.isEmpty, k != mdbValidKey else { return }
+                mdbChecking = true
+                let ok = await ProfileSettingsView.checkMDBKey(k)
+                mdbChecking = false
+                if ok { mdbValidKey = k; UserDefaults.standard.set(k, forKey: "mdblistValidKey") }
+            }
+            Group {
+                ratingToggle("tomatoes", "Rotten Tomatoes (critics)")
+                ratingToggle("tomatoesaudience", "Rotten Tomatoes (audience)")
+                ratingToggle("metacritic", "Metacritic")
+                ratingToggle("trakt", "Trakt")
+                ratingToggle("letterboxd", "Letterboxd")
+                ratingToggle("tmdb", "TMDB")
+            }.disabled(!mdbKeyValid).opacity(mdbKeyValid ? 1 : 0.4)
         }
+    }
+
+    private var mdbKeyValid: Bool {
+        let k = mdbKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !k.isEmpty && k == mdbValidKey
+    }
+
+    static func checkMDBKey(_ key: String) async -> Bool {
+        let enc = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
+        guard let d = try? await Net.data("https://api.mdblist.com/imdb/movie/tt0111161?apikey=\(enc)", timeout: 15, fresh: true),
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return false }
+        return j["error"] == nil && j["ratings"] != nil
     }
 
     private func ratingToggle(_ key: String, _ title: String, defaultOn: Bool = false) -> some View {
