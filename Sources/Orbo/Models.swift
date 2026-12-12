@@ -254,13 +254,14 @@ struct Profile: Codable, Identifiable, Hashable {
     var onlyPreferredSubs = false
     var continuePortrait = true
     var autoSubs = true
+    var preferLooseSubs = true
     var searchRows: [HomeRow] = []
     var linkedServices: [String] = []
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
         case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
-        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices
+        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, preferLooseSubs
     }
 
     init(from d: Decoder) throws {
@@ -297,6 +298,7 @@ struct Profile: Codable, Identifiable, Hashable {
         onlyPreferredSubs = (try? c.decode(Bool.self, forKey: .onlyPreferredSubs)) ?? false
         continuePortrait = (try? c.decode(Bool.self, forKey: .continuePortrait)) ?? true
         autoSubs = (try? c.decode(Bool.self, forKey: .autoSubs)) ?? true
+        preferLooseSubs = (try? c.decode(Bool.self, forKey: .preferLooseSubs)) ?? true
         linkedServices = (try? c.decode([String].self, forKey: .linkedServices)) ?? []
         searchRows = (try? c.decode([HomeRow].self, forKey: .searchRows)) ?? []
         let ver = (try? c.decode(Int.self, forKey: .homeRowsV)) ?? 1

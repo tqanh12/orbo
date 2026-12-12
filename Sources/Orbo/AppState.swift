@@ -120,10 +120,13 @@ final class AppState: ObservableObject {
         Task { try? await b.remove(id) }
     }
 
-    func createProfile(name: String, language: String, kid: Bool = false, kidMaxAge: Int = 12) async {
+    func createProfile(name: String, language: String, kid: Bool = false, kidMaxAge: Int = 12, avatar: Int? = nil, pin: String? = nil, subs: [String]? = nil) async {
         guard profiles.count < Self.maxProfiles else { return }
         var p = Profile(name: name, language: language)
         p.kid = kid; p.kidMaxAge = kidMaxAge
+        if let avatar { p.avatar = avatar }
+        if let pin, pin.count == 4 { p.pin = pin }
+        if let subs, !subs.isEmpty { p.preferredSubs = subs; p.primarySub = subs[0]; p.secondarySub = subs.count > 1 ? subs[1] : nil; p.onlyPreferredSubs = true }
         await link(&p)
         if p.kid, let t = p.cinesenseToken { await Cinesense.saveMaxAge(token: t, age: p.kidMaxAge) }
         update(p)

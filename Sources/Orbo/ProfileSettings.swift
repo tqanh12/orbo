@@ -91,7 +91,7 @@ struct ProfileSettingsView: View {
                 NavigationLink { AddonsView(profileID: profileID) } label: {
                     SettingsRow(icon: "safari.fill", title: app.t("contentDiscovery"), subtitle: app.t("contentSub"))
                 }
-                NavigationLink { Form { subtitlesSection(prof); streamSection(prof) }.navigationTitle(app.t("playback")) } label: {
+                NavigationLink { Form { subtitlesSection(prof); playerExtraSection; streamSection(prof) }.navigationTitle(app.t("playback")) } label: {
                     SettingsRow(icon: "play.fill", title: app.t("playback"), subtitle: app.t("playbackSub"))
                 }
             }
@@ -178,19 +178,21 @@ struct ProfileSettingsView: View {
 
     @ViewBuilder private func subtitlesSection(_ prof: Profile) -> some View {
         Section(app.t("subPriority")) {
-            ForEach(Array(prof.subPriority.enumerated()), id: \.element) { i, c in
-                HStack { Text("\(i + 1)").foregroundColor(.secondary).frame(width: 22); Text(c == "unknown" ? app.t("unknownStream") : Langs.name(c)) }
+            ForEach(Array(prof.subPriority.filter { $0 != "unknown" }.enumerated()), id: \.element) { i, c in
+                HStack { Text("\(i + 1)").foregroundColor(.secondary).frame(width: 22); Text(Langs.name(c)) }
             }
             .onMove { from, to in app.edit(profileID) { var l = $0.subPriority; l.move(fromOffsets: from, toOffset: to); $0.preferredSubs = l } }
             .onDelete { idx in app.edit(profileID) { var l = $0.subPriority; l.remove(atOffsets: idx); $0.preferredSubs = l } }
             Menu(app.t("addLanguage")) {
-                if !prof.subPriority.contains("unknown") { Button(app.t("unknownStream")) { app.edit(profileID) { $0.preferredSubs = $0.subPriority + ["unknown"] } } }
                 ForEach(Langs.all.filter { l in !prof.subPriority.contains(l.code) }) { l in
                     Button(l.name) { app.edit(profileID) { $0.preferredSubs = $0.subPriority + [l.code] } }
                 }
             }
         }.environment(\.editMode, .constant(.active))
         Section(app.t("subtitles")) {
+            Toggle(isOn: bind({ $0.preferLooseSubs }, { $0.preferLooseSubs = $1 }, fallback: true)) {
+                VStack(alignment: .leading) { Text(app.t("preferLoose")); Text(app.t("preferLooseDesc")).font(.caption).foregroundColor(.secondary) }
+            }
             Toggle(isOn: bind({ $0.autoSubs }, { $0.autoSubs = $1 }, fallback: true)) {
                 VStack(alignment: .leading) { Text(app.t("autoSubs")); Text(app.t("autoSubsDesc")).font(.caption).foregroundColor(.secondary) }
             }
@@ -198,6 +200,22 @@ struct ProfileSettingsView: View {
                 VStack(alignment: .leading) { Text(app.t("onlyPreferredSubs")); Text(app.t("onlyPreferredSubsDesc")).font(.caption).foregroundColor(.secondary) }
             }
         }
+    }
+
+    @ViewBuilder private var playerExtraSection: some View {
+        Section(app.t("playback")) {
+            Toggle(app.t("autoNext"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "autoNext") }, set: { UserDefaults.standard.set($0, forKey: "autoNext") }))
+            Toggle(app.t("autoSkipIntro"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "autoSkipIntro") }, set: { UserDefaults.standard.set($0, forKey: "autoSkipIntro") }))
+            Picker(app.t("audioLang"), selection: Binding(get: { UserDefaults.standard.string(forKey: "audioLang") ?? "original" }, set: { UserDefaults.standard.set($0, forKey: "audioLang") })) {
+                Text(app.t("audioOriginal")).tag("original")
+                ForEach(Langs.all) { Text($0.name).tag($0.code) }
+            }
+        } footer: { Text(app.t("audioLangDesc")) }
+        Section(app.t("moreRatings")) {
+            Toggle(app.t("moreRatings"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "moreRatings") }, set: { UserDefaults.standard.set($0, forKey: "moreRatings") }))
+            SecureField("MDBList API key", text: Binding(get: { UserDefaults.standard.string(forKey: "mdblistKey") ?? "" }, set: { UserDefaults.standard.set($0, forKey: "mdblistKey") }))
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+        } footer: { Text(app.t("moreRatingsDesc")) }
     }
 
     @ViewBuilder private func streamSection(_ prof: Profile) -> some View {

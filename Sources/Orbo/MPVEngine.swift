@@ -141,7 +141,7 @@ final class MPVHostView: UIView {
         for i in 0..<n where prop("track-list/\(i)/type") == "audio" {
             let id = prop("track-list/\(i)/id") ?? "\(i)"
             let parts = [prop("track-list/\(i)/lang")?.uppercased(), prop("track-list/\(i)/title"), prop("track-list/\(i)/codec")].compactMap { $0 }.filter { !$0.isEmpty }
-            out.append(AudioTrack(id: id, title: parts.isEmpty ? "Track \(id)" : parts.joined(separator: " · "), selected: prop("track-list/\(i)/selected") == "yes"))
+            out.append(AudioTrack(id: id, title: parts.isEmpty ? "Track \(id)" : parts.joined(separator: " · "), selected: prop("track-list/\(i)/selected") == "yes", lang: prop("track-list/\(i)/lang") ?? ""))
         }
         return out
     }
