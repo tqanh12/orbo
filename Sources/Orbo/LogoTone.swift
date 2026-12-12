@@ -5,9 +5,15 @@ enum LogoTone {
     private static var cache: [String: Bool] = [:]
     private static let lock = NSLock()
 
+    static func cached(_ url: String) -> Bool? { lock.lock(); defer { lock.unlock() }; return cache[url] }
+
+    /// Runs detached from the caller, so a view that is rebuilt (and cancels its task) can't keep the measurement from finishing.
     static func isDark(_ url: String) async -> Bool {
-        lock.lock(); let hit = cache[url]; lock.unlock()
-        if let hit { return hit }
+        await Task.detached { await measure(url) }.value
+    }
+
+    private static func measure(_ url: String) async -> Bool {
+        if let hit = cached(url) { return hit }
         guard let u = URL(string: url), let (d, _) = try? await URLSession.shared.data(from: u), let img = UIImage(data: d)?.cgImage else { return false }
         let n = 32
         var px = [UInt8](repeating: 0, count: n * n * 4)

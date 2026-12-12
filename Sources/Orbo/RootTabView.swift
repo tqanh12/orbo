@@ -125,8 +125,8 @@ struct LogoView: View {
         Group {
             if let u = url {
                 AsyncImage(url: URL(string: u)) { phase in
-                    if let img = phase.image, toneURL == u {
-                        Group { if logoDark { img.renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { img.resizable().scaledToFit() } }
+                    if let img = phase.image, toneURL == u || LogoTone.cached(u) != nil {
+                        Group { if LogoTone.cached(u) ?? logoDark { img.renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { img.resizable().scaledToFit() } }
                             .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading)
                             .shadow(color: .black.opacity(0.45), radius: 4)
                     }
@@ -138,7 +138,12 @@ struct LogoView: View {
             else { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
         }
         .task(id: url ?? "") {
-            if let u = url { let d = await LogoTone.isDark(u); logoDark = d; toneURL = u } else { logoDark = false; toneURL = nil }
+            guard let u = url else { logoDark = false; toneURL = nil; return }
+            if let c = LogoTone.cached(u) { logoDark = c; toneURL = u; return }
+            // never leave the logo blank: after 2.5 s show it as it is
+            Task { try? await Task.sleep(nanoseconds: 2_500_000_000); if toneURL != u { toneURL = u } }
+            let d = await LogoTone.isDark(u)
+            logoDark = d; toneURL = u
         }
         .task(id: meta.id + app.lang) {
             guard useTmdb else { return }
