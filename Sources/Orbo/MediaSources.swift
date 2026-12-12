@@ -229,7 +229,7 @@ func stableHash(_ s: String) -> UInt64 {
 }
 
 enum LocalMedia {
-    static let exts: Set<String> = ["mkv", "mp4", "m4v", "mov", "avi", "wmv", "flv", "webm", "ts", "m2ts", "ogm", "mpg", "mpeg", "m3u8"]
+    static let exts: Set<String> = ["mkv", "mp4", "m4v", "mov", "avi", "wmv", "flv", "webm", "ts", "m2ts", "ogm", "mpg", "mpeg", "m3u8", "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus"]
     static func isVideo(_ u: URL) -> Bool { exts.contains(u.pathExtension.lowercased()) }
 
     static func request(for url: URL) -> PlayRequest {
@@ -287,6 +287,7 @@ struct SourcesView: View {
                 }
                 if let e = err { Section { Text(e).foregroundColor(.red) } }
             }
+            .fullScreenCover(item: $player.request) { PlayerScreen(request: $0) }
             .navigationTitle(app.tr("Nguồn ngoài", "External sources"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button(app.tr("Đóng", "Close")) { dismiss() } } }
@@ -300,14 +301,17 @@ struct SourcesView: View {
         }
         .fileImporter(isPresented: $showPicker, allowedContentTypes: pickFolder ? [.folder] : [.movie, .audiovisualContent, .data], allowsMultipleSelection: false) { res in
             guard case .success(let urls) = res, let u = urls.first else { return }
+            if !pickFolder, !LocalMedia.isVideo(u) { err = app.tr("Định dạng này chưa hỗ trợ (chỉ video và nhạc).", "Unsupported file type (video and audio only)."); return }
+            err = nil
             ScopedAccess.hold(u)
             if pickFolder {
                 if let b = try? u.bookmarkData() { store.add(ExtFolder(name: u.lastPathComponent, bookmark: b)) } else { err = app.tr("Không lưu được thư mục.", "Could not save the folder.") }
             } else {
-                player.request = LocalMedia.request(for: u)
+                let r = LocalMedia.request(for: u)
+                // the file picker is still dismissing; presenting the player in the same moment is silently dropped
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { player.request = r }
             }
         }
-        .fullScreenCover(item: $player.request) { PlayerScreen(request: $0) }
     }
 }
 
