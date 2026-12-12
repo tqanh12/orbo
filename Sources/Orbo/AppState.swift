@@ -105,7 +105,7 @@ final class AppState: ObservableObject {
         if let p = current { lastLang = p.language; AddonClient.cineLang = p.language }
         Task {
             await refreshAddons(); syncCatalogRows(); await flushHistory()
-            if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: p.onlySourced) }
+            if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: p.onlySourced); await Cinesense.saveMaxAge(token: t, age: p.kid ? p.kidMaxAge : nil) }
         }
     }
     static let maxProfiles = 5
