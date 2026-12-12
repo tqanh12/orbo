@@ -98,6 +98,7 @@ struct SearchView: View {
                     Image(systemName: "magnifyingglass").foregroundColor(.white.opacity(0.6))
                     TextField("", text: $q, prompt: Text(app.t("searchPlaceholder")).foregroundColor(.white.opacity(0.5)))
                         .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search).foregroundColor(.white)
+                        .onSubmit { focused = false; suggestions = [] }
                     if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) } }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12).background(.ultraThinMaterial, in: Capsule()).padding(.horizontal)
