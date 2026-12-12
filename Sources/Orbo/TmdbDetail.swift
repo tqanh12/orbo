@@ -19,6 +19,12 @@ struct TmdbInfo {
     var episodeStills: [Int: [Int: (still: String?, overview: String?, runtime: Int?)]] = [:]   // season -> episode
 }
 
+struct PersonInfo {
+    var name = "", bio = "", birthday = "", place = "", department = "", photo: String?
+    var movies = 0, shows = 0, since = ""
+}
+struct KnownItem: Identifiable { var meta: Meta; var role: String; var year: String; var rating: Double?; var id: String { meta.id } }
+
 enum TmdbDetail {
     private struct Find: Decodable {
         struct R: Decodable { var id: Int; var original_language: String? }
@@ -110,6 +116,45 @@ enum TmdbDetail {
               var l = r.original_language else { return nil }
         if l == "cn" { l = "zh" }
         return l
+    }
+
+    private struct PersonD: Decodable {
+        var name: String?; var biography: String?; var birthday: String?; var place_of_birth: String?
+        var known_for_department: String?; var profile_path: String?
+    }
+
+    /// Actor page: details + real acting credits (no talk shows), most popular first.
+    static func person(_ ref: PersonRef, lang: String) async -> (PersonInfo, [KnownItem]) {
+        var info = PersonInfo(name: ref.name, photo: ref.photo)
+        if let d = await Tmdb.get("/person/\(ref.id)", ["language=\(lang)"]), let p = try? JSONDecoder().decode(PersonD.self, from: d) {
+            info.bio = p.biography ?? ""; info.birthday = p.birthday ?? ""; info.place = p.place_of_birth ?? ""
+            info.department = p.known_for_department ?? ""
+            if let pp = p.profile_path { info.photo = "https://image.tmdb.org/t/p/w500" + pp }
+        }
+        if info.bio.isEmpty, lang != "en", let d = await Tmdb.get("/person/\(ref.id)", ["language=en"]), let p = try? JSONDecoder().decode(PersonD.self, from: d) { info.bio = p.biography ?? "" }
+        guard let d = await Tmdb.get("/person/\(ref.id)/combined_credits", ["language=\(lang)"]),
+              let page = try? JSONDecoder().decode(Tmdb.Page.self, from: d, key: "cast") else { return (info, []) }
+        let all = page.results.compactMap { $0.value }
+        info.movies = all.filter { $0.media_type == "movie" }.count
+        info.shows = all.filter { $0.media_type == "tv" }.count
+        info.since = all.compactMap { ($0.release_date ?? $0.first_air_date).flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil } }.min() ?? ""
+        let blocked: Set<Int> = [10767, 10763, 10764]
+        let selfRole = try! NSRegularExpression(pattern: "\\b(self|himself|herself|themselves|host|presenter|narrator|guest)\\b", options: .caseInsensitive)
+        let real = all.filter { it in
+            if (it.genre_ids ?? []).contains(where: { blocked.contains($0) }) { return false }
+            let ch = it.character ?? ""
+            if !ch.isEmpty, selfRole.firstMatch(in: ch, range: NSRange(ch.startIndex..., in: ch)) != nil { return false }
+            return (it.vote_count ?? 1) >= 5
+        }.sorted { ($0.popularity ?? 0) > ($1.popularity ?? 0) }
+        let metas = await Tmdb.resolve(real, defaultType: nil, limit: 40)
+        var byPoster: [String: Tmdb.Item] = [:]
+        for it in real { if let pp = it.poster_path { byPoster["https://image.tmdb.org/t/p/w342" + pp] = it } }
+        let items = metas.map { m -> KnownItem in
+            let it = m.poster.flatMap { byPoster[$0] }
+            let y = (it?.release_date ?? it?.first_air_date).map { String($0.prefix(4)) } ?? ""
+            return KnownItem(meta: m, role: it?.character ?? "", year: y, rating: (it?.vote_average).flatMap { $0 > 0 ? $0 : nil })
+        }
+        return (info, items)
     }
 
     /// Titles an actor / crew member / company is known for (resolved to IMDb ids so they open like any other title).

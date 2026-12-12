@@ -151,6 +151,13 @@ extension Strings {
         "subPickHint": ["en": "Tap in order: 1 is tried first. Only these languages are listed in the player.", "vi": "Bấm theo thứ tự: số 1 được ưu tiên trước. Player chỉ hiện các ngôn ngữ này.", "de": "In Reihenfolge antippen: 1 zuerst. Der Player zeigt nur diese Sprachen."],
         "digits": ["en": "digits", "vi": "chữ số", "de": "Ziffern"],
         "showTitles": ["en": "Show title under posters", "vi": "Hiện tên phim dưới poster", "de": "Titel unter Postern anzeigen"],
+        "born": ["en": "Born", "vi": "Sinh", "de": "Geboren"],
+        "birthplace": ["en": "Birthplace", "vi": "Nơi sinh", "de": "Geburtsort"],
+        "credits": ["en": "Credits", "vi": "Tác phẩm", "de": "Credits"],
+        "since": ["en": "since", "vi": "từ", "de": "seit"],
+        "biography": ["en": "Biography", "vi": "Tiểu sử", "de": "Biografie"],
+        "knownFor": ["en": "Known for", "vi": "Nổi tiếng với", "de": "Bekannt für"],
+        "allTitles": ["en": "All titles", "vi": "Tất cả tác phẩm", "de": "Alle Titel"],
         "unknown": ["en": "External subtitles", "vi": "Phụ đề rời", "de": "Externe Untertitel"],
         "openingStream": ["en": "Opening stream…", "vi": "Đang mở luồng phát…", "de": "Stream wird geöffnet…"],
     ]
