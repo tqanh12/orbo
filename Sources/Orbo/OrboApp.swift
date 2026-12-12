@@ -49,11 +49,16 @@ struct OrboApp: App {
             .environmentObject(downloads)
             .preferredColorScheme(.dark)
             .task { await app.boot() }
+            .overlay { if let r = app.remote, r.blocked { BlockedView(cfg: r).transition(.opacity) } }
+            .sheet(item: $app.showNotice) { n in NoticeSheet(notice: n) }
             .onOpenURL { app.handleAuthURL($0) }
             .sheet(isPresented: Binding(get: { app.recoveryToken != nil }, set: { if !$0 { app.recoveryToken = nil } })) { NewPasswordSheet() }
             .onChange(of: phase) { p in
                 if p != .active { Task { await app.flushSaves(); await app.flushHistory() }; Notifier.schedule() }
-                else if let cur = app.current, Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastScan") > 3 * 3600 {
+                else if app.remote == nil || Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastRemote") > 600 {
+                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastRemote"); Task { await app.refreshRemote() }
+                }
+                if p == .active, let cur = app.current, Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastScan") > 3 * 3600 {
                     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastScan")
                     Task { await Notifier.scan(cur) }
                 }

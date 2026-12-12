@@ -1,0 +1,67 @@
+name: Release stable IPA
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 1.0.3'
+        required: true
+      notes:
+        description: 'What is new (shown in the app)'
+        required: false
+        default: ''
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Inject keys
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
+        run: |
+          if [ -n "$GOOGLE_IOS_CLIENT_ID" ]; then
+            sed -i '' "s|__GOOGLE_IOS_CLIENT_ID__|$GOOGLE_IOS_CLIENT_ID|" Sources/Orbo/Config.swift
+            REV="com.googleusercontent.apps.${GOOGLE_IOS_CLIENT_ID%.apps.googleusercontent.com}"
+            sed -i '' "s|orbo-google-placeholder|$REV|" project.yml
+          fi
+          if [ -n "$TMDB_KEY" ]; then sed -i '' "s|__TMDB_KEY__|$TMDB_KEY|" Sources/Orbo/Config.swift; fi
+          if [ -n "$SUPABASE_URL" ]; then sed -i '' "s|__SUPABASE_URL__|$SUPABASE_URL|" Sources/Orbo/Config.swift; fi
+          if [ -n "$SUPABASE_ANON_KEY" ]; then sed -i '' "s|__SUPABASE_ANON_KEY__|$SUPABASE_ANON_KEY|" Sources/Orbo/Config.swift; fi
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (no signing)
+        run: |
+          xcodebuild -project Orbo.xcodeproj -scheme Orbo -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CURRENT_PROJECT_VERSION=$((1000 + ${{ github.run_number }})) MARKETING_VERSION=${{ github.event.inputs.version }} CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Orbo.app Payload/
+          zip -qry Orbo.ipa Payload
+                - name: Publish stable release and update remote config
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.inputs.version }}
+          NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          gh release delete stable --cleanup-tag --yes || true
+          cp Orbo.ipa Orbo-v$VERSION.ipa
+          gh release create stable Orbo.ipa Orbo-v$VERSION.ipa --target "$GITHUB_SHA" --title "Orbo $VERSION" --notes "Stable release $VERSION (build $((1000 + ${{ github.run_number }}))). Unsigned IPA, re-sign with Feather/KSign."
+          git fetch origin main && git checkout -B main origin/main
+          python3 - <<'PY'
+          import json, os
+          p = 'docs/remote.json'
+          d = json.load(open(p))
+          d['stable'] = {'version': os.environ['VERSION'], 'build': 1000 + ${{ github.run_number }}, 'notes': os.environ.get('NOTES', ''),
+                         'url': 'https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa'}
+          json.dump(d, open(p, 'w'), indent=2, ensure_ascii=False)
+          PY
+          git config user.name "tqanh12"; git config user.email "191871139+tqanh12@users.noreply.github.com"
+          git add docs/remote.json && git commit -m "Release $VERSION: update remote config" && git push origin main

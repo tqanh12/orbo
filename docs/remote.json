@@ -1,0 +1,12 @@
+{
+  "stable": {
+    "version": "",
+    "build": 0,
+    "url": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
+    "notes": ""
+  },
+  "minBuild": 0,
+  "disabled": false,
+  "message": "",
+  "notice": null
+}
