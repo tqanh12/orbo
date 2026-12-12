@@ -88,14 +88,15 @@ struct GateView: View {
     var body: some View {
         GeometryReader { geo in
         let wide = geo.size.width > 700
-        ZStack(alignment: .bottom) {
-            ProfileBackdrop(showTitle: app.email != nil)
+        ZStack(alignment: app.email == nil ? .center : .bottom) {
+            if app.email == nil { PosterWall() } else { ProfileBackdrop(showTitle: true) }
             if app.email == nil {
-                LoginCard().padding(.bottom, 60)
+                // fixed in the middle of the screen: the keyboard never covers it and the background never re-lays out
+                LoginCard().frame(maxWidth: 420).padding(.horizontal, 24)
             } else {
                 VStack(spacing: 16) {
                     Text(app.t("chooseProfile")).font(.headline).foregroundColor(Theme.light)
-                    let tile: CGFloat = wide ? 104 : min(112, (geo.size.width - 40 - 36) / 3)
+                    let tile: CGFloat = wide ? 84 : min(90, (geo.size.width - 40 - 36) / 3)
                     let items = tiles()
                     if wide {
                         HStack(alignment: .top, spacing: 22) { ForEach(items.indices, id: \.self) { items[$0].view(tile) } }
@@ -200,7 +201,7 @@ struct LoginCard: View {
                         catch { let ns = error as NSError; if ns.code != 1 { message = app.authMessage(error); isError = true } }   // -5 = user cancelled
                     }
                 } label: {
-                    HStack { Image(systemName: "globe"); Text(app.t("continueGoogle")).bold() }
+                    HStack(spacing: 10) { Image("googleG").resizable().scaledToFit().frame(width: 20, height: 20); Text(app.t("continueGoogle")).bold() }
                         .frame(maxWidth: .infinity).padding().background(Color.white.opacity(0.14)).foregroundColor(.white).cornerRadius(10)
                 }
             }
