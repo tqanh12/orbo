@@ -163,6 +163,7 @@ struct SubItem: Identifiable, Hashable {
     var url: String
     var lang: String
     var addon: String
+    var matched = false  // external sub whose file name equals the playing stream's file name
     var stream = false   // delivered by the stream addon itself -> shown as "Unknown", always first
 }
 

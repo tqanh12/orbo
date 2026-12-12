@@ -154,6 +154,36 @@ enum AddonClient {
         return m
     }
 
+    private static let vidExt = ["mkv", "mp4", "m4v", "avi", "mov", "ts", "webm", "m3u8"]
+    private static let subExt = ["srt", "ass", "ssa", "vtt", "sub"]
+    private static func ext(_ s: String) -> String { (s.lowercased() as NSString).pathExtension }
+    private static func urlName(_ u: String?) -> String { (URL(string: u ?? "")?.lastPathComponent ?? "").removingPercentEncoding ?? "" }
+    private static func lines(_ s: StreamRaw) -> [String] {
+        [s.name, s.title, s.description].compactMap { $0 }.flatMap { $0.components(separatedBy: "\n") }.map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+    private static func isSubtitleStream(_ s: StreamRaw) -> Bool {
+        if subExt.contains(ext(urlName(s.url))) || subExt.contains(ext(s.filename ?? "")) { return true }
+        let t = [s.name, s.title, s.description].compactMap { $0 }.joined(separator: " ").lowercased()
+        return t.contains("[subtitle") || t.contains("[sub]")
+    }
+    private static func streamFile(_ s: StreamRaw) -> String {
+        if let f = s.filename, !f.isEmpty { return f }
+        if let l = lines(s).first(where: { vidExt.contains(ext($0.replacingOccurrences(of: "...", with: ""))) }) { return l }
+        let u = urlName(s.url); return vidExt.contains(ext(u)) ? u : ""
+    }
+    private static func subFile(_ s: StreamRaw) -> String {
+        if let f = s.filename, !f.isEmpty { return f }
+        if let l = lines(s).first(where: { subExt.contains(ext($0)) }) { return l }
+        let u = urlName(s.url); if subExt.contains(ext(u)) { return u }
+        return lines(s).map { $0.replacingOccurrences(of: "[Subtitle]", with: "", options: .caseInsensitive).trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? u
+    }
+    /// file name without extension, lower-cased, letters+digits only
+    private static func fileKey(_ f: String) -> String {
+        var n = f.replacingOccurrences(of: "[Subtitle]", with: "", options: .caseInsensitive).replacingOccurrences(of: "...", with: "")
+        let e = ext(n); if vidExt.contains(e) || subExt.contains(e) { n = (n as NSString).deletingPathExtension }
+        return String(n.lowercased().filter { $0.isLetter || $0.isNumber })
+    }
+
     static func streams(_ addons: [Addon], type: String, id: String) async -> [StreamItem] {
         let list = addons.filter { $0.has("stream") }
         return await withTaskGroup(of: (Int, [StreamItem]).self) { g in
@@ -161,7 +191,9 @@ enum AddonClient {
                 g.addTask {
                     let url = "\(a.base)/stream/\(type)/\(enc(id)).json"
                     guard let d = try? await Net.data(url, timeout: 25), let r = try? JSONDecoder().decode(StreamsResponse.self, from: d) else { return (i, []) }
-                    let items = (r.streams ?? []).compactMap { $0.value }.map { s in
+                    let rawAll = (r.streams ?? []).compactMap { $0.value }
+                    let rawSubs = rawAll.filter { isSubtitleStream($0) }
+                    let items = rawAll.filter { !isSubtitleStream($0) }.map { s in
                         var it = StreamItem(addon: a.name, name: (s.name ?? a.name).replacingOccurrences(of: "\n", with: " "),
                                    detail: s.title ?? s.description ?? "", url: s.url.flatMap { URL(string: $0) }, infoHash: s.infoHash)
                         it.headers = s.headers; it.filename = s.filename; it.videoHash = s.videoHash; it.videoSize = s.videoSize
@@ -169,6 +201,18 @@ enum AddonClient {
                             guard let u = x.url, let l = x.lang else { return nil }
                             return SubItem(id: x.id ?? u, url: u, lang: l, addon: a.name)
                         }
+                        let vkey = fileKey(streamFile(s))
+                        var extra: [SubItem] = rawSubs.compactMap { x in
+                            guard let u = x.url else { return nil }
+                            let f = subFile(x)
+                            var si = SubItem(id: f.isEmpty ? u : f, url: u, lang: "und", addon: a.name)
+                            si.stream = true
+                            let k = fileKey(f)
+                            si.matched = !vkey.isEmpty && !k.isEmpty && (k == vkey || k.hasPrefix(vkey) || vkey.hasPrefix(k))
+                            return si
+                        }
+                        extra.sort { $0.matched && !$1.matched }
+                        it.subs += extra
                         return it
                     }
                     return (i, items)
