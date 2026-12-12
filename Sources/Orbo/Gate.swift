@@ -84,7 +84,6 @@ struct GateView: View {
     @State private var showCreate = false
     @State private var editTarget: Profile?
     @State private var pinTarget: Profile?
-    @State private var kb: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -96,12 +95,6 @@ struct GateView: View {
                 ScrollView {
                     LoginCard().frame(maxWidth: 420).padding(.horizontal, 24)
                         .frame(minHeight: geo.size.height)
-                }
-                .padding(.bottom, kb)   // the card lifts above the keyboard; the poster wall behind stays put
-                .animation(.easeOut(duration: 0.25), value: kb)
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
-                    let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-                    kb = f.minY >= UIScreen.main.bounds.height ? 0 : f.height
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .scrollBounceBehavior(.basedOnSize)
