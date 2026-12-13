@@ -1,0 +1,46 @@
+# Apple TV project (kept separate from project.yml so the iPhone build is never affected).
+# Generate: xcodegen generate --spec project-tv.yml
+name: OrboTV
+options:
+  bundleIdPrefix: app.orbo
+  deploymentTarget:
+    tvOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  OrboTV:
+    type: application
+    platform: tvOS
+    sources:
+      - path: Sources/OrboTV
+      - path: Sources/Orbo
+        includes:
+          - Models.swift
+          - AddonClient.swift
+          - Backend.swift
+          - Cinesense.swift
+          - Util.swift
+          - Keychain.swift
+          - Config.swift
+          - StreamSelect.swift
+          - Loc.swift
+          - Loc2.swift
+          - LocMore.swift
+          - LocL*.swift
+    info:
+      path: Sources/OrboTV/Info.plist
+      properties:
+        CFBundleDisplayName: Orbo
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        UIUserInterfaceStyle: Dark
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.orbo.OrboTV
+        TARGETED_DEVICE_FAMILY: "3"
