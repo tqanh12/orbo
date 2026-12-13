@@ -66,6 +66,14 @@ class Supabase(private val ctx: Context) {
 
     fun signOut() { access = null; prefs.edit().remove("refresh").apply() }
 
+    /** Upserts the whole profile row (the JSONObject keeps every key the other apps wrote, so nothing is lost). */
+    suspend fun saveProfile(p: JSONObject): Boolean {
+        val row = JSONObject().put("id", p.optString("id").lowercase()).put("data", p).put("updated_at", java.time.Instant.now().toString())
+        val h = headers(access) + mapOf("Prefer" to "resolution=merge-duplicates,return=minimal")
+        val (c, _) = Http.request("POST", "$url/rest/v1/profiles", JSONArray().put(row).toString(), h)
+        return c in 200..299
+    }
+
     suspend fun profiles(): List<JSONObject> {
         val (c, b) = Http.request("GET", "$url/rest/v1/profiles?select=data&order=updated_at.asc", null, headers(access))
         if (c != 200) return emptyList()
@@ -183,4 +191,15 @@ object Addons {
     private val ISO3 = mapOf("en" to listOf("eng"), "vi" to listOf("vie"), "de" to listOf("ger", "deu"), "fr" to listOf("fre", "fra"), "es" to listOf("spa"), "it" to listOf("ita"),
         "pt" to listOf("por", "pob"), "nl" to listOf("dut", "nld"), "pl" to listOf("pol"), "tr" to listOf("tur"), "ru" to listOf("rus"), "ja" to listOf("jpn"), "ko" to listOf("kor"),
         "zh" to listOf("chi", "zho", "zht"), "th" to listOf("tha"), "id" to listOf("ind"), "ar" to listOf("ara"), "hi" to listOf("hin"))
+}
+
+object Cine {
+    /** Tells Cinesense a title was watched (same event shape as the iOS/web apps). */
+    suspend fun watched(profile: JSONObject, imdb: String, type: String, season: Int? = null, episode: Int? = null) {
+        val token = profile.optString("cinesenseToken"); val key = profile.optString("appKey")
+        if (token.isEmpty() || key.isEmpty()) return
+        val ev = JSONObject().put("imdb", imdb).put("type", type).put("watchedAt", System.currentTimeMillis()).put("progress", 1.0).put("completed", true)
+        if (season != null && episode != null) ev.put("season", season).put("episode", episode)
+        Http.request("POST", "$CINESENSE/api/$token/history", JSONObject().put("events", JSONArray().put(ev)).put("sync", true).toString(), mapOf("Authorization" to "Bearer $key"))
+    }
 }
