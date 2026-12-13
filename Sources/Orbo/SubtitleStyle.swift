@@ -3,7 +3,7 @@ import SwiftUI
 /// Look of the subtitles drawn by Orbo (text subtitles; picture subtitles keep their own look).
 enum SubStyle {
     static let keys = ["sub_font", "sub_bold", "sub_color", "sub_textOp", "sub_bg", "sub_bgOp", "sub_outline", "sub_shadow",
-                       "subSize", "subPos", "sub2_pos", "sub2_color", "sub2_italic", "sub2_size"]
+                       "subSize", "subPos", "sub2_pos", "sub2_color", "sub2_italic", "sub2_bold", "sub2_size"]
 
     static func color(_ hex: String) -> Color {
         let h = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
@@ -42,10 +42,11 @@ struct StyledCue: View {
     @AppStorage("sub_shadow") private var shadow = true
     @AppStorage("sub2_color") private var color2 = "FFD60A"
     @AppStorage("sub2_italic") private var italic2 = false
+    @AppStorage("sub2_bold") private var bold2 = false
 
     var body: some View {
         let c = secondary ? SubStyle.color(color2) : SubStyle.color(color).opacity(textOp)
-        Text(StyledSub.attributed(text, size: size, color: c, design: SubStyle.design(font), bold: bold, italic: secondary && italic2))
+        Text(StyledSub.attributed(text, size: size, color: c, design: SubStyle.design(font), bold: secondary ? bold2 : bold, italic: secondary && italic2))
             .multilineTextAlignment(.center)
             .shadow(color: outline ? .black : .clear, radius: 1).shadow(color: outline ? .black : .clear, radius: 1)
             .shadow(color: shadow ? .black.opacity(0.9) : .clear, radius: 3)
@@ -69,6 +70,7 @@ struct SubtitleStyleView: View {
     @AppStorage("sub2_pos") private var pos2 = "below"
     @AppStorage("sub2_color") private var color2 = "FFD60A"
     @AppStorage("sub2_italic") private var italic2 = false
+    @AppStorage("sub2_bold") private var bold2 = false
     @AppStorage("sub2_size") private var size2 = 16.0
 
     private func cbind(_ b: Binding<String>) -> Binding<Color> {
@@ -132,6 +134,7 @@ struct SubtitleStyleView: View {
                     Text(app.tr("Trên đầu video", "Top of the video")).tag("top")
                 }.pickerStyle(.segmented)
                 ColorPicker(app.tr("Màu chữ", "Text color"), selection: cbind($color2), supportsOpacity: false)
+                Toggle(app.tr("In đậm", "Bold"), isOn: $bold2)
                 Toggle(app.tr("In nghiêng", "Italic"), isOn: $italic2)
                 VStack(alignment: .leading) {
                     HStack { Text(app.tr("Cỡ chữ", "Size")); Spacer(); Text("\(Int(size2))").foregroundColor(.secondary) }
