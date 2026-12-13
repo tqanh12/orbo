@@ -31,6 +31,7 @@ struct ProfileSettingsView: View {
     let profileID: UUID
     let standalone: Bool
     @AppStorage(ExternalPlayer.key) private var playerChoice = "internal"
+    @AppStorage("hideSubStreams") private var hideSubStreams = true
     @State private var subOrder: [String] = []
     @State private var addonURL = ""
     @State private var addonError: String?
@@ -357,6 +358,9 @@ struct ProfileSettingsView: View {
             VStack(alignment: .leading) {
                 HStack { Text(app.t("selTimeout")); Spacer(); Text("\(Int(prof.stream.timeout))s").foregroundColor(.secondary) }
                 Slider(value: bind({ $0.stream.timeout }, { $0.stream.timeout = $1 }, fallback: 3), in: 1...15, step: 1)
+            }
+            Toggle(isOn: $hideSubStreams) {
+                VStack(alignment: .leading) { Text(app.tr("Tự động ẩn file phụ đề trong danh sách luồng", "Hide subtitle files in the stream list")); Text(app.tr("Một số addon trả cả file .srt như một luồng. Bật: ẩn chúng khỏi danh sách (vẫn dùng làm phụ đề). Tắt: hiện tất cả.", "Some addons return .srt files as streams. On: hide them from the list (still used as subtitles). Off: show everything.")).font(.caption).foregroundColor(.secondary) }
             }
             Picker(app.tr("Trình phát", "Player"), selection: $playerChoice) {
                 ForEach(ExternalPlayer.all, id: \.id) { Text($0.name).tag($0.id) }
