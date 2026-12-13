@@ -51,7 +51,8 @@ async function render() {
   document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
   const pills = $('#pills')!;
   if (r.name === 'home') {
-    pills.innerHTML = '';
+    pills.innerHTML = [['series', t('series')], ['movie', t('films')]].map(([k, n]) => `<button class="pill ${homeFilter.get() === k ? 'on' : ''}" data-f="${k}">${n}</button>`).join('');
+    pills.querySelectorAll<HTMLElement>('.pill').forEach((b) => (b.onclick = () => { homeFilter.set(homeFilter.get() === b.dataset.f ? null : b.dataset.f!); render(); }));
   } else pills.innerHTML = '';
   const map: Record<string, (el: HTMLElement, p: string[]) => unknown> = {
     home: (el) => homeView(el), search: (el) => searchView(el), library: (el) => libraryView(el), profile: (el) => profileView(el),
