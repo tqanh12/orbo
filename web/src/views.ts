@@ -311,7 +311,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(t('streams'))}</h3>
-      ${playable.length ? playable.map((x, i) => `<div class="st"><button data-i="${i}" style="text-align:left"><span class="tr"><b>${esc(x.name)}</b><span class="q">${esc(A.qualityLabel(x))}</span></span><small>${esc(x.detail)}</small><small style="color:var(--light)">${esc(x.addon)}</small></button><button class="link" data-c="${i}" style="text-align:left;margin-top:6px">${esc(t('copyLink'))}</button></div>`).join('') : `<div class="empty">${esc(list.length ? t('noPlayable') : t('noStreams'))}</div>`}`;
+      ${playable.length ? playable.map((x, i) => `<div class="st"><button data-i="${i}" style="text-align:left"><span class="tr"><b>${esc(x.name)}</b><span class="q">${esc(A.qualityLabel(x))}</span></span><small>${esc(x.detail)}</small><small style="color:var(--light)">${esc(x.addon)}</small></button></div>`).join('') : `<div class="empty">${esc(list.length ? t('noPlayable') : t('noStreams'))}</div>`}`;
     sheetEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => (b.onclick = () => {
       const st = playable[+b.dataset.i!]; recordWatch(m, videoID, false);
       const sub = pickSub(st);
@@ -319,7 +319,15 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       const go = () => { if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url; };
       if (sub && localStorage.getItem('orbo.subDl') !== '0') void downloadSub(sub).finally(() => setTimeout(go, 350)); else go();
     }));
-    sheetEl.querySelectorAll<HTMLElement>('[data-c]').forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(playable[+b.dataset.c!].url!); toast(t('copied')); } catch { prompt('URL', playable[+b.dataset.c!].url!); } }));
+    // long-press (or right-click) a stream copies its link
+    sheetEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => {
+      const copy = async () => { const u = playable[+b.dataset.i!].url!; try { await navigator.clipboard.writeText(u); toast(t('copied')); haptic(); } catch { prompt('URL', u); } };
+      let tm: number | undefined, fired = false;
+      b.addEventListener('touchstart', () => { fired = false; tm = window.setTimeout(() => { fired = true; void copy(); }, 550); }, { passive: true });
+      ['touchend', 'touchmove', 'touchcancel'].forEach((ev) => b.addEventListener(ev, () => clearTimeout(tm), { passive: true }));
+      b.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
+      b.addEventListener('contextmenu', (e) => { e.preventDefault(); void copy(); });
+    });
   };
   draw();
 }
