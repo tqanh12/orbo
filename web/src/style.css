@@ -74,7 +74,7 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 .hero .bg { position:absolute; inset:0; background-size:cover; background-position:center 20%; opacity:0; transition:opacity 1.2s; } .hero .bg.on { opacity:1; }
 .hero::after { content:''; position:absolute; inset:0; background:linear-gradient(to bottom, rgba(2,3,13,.5) 0%, rgba(2,3,13,0) 28%, rgba(2,3,13,.25) 55%, var(--bg) 100%); }
 .hero .info { position:absolute; z-index:2; left:0; right:0; bottom:26px; padding:0 20px; display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; }
-.hero .logo { max-width:min(320px,68vw); max-height:120px; object-fit:contain; filter:drop-shadow(0 4px 18px rgba(0,0,0,.7)); }
+.hero .logo { max-width:min(240px,56vw); max-height:84px; object-fit:contain; filter:drop-shadow(0 4px 18px rgba(0,0,0,.7)); }
 .hero h2 { margin:0; font-size:30px; } .hero .meta { font-size:13px; opacity:.85; } .hero .desc { font-size:14px; opacity:.85; max-width:560px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .hero .btns { display:flex; gap:10px; margin-top:4px; }
 .cbtn { display:inline-flex; align-items:center; gap:8px; padding:11px 24px; border-radius:999px; font-weight:600; font-size:15px; background:rgba(255,255,255,.2); color:#fff; } .cbtn.white { background:#fff; color:#000; } .cbtn svg { font-size:18px; }
@@ -83,7 +83,7 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 /* rows */
 .rows { position:relative; z-index:2; margin-top:-8px; display:flex; flex-direction:column; gap:22px; }
 .rowtitle { font-size:18px; font-weight:600; padding:0 16px; margin:0 0 10px; display:flex; align-items:baseline; gap:8px; } .rowtitle small { font-weight:400; color:var(--dim); font-size:13px; }
-.strip { display:flex; gap:10px; overflow-x:auto; padding:0 16px 4px; scroll-snap-type:x proximity; scrollbar-width:none; } .strip::-webkit-scrollbar { display:none; }
+.strip { display:flex; gap:12px; overflow-x:auto; padding:0 22px 4px; scroll-padding-left:22px; scroll-snap-type:x proximity; scrollbar-width:none; } .strip::-webkit-scrollbar { display:none; }
 @media (min-width:900px) { .rowtitle,.strip { padding-left:48px; padding-right:48px; } }
 .card-p { flex:none; width:var(--poster); aspect-ratio:2/3; border-radius:10px; overflow:hidden; background:var(--surface); position:relative; scroll-snap-align:start; text-decoration:none; color:inherit; }
 .card-p img { width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .35s; } .card-p img.ld { opacity:1; }
@@ -144,3 +144,5 @@ select, select option { color:var(--text); background:#0b0f35; }
 .ep{cursor:pointer}
 .card-p { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
 .pill{white-space:nowrap;flex:none}.actions{gap:8px}.round{width:42px;height:42px}
+
+.hero .infoBox { position:absolute; inset:0; z-index:2; pointer-events:none; } .hero .infoBox .info { pointer-events:auto; animation:fadeIn .5s; } @keyframes fadeIn { from { opacity:0 } to { opacity:1 } }
