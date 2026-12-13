@@ -29,6 +29,8 @@ struct DetailView: View {
     @State private var similar: [Meta] = []
     @State private var blocked = false
     @State private var info: TmdbInfo?
+    @State private var openReview: TmdbInfo.Review?
+    @State private var showAllReviews = false
     @State private var tab = ""
 
     init(meta: Meta) {
@@ -366,18 +368,35 @@ struct DetailView: View {
                 }
             }
             if let rv = info?.reviews, !rv.isEmpty {
-                section(app.t("reviews")) {
-                    VStack(spacing: 10) {
-                        ForEach(rv) { r in
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack { Text(r.author).font(.footnote.bold()).foregroundColor(Theme.text); if let x = r.rating { Text("★ \(Int(x))/10").font(.caption).foregroundColor(Theme.light) } }
-                                Text(r.text).font(.footnote).foregroundColor(Theme.text.opacity(0.75)).lineLimit(6)
-                            }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(app.t("reviews")).font(.headline).foregroundColor(Theme.text)
+                        Spacer()
+                        if rv.count > 1 { Button(app.tr("Xem tất cả", "See all")) { showAllReviews = true }.font(.subheadline).foregroundColor(Theme.light) }
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 10) {
+                            ForEach(rv) { r in
+                                Button { openReview = r } label: { reviewCard(r, lines: 4).frame(width: 260, alignment: .topLeading) }.buttonStyle(.plain)
+                            }
                         }
                     }
                 }
+                .sheet(item: $openReview) { r in
+                    ScrollView { reviewCard(r, lines: nil).padding() }.background(Theme.bg.ignoresSafeArea()).presentationDetents([.medium, .large])
+                }
+                .sheet(isPresented: $showAllReviews) {
+                    ScrollView { VStack(spacing: 10) { ForEach(rv) { r in reviewCard(r, lines: nil) } }.padding() }.background(Theme.bg.ignoresSafeArea())
+                }
             }
         }
+    }
+
+    private func reviewCard(_ r: TmdbInfo.Review, lines: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack { Text(r.author).font(.footnote.bold()).foregroundColor(Theme.text); if let x = r.rating { Text("★ \(Int(x))/10").font(.caption).foregroundColor(Theme.light) } }
+            Text(r.text).font(.footnote).foregroundColor(Theme.text.opacity(0.75)).lineLimit(lines)
+        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
