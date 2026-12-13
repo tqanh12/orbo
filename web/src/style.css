@@ -179,3 +179,10 @@ select, select option { color:var(--text); background:#0b0f35; }
 .st small { display:block; margin-top:3px; overflow-wrap:anywhere; color:var(--dim); font-size:12px; } .st small:last-child { margin-top:6px; }
 
 .st button { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+
+.hubrow { text-decoration:none; color:inherit; } .hubic { width:36px; height:36px; border-radius:10px; background:rgba(70,88,240,.25); display:inline-flex; align-items:center; justify-content:center; margin-right:14px; flex:none; } .hubic svg { width:20px; height:20px; }
+.backlink { background:none; border:0; color:var(--light); font-size:16px; padding:4px 16px 10px; }
+
+.ep .thw { position:relative; flex:none; width:128px; } .ep .thw img, .ep .thw .th { width:100%; display:block; }
+.ep .ck { position:absolute; right:5px; top:5px; width:26px; height:26px; border-radius:50%; background:rgba(0,0,0,.55); color:#fff; display:flex; align-items:center; justify-content:center; padding:0; } .ep .ck svg { width:15px; height:15px; opacity:.6; } .ep .ck.on { background:var(--accent); } .ep .ck.on svg { opacity:1; }
+.ep { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
