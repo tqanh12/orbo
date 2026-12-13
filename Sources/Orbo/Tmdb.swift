@@ -69,6 +69,21 @@ enum Tmdb {
         return await resolve(items, defaultType: kind, limit: 20)   // spare titles so 10 remain after filtering
     }
 
+    /// Kid profiles: most popular animation / family titles within the age limit (movies: US certification in the query itself;
+    /// series have no certification filter in discover, the usual kid filter handles them). Same URL for every profile of the
+    /// same age and language, so the answer is shared through the response cache.
+    static func kidsTop(_ kind: String, maxAge: Int, lang: String) async -> [Meta] {
+        var q = ["language=\(lang)", "sort_by=popularity.desc", "include_adult=false", "vote_count.gte=50"]
+        if kind == "movie" {
+            let cert = maxAge <= 7 ? "G" : maxAge <= 12 ? "PG" : "PG-13"
+            q += ["with_genres=16%7C10751", "certification_country=US", "certification.lte=\(cert)"]
+        } else {
+            q += ["with_genres=16%7C10751%7C10762"]
+        }
+        guard let d = await get("/discover/\(kind)", q), let p = try? JSONDecoder().decode(Page.self, from: d) else { return [] }
+        return await resolve(p.results.compactMap { $0.value }, defaultType: kind, limit: 20)
+    }
+
     static func trending(lang: String) async -> [Meta] {
         guard let d = await get("/trending/all/day", ["language=\(lang)"]),
               let p = try? JSONDecoder().decode(Page.self, from: d) else { return [] }

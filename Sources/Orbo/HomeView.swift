@@ -320,11 +320,19 @@ struct HomeView: View {
         case "continue": ContinueRow()
         case "topMovies":
             if filter != "series" {
-                Top10Row(title: app.t("top10MoviesToday")) { hasKey ? await Tmdb.trendingKind("movie", lang: lang) : await Top10.load(series: false) }
+                if let kp = app.current, kp.kid, hasKey {
+                    Top10Row(title: app.tr("Top 10 phim cho bé", "Top 10 movies for kids")) { await Tmdb.kidsTop("movie", maxAge: kp.kidMaxAge, lang: lang) }
+                } else {
+                    Top10Row(title: app.t("top10MoviesToday")) { hasKey ? await Tmdb.trendingKind("movie", lang: lang) : await Top10.load(series: false) }
+                }
             }
         case "topSeries":
             if filter != "movie" {
-                Top10Row(title: app.t("top10SeriesToday")) { hasKey ? await Tmdb.trendingKind("tv", lang: lang) : await Top10.load(series: true) }
+                if let kp = app.current, kp.kid, hasKey {
+                    Top10Row(title: app.tr("Top 10 series cho bé", "Top 10 series for kids")) { await Tmdb.kidsTop("tv", maxAge: kp.kidMaxAge, lang: lang) }
+                } else {
+                    Top10Row(title: app.t("top10SeriesToday")) { hasKey ? await Tmdb.trendingKind("tv", lang: lang) : await Top10.load(series: true) }
+                }
             }
         case "netflixMovies": if filter != "series" { Top10Row(series: false) }
         case "netflixSeries": if filter != "movie" { Top10Row(series: true) }
