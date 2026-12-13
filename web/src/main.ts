@@ -43,6 +43,7 @@ function bindScroll() {
 
 async function render() {
   const r = route(), view = $('#view'); if (!view || !state.current) return;
+  document.querySelectorAll('.scrim').forEach((x) => x.remove());
   window.scrollTo(0, 0); lastY = 0;
   const bar = $('#bar')!; bar.style.transform = ''; bar.classList.remove('solid', 'pillsHidden');
   const detail = r.name === 'title';
