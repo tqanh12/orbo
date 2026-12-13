@@ -236,8 +236,6 @@ struct HomeView: View {
                                 VStack(alignment: .leading, spacing: 0) {
                                     ForEach(rowKeys, id: \.self) { k in homeRow(k) }
                                 }.padding(.top, 8)
-                                Text("rows \(rowKeys.count) · catalogs \(app.catalogRows.count) · v\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")")
-                                    .font(.system(size: 9)).foregroundColor(.white.opacity(0.2)).padding(.horizontal)
                                 Color.clear.frame(height: 110)
                             }
                             .frame(minHeight: geo.size.height).background(Theme.bg)   // solid black below the hero
