@@ -46,7 +46,7 @@ export async function loadAddon(url: string, builtin = false): Promise<Addon> {
   return { id: m.id, name: m.name ?? m.id, base, catalogs, provides, builtin, about: m.description, logo: m.logo };
 }
 
-const clean = (m: any): Meta | null => (m && m.id ? { ...m, id: String(m.id), type: m.type ?? 'movie', name: m.name ?? '' } : null);
+const clean = (m: any): Meta | null => (m && m.id ? { ...m, id: String(m.id), type: m.type ?? 'movie', name: m.name ?? '', videos: Array.isArray(m.videos) ? m.videos.map((v: any) => ({ ...v, title: v.title ?? v.name })) : undefined } : null);
 
 export async function catalog(a: Addon, c: CatalogDef, o: { search?: string; skip?: number; genre?: string } = {}): Promise<Meta[]> {
   const extra: string[] = [];
