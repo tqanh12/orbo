@@ -4,7 +4,7 @@ export const LANGS: Lang[] = [
   ['en', 'English'], ['vi', 'Tiếng Việt'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'],
   ['pt', 'Português'], ['nl', 'Nederlands'], ['pl', 'Polski'], ['tr', 'Türkçe'], ['ru', 'Русский'], ['ja', '日本語'],
   ['ko', '한국어'], ['zh', '中文'], ['th', 'ไทย'], ['id', 'Indonesia'], ['ar', 'العربية'], ['hi', 'हिन्दी'],
-].map(([code, name]) => ({ code, name }));
+].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name));
 
 const files = import.meta.glob('./i18n/*.json', { import: 'default' }) as Record<string, () => Promise<Record<string, string>>>;
 // Strings only the web app needs (others fall back to English).
