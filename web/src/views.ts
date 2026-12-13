@@ -138,6 +138,7 @@ export function settingsView(el: HTMLElement) {
       <div class="item"><span>${esc(t('language'))}</span><select class="field" id="lg">${LANGS.map((l) => `<option value="${l.code}" ${l.code === p.language ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
       <h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
       <div class="item"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><select class="field" id="pl">${PLAYERS.map(([k, n]) => `<option value="${k}" ${k === getPlayer() ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+      <div class="list" style="margin-top:12px"><button class="item" id="sdl"><span>${esc(t('autoSubDl'))}<small>${esc(t('autoSubDlDesc'))}</small></span>${sw(localStorage.getItem('orbo.subDl') !== '0')}</button></div>
       <h3 class="sec">${esc(t('contentFilters'))}</h3><div class="list">
       <button class="item" id="rel"><span>${esc(t('onlyReleased'))}<small>${esc(t('onlyReleasedDesc'))}</small></span>${sw(p.onlyReleased !== false)}</button></div>
       <h3 class="sec">Cinesense</h3><div class="list">
@@ -147,6 +148,7 @@ export function settingsView(el: HTMLElement) {
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div>`;
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { await changeLanguage((e.target as HTMLSelectElement).value); clearCache(); toast(t('done')); draw(); };
     ($('#pl', el) as HTMLSelectElement).onchange = (e) => localStorage.setItem('orbo.player', (e.target as HTMLSelectElement).value);
+    $('#sdl', el)!.onclick = () => { localStorage.setItem('orbo.subDl', localStorage.getItem('orbo.subDl') === '0' ? '1' : '0'); draw(); };
     $('#rel', el)!.onclick = () => { edit((x) => { x.onlyReleased = x.onlyReleased === false; if (x.cinesenseToken) cine.saveFlags(x.cinesenseToken, x.onlyReleased); }); draw(); };
     const rl = $('#relink', el); if (rl) rl.onclick = async () => { await ensureLink(p); draw(); };
     $('#cc', el)!.onclick = () => { clearCache(); toast(t('done')); };
@@ -222,6 +224,16 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   draw();
 }
 
+/** Saves the subtitle under its original name (browser download), so it can be picked from Files inside the player. */
+async function downloadSub(sub: A.Sub): Promise<void> {
+  try {
+    const r = await fetch(sub.url); if (!r.ok) return;
+    const blob = await r.blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = sub.name || A.fileOf(sub.url);
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch { /* host without CORS: skip, VLC still gets the link */ }
+}
+
 function playerURL(kind: string, u: string, sub?: string): string {
   const e = encodeURIComponent(u);
   switch (kind) {
@@ -238,7 +250,8 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const [list, subs] = await Promise.all([A.streams(state.addons, m.type, streamID), A.subtitles(state.addons, m.type, streamID)]);
   // first subtitle in the profile's preferred-language order (VLC accepts one external subtitle in the link)
   const prefs: string[] = state.current?.preferredSubs?.length ? state.current.preferredSubs : [state.current?.primarySub ?? 'en'];
-  const bestSub = prefs.map((c) => subs.find((x) => A.subMatches(x.lang, c))).find(Boolean)?.url;
+  // one subtitle: a loose file from the stream addon first (named like the stream), else the first by the profile's language order
+  const pickSub = (st?: A.Stream): A.Sub | undefined => A.looseSubs(list, st)[0] ?? prefs.map((c) => subs.find((x) => A.subMatches(x.lang, c))).find(Boolean) ?? subs[0];
   const playable = list.filter((x) => x.playable).sort((a, b) => A.streamScore(b) - A.streamScore(a));
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
@@ -248,8 +261,10 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     sheetEl.querySelectorAll<HTMLElement>('[data-p]').forEach((b) => (b.onclick = () => { localStorage.setItem('orbo.player', b.dataset.p!); draw(); }));
     sheetEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => (b.onclick = () => {
       const st = playable[+b.dataset.i!]; recordWatch(m, videoID, false);
-      const url = playerURL(getPlayer(), st.url!, bestSub);
-      if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url;
+      const sub = pickSub(st);
+      const url = playerURL(getPlayer(), st.url!, sub?.url);
+      const go = () => { if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url; };
+      if (sub && localStorage.getItem('orbo.subDl') !== '0') void downloadSub(sub).finally(() => setTimeout(go, 350)); else go();
     }));
     sheetEl.querySelectorAll<HTMLElement>('[data-c]').forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(playable[+b.dataset.c!].url!); toast(t('copied')); } catch { prompt('URL', playable[+b.dataset.c!].url!); } }));
   };
