@@ -2,7 +2,7 @@ name: Build unsigned IPA
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**']
+    paths-ignore: ['docs/**', 'web/**']
   workflow_dispatch:
 permissions:
   contents: write
