@@ -87,7 +87,7 @@ actor ResponseCache {
         if k.contains("/find/") { return 30 * 24 * 3600 }                       // imdb -> tmdb id never changes
         if k.contains("/person/") || k.contains("/images") || k.contains("introdb") { return 7 * 24 * 3600 }
         if k.contains("mdblist") { return 24 * 3600 }
-        if k.contains("/meta/") || k.contains("/movie/") && k.contains("themoviedb") || k.contains("/tv/") && k.contains("themoviedb") || k.contains("/find/") { return 24 * 3600 }
+        if k.contains("/meta/") || k.contains("/movie/") && k.contains("themoviedb") || k.contains("/tv/") && k.contains("themoviedb") { return 7 * 24 * 3600 }   // title details change rarely
         if k.contains("trending") || k.contains("discover") { return 6 * 3600 }
         return 3 * 3600
     }
@@ -110,9 +110,27 @@ actor ResponseCache {
     }
     /// Any data, however old (offline / server-down fallback).
     func stale(_ k: String) -> Data? { load(k)?.0 }
+    private var writes = 0
+    /// Keeps the disk cache bounded: drops the oldest files once it passes ~120 MB.
+    private func prune() {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else { return }
+        var files = urls.compactMap { u -> (URL, Int, Date)? in
+            guard let v = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { return nil }
+            return (u, v.fileSize ?? 0, v.contentModificationDate ?? .distantPast)
+        }
+        var total = files.reduce(0) { $0 + $1.1 }
+        let limit = 120 << 20
+        guard total > limit else { return }
+        files.sort { $0.2 < $1.2 }
+        for f in files where total > limit * 3 / 4 { try? fm.removeItem(at: f.0); total -= f.1 }
+        store.removeAll()
+    }
     func set(_ k: String, _ d: Data) {
         store[k] = (d, Date())
         try? d.write(to: file(k), options: .atomic)
+        writes += 1
+        if writes % 60 == 0 { prune() }
         if store.count > 400 { store = store.filter { _ in Bool.random() } }   // keep memory bounded; disk still has them
     }
     func clear() {

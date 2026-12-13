@@ -111,6 +111,14 @@ enum AddonClient {
         return (r.metas ?? []).compactMap { $0.value }
     }
 
+    /// Whatever catalog page is on disk, however old (no network): lets Home show the last list at once while a fresh one loads.
+    static func cachedCatalog(_ a: Addon, _ c: CatalogDef) async -> [Meta] {
+        let raw = "\(a.base)/catalog/\(c.type)/\(enc(c.id)).json"
+        let url = raw.hasPrefix(Cinesense.base) ? raw + (raw.contains("?") ? "&" : "?") + "lang=" + cineLang : raw
+        guard let d = await ResponseCache.shared.stale(url), let r = try? JSONDecoder().decode(MetasResponse.self, from: d) else { return [] }
+        return (r.metas ?? []).compactMap { $0.value }
+    }
+
     /// Plain search request (never cached, no shared state so concurrent searches cannot race): results plus a short status note.
     static func searchCatalog(_ path: String) async -> (metas: [Meta], note: String) {
         var req = URLRequest(url: URL(string: path) ?? URL(string: "https://invalid.local")!)
