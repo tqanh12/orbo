@@ -41,7 +41,7 @@ struct StyledCue: View {
     @AppStorage("sub_outline") private var outline = true
     @AppStorage("sub_shadow") private var shadow = true
     @AppStorage("sub2_color") private var color2 = "FFD60A"
-    @AppStorage("sub2_italic") private var italic2 = false
+    @AppStorage("sub2_italic") private var italic2 = true
     @AppStorage("sub2_bold") private var bold2 = false
 
     var body: some View {
@@ -69,7 +69,7 @@ struct SubtitleStyleView: View {
     @AppStorage("subPos") private var pos = 0.04
     @AppStorage("sub2_pos") private var pos2 = "below"
     @AppStorage("sub2_color") private var color2 = "FFD60A"
-    @AppStorage("sub2_italic") private var italic2 = false
+    @AppStorage("sub2_italic") private var italic2 = true
     @AppStorage("sub2_bold") private var bold2 = false
     @AppStorage("sub2_size") private var size2 = 16.0
 
