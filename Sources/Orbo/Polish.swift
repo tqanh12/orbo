@@ -151,7 +151,7 @@ enum MetaPrefetch {
         var seen = Set<String>()
         func add(_ m: Meta) { if m.id.hasPrefix("tt"), seen.insert(m.id).inserted, mem[key(m.id)] == nil { ids.append((m.type == "series" ? "series" : "movie", m.id)) } }
         heroes.forEach(add)
-        for c in app.catalogRows.filter({ p.homeRows.contains(where: { r in r.key == $0.key && r.on }) }).prefix(4) {
+        for c in app.catalogRows.filter({ c0 in p.homeRows.contains(where: { $0.key == c0.key && $0.on }) }).prefix(4) {
             for m in (await AddonClient.cachedCatalog(c.addon, c.cat)).prefix(10) { add(m) }
         }
         guard !ids.isEmpty else { return }
