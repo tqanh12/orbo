@@ -99,3 +99,19 @@ enum Relevance {
         return qw.contains { tw.contains($0) } ? 15 : 0
     }
 }
+
+/// While the intro plays: warm what Home / the profile screen will need first.
+enum Prefetch {
+    @MainActor static func run(_ app: AppState) async {
+        guard let p = app.current else { await ProfileBackdrop.prewarm(lang: app.lang); return }
+        guard !p.kid else { return }
+        let heroes = await Snap.load("hero-\(p.id.uuidString)-\(app.lang)")
+        await withTaskGroup(of: Void.self) { g in
+            for m in heroes.prefix(3) {
+                if let l = m.logo, !l.isEmpty { g.addTask { _ = await LogoTone.image(l) } }
+                if let b = m.bgURL, let u = URL(string: b) { g.addTask { _ = await FocusStore.shared.load(u) } }
+                if let po = m.poster { g.addTask { _ = await ImageLoader.load(po, maxPixel: 300) } }
+            }
+        }
+    }
+}

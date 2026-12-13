@@ -6,16 +6,28 @@ enum LogoTone {
     private static let lock = NSLock()
 
     private static var images: [String: UIImage] = [:]
+    private static var missing = Set<String>()          // urls that answered 4xx: never ask again this session
+    private static let resolvedKey = "resolvedLogos"
+    /// Which logo url worked for a title (+ language), remembered across launches so the next show is instant.
+    static func resolved(_ key: String) -> String? { (UserDefaults.standard.dictionary(forKey: resolvedKey) as? [String: String])?[key] }
+    static func remember(_ key: String, _ url: String) {
+        var d = (UserDefaults.standard.dictionary(forKey: resolvedKey) as? [String: String]) ?? [:]
+        if d.count > 400 { d.removeAll() }
+        d[key] = url; UserDefaults.standard.set(d, forKey: resolvedKey)
+    }
     static func cachedImage(_ url: String) -> UIImage? { lock.lock(); defer { lock.unlock() }; return images[url] }
 
     /// Downloads a logo once (retrying, so a request cancelled by a view rebuild does not leave the title as plain text).
     static func image(_ url: String) async -> UIImage? {
         if let i = cachedImage(url) { return i }
+        lock.lock(); let gone = missing.contains(url); lock.unlock()
+        if gone { return nil }
         guard let u = URL(string: url) else { return nil }
+        var req = URLRequest(url: u); req.cachePolicy = .returnCacheDataElseLoad
         for _ in 0..<3 {
-            if let (d, r) = try? await URLSession.shared.data(from: u) {
+            if let (d, r) = try? await URLSession.shared.data(for: req) {
                 if let i = UIImage(data: d) { lock.lock(); images[url] = i; lock.unlock(); return i }
-                if let c = (r as? HTTPURLResponse)?.statusCode, (400..<500).contains(c) { return nil }   // no such logo: don't retry
+                if let c = (r as? HTTPURLResponse)?.statusCode, (400..<500).contains(c) { lock.lock(); missing.insert(url); lock.unlock(); return nil }   // no such logo: don't retry
             }
             try? await Task.sleep(nanoseconds: 400_000_000)
         }

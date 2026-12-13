@@ -589,6 +589,7 @@ struct PlayerScreen: View {
     @State private var showMirrorHint = false
     @State private var locked = false
     @State private var origBrightness: CGFloat?
+    @State private var lastScrubMinute = -1
     @State private var panel: Panel?
     @State private var hideTask: Task<Void, Never>?
     @State private var guide: [(String, String)] = []
@@ -734,7 +735,7 @@ struct PlayerScreen: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(titleText).font(.title2.bold()).foregroundColor(.white)
                     if let e = episodeText { Text(e).font(.subheadline).foregroundColor(.white.opacity(0.8)) }
-                    Slider(value: Binding(get: { model.time }, set: { model.seek(to: $0); scheduleHide() }), in: 0...max(model.duration, 1)).tint(.white)
+                    Slider(value: Binding(get: { model.time }, set: { let m = Int($0 / 60); if m != lastScrubMinute { lastScrubMinute = m; Haptic.select() }; model.seek(to: $0); scheduleHide() }), in: 0...max(model.duration, 1)).tint(.white)
                     HStack(spacing: 18) {
                         if model.nextEpisode != nil { icon("forward.end.fill") { playNext() } }
                         icon("captions.bubble") { model.addEmbedded(); openPanel(.subs) }

@@ -48,7 +48,7 @@ struct OrboApp: App {
             .environmentObject(app)
             .environmentObject(downloads)
             .preferredColorScheme(.dark)
-            .task { await app.boot() }
+            .task { await app.boot(); await Prefetch.run(app) }
             .overlay { if let r = app.remote, r.blocked { BlockedView(cfg: r).transition(.opacity) } }
             .sheet(item: $app.showNotice) { n in NoticeSheet(notice: n) }
             .onOpenURL { app.handleAuthURL($0) }

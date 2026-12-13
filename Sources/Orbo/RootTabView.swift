@@ -138,17 +138,23 @@ struct LogoView: View {
     private func load() async {
         let given = (meta.logo?.isEmpty == false) ? meta.logo : nil
         var found: String?
-        if meta.fromCinesense, let g = given { found = await firstLoadable([g]) }
+        let memo = "\(meta.id)|\(app.lang)"
+        if let r = LogoTone.resolved(memo) { found = await firstLoadable([r]) }   // worked last time: straight to it
+        if found == nil, meta.fromCinesense, let g = given { found = await firstLoadable([g]) }
         if found == nil, !Config.tmdbKey.isEmpty, isImdb {
             let cands = Array((await TmdbDetail.logos(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang)).prefix(6))
-            // prefer a logo that is readable on the dark fade
-            var good: [String] = [], rest: [String] = []
-            for c in cands.prefix(4) { if await LogoTone.isDark(c) { rest.append(c) } else { good.append(c) } }
-            found = await firstLoadable(good + rest + Array(cands.dropFirst(4)))
+            // first logo that loads and is readable on the dark fade wins; a dark one is kept as the fallback
+            var darkOne: String?
+            for c in cands {
+                guard await LogoTone.image(c) != nil else { continue }
+                if await LogoTone.isDark(c) { if darkOne == nil { darkOne = c } } else { found = c; break }
+            }
+            if found == nil { found = darkOne }
         }
         if found == nil, isImdb { found = await firstLoadable(["https://images.metahub.space/logo/medium/\(meta.imdbID)/img"]) }
         if found == nil, let g = given { found = await firstLoadable([g]) }
         guard let u = found, let i = await LogoTone.image(u) else { img = nil; failed = true; return }
+        LogoTone.remember(memo, u)
         dark = await LogoTone.isDark(u)
         img = i; failed = false
     }
