@@ -25,11 +25,11 @@ export const avatarUrl = (i: number) => `/mascots/m${(((i - 12) % 16) + 16) % 16
 
 export function posterCard(m: { id: string; type: string; name: string; poster?: string | null }, extra = '', rank?: number): string {
   const href = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
-  return `<a class="card-p" href="${href}" data-id="${esc(m.id)}" data-type="${esc(m.type)}" data-name="${esc(m.name)}" data-poster="${esc(m.poster ?? '')}">${m.poster ? `<img loading="lazy" decoding="async" src="${esc(thumb(m.poster))}" alt="" onload="this.classList.add('ld');this.parentNode.classList.add('has')" onerror="this.remove()">` : ''}<span class="nm">${esc(m.name)}</span>${rank ? `<span class="rank">${rank}</span>` : ''}${extra}</a>`;
+  return `<a class="card-p" href="${href}" data-id="${esc(m.id)}" data-type="${esc(m.type)}" data-name="${esc(m.name)}" data-poster="${esc(m.poster ?? '')}">${m.poster ? `<img loading="lazy" decoding="async" src="${esc(thumb(m.poster))}" alt="" onload="this.classList.add('ld');this.parentNode.classList.add('has')" onerror="this.remove()">` : ''}<span class="nm">${esc(m.name)}</span>${extra}</a>`;
 }
 export function rowHTML(title: string, metas: Meta[], opts: { rank?: boolean } = {}): string {
   if (!metas.length) return '';
-  return `<section><h2 class="rowtitle">${esc(title)}</h2><div class="strip">${metas.map((m, i) => posterCard(m, '', opts.rank ? i + 1 : undefined)).join('')}</div></section>`;
+  return `<section><h2 class="rowtitle">${esc(title)}</h2><div class="strip">${metas.map((m, i) => opts.rank ? `<div class="tk ${i >= 9 ? 'two' : ''}"><span class="rank">${i + 1}</span>${posterCard(m)}</div>` : posterCard(m)).join('')}</div></section>`;
 }
 export function skeletonRow(title: string): string {
   return `<section class="lazy"><h2 class="rowtitle">${esc(title)}</h2><div class="strip">${'<div class="card-p skel"></div>'.repeat(8)}</div></section>`;
