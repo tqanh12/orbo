@@ -113,10 +113,10 @@ export function recordWatch(m: { id: string; type: string; name: string; poster?
   }
   persist(p);
 }
-/** A vote counts as "watched" for movies (one tap: rating + watched go to Cinesense in one event). */
+/** A vote counts as "watched" (one tap: rating + watched go to Cinesense in one event). */
 export function rate(m: { id: string; type: string; name?: string; poster?: string }, r: number) {
   edit((p) => {
-    const watched = r > 0 && m.type === 'movie';
+    const watched = r > 0; // a vote means watched (movies and series; for a series a series-level event, no episode numbers)
     if (watched) {
       const h: Hist = { videoID: m.id, imdb: m.id.split(':')[0], type: m.type, name: m.name ?? '', poster: m.poster ?? null, watchedAt: Date.now(), position: 0, duration: 0, completed: true };
       p.history = [h, ...(p.history ?? []).filter((x) => x.videoID !== m.id)].slice(0, 300);
