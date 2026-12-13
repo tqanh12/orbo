@@ -137,7 +137,6 @@ struct SubtitleStyleView: View {
                     Text(app.tr("Dưới phụ đề chính", "Below main subtitle")).tag("below")
                     Text(app.tr("Trên đầu video", "Top of the video")).tag("top")
                 }.pickerStyle(.segmented)
-                .pickerStyle(.navigationLink)
                 ColorPicker(app.tr("Màu chữ", "Text color"), selection: cbind($color2), supportsOpacity: false)
                 Toggle(app.tr("In đậm", "Bold"), isOn: $bold2)
                 Toggle(app.tr("In nghiêng", "Italic"), isOn: $italic2)
