@@ -23,6 +23,8 @@ function lazyRows(host: HTMLElement, jobs: { el: HTMLElement; run: () => Promise
 
 // ---------------- Home ----------------
 let filter: string | null = null;
+/** newest entry per title (a series watched over several episodes appears once) */
+const uniqHist = <T extends { imdb: string }>(h: T[]): T[] => { const seen = new Set<string>(); return h.filter((x) => !seen.has(x.imdb) && seen.add(x.imdb)); };
 let heroTimer: number | undefined;
 export async function homeView(el: HTMLElement) {
   clearInterval(heroTimer);
@@ -32,7 +34,7 @@ export async function homeView(el: HTMLElement) {
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run }); };
 
-  const cont = (p.history ?? []).filter((h) => !h.completed).slice(0, 20);
+  const cont = uniqHist(p.history ?? []).filter((h) => !h.completed).slice(0, 20);
   if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })).join('')}</div></section>`);
   if (TMDB_KEY && !filter) {
     for (const kind of ['movie', 'tv'] as const) addRow(t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday'), async () => {
@@ -132,7 +134,7 @@ let libTab = 'watchlist';
 export function libraryView(el: HTMLElement) {
   const p = state.current!;
   const tabs: [string, string][] = [['watchlist', t('myList')], ['favorites', t('favorites')], ['history', t('history')]];
-  const items = (libTab === 'history' ? (p.history ?? []).map((h) => ({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })) : p[libTab] ?? []) as { id: string; type: string; name: string; poster?: string }[];
+  const items = (libTab === 'history' ? uniqHist(p.history ?? []).map((h) => ({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })) : p[libTab] ?? []) as { id: string; type: string; name: string; poster?: string }[];
   const seen = new Set<string>(); const uniq = items.filter((x) => !seen.has(x.id) && seen.add(x.id));
   el.innerHTML = `<div class="page"><div class="seg">${tabs.map(([k, n]) => `<button class="pill ${k === libTab ? 'on' : ''}" data-k="${k}">${esc(n)}</button>`).join('')}</div>
     ${uniq.length ? `<div class="grid">${uniq.map((m) => posterCard(m)).join('')}</div>` : `<div class="empty">${esc(t('empty'))}</div>`}</div>`;
