@@ -172,3 +172,6 @@ select, select option { color:var(--text); background:#0b0f35; }
 .wall .wcol { flex:1; max-width:140px; display:flex; flex-direction:column; gap:12px; animation:drift linear infinite; will-change:transform; }
 .wall .wcol img { width:100%; aspect-ratio:2/3; object-fit:cover; border-radius:8px; opacity:.55; }
 @keyframes drift { from { transform:translateY(0); } to { transform:translateY(-50%); } }
+
+.sethead { display:flex; align-items:center; gap:16px; padding:8px 16px 18px; } .sethead img { width:72px; height:72px; border-radius:50%; border:2px solid rgba(143,166,255,.35); } .sethead b { display:block; font-size:22px; } .sethead small { color:var(--dim); font-size:14px; }
+.list { border:1px solid rgba(143,166,255,.1); } .sec { letter-spacing:.06em; }
