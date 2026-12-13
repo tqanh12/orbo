@@ -14,7 +14,7 @@ struct ProfileBackdrop: View {
     struct Slide: Identifiable {
         let id = UUID()
         var image: UIImage; var focal: CGPoint
-        var logo: URL?; var subtitle: String
+        var logoImage: UIImage?; var subtitle: String
     }
     private static var cached: [Slide] = []
     private static let base = Color(hex: 0x0E0B24)
@@ -84,9 +84,8 @@ struct ProfileBackdrop: View {
 
     private func titleBlock(_ p: Slide, height: CGFloat) -> some View {
         VStack(spacing: 10) {
-            if let l = p.logo {
-                AsyncImage(url: l) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
-                    .frame(maxWidth: 260, maxHeight: 84)
+            if let l = p.logoImage {
+                Image(uiImage: l).resizable().scaledToFit().frame(maxWidth: 260, maxHeight: 84)
             }
             Text(p.subtitle).font(.subheadline).foregroundColor(.white.opacity(0.9))
         }
@@ -96,12 +95,27 @@ struct ProfileBackdrop: View {
     private func load() async {
         if !Self.cached.isEmpty { slides = Self.cached; t0 = Date(); return }
         let lang = app.lang
+        // the picture set prepared during the last visit appears at once; a new one is prepared now for the next visit
+        if let disk = Self.loadDisk(lang: lang), !disk.isEmpty {
+            Self.cached = disk; slides = disk; t0 = Date()
+            let sl = app.t("series"), fl = app.t("films")
+            Task { let next = await Self.buildSet(lang: lang, seriesLabel: sl, filmLabel: fl); Self.saveDisk(next, lang: lang) }
+            return
+        }
+        let list = await Self.buildSet(lang: lang, seriesLabel: app.t("series"), filmLabel: app.t("films"))
+        if list.isEmpty { failed = true; return }
+        Self.cached = list
+        slides = list
+        t0 = Date()
+        Self.saveDisk(list, lang: lang)
+    }
+
+    /// Picks a few trending titles and fetches every slide (image decoded + subject found + logo) so a cross-fade never meets an unloaded image.
+    private static func buildSet(lang: String, seriesLabel: String, filmLabel: String) async -> [Slide] {
         guard let d = await Tmdb.get("/trending/all/week", ["language=\(lang)"]),
-              let t = try? JSONDecoder().decode(Trend.self, from: d) else { failed = true; return }
+              let t = try? JSONDecoder().decode(Trend.self, from: d) else { return [] }
         let items = Array(t.results.filter { $0.media_type == "movie" || $0.media_type == "tv" }.prefix(12).shuffled().prefix(5))
         let wide = UIDevice.current.userInterfaceIdiom == .pad
-        // fetch every slide (image decoded + subject found) before the show starts, so a cross-fade never meets an unloaded image
-        let seriesLabel = app.t("series"), filmLabel = app.t("films")
         var out: [Int: Slide] = [:]
         await withTaskGroup(of: (Int, Slide?).self) { g in
             for (i, it) in items.enumerated() {
@@ -111,11 +125,41 @@ struct ProfileBackdrop: View {
             }
             for await (i, s) in g { if let s { out[i] = s } }
         }
-        let list = out.keys.sorted().compactMap { out[$0] }
-        if list.isEmpty { failed = true; return }
-        Self.cached = list
-        slides = list
-        t0 = Date()
+        return out.keys.sorted().compactMap { out[$0] }
+    }
+
+    // MARK: saved set (Application Support)
+    private struct Manifest: Codable {
+        struct S: Codable { var img: String; var logo: String?; var fx: Double; var fy: Double; var subtitle: String }
+        var lang: String; var wide: Bool; var slides: [S]
+    }
+    private static var dir: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("orbo-backdrop", isDirectory: true)
+    }
+    private static func saveDisk(_ list: [Slide], lang: String) {
+        guard !list.isEmpty else { return }
+        let fm = FileManager.default
+        try? fm.removeItem(at: dir)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        var m = Manifest(lang: lang, wide: UIDevice.current.userInterfaceIdiom == .pad, slides: [])
+        for (i, s) in list.enumerated() {
+            guard let jpg = s.image.jpegData(compressionQuality: 0.85) else { continue }
+            try? jpg.write(to: dir.appendingPathComponent("s\(i).jpg"))
+            var logoName: String?
+            if let l = s.logoImage, let png = l.pngData() { try? png.write(to: dir.appendingPathComponent("l\(i).png")); logoName = "l\(i).png" }
+            m.slides.append(.init(img: "s\(i).jpg", logo: logoName, fx: Double(s.focal.x), fy: Double(s.focal.y), subtitle: s.subtitle))
+        }
+        if let d = try? JSONEncoder().encode(m) { try? d.write(to: dir.appendingPathComponent("manifest.json")) }
+    }
+    private static func loadDisk(lang: String) -> [Slide]? {
+        guard let d = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")), let m = try? JSONDecoder().decode(Manifest.self, from: d),
+              m.lang == lang, m.wide == (UIDevice.current.userInterfaceIdiom == .pad) else { return nil }
+        let out = m.slides.compactMap { s -> Slide? in
+            guard let img = UIImage(contentsOfFile: dir.appendingPathComponent(s.img).path) else { return nil }
+            let logo = s.logo.flatMap { UIImage(contentsOfFile: dir.appendingPathComponent($0).path) }
+            return Slide(image: img, focal: CGPoint(x: s.fx, y: s.fy), logoImage: logo, subtitle: s.subtitle)
+        }
+        return out.isEmpty ? nil : out
     }
 
     private static func makeSlide(_ id: Int, _ kind: String, lang: String, wide: Bool, year: String, tv: Bool, seriesLabel: String, filmLabel: String) async -> Slide? {
@@ -135,7 +179,8 @@ struct ProfileBackdrop: View {
         let pick: String? = wide ? (backURL ?? posterURL) : (posterURL ?? backURL)
         guard let u = pick.flatMap({ URL(string: $0) }), let (img, focal) = await FocusStore.shared.load(u) else { return nil }
         let type = tv ? seriesLabel : filmLabel
-        return Slide(image: img, focal: focal, logo: logo.flatMap { URL(string: base + "w500" + $0) }, subtitle: year.isEmpty ? type : "\(type)  •  \(year)")
+        let logoImg: UIImage? = await { () -> UIImage? in guard let l = logo else { return nil }; return await LogoTone.image(base + "w500" + l) }()
+        return Slide(image: img, focal: focal, logoImage: logoImg, subtitle: year.isEmpty ? type : "\(type)  •  \(year)")
     }
 }
 
