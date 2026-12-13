@@ -316,13 +316,14 @@ struct HomeView: View {
     @ViewBuilder private func homeRow(_ key: String) -> some View {
         let lang = app.lang
         let hasKey = !Config.tmdbKey.isEmpty
+        let isKid = app.current?.kid == true   // kid profiles: no general trending / Netflix / platform tops, only the kids Top 10
         switch key {
         case "continue": ContinueRow()
         case "topMovies":
             if filter != "series" {
                 if let kp = app.current, kp.kid, hasKey {
                     Top10Row(title: app.tr("Top 10 phim cho bé", "Top 10 movies for kids")) { await Tmdb.kidsTop("movie", maxAge: kp.kidMaxAge, lang: lang) }
-                } else {
+                } else if !isKid {
                     Top10Row(title: app.t("top10MoviesToday")) { hasKey ? await Tmdb.trendingKind("movie", lang: lang) : await Top10.load(series: false) }
                 }
             }
@@ -330,16 +331,16 @@ struct HomeView: View {
             if filter != "movie" {
                 if let kp = app.current, kp.kid, hasKey {
                     Top10Row(title: app.tr("Top 10 series cho bé", "Top 10 series for kids")) { await Tmdb.kidsTop("tv", maxAge: kp.kidMaxAge, lang: lang) }
-                } else {
+                } else if !isKid {
                     Top10Row(title: app.t("top10SeriesToday")) { hasKey ? await Tmdb.trendingKind("tv", lang: lang) : await Top10.load(series: true) }
                 }
             }
-        case "netflixMovies": if filter != "series" { Top10Row(series: false) }
-        case "netflixSeries": if filter != "movie" { Top10Row(series: true) }
+        case "netflixMovies": if filter != "series", !isKid { Top10Row(series: false) }
+        case "netflixSeries": if filter != "movie", !isKid { Top10Row(series: true) }
         default:
             if key.hasPrefix("cat:"), let c = app.catalogRows.first(where: { $0.key == key }) {
                 if filter == nil || filter == c.cat.type { CatalogRow(addon: c.addon, cat: c.cat) }
-            } else if key.hasPrefix("prov:"), hasKey, let id = Int(key.dropFirst(5)), let p = Tmdb.providers.first(where: { $0.id == id }) {
+            } else if key.hasPrefix("prov:"), hasKey, !isKid, let id = Int(key.dropFirst(5)), let p = Tmdb.providers.first(where: { $0.id == id }) {
                 Top10Row(title: String(format: app.t("topOn"), p.name)) { await Tmdb.topOn(provider: id, lang: lang) }
             }
         }
