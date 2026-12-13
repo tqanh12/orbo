@@ -111,7 +111,7 @@ struct SearchView: View {
         }
         // best name match first; same match level -> higher IMDb rating; then the addon's own order
         let term = committed
-        let scored = out.enumerated().map { (i, m) in (m, Relevance.score(m.name, term), Double(m.imdbRating ?? "") ?? 0, i) }
+        let scored = out.enumerated().map { (i, m) in (m, max(Relevance.score(m.name, term), m.originalName.map { Relevance.score($0, term) } ?? 0), Double(m.imdbRating ?? "") ?? 0, i) }
         return scored.sorted { l, r in l.1 != r.1 ? l.1 > r.1 : l.2 != r.2 ? l.2 > r.2 : l.3 < r.3 }.map { $0.0 }
     }
     private func filterChip(_ t: String, _ v: String) -> some View {
