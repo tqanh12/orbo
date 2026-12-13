@@ -33,7 +33,7 @@ object Http {
 
 /** Supabase auth + profiles table (same project and row format as the iOS and web apps). Read-only for now. */
 class Supabase(private val ctx: Context) {
-    private val prefs = ctx.getSharedPreferences("orbo", Context.MODE_PRIVATE)
+    val prefs = ctx.getSharedPreferences("orbo", Context.MODE_PRIVATE)
     private val url = BuildConfig.SUPABASE_URL
     private val anon = BuildConfig.SUPABASE_ANON_KEY
     var access: String? = null
