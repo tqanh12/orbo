@@ -105,62 +105,53 @@ struct PosterCard: View {
     }
 }
 
-/// Title logo image (falls back to metahub's logo for IMDb ids, then to the plain text title).
+/// Title logo image. Tries, in order: the catalog's own logo (Cinesense), TMDB logos (profile language, English, none),
+/// metahub, any addon logo; only when none of them loads does it fall back to the plain text title.
 struct LogoView: View {
     @EnvironmentObject var app: AppState
     let meta: Meta
     var maxWidth: CGFloat = 260
     var maxHeight: CGFloat = 90
     var font: Font = .system(size: 30, weight: .heavy)
-    @State private var tmdbLogo: String?
-    @State private var logoDark = false
-    @State private var resolved = false
-    @State private var toneURL: String?
-    @State private var shown: UIImage?
-    @State private var shownURL: String?
-    @State private var failedURL: String?
+    @State private var img: UIImage?
+    @State private var dark = false
+    @State private var failed = false
 
-    private var useTmdb: Bool { !Config.tmdbKey.isEmpty && meta.id.hasPrefix("tt") && !(meta.fromCinesense && !(meta.logo ?? "").isEmpty) }
-    private var url: String? {
-        let metahub = meta.id.hasPrefix("tt") ? "https://images.metahub.space/logo/medium/\(meta.imdbID)/img" : nil
-        if useTmdb { return tmdbLogo ?? (resolved ? metahub : nil) }   // addon logos may be in any language, so TMDB decides
-        return (meta.logo?.isEmpty == false ? meta.logo : nil) ?? metahub
-    }
+    private var isImdb: Bool { meta.id.hasPrefix("tt") }
+
     var body: some View {
         Group {
-            if let u = url {
-                Group {
-                    if let img = shown, shownURL == u, toneURL == u || LogoTone.cached(u) != nil {
-                        Group { if LogoTone.cached(u) ?? logoDark { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
-                            .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading)
-                            .shadow(color: .black.opacity(0.45), radius: 4)
-                    }
-                    else if failedURL == u { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
-                    else { Color.clear.frame(width: 10, height: maxHeight) }
-                }
-            } else if useTmdb && !resolved { Color.clear.frame(width: 10, height: maxHeight) }
-            else { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
+            if let img {
+                Group { if dark { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
+                    .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading)
+                    .shadow(color: .black.opacity(0.45), radius: 4)
+            } else if failed {
+                Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4)
+            } else { Color.clear.frame(width: 10, height: maxHeight) }
         }
-        .task(id: url ?? "") {
-            guard let u = url else { logoDark = false; toneURL = nil; return }
-            if let i = LogoTone.cachedImage(u) { shown = i; shownURL = u }
-            else if let i = await LogoTone.image(u) { shown = i; shownURL = u }
-            else { failedURL = u; return }
-            if let c = LogoTone.cached(u) { logoDark = c; toneURL = u; return }
-            // never leave the logo blank: after 2.5 s show it as it is
-            Task { try? await Task.sleep(nanoseconds: 2_500_000_000); if toneURL != u { toneURL = u } }
-            let d = await LogoTone.isDark(u)
-            logoDark = d; toneURL = u
+        .task(id: meta.id + app.lang + (meta.logo ?? "")) { await load() }
+    }
+
+    private func firstLoadable(_ urls: [String]) async -> String? {
+        for u in urls { if await LogoTone.image(u) != nil { return u } }
+        return nil
+    }
+
+    private func load() async {
+        let given = (meta.logo?.isEmpty == false) ? meta.logo : nil
+        var found: String?
+        if meta.fromCinesense, let g = given { found = await firstLoadable([g]) }
+        if found == nil, !Config.tmdbKey.isEmpty, isImdb {
+            let cands = Array((await TmdbDetail.logos(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang)).prefix(6))
+            // prefer a logo that is readable on the dark fade
+            var good: [String] = [], rest: [String] = []
+            for c in cands.prefix(4) { if await LogoTone.isDark(c) { rest.append(c) } else { good.append(c) } }
+            found = await firstLoadable(good + rest + Array(cands.dropFirst(4)))
         }
-        .task(id: meta.id + app.lang) {
-            guard useTmdb else { return }
-            resolved = false
-            // prefer a logo that is readable on the dark fade; if every candidate is dark, draw the first one in white
-            let cands = await TmdbDetail.logos(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang)
-            var pick: String?
-            for c in cands.prefix(4) { if !(await LogoTone.isDark(c)) { pick = c; break } }
-            tmdbLogo = pick ?? cands.first
-            resolved = true
-        }
+        if found == nil, isImdb { found = await firstLoadable(["https://images.metahub.space/logo/medium/\(meta.imdbID)/img"]) }
+        if found == nil, let g = given { found = await firstLoadable([g]) }
+        guard let u = found, let i = await LogoTone.image(u) else { img = nil; failed = true; return }
+        dark = await LogoTone.isDark(u)
+        img = i; failed = false
     }
 }

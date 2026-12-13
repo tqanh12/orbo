@@ -13,9 +13,9 @@ enum LogoTone {
         if let i = cachedImage(url) { return i }
         guard let u = URL(string: url) else { return nil }
         for _ in 0..<3 {
-            if let (d, _) = try? await URLSession.shared.data(from: u), let i = UIImage(data: d) {
-                lock.lock(); images[url] = i; lock.unlock()
-                return i
+            if let (d, r) = try? await URLSession.shared.data(from: u) {
+                if let i = UIImage(data: d) { lock.lock(); images[url] = i; lock.unlock(); return i }
+                if let c = (r as? HTTPURLResponse)?.statusCode, (400..<500).contains(c) { return nil }   // no such logo: don't retry
             }
             try? await Task.sleep(nanoseconds: 400_000_000)
         }
