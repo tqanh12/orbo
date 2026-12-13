@@ -134,7 +134,12 @@ export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); 
 export function settingsView(el: HTMLElement) {
   const p = state.current!;
   const draw = () => {
-    el.innerHTML = `<div class="page"><h3 class="sec">${esc(t('language'))}</h3><div class="list">
+    el.innerHTML = `<div class="page"><h3 class="sec">${esc(t('profile'))}</h3><div class="list">
+      <div class="item"><span>${esc(t('name'))}</span><input class="field" id="nm" value="${esc(p.name)}" maxlength="24" style="width:50%"></div>
+      <button class="item" id="av"><span>${esc(t('chooseAvatar'))}</span><img src="${avatarUrl(p.avatar)}" alt="" style="width:40px;height:40px;border-radius:50%"></button>
+      <button class="item" id="pin"><span>${esc(p.pin ? t('changePin') : t('setPin'))}</span>${p.pin ? `<span class="v" id="rmpin">${esc(t('removePin'))}</span>` : ''}</button>
+      <button class="item" id="kid"><span>${esc(t('kidProfile'))}</span>${sw(!!p.kid)}</button></div>
+      <h3 class="sec">${esc(t('language'))}</h3><div class="list">
       <div class="item"><span>${esc(t('language'))}</span><select class="field" id="lg">${LANGS.map((l) => `<option value="${l.code}" ${l.code === p.language ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
       <h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
       <div class="item"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><select class="field" id="pl">${PLAYERS.map(([k, n]) => `<option value="${k}" ${k === getPlayer() ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
@@ -143,9 +148,23 @@ export function settingsView(el: HTMLElement) {
       <button class="item" id="rel"><span>${esc(t('onlyReleased'))}<small>${esc(t('onlyReleasedDesc'))}</small></span>${sw(p.onlyReleased !== false)}</button></div>
       <h3 class="sec">Cinesense</h3><div class="list">
       <div class="item"><span>${esc(p.cinesenseToken ? t('cinesenseLinked') : t('cinesenseMissing'))}</span>${p.cinesenseToken ? '' : `<button class="btn small" id="relink">${esc(t('retryLink'))}</button>`}</div></div>
+      ${(p.hidden ?? []).length ? `<h3 class="sec">${esc(t('hiddenTitles'))}</h3><div class="list">${(p.hidden as any[]).map((h, i) => `<div class="item"><span>${esc(h.name)}</span><button class="v" data-uh="${i}">${esc(t('unhide'))}</button></div>`).join('')}</div>` : ''}
       <h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div>`;
+    ($('#nm', el) as HTMLInputElement).onchange = (e) => edit((x) => { x.name = (e.target as HTMLInputElement).value.trim() || x.name; });
+    $('#av', el)!.onclick = () => {
+      const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${Array.from({ length: 16 }, (_, k) => `<button data-a="${12 + k}"><img src="${avatarUrl(12 + k)}" alt="" style="width:100%;border-radius:50%;border:3px solid ${p.avatar === 12 + k ? '#fff' : 'transparent'}"></button>`).join('')}</div>`);
+      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { edit((x) => { x.avatar = +b.dataset.a!; }); (sh as any).close(); draw(); }));
+    };
+    $('#pin', el)!.onclick = (e) => {
+      if ((e.target as HTMLElement).id === 'rmpin') { edit((x) => { x.pin = null; }); draw(); return; }
+      const sh = sheet(`<h3>${esc(t('setPin'))}</h3><input class="field" inputmode="numeric" maxlength="4" type="password" id="np" style="text-align:center;letter-spacing:.6em;font-size:22px">`);
+      const inp = sh.querySelector('#np') as HTMLInputElement; inp.focus();
+      inp.oninput = () => { if (inp.value.length === 4 && /^\d{4}$/.test(inp.value)) { edit((x) => { x.pin = inp.value; }); (sh as any).close(); draw(); } };
+    };
+    $('#kid', el)!.onclick = () => { edit((x) => { x.kid = !x.kid; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: x.kid ? x.kidMaxAge : null }) }).catch(() => {}); }); clearCache(); draw(); };
+    el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); draw(); }));
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { await changeLanguage((e.target as HTMLSelectElement).value); clearCache(); toast(t('done')); draw(); };
     ($('#pl', el) as HTMLSelectElement).onchange = (e) => localStorage.setItem('orbo.player', (e.target as HTMLSelectElement).value);
     $('#sdl', el)!.onclick = () => { localStorage.setItem('orbo.subDl', localStorage.getItem('orbo.subDl') === '0' ? '1' : '0'); draw(); };
