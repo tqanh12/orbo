@@ -101,6 +101,7 @@ final class AppState: ObservableObject {
         guard backend.isRemote, let remote = try? await backend.loadProfiles() else { return }
         profiles = remote
         persistLocal()
+        if let id = d.string(forKey: "lastProfileID"), let p = remote.first(where: { $0.id.uuidString == id }) { lastLang = p.language }
     }
 
     // MARK: profiles
