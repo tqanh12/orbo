@@ -102,14 +102,17 @@ struct SearchView: View {
     private var isQuery: Bool { q.trimmingCharacters(in: .whitespaces).count >= 2 }
     private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
     private var hasCommitted: Bool { committed.count >= 2 }
-    /// Best matches first: films and series interleaved in each addon's own order.
+    /// Films and series interleaved, then ranked by how well the title matches the search term.
     private var mergedResults: [Meta] {
         var out: [Meta] = []; var seen = Set<String>()
         let a = resultFilter == "series" ? [] : movies, b = resultFilter == "movie" ? [] : series
         for i in 0..<max(a.count, b.count) {
             for m in [i < a.count ? a[i] : nil, i < b.count ? b[i] : nil].compactMap({ $0 }) where seen.insert(m.id).inserted { out.append(m) }
         }
-        return out
+        // best name match first; same match level -> higher IMDb rating; then the addon's own order
+        let term = committed
+        let scored = out.enumerated().map { (i, m) in (m, Relevance.score(m.name, term), Double(m.imdbRating ?? "") ?? 0, i) }
+        return scored.sorted { l, r in l.1 != r.1 ? l.1 > r.1 : l.2 != r.2 ? l.2 > r.2 : l.3 < r.3 }.map { $0.0 }
     }
     private func filterChip(_ t: String, _ v: String) -> some View {
         Button { resultFilter = v } label: {
