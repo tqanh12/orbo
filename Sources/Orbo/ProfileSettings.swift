@@ -30,6 +30,7 @@ struct ProfileSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     let profileID: UUID
     let standalone: Bool
+    @State private var subOrder: [String] = []
     @State private var addonURL = ""
     @State private var addonError: String?
     @State private var linkService: String?
@@ -227,18 +228,22 @@ struct ProfileSettingsView: View {
         }
     }
 
+    private func saveSubOrder() { let l = subOrder; app.edit(profileID) { $0.preferredSubs = l } }
+
     @ViewBuilder private func subtitlesSection(_ prof: Profile) -> some View {
         Section(app.t("subPriority")) {
-            ForEach(Array(prof.subPriority.filter { $0 != "unknown" }.enumerated()), id: \.element) { i, c in
+            ForEach(Array(subOrder.enumerated()), id: \.element) { i, c in
                 HStack { Text("\(i + 1)").foregroundColor(.secondary).frame(width: 22); Text(Langs.name(c)) }
             }
-            .onMove { from, to in app.edit(profileID) { var l = $0.subPriority; l.move(fromOffsets: from, toOffset: to); $0.preferredSubs = l } }
-            .onDelete { idx in app.edit(profileID) { var l = $0.subPriority; l.remove(atOffsets: idx); $0.preferredSubs = l } }
+            .onMove { from, to in subOrder.move(fromOffsets: from, toOffset: to); saveSubOrder() }
+            .onDelete { idx in subOrder.remove(atOffsets: idx); saveSubOrder() }
             Menu(app.t("addLanguage")) {
-                ForEach(Langs.all.filter { l in !prof.subPriority.contains(l.code) }) { l in
-                    Button(l.name) { app.edit(profileID) { $0.preferredSubs = $0.subPriority + [l.code] } }
+                ForEach(Langs.all.filter { l in !subOrder.contains(l.code) }) { l in
+                    Button(l.name) { subOrder.append(l.code); saveSubOrder() }
                 }
             }
+        }
+        .onAppear { if subOrder.isEmpty { subOrder = prof.subPriority.filter { $0 != "unknown" } } }
         }.environment(\.editMode, .constant(.active))
         Section(app.t("subtitles")) {
             subToggle(app.t("autoSubs"), app.tr("Chọn ngôn ngữ ưu tiên cao nhất có phụ đề.", "Picks the top-priority language that has subtitles."), bind({ $0.autoSubs }, { $0.autoSubs = $1 }, fallback: true))
