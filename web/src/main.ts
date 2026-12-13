@@ -5,7 +5,7 @@ import { boot, state, pull, select } from './store';
 import { t, setLang } from './i18n';
 import { I } from './ui';
 import { loginView, pickerView } from './auth-views';
-import { homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
+import { posterMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
 
 const app = $('#app')!;
 
@@ -94,3 +94,16 @@ async function start() {
 start();
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+
+// long-press / right-click on any poster opens the 3-option menu
+{
+  let timer: number | undefined, fired = false, sx = 0, sy = 0;
+  const card = (e: Event) => (e.target as HTMLElement).closest?.('.card-p[data-id]') as HTMLElement | null;
+  const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
+  addEventListener('touchstart', (e) => { const c = card(e); if (!c) return; fired = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY; timer = window.setTimeout(() => { fired = true; try { navigator.vibrate?.(10); } catch { /* ignore */ } posterMenu(c, refresh); }, 500); }, { passive: true });
+  addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(timer); }, { passive: true });
+  addEventListener('touchend', () => clearTimeout(timer), { passive: true });
+  addEventListener('touchcancel', () => clearTimeout(timer), { passive: true });
+  addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) posterMenu(c, refresh); fired = false; });
+  addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
+}
