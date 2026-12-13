@@ -39,12 +39,18 @@ enum Cinesense {
 
     /// Kid profiles: Cinesense filters catalogs/search/meta by TMDB certification up to this age (null = no limit).
     static func saveMaxAge(token: String, age: Int?) async {
-        _ = try? await Net.post("\(base)/api/\(token)/save", json: ["maxAge": age as Any? ?? NSNull()])
+        let sig = "age\(age.map(String.init) ?? "-")"
+        guard lastSent(token, "maxAge") != sig else { return }   // unchanged since the last successful save: no request
+        if let (code, _) = try? await Net.post("\(base)/api/\(token)/save", json: ["maxAge": age as Any? ?? NSNull()]), code == 200 { setSent(token, "maxAge", sig) }
     }
+    private static func lastSent(_ t: String, _ k: String) -> String? { UserDefaults.standard.string(forKey: "cineSent-\(t)-\(k)") }
+    private static func setSent(_ t: String, _ k: String, _ v: String) { UserDefaults.standard.set(v, forKey: "cineSent-\(t)-\(k)") }
 
     /// Server-side filters (config keys releasedOnly / streamableOnly) so Cinesense catalogs arrive already filtered.
     static func saveFlags(token: String, releasedOnly: Bool, streamableOnly: Bool) async {
-        _ = try? await Net.post("\(base)/api/\(token)/save", json: ["releasedOnly": releasedOnly, "streamableOnly": streamableOnly])
+        let sig = "\(releasedOnly)|\(streamableOnly)"
+        guard lastSent(token, "flags") != sig else { return }
+        if let (code, _) = try? await Net.post("\(base)/api/\(token)/save", json: ["releasedOnly": releasedOnly, "streamableOnly": streamableOnly]), code == 200 { setSent(token, "flags", sig) }
     }
 
     @discardableResult
@@ -64,7 +70,7 @@ enum Cinesense {
             }
             return o
         }
-        let (code, d) = try await Net.post("\(base)/api/\(token)/history", json: ["events": Array(batch), "sync": true], headers: ["Authorization": "Bearer \(appKey)"])
+        let (code, d) = try await Net.post("\(base)/api/\(token)/history", json: ["events": Array(batch), "sync": events.contains { $0.completed || $0.favorite != nil || $0.rating != nil }], headers: ["Authorization": "Bearer \(appKey)"])
         guard code == 200 else { throw CinesenseError(message: message(d, code)) }
     }
 

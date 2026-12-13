@@ -1117,7 +1117,10 @@ struct PlayerScreen: View {
 
     private func loadGuide() async {
         let id = request.meta.imdbID
-        guard id.hasPrefix("tt"), let d = try? await Net.data("https://api.tiffara.com/titles/\(id)/parentsGuide", headers: ["Accept": "application/json"], timeout: 10),
+        let gu = "https://api.tiffara.com/titles/\(id)/parentsGuide"
+        var gd = await ResponseCache.shared.get(gu)   // parents guide hardly changes: kept 3 h like other lookups
+        if gd == nil, id.hasPrefix("tt"), let n = try? await Net.data(gu, headers: ["Accept": "application/json"], timeout: 10) { await ResponseCache.shared.set(gu, n); gd = n }
+        guard id.hasPrefix("tt"), let d = gd,
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let cats = o["parentsGuide"] as? [[String: Any]] else { return }
         let names = ["SEXUAL_CONTENT": app.t("gNudity"), "VIOLENCE": app.t("gViolence"), "PROFANITY": app.t("gProfanity"),
                      "ALCOHOL_DRUGS": app.t("gAlcohol"), "FRIGHTENING_INTENSE_SCENES": app.t("gFrightening")]
