@@ -75,7 +75,7 @@ class Supabase(private val ctx: Context) {
 }
 
 data class Addon(val name: String, val base: String, val provides: List<String>, val catalogs: List<Catalog>, val disabled: Boolean)
-data class Catalog(val type: String, val id: String, val name: String)
+data class Catalog(val type: String, val id: String, val name: String, val searchable: Boolean = false, val searchOnly: Boolean = false, val requiresExtra: Boolean = false)
 data class Item(val id: String, val type: String, val name: String, val poster: String?, val background: String?, val logo: String?, val description: String?, val year: String?, val genres: List<String>, val videos: List<Video>)
 data class Video(val id: String, val season: Int, val episode: Int, val title: String)
 data class Stream(val addon: String, val name: String, val detail: String, val url: String?)
@@ -85,7 +85,7 @@ fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 
 object Addons {
-    val cinemeta = Addon("Cinemeta", CINEMETA, listOf("catalog", "meta"), listOf(Catalog("movie", "top", "Popular movies"), Catalog("series", "top", "Popular series")), false)
+    val cinemeta = Addon("Cinemeta", CINEMETA, listOf("catalog", "meta"), listOf(Catalog("movie", "top", "Popular movies", searchable = true), Catalog("series", "top", "Popular series", searchable = true)), false)
 
     /** Addons stored in the profile JSON (no manifest fetch needed), enabled ones, Cinemeta always last. */
     fun fromProfile(p: JSONObject): List<Addon> {
@@ -96,10 +96,10 @@ object Addons {
             val cats = a.optJSONArray("catalogs") ?: JSONArray()
             Addon(
                 a.optString("name"), a.optString("base"), a.optJSONArray("provides").strings(),
-                (0 until cats.length()).mapNotNull { j ->
+                (0 until cats.length()).map { j ->
                     val c = cats.getJSONObject(j)
-                    if (c.optBoolean("searchOnly") || c.optBoolean("requiresExtra")) null
-                    else Catalog(c.optString("type"), c.optString("id"), c.optString("name").ifEmpty { a.optString("name") + " " + c.optString("type") })
+                    Catalog(c.optString("type"), c.optString("id"), c.optString("name").ifEmpty { a.optString("name") + " " + c.optString("type") },
+                        c.optBoolean("searchable"), c.optBoolean("searchOnly"), c.optBoolean("requiresExtra"))
                 }, false)
         }
         return list + cinemeta
@@ -122,6 +122,12 @@ object Addons {
 
     suspend fun catalog(a: Addon, c: Catalog, lang: String, hidden: Set<String>): List<Item> {
         val u = withLang(a.base, "${a.base}/catalog/${c.type}/${enc(c.id)}.json", lang)
+        val metas = Http.getJson(u)?.optJSONArray("metas") ?: return emptyList()
+        return (0 until metas.length()).mapNotNull { item(metas.getJSONObject(it)) }.filter { it.id !in hidden }
+    }
+
+    suspend fun search(a: Addon, c: Catalog, term: String, lang: String, hidden: Set<String>): List<Item> {
+        val u = withLang(a.base, "${a.base}/catalog/${c.type}/${enc(c.id)}/search=${enc(term)}.json", lang)
         val metas = Http.getJson(u)?.optJSONArray("metas") ?: return emptyList()
         return (0 until metas.length()).mapNotNull { item(metas.getJSONObject(it)) }.filter { it.id !in hidden }
     }

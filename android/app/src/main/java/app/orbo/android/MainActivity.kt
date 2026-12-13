@@ -7,6 +7,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -73,7 +78,7 @@ fun OrboApp(sb: Supabase) {
         Screen.Boot -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("ORBO", fontSize = 28.sp, letterSpacing = 8.sp, color = Txt) }
         Screen.Login -> LoginScreen(sb) { scope.launch { profiles = sb.profiles(); screen = Screen.Profiles } }
         Screen.Profiles -> ProfilesScreen(profiles, onPick = { profile = it; screen = Screen.Home }, onSignOut = { sb.signOut(); screen = Screen.Login })
-        Screen.Home -> HomeScreen(profile!!) { stack.add(Screen.Home); screen = Screen.Detail(it.type, it.id) }
+        Screen.Home -> MainTabs(profile!!) { stack.add(Screen.Home); screen = Screen.Detail(it.type, it.id) }
         is Screen.Detail -> DetailScreen(profile!!, s.type, s.id) { screen = stack.removeLastOrNull() ?: Screen.Home }
     }
 }
@@ -125,7 +130,7 @@ fun ProfilesScreen(profiles: List<JSONObject>, onPick: (JSONObject) -> Unit, onS
 fun HomeScreen(profile: JSONObject, onOpen: (Item) -> Unit) {
     val lang = profile.optString("language", "en")
     val hidden = remember(profile) { val h = profile.optJSONArray("hidden"); (0 until (h?.length() ?: 0)).map { h!!.getJSONObject(it).optString("id") }.toSet() }
-    val rows = remember(profile) { Addons.fromProfile(profile).flatMap { a -> a.catalogs.map { a to it } } }
+    val rows = remember(profile) { Addons.fromProfile(profile).flatMap { a -> a.catalogs.filter { !it.searchOnly && !it.requiresExtra }.map { a to it } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 36.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item { Text("ORBO", fontSize = 22.sp, letterSpacing = 6.sp, color = Txt, modifier = Modifier.padding(horizontal = 16.dp)) }
         items(rows) { (addon, cat) ->
@@ -145,7 +150,9 @@ fun HomeScreen(profile: JSONObject, onOpen: (Item) -> Unit) {
 
 @Composable
 fun PosterCard(it: Item, onClick: () -> Unit) {
-    Box(Modifier.width(120.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Deep).clickable(onClick = onClick)) {
+    var focused by remember { mutableStateOf(false) } // D-pad / TV remote highlight
+    Box(Modifier.width(120.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Deep)
+        .border(if (focused) 3.dp else 0.dp, Light, RoundedCornerShape(10.dp)).onFocusChanged { f -> focused = f.isFocused }.clickable(onClick = onClick)) {
         AsyncImage(it.poster, it.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }
@@ -207,5 +214,78 @@ fun DetailScreen(profile: JSONObject, type: String, id: String, onBack: () -> Un
                 }
             }
         })
+    }
+}
+
+@Composable
+fun MainTabs(profile: JSONObject, onOpen: (Item) -> Unit) {
+    var tab by remember { mutableIntStateOf(0) }
+    Scaffold(containerColor = Bg, bottomBar = {
+        NavigationBar(containerColor = Deep) {
+            listOf("Home", "Search", "Library").forEachIndexed { i, n ->
+                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(listOf("⌂", "⌕", "▤")[i], fontSize = 20.sp) }, label = { Text(n) })
+            }
+        }
+    }) { pad ->
+        Box(Modifier.padding(pad)) {
+            when (tab) {
+                0 -> HomeScreen(profile, onOpen)
+                1 -> SearchScreen(profile, onOpen)
+                else -> LibraryScreen(profile, onOpen)
+            }
+        }
+    }
+}
+
+@Composable
+fun SearchScreen(profile: JSONObject, onOpen: (Item) -> Unit) {
+    val lang = profile.optString("language", "en")
+    val addons = remember(profile) { Addons.fromProfile(profile) }
+    val hidden = remember(profile) { val h = profile.optJSONArray("hidden"); (0 until (h?.length() ?: 0)).map { h!!.getJSONObject(it).optString("id") }.toSet() }
+    var q by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Triple<String, String, List<Item>>>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(q) {
+        if (q.trim().length < 2) { results = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(450) // debounce: one request per addon catalog after typing stops
+        busy = true
+        val seen = mutableSetOf<String>()
+        val out = mutableListOf<Triple<String, String, List<Item>>>()
+        for (a in addons) for (c in a.catalogs.filter { it.searchable }) {
+            val r = Addons.search(a, c, q.trim(), lang, hidden).filter { seen.add(it.id) }
+            if (r.isNotEmpty()) out += Triple(a.name, c.name, r)
+        }
+        results = out; busy = false
+    }
+    Column(Modifier.fillMaxSize().padding(top = 36.dp)) {
+        OutlinedTextField(q, { q = it }, singleLine = true, label = { Text("Search") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+        LazyColumn(contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            items(results) { (addon, name, list) ->
+                Column {
+                    Text("$name · $addon", fontSize = 16.sp, color = Txt, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { items(list) { PosterCard(it) { onOpen(it) } } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LibraryScreen(profile: JSONObject, onOpen: (Item) -> Unit) {
+    var tab by remember { mutableIntStateOf(0) }
+    val keys = listOf("watchlist" to "My List", "favorites" to "Favorites")
+    val saved = remember(profile, tab) {
+        val a = profile.optJSONArray(keys[tab].first)
+        (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }.map { Item(it.optString("id"), it.optString("type", "movie"), it.optString("name"), it.optString("poster").ifEmpty { null }, null, null, null, null, emptyList(), emptyList()) }
+    }
+    Column(Modifier.fillMaxSize().padding(top = 36.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            keys.forEachIndexed { i, k -> FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(k.second) }) }
+        }
+        if (saved.isEmpty()) Text("Nothing here yet", color = Color(0xFF8A93B8), modifier = Modifier.padding(24.dp))
+        LazyVerticalGrid(GridCells.Adaptive(120.dp), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            gridItems(saved) { PosterCard(it) { onOpen(it) } }
+        }
     }
 }
