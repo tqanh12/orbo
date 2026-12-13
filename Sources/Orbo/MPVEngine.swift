@@ -31,6 +31,7 @@ final class MPVHostView: UIView {
     var onFailed: ((String) -> Void)?
     var onPause: ((Bool) -> Void)?
     var onSubText: ((String) -> Void)?
+    var onSecondaryText: ((String) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -101,6 +102,7 @@ final class MPVHostView: UIView {
         mpv_observe_property(h, 2, "duration", MPV_FORMAT_DOUBLE)
         mpv_observe_property(h, 3, "pause", MPV_FORMAT_FLAG)
         mpv_observe_property(h, 4, "sub-text", MPV_FORMAT_STRING)
+        mpv_observe_property(h, 5, "secondary-sub-text", MPV_FORMAT_STRING)
         mpv_set_wakeup_callback(h, { ctx in
             let me = Unmanaged<MPVHostView>.fromOpaque(ctx!).takeUnretainedValue()
             me.readEvents()
@@ -145,7 +147,7 @@ final class MPVHostView: UIView {
         }
         return out
     }
-    struct SubTrack { let id: String; let lang: String; let title: String; let codec: String
+    struct SubTrack { let id: String; let lang: String; let title: String; let codec: String; let forced: Bool
         var bitmap: Bool { ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "dvb_teletext", "xsub"].contains(codec) } }
     func subTracks() -> [SubTrack] {
         guard let h = mpv else { return [] }
@@ -154,7 +156,7 @@ final class MPVHostView: UIView {
         var out: [SubTrack] = []
         for i in 0..<n where prop("track-list/\(i)/type") == "sub" && prop("track-list/\(i)/external") != "yes" {
             let id = prop("track-list/\(i)/id") ?? "\(i)"
-            out.append(SubTrack(id: id, lang: prop("track-list/\(i)/lang") ?? "", title: prop("track-list/\(i)/title") ?? "", codec: prop("track-list/\(i)/codec") ?? ""))
+            out.append(SubTrack(id: id, lang: prop("track-list/\(i)/lang") ?? "", title: prop("track-list/\(i)/title") ?? "", codec: prop("track-list/\(i)/codec") ?? "", forced: prop("track-list/\(i)/forced") == "yes"))
         }
         return out
     }
@@ -163,6 +165,11 @@ final class MPVHostView: UIView {
         guard let h = mpv else { return }
         mpv_set_property_string(h, "sub-visibility", bitmap ? "yes" : "no")
         mpv_set_property_string(h, "sid", id ?? "no")
+    }
+    func setSecondarySub(_ id: String?) {
+        guard let h = mpv else { return }
+        mpv_set_property_string(h, "secondary-sub-visibility", "no")
+        mpv_set_property_string(h, "secondary-sid", id ?? "no")
     }
     func setSubDelay(_ d: Double) { if let h = mpv { mpv_set_property_string(h, "sub-delay", String(d)) } }
     func setAudio(_ id: String) { if let h = mpv { mpv_set_property_string(h, "aid", id) } }
@@ -197,6 +204,12 @@ final class MPVHostView: UIView {
                         var txt = ""
                         if pr.format == MPV_FORMAT_STRING, let dp = pr.data, let c = dp.load(as: UnsafePointer<CChar>?.self) { txt = String(cString: c) }
                         DispatchQueue.main.async { self.onSubText?(txt) }
+                        break
+                    }
+                    if name == "secondary-sub-text" {
+                        var txt = ""
+                        if pr.format == MPV_FORMAT_STRING, let dp = pr.data, let c = dp.load(as: UnsafePointer<CChar>?.self) { txt = String(cString: c) }
+                        DispatchQueue.main.async { self.onSecondaryText?(txt) }
                         break
                     }
                     guard let dp = pr.data else { break }

@@ -236,6 +236,7 @@ final class PlayerModel: ObservableObject {
     }
 
     func seek(to s: Double) {
+        lastSeekAt = Date()
         if useMPV { mpv.seek(to: s) } else { player.seek(to: CMTime(seconds: s, preferredTimescale: 600)) }
         time = s
     }
@@ -367,6 +368,7 @@ final class PlayerModel: ObservableObject {
 
     func stop() {
         pendingSniff?.cancel()
+        syncTask?.cancel()
         onProgress?(time, duration)
         startWatch?.cancel()
         player.pause()
@@ -391,10 +393,19 @@ final class PlayerModel: ObservableObject {
             let base = t.title.isEmpty ? "#\(t.id)" : t.title
             var it = SubItem(id: t.bitmap ? base + " · PGS" : base, url: "embedded:" + t.id, lang: lang, addon: "Built-in")
             it.bitmap = t.bitmap
+            it.forced = t.forced || t.title.lowercased().contains("forced")
             it.stream = t.lang.isEmpty || lang == "und"
             return it
         }
         subs = items + subs
+        defer { startAutoSync() }
+        if !userPickedSub, let p = currentProfile, p.autoSubs, forcedActive(p) {
+            // forced mode: the forced track in the main language, otherwise no subtitles at all
+            let main = p.subPriority.first { $0 != "unknown" } ?? ""
+            if let f = items.first(where: { $0.forced && Langs.matches($0.lang, main) }) { subsOn = true; Task { await choose(primary: f, secondary: nil) } }
+            else { subsOn = false; Task { await choose(primary: nil, secondary: nil) } }
+            return
+        }
         guard !userPickedSub, let p = currentProfile, p.autoSubs else { return }
         let prio = p.subPriority
         func rank(_ s: SubItem) -> Int { Self.isUnknown(s) ? (prio.firstIndex(of: "unknown") ?? 999) : (prio.firstIndex { Langs.matches(s.lang, $0) } ?? 999) }
@@ -429,6 +440,7 @@ final class PlayerModel: ObservableObject {
         currentProfile = profile
         guard let p = profile, !userPickedSub else { return }
         guard p.autoSubs else { subsOn = false; await choose(primary: nil, secondary: nil); return }
+        if forcedActive(p) { return }   // addEmbedded decides: forced track or nothing
         // highest-priority language that has a subtitle (never an "unknown" one, never auto-bilingual)
         var first: SubItem? = subs.first(where: { $0.matched }) ?? (p.preferLooseSubs ? subs.first(where: { !$0.url.hasPrefix("embedded:") && Self.isUnknown($0) }) : nil)
         for c in p.subPriority where first == nil {
@@ -449,11 +461,65 @@ final class PlayerModel: ObservableObject {
         let emb = p?.url.hasPrefix("embedded:") == true
         primaryCues = (p == nil || emb) ? [] : await SubtitleParser.load(p!.url, headers: p!.headers)
         secondaryCues = (s == nil || s!.url.hasPrefix("embedded:")) ? [] : await SubtitleParser.load(s!.url, headers: s!.headers)
+        startAutoSync()
+    }
+
+    // MARK: forced subtitles / SDH / auto sync
+
+    /// "Forced only" applies when the audio plays in the language of the main subtitle.
+    func forcedActive(_ p: Profile) -> Bool {
+        guard UserDefaults.standard.bool(forKey: "sub_forced"), useMPV else { return false }
+        if audio.isEmpty { refreshAudio() }
+        guard let main = p.subPriority.first(where: { $0 != "unknown" }), let a = audio.first(where: { $0.selected }), !a.lang.isEmpty else { return false }
+        return Langs.matches(a.lang, main)
+    }
+
+    func clean(_ s: String) -> String? { UserDefaults.standard.bool(forKey: "sub_stripSDH") ? SDH.strip(s) : s }
+
+    @Published var syncApplied: Double?
+    private var syncStarts: [Double] = []
+    private var syncFor: String?
+    private var syncTask: Task<Void, Never>?
+    private var lastSeekAt = Date.distantPast
+
+    /// Listens to an embedded text track for a while (invisible) and shifts the addon subtitle to match its timing, only when confident.
+    func startAutoSync() {
+        guard useMPV, ready, subOffset == 0, UserDefaults.standard.object(forKey: "sub_autoSync") as? Bool ?? true,
+              let p = primary, !p.url.hasPrefix("embedded:"), syncFor != p.id, !primaryCues.isEmpty else { return }
+        let embs = subs.filter { $0.url.hasPrefix("embedded:") && !$0.bitmap }
+        guard let e = embs.first(where: { Langs.matches($0.lang, "en") }) ?? embs.first else { return }
+        syncTask?.cancel()
+        syncFor = p.id; syncStarts = []
+        mpv.setSecondarySub(String(e.url.dropFirst(9)))
+        mpv.onSecondaryText = { [weak self] t in
+            guard let self, !t.isEmpty, !self.paused, Date().timeIntervalSince(self.lastSeekAt) > 2 else { return }
+            self.syncStarts.append(self.time)
+        }
+        let ext = primaryCues.map { $0.start }
+        syncTask = Task { [weak self] in
+            var waited = 0
+            while !Task.isCancelled, let me = self, waited < 300, me.syncStarts.count < 25 {
+                try? await Task.sleep(nanoseconds: 2_000_000_000); waited += 2
+            }
+            guard let me = self, !Task.isCancelled else { return }
+            me.finishAutoSync(ext: ext)
+        }
+    }
+
+    private func finishAutoSync(ext: [Double]) {
+        mpv.setSecondarySub(nil); mpv.onSecondaryText = nil
+        let tol = Double(UserDefaults.standard.object(forKey: "sub_syncTol") as? Int ?? 300) / 1000
+        guard subOffset == 0, let r = SubAlign.bestOffset(emb: syncStarts, ext: ext), abs(r) > tol else { return }
+        let v = (r * 10).rounded() / 10
+        subOffset = v
+        syncApplied = v
+        Task { try? await Task.sleep(nanoseconds: 3_500_000_000); syncApplied = nil }
     }
 
     func text(_ cues: [Cue]) -> String? {
         let t = time - subOffset
-        return cues.first { $0.start <= t && t <= $0.end }?.text
+        guard let raw = cues.first(where: { $0.start <= t && t <= $0.end })?.text else { return nil }
+        return clean(raw)
     }
 
     /// Release matching: ask the subtitle addons again with videoHash/videoSize/filename (as Stremio does).
@@ -552,7 +618,7 @@ struct PlayerScreen: View {
             }
             VStack(spacing: 4) {
                 Spacer()
-                if model.primaryIsEmbedded { if !model.embeddedText.isEmpty { StyledCue(text: model.embeddedText, size: subSize) } }
+                if model.primaryIsEmbedded { if let e = model.clean(model.embeddedText), !e.isEmpty { StyledCue(text: e, size: subSize) } }
                 else if let p = model.text(model.primaryCues) { StyledCue(text: p, size: subSize) }
                 if sub2Pos != "top", let s = model.text(model.secondaryCues) { StyledCue(text: s, size: sub2Size, secondary: true) }
             }
@@ -571,6 +637,14 @@ struct PlayerScreen: View {
             VolumeHost().frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
             gestureHUD
             skipOverlay
+            if let v = model.syncApplied {
+                let sv = String(format: "%+.1f", v)
+                VStack {
+                    Text(app.tr("Đã đồng bộ phụ đề \(sv)s", "Subtitles synced \(sv)s")).font(.footnote.weight(.semibold)).foregroundColor(.white)
+                        .padding(.horizontal, 14).padding(.vertical, 8).background(.black.opacity(0.65), in: Capsule())
+                    Spacer()
+                }.padding(.top, 24).allowsHitTesting(false)
+            }
 
             if showGuide && !guide.isEmpty { guideView }
             if showControls && !locked && panel == nil { controls.transition(.opacity) }

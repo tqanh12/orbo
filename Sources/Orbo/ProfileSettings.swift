@@ -39,6 +39,10 @@ struct ProfileSettingsView: View {
     @State private var pinMode: PinMode?
     @State private var showAvatars = false
     @State private var showSources = false
+    @AppStorage("sub_autoSync") private var subAutoSync = true
+    @AppStorage("sub_stripSDH") private var subStripSDH = false
+    @AppStorage("sub_forced") private var subForced = false
+    @AppStorage("sub_syncTol") private var subSyncTol = 300
     @State private var mdbKey = UserDefaults.standard.string(forKey: "mdblistKey") ?? ""
     @State private var mdbChecking = false
     @State private var mdbCheckTask: Task<Void, Never>?
@@ -237,16 +241,20 @@ struct ProfileSettingsView: View {
             }
         }.environment(\.editMode, .constant(.active))
         Section(app.t("subtitles")) {
-            Toggle(isOn: bind({ $0.preferLooseSubs }, { $0.preferLooseSubs = $1 }, fallback: true)) {
-                VStack(alignment: .leading) { Text(app.t("preferLoose")); Text(app.t("preferLooseDesc")).font(.caption).foregroundColor(.secondary) }
-            }
-            Toggle(isOn: bind({ $0.autoSubs }, { $0.autoSubs = $1 }, fallback: true)) {
-                VStack(alignment: .leading) { Text(app.t("autoSubs")); Text(app.t("autoSubsDesc")).font(.caption).foregroundColor(.secondary) }
-            }
-            Toggle(isOn: bind({ $0.onlyPreferredSubs }, { $0.onlyPreferredSubs = $1 }, fallback: false)) {
-                VStack(alignment: .leading) { Text(app.t("onlyPreferredSubs")); Text(app.t("onlyPreferredSubsDesc")).font(.caption).foregroundColor(.secondary) }
-            }
+            subToggle(app.t("autoSubs"), app.tr("Chọn ngôn ngữ ưu tiên cao nhất có phụ đề.", "Picks the top-priority language that has subtitles."), bind({ $0.autoSubs }, { $0.autoSubs = $1 }, fallback: true))
+            subToggle(app.t("preferLoose"), app.tr("Tự chọn phụ đề do addon của luồng cung cấp.", "Use subtitles supplied by the stream's addon."), bind({ $0.preferLooseSubs }, { $0.preferLooseSubs = $1 }, fallback: true))
+            subToggle(app.t("onlyPreferredSubs"), app.tr("Danh sách chỉ hiện ngôn ngữ ưu tiên.", "Only list your preferred languages."), bind({ $0.onlyPreferredSubs }, { $0.onlyPreferredSubs = $1 }, fallback: false))
+            subToggle(app.tr("Tự đồng bộ", "Auto sync"), app.tr("Khớp thời gian phụ đề rời với phụ đề trong file.", "Match addon subtitle timing to the file's own track."), $subAutoSync)
+            subToggle(app.tr("Ẩn mô tả âm thanh (SDH)", "Hide sound descriptions (SDH)"), app.tr("Bỏ [tiếng động], (thở dài) và nhãn người nói.", "Removes [noises], (sighs) and speaker labels."), $subStripSDH)
+            subToggle(app.tr("Phụ đề forced", "Forced subtitles"), app.tr("Khi tiếng trùng ngôn ngữ phụ đề: chỉ dùng track forced, không có thì tắt.", "When audio matches the subtitle language: forced track only, else off."), $subForced)
+            NavigationLink { Form { Section(footer: Text(app.tr("Giữ nguyên thời gian gốc nếu độ lệch không quá giá trị này.", "Keep the original timing if the shift is no more than this."))) {
+                Stepper(value: $subSyncTol, in: 100...1000, step: 100) { HStack { Text(app.tr("Dung sai đồng bộ", "Sync tolerance")); Spacer(); Text("\(subSyncTol) ms").foregroundColor(.secondary) } }
+            } }.navigationTitle(app.tr("Nâng cao", "Advanced")) } label: { Text(app.tr("Nâng cao", "Advanced")) }
         }
+    }
+
+    private func subToggle(_ title: String, _ desc: String, _ b: Binding<Bool>) -> some View {
+        Toggle(isOn: b) { VStack(alignment: .leading, spacing: 2) { Text(title); Text(desc).font(.caption).foregroundColor(.secondary) } }
     }
 
     @ViewBuilder private var playerExtraSection: some View {

@@ -105,6 +105,8 @@ struct SubtitleStyleView: View {
                 }
                 Toggle(app.tr("In đậm", "Bold"), isOn: $bold)
                 ColorPicker(app.tr("Màu chữ", "Text color"), selection: cbind($color), supportsOpacity: false)
+                Toggle(app.tr("Viền chữ", "Outline"), isOn: $outline)
+                DisclosureGroup(app.tr("Thêm tuỳ chọn", "More options")) {
                 VStack(alignment: .leading) {
                     HStack { Text(app.tr("Độ đậm màu chữ", "Text opacity")); Spacer(); Text("\(Int(textOp * 100))%").foregroundColor(.secondary) }
                     Slider(value: $textOp, in: 0.2...1)
@@ -114,8 +116,8 @@ struct SubtitleStyleView: View {
                     HStack { Text(app.tr("Độ mờ nền", "Background opacity")); Spacer(); Text("\(Int(bgOp * 100))%").foregroundColor(.secondary) }
                     Slider(value: $bgOp, in: 0...1)
                 }
-                Toggle(app.tr("Viền chữ", "Outline"), isOn: $outline)
                 Toggle(app.tr("Bóng đổ", "Shadow"), isOn: $shadow)
+                }
                 VStack(alignment: .leading) {
                     HStack { Text(app.tr("Vị trí dọc (từ đáy)", "Vertical position (from bottom)")); Spacer(); Text("\(Int(pos * 100))%").foregroundColor(.secondary) }
                     Slider(value: $pos, in: 0...1)
