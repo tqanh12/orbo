@@ -145,7 +145,7 @@ struct SubtitleStyleView: View {
                 }
                 }
             }
-            Section { Button(app.tr("Đặt lại về mặc định", "Reset to defaults"), role: .destructive) { SubStyle.reset() } }
+            Section { Button(app.tr("Đặt lại về mặc định", "Reset to defaults"), role: .destructive) { SubStyle.reset(); app.showToast(app.tr("Đã đặt lại kiểu phụ đề", "Subtitle style reset")) } }
         }
         .navigationTitle(app.tr("Giao diện phụ đề", "Subtitle appearance"))
     }

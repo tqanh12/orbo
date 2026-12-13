@@ -124,5 +124,5 @@ struct Top10Row: View {
 private func skeleton(_ w: CGFloat) -> some View {
     HStack(spacing: 14) {
         ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)).frame(width: w, height: w * 1.5) }
-    }.padding(.horizontal)
+    }.padding(.horizontal).pulse()
 }

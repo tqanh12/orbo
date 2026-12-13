@@ -588,6 +588,7 @@ struct PlayerScreen: View {
     @State private var showControls = true
     @State private var showMirrorHint = false
     @State private var locked = false
+    @State private var origBrightness: CGFloat?
     @State private var panel: Panel?
     @State private var hideTask: Task<Void, Never>?
     @State private var guide: [(String, String)] = []
@@ -701,6 +702,7 @@ struct PlayerScreen: View {
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            if let b = origBrightness { UIScreen.main.brightness = b }   // give the screen its brightness back
             model.stop()
             Task { await app.flushHistory() }
         }
@@ -725,7 +727,7 @@ struct PlayerScreen: View {
             VStack {
                 HStack(spacing: 14) {
                     Spacer()
-                    icon("lock.fill") { locked = true; showControls = true; scheduleHide() }
+                    icon("lock.fill") { Haptic.tap(.medium); locked = true; showControls = true; scheduleHide() }
                     icon("arrow.left") { dismiss() }
                 }
                 Spacer()
@@ -761,7 +763,7 @@ struct PlayerScreen: View {
 
     private var lockedOverlay: some View {
         VStack {
-            HStack { Spacer(); icon("lock.open.fill") { locked = false; scheduleHide() } }.padding(.trailing, 22).padding(.top, 14)
+            HStack { Spacer(); icon("lock.open.fill") { Haptic.tap(.medium); locked = false; scheduleHide() } }.padding(.trailing, 22).padding(.top, 14)
             Spacer()
         }
     }
@@ -1017,7 +1019,7 @@ struct PlayerScreen: View {
         }
         let h = max(UIScreen.main.bounds.height, 1)
         let nv = min(1, max(0, dragStartValue - v.translation.height / (h * 0.6)))
-        if k == "brightness" { UIScreen.main.brightness = nv } else { SystemVolume.set(Float(nv)) }
+        if k == "brightness" { if origBrightness == nil { origBrightness = dragStartValue }; UIScreen.main.brightness = nv } else { SystemVolume.set(Float(nv)) }
         hud = (k, nv)
         hudTask?.cancel()
     }

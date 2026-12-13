@@ -467,7 +467,7 @@ struct ProfileSettingsView: View {
     @ViewBuilder private func advancedSection(_ prof: Profile) -> some View {
         Section {
             NavigationLink(app.t("downloads")) { DownloadsView() }
-            Button(app.t("clearCache")) { URLCache.shared.removeAllCachedResponses(); Task { await ResponseCache.shared.clear() } }
+            Button(app.t("clearCache")) { URLCache.shared.removeAllCachedResponses(); Task { await ResponseCache.shared.clear() }; app.showToast(app.tr("Đã xoá bộ nhớ đệm", "Cache cleared")) }
             Button(app.t("resetHomeRows")) { app.edit(profileID) { $0.homeRows = HomeRow.defaults } }
         }
     }

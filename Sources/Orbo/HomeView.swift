@@ -578,7 +578,7 @@ private struct CatalogRow: View {
                 if items.isEmpty {
                     HStack(spacing: 10) {
                         ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)).frame(width: 100 * (app.current?.posterScale ?? 1.2), height: 150 * (app.current?.posterScale ?? 1.2)) }
-                    }.padding(.horizontal)
+                    }.padding(.horizontal).pulse()
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 10) {

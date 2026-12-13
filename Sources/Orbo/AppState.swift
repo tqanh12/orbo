@@ -9,6 +9,13 @@ final class AppState: ObservableObject {
     @Published var lastLang: String { didSet { UserDefaults.standard.set(lastLang, forKey: "lastLang") } }
     @Published var booting = true
     @Published var reloadTick = 0
+    @Published var toast: String?
+    private var toastTask: Task<Void, Never>?
+    func showToast(_ s: String) {
+        toast = s; Haptic.success()
+        toastTask?.cancel()
+        toastTask = Task { try? await Task.sleep(nanoseconds: 2_200_000_000); if !Task.isCancelled { toast = nil } }
+    }
     @Published var switchingLanguage = false
     @Published var langError: String?
     @Published var pendingDownload: String?
@@ -238,6 +245,7 @@ final class AppState: ObservableObject {
 
     // MARK: library & history
     func toggleWatchlist(_ m: Meta) {
+        Haptic.tap()
         mutateCurrent { p in
             if let i = p.watchlist.firstIndex(where: { $0.id == m.id }) { p.watchlist.remove(at: i) }
             else { p.watchlist.insert(Saved(id: m.id, type: m.type, name: m.name, poster: m.poster), at: 0) }
@@ -246,6 +254,7 @@ final class AppState: ObservableObject {
     func inWatchlist(_ m: Meta) -> Bool { current?.watchlist.contains { $0.id == m.id } ?? false }
 
     func toggleFavorite(_ m: Meta) {
+        Haptic.tap()
         let on = !isFavorite(m)
         let ev = HistItem(videoID: m.imdbID, imdb: m.imdbID, type: m.type == "series" ? "series" : "movie", name: m.name, poster: m.poster,
                           watchedAt: Date().timeIntervalSince1970 * 1000, position: 0, duration: 0, completed: false, favorite: on)
@@ -267,6 +276,7 @@ final class AppState: ObservableObject {
     func rating(_ m: Meta) -> Int { current?.ratings[m.id] ?? 0 }
     /// 1 = dislike, 2 = like, 3 = love (love == favorite, sent to Cinesense). Selecting the same value clears it.
     func rate(_ m: Meta, _ v: Int) {
+        Haptic.tap()
         let new = rating(m) == v ? 0 : v
         mutateCurrent { p in if new == 0 { p.ratings.removeValue(forKey: m.id) } else { p.ratings[m.id] = new } }
         if (new == 3) != isFavorite(m) { toggleFavorite(m) }
