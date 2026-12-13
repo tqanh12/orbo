@@ -62,17 +62,19 @@ export async function homeView(el: HTMLElement) {
     // Cinemeta heads (logo, background, description) for what Cinesense did not cover
     heads = await Promise.all(heads.map(async (m, i) => (m.background && m.logo && m.description) || i > 1 ? m : (await A.meta([A.CINEMETA_ADDON], m.type, m.id)) ?? m));
     let i = 0;
+    hero.innerHTML = heads.map((h, n) => `<div class="bg ${n === 0 ? 'on' : ''}" style="background-image:url(${esc(imgUrl(h.background || h.poster))})"></div>`).join('') + '<div class="infoBox"></div>';
+    const box = $('.infoBox', hero)!;
     const draw = (k: number) => {
       const m = heads[k];
-      hero.innerHTML = heads.map((h, n) => `<div class="bg ${n === k ? 'on' : ''}" style="background-image:url(${esc(imgUrl(h.background || h.poster))})"></div>`).join('') +
-        `<div class="info">${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
+      hero.querySelectorAll('.bg').forEach((bg, n) => bg.classList.toggle('on', n === k));
+      box.innerHTML = `<div class="info">${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
         <div class="meta">${esc([(m.year ?? m.releaseInfo), m.runtime, m.imdbRating ? '★ ' + m.imdbRating : '', (m.genres ?? []).slice(0, 3).join(' · ')].filter(Boolean).join('  ·  '))}</div>
         <div class="desc">${esc(m.description ?? '')}</div>
         <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>`;
       $('#hl', hero)!.onclick = () => { toggleList('watchlist', m as any); draw(k); haptic(); };
     };
     draw(0);
-    if (heads.length > 1) heroTimer = window.setInterval(() => { i = (i + 1) % heads.length; const bgs = hero.querySelectorAll('.bg'); bgs.forEach((b, n) => b.classList.toggle('on', n === i)); }, 9000);
+    if (heads.length > 1) heroTimer = window.setInterval(() => { i = (i + 1) % heads.length; draw(i); }, 7000);
   }
 }
 export const homeFilter = { get: () => filter, set: (v: string | null) => { filter = v; } };
