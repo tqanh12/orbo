@@ -26,6 +26,15 @@ enum Cinesense {
         _ = try? await Net.post("\(base)/api/app/profiles/\(token)", json: [:], headers: ["Authorization": "Bearer " + bearer], method: "DELETE")
     }
 
+    private struct MetasBody: Decodable { var metas: [Lossy<Meta>]? }
+    /// Batch of title heads (name, text, art, logo) in one request. nil = endpoint missing / failed.
+    static func metas(token: String, appKey: String, items: [(type: String, id: String)], lang: String) async -> [Meta]? {
+        let body: [String: Any] = ["items": items.prefix(50).map { ["type": $0.type, "id": $0.id] }, "lang": lang]
+        guard let (code, d) = try? await Net.post("\(base)/api/\(token)/metas", json: body, headers: ["Authorization": "Bearer \(appKey)"], timeout: 40),
+              code == 200, let r = try? JSONDecoder().decode(MetasBody.self, from: d) else { return nil }
+        return (r.metas ?? []).compactMap { $0.value }.map { var m = $0; m.fromCinesense = true; return m }
+    }
+
     static func configURL(token: String, lang: String) -> URL? { URL(string: "\(base)/\(token)/configure?lang=\(lang)") }
 
     /// Kid profiles: Cinesense filters catalogs/search/meta by TMDB certification up to this age (null = no limit).

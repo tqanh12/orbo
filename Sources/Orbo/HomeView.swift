@@ -269,6 +269,9 @@ struct HomeView: View {
                 if !old.isEmpty { heroes = old; pageIndex = 1 }
             }
             await loadHero(replace: heroes.isEmpty)
+            // Home is up: quietly prepare the top of the detail pages (low priority, never delays Home)
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if !Task.isCancelled { await MetaPrefetch.run(app, heroes: heroes) }
         }
         .onChange(of: app.current?.addons) { _ in app.syncCatalogRows() }
         .onChange(of: app.reloadTick) { _ in   // language switch: the hero must follow too (other reloads keep it)

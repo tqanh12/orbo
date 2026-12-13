@@ -126,3 +126,47 @@ enum DetailMemo {
         store[key(id)] = (meta, info, similar)
     }
 }
+
+/// Quietly prepares the top of detail pages for titles on Home: one batch request for the text, then the art and logo.
+/// Runs after Home is on screen; cached for the session and on disk.
+enum MetaPrefetch {
+    private static var mem: [String: Meta] = [:]
+    private static var disabled = false
+    private static func key(_ id: String) -> String { id + "|" + AddonClient.cineLang }
+
+    static func cached(_ id: String) -> Meta? { mem[key(id)] }
+    static func load(_ id: String) async -> Meta? {
+        if let m = mem[key(id)] { return m }
+        guard let d = await ResponseCache.shared.stale("metasnap|" + key(id)), let s = try? JSONDecoder().decode(MetaSnap.self, from: d) else { return nil }
+        var m = s.meta; m.fromCinesense = true
+        mem[key(id)] = m
+        return m
+    }
+
+    @MainActor static func run(_ app: AppState, heroes: [Meta]) async {
+        guard !disabled, let p = app.current, !p.kid, let t = p.cinesenseToken, let k = p.appKey else { return }
+        let stamp = "metaPrefetch-\(p.id.uuidString)-\(app.lang)"
+        if Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: stamp) < 6 * 3600 { return }
+        var ids: [(type: String, id: String)] = []
+        var seen = Set<String>()
+        func add(_ m: Meta) { if m.id.hasPrefix("tt"), seen.insert(m.id).inserted, mem[key(m.id)] == nil { ids.append((m.type == "series" ? "series" : "movie", m.id)) } }
+        heroes.forEach(add)
+        for c in app.catalogRows.filter({ p.homeRows.contains(where: { r in r.key == $0.key && r.on }) }).prefix(4) {
+            for m in (await AddonClient.cachedCatalog(c.addon, c.cat)).prefix(10) { add(m) }
+        }
+        guard !ids.isEmpty else { return }
+        let lang = app.lang
+        guard let metas = await Cinesense.metas(token: t, appKey: k, items: Array(ids.prefix(50)), lang: lang) else { disabled = true; return }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: stamp)
+        for m in metas {
+            mem[key(m.id)] = m
+            if let d = try? JSONEncoder().encode(MetaSnap(m)) { await ResponseCache.shared.set("metasnap|" + key(m.id), d) }
+        }
+        // art and logo last, a few at a time so Home stays smooth
+        for m in metas {
+            if Task.isCancelled { return }
+            if let l = m.logo, !l.isEmpty { _ = await LogoTone.image(l) }
+            if let b = m.background ?? m.poster, !b.isEmpty { _ = await ImageLoader.load(b.hiRes, maxPixel: 1500) }
+        }
+    }
+}

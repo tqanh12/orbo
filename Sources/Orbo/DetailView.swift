@@ -34,6 +34,8 @@ struct DetailView: View {
     init(meta: Meta) {
         if let c = DetailMemo.get(meta.id) {   // opened before in this session: show everything at once, refresh quietly
             _meta = State(initialValue: c.meta); _info = State(initialValue: c.info); _similar = State(initialValue: c.similar)
+        } else if let c = MetaPrefetch.cached(meta.id) {   // prepared quietly while Home was showing
+            _meta = State(initialValue: meta.merged(with: c))
         } else { _meta = State(initialValue: meta) }
     }
 
@@ -171,6 +173,7 @@ struct DetailView: View {
                 let a = await Kids.minAge(imdb: meta.imdbID, type: meta.type)
                 if a == nil || a! > p.kidMaxAge { blocked = true; return }
             }
+            if MetaPrefetch.cached(meta.id) == nil, let c = await MetaPrefetch.load(meta.id) { meta = meta.merged(with: c) }   // saved on disk from an earlier visit
             if let full = await AddonClient.meta(app.addons, type: meta.type, id: meta.imdbID) { meta = meta.merged(with: full) }
             if let s = seasons.first, !seasons.contains(season) { season = s }
             // warm the stream lists so Play is instant (movie / the episode that would start)
