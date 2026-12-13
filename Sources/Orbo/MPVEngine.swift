@@ -32,11 +32,6 @@ final class MPVHostView: UIView {
     var onPause: ((Bool) -> Void)?
     var onSubText: ((String) -> Void)?
     var onSecondaryText: ((String) -> Void)?
-    let pipEngine = MPVPiPEngine()
-    private var curURL: URL?
-    private var curHeaders: [String: String]?
-    private var activeSid: String?
-    private var activeDelay = 0.0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -49,31 +44,13 @@ final class MPVHostView: UIView {
         metalLayer.wantsExtendedDynamicRangeContent = true
         metalLayer.anchorPoint = CGPoint(x: 0, y: 0)
         metalLayer.position = .zero
-        layer.insertSublayer(pipEngine.displayLayer, at: 0)
         layer.addSublayer(metalLayer)
-        pipEngine.snapshot = { [weak self] in
-            guard let self, let h = self.mpv, let url = self.curURL else { return nil }
-            func prop(_ n: String) -> String? { guard let c = mpv_get_property_string(h, n) else { return nil }; defer { mpv_free(c) }; return String(cString: c) }
-            let aid = prop("aid"); return (url, self.curHeaders, Double(prop("time-pos") ?? "0") ?? 0, prop("pause") == "yes",
-                                           aid == "no" ? nil : aid, self.activeSid, self.activeDelay)
-        }
-        pipEngine.mainPaused = { [weak self] in
-            guard let h = self?.mpv, let c = mpv_get_property_string(h, "pause") else { return true }
-            defer { mpv_free(c) }; return String(cString: c) == "yes"
-        }
-        pipEngine.onBegin = { [weak self] in self?.setPaused(true) }
-        pipEngine.onEnd = { [weak self] t, paused, restore in
-            guard let self else { return }
-            self.seek(to: t)
-            self.setPaused(restore ? paused : true)
-        }
     }
     required init?(coder: NSCoder) { fatalError() }
 
     private var lastDrawable = CGSize.zero
     override func layoutSubviews() {
         super.layoutSubviews()
-        pipEngine.displayLayer.frame = bounds
         // Same as Nuvio's player: explicit bounds + drawableSize (mpv's moltenvk context polls drawableSize to size its swapchain).
         let scale = window?.screen.nativeScale ?? UIScreen.main.nativeScale
         guard bounds.width > 1, bounds.height > 1 else { return }
@@ -147,12 +124,11 @@ final class MPVHostView: UIView {
         reallyLoad(p.url, start: p.start, headers: p.headers)
     }
 
-    override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { PiP.controller = pipEngine.pip }; startIfReady() }
+    override func didMoveToWindow() { super.didMoveToWindow(); startIfReady() }
 
     private func reallyLoad(_ url: URL, start: Double, headers: [String: String]?) {
         setup()
         guard let h = mpv else { return }
-        curURL = url; curHeaders = headers
         mpv_set_property_string(h, "http-header-fields", (headers ?? [:]).map { "\($0.key): \($0.value)" }.joined(separator: ","))
         mpv_set_property_string(h, "start", start > 1 ? String(Int(start)) : "0")
         mpv_set_property_string(h, "pause", "no")
@@ -187,7 +163,6 @@ final class MPVHostView: UIView {
     /// Text tracks are read through sub-text and drawn by Orbo; picture tracks (PGS/VobSub) can't be, so mpv draws them itself.
     func setSub(_ id: String?, bitmap: Bool = false) {
         guard let h = mpv else { return }
-        activeSid = id
         mpv_set_property_string(h, "sub-visibility", bitmap ? "yes" : "no")
         mpv_set_property_string(h, "sid", id ?? "no")
     }
@@ -196,7 +171,7 @@ final class MPVHostView: UIView {
         mpv_set_property_string(h, "secondary-sub-visibility", "no")
         mpv_set_property_string(h, "secondary-sid", id ?? "no")
     }
-    func setSubDelay(_ d: Double) { activeDelay = d; if let h = mpv { mpv_set_property_string(h, "sub-delay", String(d)) } }
+    func setSubDelay(_ d: Double) { if let h = mpv { mpv_set_property_string(h, "sub-delay", String(d)) } }
     func setAudio(_ id: String) { if let h = mpv { mpv_set_property_string(h, "aid", id) } }
 
     func setFill(_ f: Bool) { if let h = mpv { mpv_set_property_string(h, "panscan", f ? "1.0" : "0.0") } }
