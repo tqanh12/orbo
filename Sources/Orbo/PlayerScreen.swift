@@ -202,7 +202,6 @@ final class PlayerModel: ObservableObject {
         mpv.onSubText = { [weak self] t in self?.embeddedText = t }
         mpv.onFailed = { [weak self] m in guard let self, self.useMPV else { return }; self.note("mpv: \(m)"); self.handleFailure() }
         mpv.onPause = { [weak self] p in self?.paused = p }
-        if request.start > 0 { mark("resume from \(Int(request.start))s") }
         load(request.url, seek: request.start)
     }
 
@@ -785,7 +784,6 @@ struct PlayerScreen: View {
             VStack(spacing: 14) {
                 LogoView(meta: request.meta, maxWidth: 320, maxHeight: 130, font: .largeTitle.bold())
                 Text(model.switchingEpisode ? app.t("findingSources") : model.useMPV ? app.t("openingStream") : app.t("buildingPlayer")).font(.callout.weight(.semibold)).foregroundColor(.white.opacity(0.7))
-                Text(model.phase).font(.caption2).foregroundColor(.white.opacity(0.4)).multilineTextAlignment(.center)
             }
             Spacer()
         }
