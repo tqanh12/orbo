@@ -250,8 +250,8 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const [list, subs] = await Promise.all([A.streams(state.addons, m.type, streamID), A.subtitles(state.addons, m.type, streamID)]);
   // first subtitle in the profile's preferred-language order (VLC accepts one external subtitle in the link)
   const prefs: string[] = state.current?.preferredSubs?.length ? state.current.preferredSubs : [state.current?.primarySub ?? 'en'];
-  // one subtitle: a loose file from the stream addon first (named like the stream), else the first by the profile's language order
-  const pickSub = (st?: A.Stream): A.Sub | undefined => A.looseSubs(list, st)[0] ?? prefs.map((c) => subs.find((x) => A.subMatches(x.lang, c))).find(Boolean) ?? subs[0];
+  // one subtitle: a loose file from the stream addon first (named like the stream), else the first subtitle in addon-list order (drag an addon up in Addons to prefer it) whose language is one of the profile's preferred ones
+  const pickSub = (st?: A.Stream): A.Sub | undefined => A.looseSubs(list, st)[0] ?? subs.find((x) => prefs.some((c) => A.subMatches(x.lang, c))) ?? subs[0];
   const playable = list.filter((x) => x.playable).sort((a, b) => A.streamScore(b) - A.streamScore(a));
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
