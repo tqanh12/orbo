@@ -179,7 +179,7 @@ struct SearchView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         if !hasCommitted {
-                            if q.isEmpty, !recent.isEmpty {
+                            if focused, q.isEmpty, !recent.isEmpty {   // history only while the field is active and empty; it replaces the suggestions
                                 HStack {
                                     Text(app.tr("Tìm gần đây", "Recent searches")).font(.headline).foregroundColor(Theme.text)
                                     Spacer()
@@ -194,10 +194,10 @@ struct SearchView: View {
                                         }.padding(.vertical, 6).contentShape(Rectangle())
                                     }.buttonStyle(.plain)
                                 }
-                                Divider().background(Color.white.opacity(0.1))
+                            } else {
+                                Text(app.t("recommended")).font(.headline).foregroundColor(Theme.text)
+                                ForEach(recommended) { row($0) }
                             }
-                            Text(app.t("recommended")).font(.headline).foregroundColor(Theme.text)
-                            ForEach(recommended) { row($0) }
                         } else if searching && !done {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                         } else {
