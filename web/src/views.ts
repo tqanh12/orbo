@@ -165,7 +165,9 @@ export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); 
 export function settingsView(el: HTMLElement) {
   const p = state.current!;
   const draw = () => {
-    el.innerHTML = `<div class="page"><h3 class="sec">${esc(t('profile'))}</h3><div class="list">
+    el.innerHTML = `<div class="page"><div class="sethead"><img src="${avatarUrl(p.avatar)}" alt=""><div><b>${esc(p.name)}</b><small>${esc(LANGS.find((l) => l.code === p.language)?.name ?? '')}${p.kid ? ' · ' + esc(t('kidProfile')) : ''}</small></div></div>
+      <div class="list" style="margin-bottom:6px"><a class="item" href="#/addons" style="text-decoration:none;color:inherit"><span>${esc(t('contentDiscovery'))}<small>${esc(t('contentSub'))}</small></span><span class="v">›</span></a></div>
+      <h3 class="sec">${esc(t('profile'))}</h3><div class="list">
       <div class="item"><span>${esc(t('name'))}</span><input class="field" id="nm" value="${esc(p.name)}" maxlength="24" style="width:50%"></div>
       <button class="item" id="av"><span>${esc(t('chooseAvatar'))}</span><img src="${avatarUrl(p.avatar)}" alt="" style="width:40px;height:40px;border-radius:50%"></button>
       <button class="item" id="pin"><span>${esc(p.pin ? t('changePin') : t('setPin'))}</span>${p.pin ? `<span class="v" id="rmpin">${esc(t('removePin'))}</span>` : ''}</button>
