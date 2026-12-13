@@ -115,3 +115,14 @@ enum Prefetch {
         }
     }
 }
+
+/// Detail pages already opened in this session (per language): reopening shows them instantly while the data refreshes quietly.
+enum DetailMemo {
+    private static var store: [String: (meta: Meta, info: TmdbInfo?, similar: [Meta])] = [:]
+    private static func key(_ id: String) -> String { id + "|" + AddonClient.cineLang }
+    static func get(_ id: String) -> (meta: Meta, info: TmdbInfo?, similar: [Meta])? { store[key(id)] }
+    static func set(_ id: String, meta: Meta, info: TmdbInfo?, similar: [Meta]) {
+        if store.count > 60 { store.removeAll() }
+        store[key(id)] = (meta, info, similar)
+    }
+}

@@ -31,7 +31,11 @@ struct DetailView: View {
     @State private var info: TmdbInfo?
     @State private var tab = ""
 
-    init(meta: Meta) { _meta = State(initialValue: meta) }
+    init(meta: Meta) {
+        if let c = DetailMemo.get(meta.id) {   // opened before in this session: show everything at once, refresh quietly
+            _meta = State(initialValue: c.meta); _info = State(initialValue: c.info); _similar = State(initialValue: c.similar)
+        } else { _meta = State(initialValue: meta) }
+    }
 
     /// Episodes shown: with "only released" on, only aired ones are hidden individually – a running season is never hidden.
     private var shownVideos: [Video] {
@@ -89,7 +93,7 @@ struct DetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Theme.deep.frame(height: 360).frame(maxWidth: .infinity)
                     .overlay {
-                        AsyncImage(url: URL(string: (meta.background ?? meta.poster ?? "").hiRes)) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                        CachedImage(url: (meta.background ?? meta.poster ?? "").hiRes, maxPixel: 1500) { Color.clear }
                     }
                     .clipped()
                     .overlay { LinearGradient(colors: [.clear, Theme.bg], startPoint: .center, endPoint: .bottom) }
@@ -183,6 +187,7 @@ struct DetailView: View {
             async let inf: Void = loadInfo()
             _ = await (sim, inf)
             if !tabs.contains(where: { $0.id == tab }) { tab = tabs.first?.id ?? "details" }
+            DetailMemo.set(meta.id, meta: meta, info: info, similar: similar)
         }
         .sheet(item: Binding(get: { pickVideo.map { PickID(id: $0) } }, set: { if $0 == nil { pickVideo = nil } })) { _ in
             NavigationStack { streamList }
