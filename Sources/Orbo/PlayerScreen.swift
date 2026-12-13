@@ -644,7 +644,7 @@ struct PlayerScreen: View {
             if let v = model.syncApplied {
                 let sv = String(format: "%+.1f", v)
                 VStack {
-                    Text(app.tr("Đã đồng bộ phụ đề \(sv)s", "Subtitles synced \(sv)s")).font(.footnote.weight(.semibold)).foregroundColor(.white)
+                    Text(app.trf("Đã đồng bộ phụ đề %@s", "Subtitles synced %@s", "\(sv)")).font(.footnote.weight(.semibold)).foregroundColor(.white)
                         .padding(.horizontal, 14).padding(.vertical, 8).background(.black.opacity(0.65), in: Capsule())
                     Spacer()
                 }.padding(.top, 24).allowsHitTesting(false)

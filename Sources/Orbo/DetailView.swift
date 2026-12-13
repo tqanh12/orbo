@@ -429,8 +429,8 @@ struct DetailView: View {
         guard let h = app.current?.history.first(where: { $0.videoID == id }), h.position > 30, h.progress < 0.95 else { return app.t("play") }
         let s = Int(h.position), t = s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
         let parts = id.split(separator: ":")
-        if meta.isSeries, parts.count >= 3 { return app.tr("Tiếp tục S\(parts[1]) E\(parts[2]) · \(t)", "Continue S\(parts[1]) E\(parts[2]) · \(t)") }
-        return app.tr("Tiếp tục từ \(t)", "Continue from \(t)")
+        if meta.isSeries, parts.count >= 3 { return app.trf("Tiếp tục S%@ E%@ · %@", "Continue S%@ E%@ · %@", parts[1], parts[2], t) }
+        return app.trf("Tiếp tục từ %@", "Continue from %@", t)
     }
 
     private func firstEpisode() -> String {
