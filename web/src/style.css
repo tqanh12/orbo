@@ -191,3 +191,10 @@ select, select option { color:var(--text); background:#0b0f35; }
 
 .round.wide { width:auto; padding:0 16px; gap:8px; border-radius:999px; font-size:14px; font-weight:600; } .round.wide svg { width:20px; height:20px; }
 .item:has(.hubic) .hubic { margin-right:0; }
+
+/* detail header like the app: 360pt backdrop, fade from the middle, logo bottom-left */
+.dhero { height:360px; min-height:0; background-position:center center; }
+.dhero::after { background:linear-gradient(to bottom, rgba(2,3,13,.35), rgba(2,3,13,0) 22%, rgba(2,3,13,0) 50%, var(--bg) 100%); }
+.dbody { margin-top:-96px; }
+.dbody .logo { max-width:min(240px,64vw); max-height:80px; }
+@media (min-width:900px) { .dhero { height:min(56dvh,520px); } }
