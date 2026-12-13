@@ -188,3 +188,6 @@ select, select option { color:var(--text); background:#0b0f35; }
 .ep { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
 
 .ep .rt { font-style:normal; color:var(--dim); font-size:12px; margin-left:8px; font-weight:400; }
+
+.round.wide { width:auto; padding:0 16px; gap:8px; border-radius:999px; font-size:14px; font-weight:600; } .round.wide svg { width:20px; height:20px; }
+.item:has(.hubic) .hubic { margin-right:0; }
