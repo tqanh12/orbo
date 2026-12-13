@@ -205,7 +205,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
         ${m.description ? `<div class="desc ${more ? '' : 'clamp'}" id="desc">${esc(m.description)}</div>${(m.description.length > 220) ? `<button class="link" id="more" style="align-self:flex-start">${esc(more ? t('showLess') : t('showMore'))}</button>` : ''}` : ''}
         ${m.cast?.length ? `<div class="chips"><b>${esc(t('castTitle'))}:</b> ${esc(m.cast.slice(0, 8).join(', '))}</div>` : ''}
         ${isSeries && seasons.length ? `<div class="seg" style="padding:6px 0 0">${seasons.map((s) => `<button class="pill ${s === season ? 'on' : ''}" data-s="${s}">${s === 0 ? esc(t('specials')) : esc(t('season')) + ' ' + s}</button>`).join('')}</div>
-          <div class="eps">${vids.filter((v) => v.season === season).map((v) => `<button class="ep ${doneIds.has(v.id) ? 'done' : ''}" data-v="${esc(v.id)}">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : '<div class="th"></div>'}<span><b>${v.episode}. ${esc(v.title ?? '')}</b><br><small>${esc(v.overview ?? v.released?.slice(0, 10) ?? '')}</small></span></button>`).join('')}</div>` : ''}
+          <div class="eps">${vids.filter((v) => v.season === season).map((v) => `<div class="ep ${doneIds.has(v.id) ? 'done' : ''}" data-v="${esc(v.id)}" role="button">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : '<div class="th"></div>'}<span><b>${v.episode}. ${esc(v.title ?? '')}</b><br><small>${esc(v.overview ?? v.released?.slice(0, 10) ?? '')}</small></span><button class="round ${doneIds.has(v.id) ? 'on' : ''}" data-w="${esc(v.id)}" style="margin-left:auto;flex:none;width:36px;height:36px">${I.check}</button></div>`).join('')}</div>` : ''}
         <div style="height:30px"></div>
       </div>`;
     $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
@@ -216,7 +216,8 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     const mo = $('#more', el); if (mo) mo.onclick = () => { more = !more; draw(); };
     $('#play', el)!.onclick = () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id);
     el.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => (b.onclick = () => { season = +b.dataset.s!; draw(); }));
-    el.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => openStreams(m, b.dataset.v!, b.dataset.v!)));
+    el.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-w]')) return; openStreams(m, b.dataset.v!, b.dataset.v!); }));
+    el.querySelectorAll<HTMLElement>('[data-w]').forEach((b) => (b.onclick = () => { const v = b.dataset.w!; recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); }));
   };
   draw();
 }
