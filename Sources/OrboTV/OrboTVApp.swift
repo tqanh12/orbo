@@ -57,7 +57,7 @@ struct RootTV: View {
             case .boot: Text("ORBO").font(.system(size: 64, weight: .ultraLight)).tracking(16)
             case .login: LoginTV()
             case .profiles: ProfilesTV()
-            case .home: NavigationStack { HomeTV() }
+            case .home: MainTV()
             }
         }
     }
@@ -230,4 +230,63 @@ struct PlayerTV: UIViewControllerRepresentable {
         return vc
     }
     func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {}
+}
+
+struct MainTV: View {
+    var body: some View {
+        TabView {
+            NavigationStack { HomeTV() }.tabItem { Text("Home") }
+            NavigationStack { SearchTV() }.tabItem { Text("Search") }
+            NavigationStack { LibraryTV() }.tabItem { Text("Library") }
+        }
+    }
+}
+
+struct PosterGridTV: View {
+    let metas: [Meta]
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 30)], spacing: 40) {
+                ForEach(metas) { m in
+                    NavigationLink(value: m) {
+                        AsyncImage(url: m.poster.flatMap { URL(string: $0.replacingOccurrences(of: "http://", with: "https://")) }) { img in
+                            img.resizable().scaledToFill()
+                        } placeholder: { Color.white.opacity(0.08) }
+                        .frame(width: 220, height: 330).clipped().cornerRadius(14)
+                    }.buttonStyle(.card)
+                }
+            }.padding(60)
+        }
+        .navigationDestination(for: Meta.self) { DetailTV(meta: $0) }
+    }
+}
+
+struct SearchTV: View {
+    @EnvironmentObject var tv: TVState
+    @State private var q = ""
+    @State private var results: [Meta] = []
+    var body: some View {
+        PosterGridTV(metas: results)
+            .searchable(text: $q)
+            .task(id: q) {
+                let term = q.trimmingCharacters(in: .whitespaces)
+                guard term.count >= 2 else { results = []; return }
+                try? await Task.sleep(nanoseconds: 500_000_000)   // debounce: only the last term hits the addons
+                if Task.isCancelled { return }
+                var seen = Set<String>(); var out: [Meta] = []
+                let hid = tv.hidden
+                for a in tv.addons { for c in a.catalogs where c.searchable {
+                    for m in await AddonClient.catalog(a, c, search: term) where !hid.contains(m.id) && seen.insert(m.id).inserted { out.append(m) }
+                } }
+                if !Task.isCancelled { results = out }
+            }
+    }
+}
+
+struct LibraryTV: View {
+    @EnvironmentObject var tv: TVState
+    var body: some View {
+        let list = (tv.current?.watchlist ?? []).map { $0.meta }
+        if list.isEmpty { Text("Nothing here yet").foregroundColor(.secondary) } else { PosterGridTV(metas: list) }
+    }
 }
