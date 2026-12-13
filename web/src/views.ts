@@ -274,9 +274,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
         <div class="actions">
           <button class="cbtn white" id="play">${I.play}${esc(t('play'))}${isSeries && nextUnwatched ? ` S${nextUnwatched.season}E${nextUnwatched.episode}` : ''}</button>
           <button class="round ${inList(p.watchlist, m.id) ? 'on' : ''}" id="wl" title="${esc(t('myList'))}">${inList(p.watchlist, m.id) ? I.check : I.plus}</button>
-          <button class="round ${r === 3 ? 'on' : ''}" id="love" title="${esc(t('love'))}">${I.heart}</button>
-          <button class="round ${r === 2 ? 'on' : ''}" id="like" title="${esc(t('like'))}">${I.up}</button>
-          <button class="round ${r === 1 ? 'on' : ''}" id="dis" title="${esc(t('dislike'))}">${I.down}</button>
+          <button class="round wide ${r > 0 ? 'on' : ''}" id="rate" title="${esc(t('rate'))}">${r === 3 ? I.heart : r === 2 ? I.thumbUp : r === 1 ? I.thumbDown : I.star}<span>${esc(r === 3 ? t('love') : r === 2 ? t('like') : r === 1 ? t('dislike') : t('rate'))}</span></button>
           ${isSeries ? '' : `<button class="round ${doneIds.has(m.id) ? 'on' : ''}" id="seen" title="${esc(t('markWatched'))}">${I.eye}</button>`}
         </div>
         ${m.description ? `<div class="desc ${more ? '' : 'clamp'}" id="desc">${esc(m.description)}</div>${(m.description.length > 220) ? `<button class="link" id="more" style="align-self:flex-start">${esc(more ? t('showLess') : t('showMore'))}</button>` : ''}` : ''}
@@ -288,7 +286,10 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
     $('#wl', el)!.onclick = () => { toggleList('watchlist', m as any); haptic(); draw(); };
     const setRate = (n: number) => () => { const v = r === n ? 0 : n; rate(m, v); if (v > 0 && !isSeries) doneIds.add(m.id); haptic(); draw(); };
-    $('#love', el)!.onclick = setRate(3); $('#like', el)!.onclick = setRate(2); $('#dis', el)!.onclick = setRate(1);
+    $('#rate', el)!.onclick = () => {
+      const sh = sheet(`<h3>${esc(t('rate'))}</h3>${[[3, I.heart, t('love')], [2, I.thumbUp, t('like')], [1, I.thumbDown, t('dislike')]].map(([n, ic, l]) => `<button class="item" data-r="${n}" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px;gap:14px;justify-content:flex-start"><span class="hubic">${ic}</span><span>${esc(String(l))}</span>${r === n ? `<span class="v" style="margin-left:auto">${I.check}</span>` : ''}</button>`).join('')}`);
+      sh.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { (sh as any).close(); setRate(+b.dataset.r!)(); }));
+    };
     const seen = $('#seen', el); if (seen) seen.onclick = () => { recordWatch(m, m.id, !doneIds.has(m.id)); if (doneIds.has(m.id)) doneIds.delete(m.id); else doneIds.add(m.id); draw(); };
     const mo = $('#more', el); if (mo) mo.onclick = () => { more = !more; draw(); };
     $('#play', el)!.onclick = () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id);
