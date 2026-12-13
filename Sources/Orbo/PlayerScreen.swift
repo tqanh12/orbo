@@ -1052,7 +1052,7 @@ struct PlayerScreen: View {
         }
         if let d = seekDelta {
             ZStack {
-                Text("\(d >= 0 ? "+" : "-")\(abs(d))s").font(.title2.weight(.heavy)).monospacedDigit().offset(y: -82)
+                Text("\(d >= 0 ? "+" : "-")" + (abs(d) >= 60 ? String(format: "%d:%02d", abs(d) / 60, abs(d) % 60) : "\(abs(d))s")).font(.title2.weight(.heavy)).monospacedDigit().offset(y: -82)
                 Text(timeString(max(0, min(model.duration, Double(dragStartValue) + Double(d))))).font(.headline.weight(.semibold)).monospacedDigit().opacity(0.9).offset(y: 74)
             }.foregroundColor(.white).shadow(color: .black.opacity(0.6), radius: 6).allowsHitTesting(false)
         }
