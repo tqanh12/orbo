@@ -175,6 +175,8 @@ final class PlayerModel: ObservableObject {
         segments = out
     }
 
+    @Published var externalPending = false
+
     init(request: PlayRequest) {
         self.request = request
         videoID = request.videoID
@@ -202,7 +204,7 @@ final class PlayerModel: ObservableObject {
         mpv.onSubText = { [weak self] t in self?.embeddedText = t }
         mpv.onFailed = { [weak self] m in guard let self, self.useMPV else { return }; self.note("mpv: \(m)"); self.handleFailure() }
         mpv.onPause = { [weak self] p in self?.paused = p }
-        load(request.url, seek: request.start)
+        if ExternalPlayer.wants(request.url, offline: request.offline) { externalPending = true } else { load(request.url, seek: request.start) }
     }
 
     private func tick() {
@@ -664,6 +666,9 @@ struct PlayerScreen: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear { Orient.set(.landscape) }
+        .task {
+            if model.externalPending { ExternalPlayer.open(request.url); dismiss() }
+        }
         .onDisappear { Orient.set(UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait) }
         .task {
             model.subOffset = app.current?.subOffsets[model.videoID] ?? 0
