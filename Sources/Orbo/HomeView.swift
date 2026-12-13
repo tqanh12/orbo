@@ -590,6 +590,11 @@ private struct CatalogRow: View {
         }
         .padding(.bottom, items.isEmpty && loaded ? 0 : 22)
         .task(id: taskID) {
+            // stale-while-revalidate: show the last saved list right away (not for kid profiles, whose filter needs the network)
+            if items.isEmpty, app.current?.kid != true {
+                let old = await AddonClient.cachedCatalog(addon, cat)
+                if !old.isEmpty { items = app.unhidden(old); loaded = true }
+            }
             var all = await AddonClient.catalog(addon, cat)
             if all.isEmpty { try? await Task.sleep(nanoseconds: 1_500_000_000); all = await AddonClient.catalog(addon, cat) }   // cold start of the addon server
             rawCount = all.count; pages = 1; exhausted = false
