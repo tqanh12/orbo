@@ -222,10 +222,10 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   draw();
 }
 
-function playerURL(kind: string, u: string): string {
+function playerURL(kind: string, u: string, sub?: string): string {
   const e = encodeURIComponent(u);
   switch (kind) {
-    case 'vlc': return `vlc-x-callback://x-callback-url/stream?url=${e}`;
+    case 'vlc': return `vlc-x-callback://x-callback-url/stream?url=${e}${sub ? '&sub=' + encodeURIComponent(sub) : ''}`;
     case 'infuse': return `infuse://x-callback-url/play?url=${e}`;
     case 'intent': return u.replace(/^(https?):\/\//i, (_m, sc) => `intent://`) + `#Intent;scheme=${/^https/i.test(u) ? 'https' : 'http'};action=android.intent.action.VIEW;type=video/*;end`;
     case 'outplayer': return `outplayer://${u}`;
@@ -235,7 +235,10 @@ function playerURL(kind: string, u: string): string {
 
 async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const s = sheet(`<h3>${esc(t('streams'))}</h3><div class="spin"></div>`);
-  const list = await A.streams(state.addons, m.type, streamID);
+  const [list, subs] = await Promise.all([A.streams(state.addons, m.type, streamID), A.subtitles(state.addons, m.type, streamID)]);
+  // first subtitle in the profile's preferred-language order (VLC accepts one external subtitle in the link)
+  const prefs: string[] = state.current?.preferredSubs?.length ? state.current.preferredSubs : [state.current?.primarySub ?? 'en'];
+  const bestSub = prefs.map((c) => subs.find((x) => A.subMatches(x.lang, c))).find(Boolean)?.url;
   const playable = list.filter((x) => x.playable).sort((a, b) => A.streamScore(b) - A.streamScore(a));
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
@@ -245,7 +248,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     sheetEl.querySelectorAll<HTMLElement>('[data-p]').forEach((b) => (b.onclick = () => { localStorage.setItem('orbo.player', b.dataset.p!); draw(); }));
     sheetEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => (b.onclick = () => {
       const st = playable[+b.dataset.i!]; recordWatch(m, videoID, false);
-      const url = playerURL(getPlayer(), st.url!);
+      const url = playerURL(getPlayer(), st.url!, bestSub);
       if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url;
     }));
     sheetEl.querySelectorAll<HTMLElement>('[data-c]').forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(playable[+b.dataset.c!].url!); toast(t('copied')); } catch { prompt('URL', playable[+b.dataset.c!].url!); } }));

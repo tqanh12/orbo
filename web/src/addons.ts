@@ -108,3 +108,15 @@ export function qualityLabel(s: Stream): string {
   const t = (s.name + ' ' + s.detail).toLowerCase();
   return /2160|4k|uhd/.test(t) ? '4K' : /1080/.test(t) ? '1080p' : /720/.test(t) ? '720p' : /480/.test(t) ? '480p' : '';
 }
+
+export interface Sub { url: string; lang: string; addon: string }
+const ISO3: Record<string, string[]> = { en: ['eng'], vi: ['vie'], de: ['ger', 'deu'], fr: ['fre', 'fra'], es: ['spa'], it: ['ita'], pt: ['por', 'pob'], nl: ['dut', 'nld'], pl: ['pol'], tr: ['tur'], ru: ['rus'], ja: ['jpn'], ko: ['kor'], zh: ['chi', 'zho', 'zht'], th: ['tha'], id: ['ind'], ar: ['ara'], hi: ['hin'] };
+export const subMatches = (tag: string, code: string) => { const t = tag.toLowerCase(); return t === code || t.startsWith(code + '-') || (ISO3[code] ?? []).includes(t); };
+/** Subtitle files from every addon that offers them (one request per addon). */
+export async function subtitles(addons: Addon[], type: string, id: string): Promise<Sub[]> {
+  const res = await Promise.all(addons.filter((a) => a.provides.includes('subtitles')).map(async (a) => {
+    const d: any = await getJSON(`${a.base}/subtitles/${type}/${enc(id)}.json`, 30 * 60_000);
+    return ((d?.subtitles ?? []) as any[]).filter((x) => x?.url && x?.lang).map((x): Sub => ({ url: x.url, lang: String(x.lang), addon: a.name }));
+  }));
+  return res.flat();
+}
