@@ -148,7 +148,30 @@ struct SearchView: View {
                         Spacer()
                     }.padding(.horizontal)
                 }
-                if focused, isQuery {
+                if focused, q.isEmpty, !hasCommitted, !recent.isEmpty {
+                    // recent searches: only the words are tappable; any empty space (or a swipe) leaves this view
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text(app.tr("Tìm gần đây", "Recent searches")).font(.headline).foregroundColor(Theme.text)
+                            Spacer()
+                            Button(app.tr("Xoá", "Clear")) { recentRaw = "" }.font(.footnote).foregroundColor(Theme.light)
+                        }
+                        ForEach(recent, id: \.self) { t in
+                            HStack {
+                                Button { q = t; commit() } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "clock.arrow.circlepath").foregroundColor(Theme.text.opacity(0.5))
+                                        Text(t).foregroundColor(Theme.text)
+                                    }.padding(.vertical, 6).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(Color.black.opacity(0.001).onTapGesture { focused = false })
+                } else if focused, isQuery {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(suggestions) { sg in
@@ -182,21 +205,8 @@ struct SearchView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         if !hasCommitted {
-                            if focused, q.isEmpty, !recent.isEmpty {   // history only while the field is active and empty; it replaces the suggestions
-                                HStack {
-                                    Text(app.tr("Tìm gần đây", "Recent searches")).font(.headline).foregroundColor(Theme.text)
-                                    Spacer()
-                                    Button(app.tr("Xoá", "Clear")) { recentRaw = "" }.font(.footnote).foregroundColor(Theme.light)
-                                }
-                                ForEach(recent, id: \.self) { t in
-                                    Button { q = t; commit() } label: {
-                                        HStack(spacing: 12) {
-                                            Image(systemName: "clock.arrow.circlepath").foregroundColor(Theme.text.opacity(0.5))
-                                            Text(t).foregroundColor(Theme.text)
-                                            Spacer()
-                                        }.padding(.vertical, 6).contentShape(Rectangle())
-                                    }.buttonStyle(.plain)
-                                }
+                            if false {
+                                EmptyView()
                             } else {
                                 Text(app.t("recommended")).font(.headline).foregroundColor(Theme.text)
                                 ForEach(recommended) { row($0) }
