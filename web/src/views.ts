@@ -251,6 +251,18 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const nextUnwatched = vids.find((v) => v.season! > 0 && !doneIds.has(v.id)) ?? vids[0];
   let season = nextUnwatched?.season ?? seasons[0] ?? 1;
   let more = false;
+  // episode runtimes: TMDB season data when a key is set, else the show's typical runtime
+  const eprt = new Map<string, number>(); const loadedSeasons = new Set<number>();
+  const showRt = parseInt(m.runtime ?? '', 10) || 0;
+  const loadRt = async (sn: number) => {
+    if (!TMDB_KEY || !isSeries || loadedSeasons.has(sn)) return; loadedSeasons.add(sn);
+    const hdr = TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = TMDB_KEY.startsWith('eyJ') ? '' : '&api_key=' + TMDB_KEY;
+    const f: any = await getJSON(`https://api.themoviedb.org/3/find/${m.id.split(':')[0]}?external_source=imdb_id${key}`, 24 * 3600_000, hdr);
+    const tid = f?.tv_results?.[0]?.id; if (!tid) return;
+    const d: any = await getJSON(`https://api.themoviedb.org/3/tv/${tid}/season/${sn}?language=${lang()}${key}`, 24 * 3600_000, hdr);
+    ((d?.episodes ?? []) as any[]).forEach((e) => { if (e.runtime) eprt.set(`${sn}:${e.episode_number}`, e.runtime); });
+    if (eprt.size) draw();
+  };
 
   const draw = () => {
     const r = p.ratings?.[m.id] ?? 0;
@@ -270,7 +282,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
         ${m.description ? `<div class="desc ${more ? '' : 'clamp'}" id="desc">${esc(m.description)}</div>${(m.description.length > 220) ? `<button class="link" id="more" style="align-self:flex-start">${esc(more ? t('showLess') : t('showMore'))}</button>` : ''}` : ''}
         ${m.cast?.length ? `<div class="chips"><b>${esc(t('castTitle'))}:</b> ${esc(m.cast.slice(0, 8).join(', '))}</div>` : ''}
         ${isSeries && seasons.length ? `<div class="seg" style="padding:6px 0 0">${seasons.map((s) => `<button class="pill ${s === season ? 'on' : ''}" data-s="${s}">${s === 0 ? esc(t('specials')) : esc(t('season')) + ' ' + s}</button>`).join('')}</div>
-          <div class="eps">${vids.filter((v) => v.season === season).map((v) => `<div class="ep ${doneIds.has(v.id) ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="thw">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : '<div class="th"></div>'}<button class="ck ${doneIds.has(v.id) ? 'on' : ''}" data-w="${esc(v.id)}">${I.check}</button></div><span><b>${v.episode}. ${esc(v.title ?? '')}</b><br><small>${esc(v.overview ?? v.released?.slice(0, 10) ?? '')}</small></span></div>`).join('')}</div>` : ''}
+          <div class="eps">${vids.filter((v) => v.season === season).map((v) => `<div class="ep ${doneIds.has(v.id) ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="thw">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : '<div class="th"></div>'}<button class="ck ${doneIds.has(v.id) ? 'on' : ''}" data-w="${esc(v.id)}">${I.check}</button></div><span><b>${v.episode}. ${esc(v.title ?? '')}</b>${(eprt.get(`${v.season}:${v.episode}`) ?? showRt) ? `<em class="rt">${eprt.get(`${v.season}:${v.episode}`) ?? showRt} ${esc(t('min'))}</em>` : ''}<br><small>${esc(v.overview ?? v.released?.slice(0, 10) ?? '')}</small></span></div>`).join('')}</div>` : ''}
         <div style="height:30px"></div>
       </div>`;
     $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
@@ -283,6 +295,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     el.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => (b.onclick = () => { season = +b.dataset.s!; draw(); }));
     el.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-w]')) return; openStreams(m, b.dataset.v!, b.dataset.v!); }));
     const toggleEp = (v: string) => { recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); };
+    void loadRt(season);
     el.querySelectorAll<HTMLElement>('[data-w]').forEach((b) => (b.onclick = () => toggleEp(b.dataset.w!)));
     // long-press an episode to toggle watched
     el.querySelectorAll<HTMLElement>('.ep[data-v]').forEach((row) => {
