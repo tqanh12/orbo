@@ -354,7 +354,7 @@ struct NewProfileSheet: View {
 
                     card(app.t("language")) {
                         Menu {
-                            ForEach(Langs.all) { l in Button(l.name) { lang = l.code } }
+                            ForEach(Langs.sorted) { l in Button(l.name) { lang = l.code } }
                         } label: {
                             HStack { Text(Langs.name(lang)).foregroundColor(.white); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundColor(.white.opacity(0.6)) }
                         }
@@ -412,7 +412,7 @@ struct NewProfileSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { dismiss() } } }
             .sheet(isPresented: $showLangPicker) {
                 NavigationStack {
-                    List(Langs.all.filter { !subs.contains($0.code) }) { l in
+                    List(Langs.sorted.filter { !subs.contains($0.code) }) { l in
                         Button(l.name) { subs.append(l.code); showLangPicker = false }.foregroundColor(.primary)
                     }
                     .navigationTitle(app.t("subLanguage")).navigationBarTitleDisplayMode(.inline)
