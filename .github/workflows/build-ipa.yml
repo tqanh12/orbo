@@ -2,7 +2,7 @@ name: Build unsigned IPA
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', 'web/**', 'android/**']
+    paths-ignore: ['docs/**', 'web/**', 'android/**', 'Sources/OrboTV/**', 'project-tv.yml', '.github/workflows/build-tvos.yml']
   workflow_dispatch:
 permissions:
   contents: write
