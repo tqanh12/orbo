@@ -235,7 +235,7 @@ struct HomeView: View {
                             RefreshGap(scroll: scroll, height: geo.safeAreaInsets.top + 126)
                             heroPager(size: geo.size, height: heroH)
                             VStack(alignment: .leading, spacing: 0) {
-                                VStack(alignment: .leading, spacing: 0) {
+                                LazyVStack(alignment: .leading, spacing: 0) {   // rows below the fold load only when they come near the screen
                                     ForEach(rowKeys, id: \.self) { k in homeRow(k) }
                                 }.padding(.top, 8)
                                 Color.clear.frame(height: 110)
@@ -620,7 +620,8 @@ private struct CatalogRow: View {
                 if p.onlyReleased { all = await Released.filter(all) }
             }
             all = app.unhidden(all)
-            items = all; loaded = true
+            if items.map({ $0.id }) != all.map({ $0.id }) { items = all }   // an unchanged list is not re-rendered
+            loaded = true
             // Fill the row: a catalog should hold at least ~24 titles so it covers an iPad's width and can be swiped.
             var guardLoops = 0
             while items.count < 24, !exhausted, pages < 5, guardLoops < 5, !Task.isCancelled {

@@ -87,9 +87,7 @@ struct PosterCard: View {
     var body: some View {
         let w = width ?? 100 * (app.current?.posterScale ?? 1.2)
         VStack(alignment: .leading, spacing: 5) {
-            AsyncImage(url: URL(string: meta.poster ?? "")) { img in
-                img.resizable().scaledToFill()
-            } placeholder: {
+            CachedImage(url: meta.poster, maxPixel: w * 3) {
                 ZStack { Theme.surface; Text(meta.name).font(.caption2).foregroundColor(Theme.text).padding(4) }
             }
             .frame(width: w, height: w * 1.5)

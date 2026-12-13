@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 
 /// Small tactile / visual touches.
 enum Haptic {
@@ -34,5 +35,46 @@ struct ToastOverlay: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false)
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: app.toast)
+    }
+}
+
+/// Poster loader: disk-cached (URLCache, even when the server asks to revalidate), decoded off the main thread and
+/// downsampled to the size it is shown at, kept in memory. Much lighter than AsyncImage for long rows of posters.
+enum ImageLoader {
+    private static let mem: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 300; return c }()
+
+    static func cached(_ url: String, _ maxPixel: CGFloat) -> UIImage? { mem.object(forKey: key(url, maxPixel)) }
+    private static func key(_ u: String, _ m: CGFloat) -> NSString { "\(u)|\(Int(m))" as NSString }
+
+    static func load(_ url: String, maxPixel: CGFloat) async -> UIImage? {
+        if let i = cached(url, maxPixel) { return i }
+        guard let u = URL(string: url) else { return nil }
+        let img: UIImage? = await Task.detached(priority: .utility) {
+            var req = URLRequest(url: u); req.cachePolicy = .returnCacheDataElseLoad; req.timeoutInterval = 20
+            guard let (d, _) = try? await URLSession.shared.data(for: req) else { return nil }
+            let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                         kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: max(64, maxPixel)]
+            guard let src = CGImageSourceCreateWithData(d as CFData, nil), let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return UIImage(data: d) }
+            return UIImage(cgImage: cg)
+        }.value
+        if let img { mem.setObject(img, forKey: key(url, maxPixel)) }
+        return img
+    }
+}
+
+struct CachedImage<Placeholder: View>: View {
+    let url: String?
+    let maxPixel: CGFloat
+    @ViewBuilder var placeholder: () -> Placeholder
+    @State private var img: UIImage?
+    var body: some View {
+        Group {
+            if let img { Image(uiImage: img).resizable().scaledToFill() } else { placeholder() }
+        }
+        .task(id: url ?? "") {
+            guard let u = url, !u.isEmpty else { img = nil; return }
+            if let c = ImageLoader.cached(u, maxPixel) { img = c; return }
+            img = await ImageLoader.load(u, maxPixel: maxPixel)
+        }
     }
 }
