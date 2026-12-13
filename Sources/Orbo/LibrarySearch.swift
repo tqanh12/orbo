@@ -86,6 +86,7 @@ struct SearchView: View {
     @State private var searching = false
     @State private var done = false
     @State private var suggestions: [Tmdb.Suggestion] = []
+    @State private var lastKey = ""
     @FocusState private var focused: Bool
 
     private var isQuery: Bool { q.trimmingCharacters(in: .whitespaces).count >= 2 }
@@ -152,6 +153,7 @@ struct SearchView: View {
                                   items: f == .movies ? movies : f == .series ? series : hidden)
             }
             .task {
+                guard recommended.isEmpty else { return }   // tab re-appears: keep what is already loaded
                 var r = await Tmdb.trending(lang: app.lang)
                 if r.isEmpty { r = await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]) }
                 recommended = r
@@ -200,7 +202,10 @@ struct SearchView: View {
 
     private func runSearch() async {
         let term = q.trimmingCharacters(in: .whitespaces)
-        guard term.count >= 2 else { series = []; movies = []; hidden = []; diag = []; searching = false; done = false; return }
+        guard term.count >= 2 else { series = []; movies = []; hidden = []; diag = []; searching = false; done = false; lastKey = ""; return }
+        // the task restarts whenever the tab re-appears: same query and settings -> keep the results (and scroll position) as they are
+        let key = "\(term)|\(app.currentID?.uuidString ?? "")|\(app.reloadTick)|\(app.lang)"
+        if key == lastKey, done { return }
         searching = true; done = false
         try? await Task.sleep(nanoseconds: 300_000_000)
         if Task.isCancelled { return }
@@ -218,6 +223,7 @@ struct SearchView: View {
             sr = await Kids.filter(sr, maxAge: age); mr = await Kids.filter(mr, maxAge: age); hr = await Kids.filter(hr, maxAge: age)
         }
         series = sr; movies = mr; hidden = hr
+        lastKey = key
         diag = ["lang \(AddonClient.cineLang)"] + sn + mn + hn
         searching = false; done = true
     }
