@@ -564,16 +564,6 @@ struct AirPlayButton: UIViewRepresentable {
     func updateUIView(_ v: AVRoutePickerView, context: Context) {}
 }
 
-/// Picture in Picture for the AVPlayer path (MKV via mpv renders into a Metal layer, which PiP cannot use).
-enum PiP {
-    static var controller: AVPictureInPictureController?
-    static var supported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
-    static func toggle() {
-        guard let c = controller else { return }
-        if c.isPictureInPictureActive { c.stopPictureInPicture() } else { c.startPictureInPicture() }
-    }
-}
-
 struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
     var fill = false
@@ -582,11 +572,6 @@ struct PlayerLayerView: UIViewRepresentable {
         v.backgroundColor = .black
         v.playerLayer.player = player
         v.playerLayer.videoGravity = .resizeAspect
-        if AVPictureInPictureController.isPictureInPictureSupported() {
-            let c = AVPictureInPictureController(playerLayer: v.playerLayer)
-            c?.canStartPictureInPictureAutomaticallyFromInline = true
-            PiP.controller = c
-        }
         return v
     }
     func updateUIView(_ uiView: PlayerUIView, context: Context) { uiView.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect }
@@ -757,7 +742,6 @@ struct PlayerScreen: View {
                             icon("rectangle.on.rectangle") { showMirrorHint = true }
                         } else {
                             AirPlayButton().frame(width: 44, height: 44)
-                            if PiP.supported { icon("pip.enter") { PiP.toggle() } }
                         }
                         icon(model.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") { model.fill.toggle(); scheduleHide() }
                         if !model.episodes.isEmpty { icon("square.on.square") { epSeason = model.currentEpisode?.season ?? 1; openPanel(.episodes) } }
