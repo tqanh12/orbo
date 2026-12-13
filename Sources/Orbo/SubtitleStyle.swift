@@ -105,6 +105,7 @@ struct SubtitleStyleView: View {
                     Text("Serif").tag("serif")
                     Text("Mono").tag("mono")
                 }
+                .pickerStyle(.navigationLink)
                 VStack(alignment: .leading) {
                     HStack { Text(app.tr("Cỡ chữ", "Size")); Spacer(); Text("\(Int(size))").foregroundColor(.secondary) }
                     Slider(value: $size, in: 12...40, step: 1)
@@ -136,6 +137,7 @@ struct SubtitleStyleView: View {
                     Text(app.tr("Dưới phụ đề chính", "Below main subtitle")).tag("below")
                     Text(app.tr("Trên đầu video", "Top of the video")).tag("top")
                 }.pickerStyle(.segmented)
+                .pickerStyle(.navigationLink)
                 ColorPicker(app.tr("Màu chữ", "Text color"), selection: cbind($color2), supportsOpacity: false)
                 Toggle(app.tr("In đậm", "Bold"), isOn: $bold2)
                 Toggle(app.tr("In nghiêng", "Italic"), isOn: $italic2)

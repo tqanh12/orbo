@@ -20,6 +20,7 @@ struct DetailView: View {
     @State var meta: Meta
     @State private var season = 1
     @State private var pickVideo: String?
+    @State private var subChoice: SubChoice?
     @State private var pickTitle = ""
     @State private var streams: [StreamItem] = []
     @State private var loadingStreams = false
@@ -199,6 +200,14 @@ struct DetailView: View {
             _ = await (sim, inf)
             if !tabs.contains(where: { $0.id == tab }) { tab = tabs.first?.id ?? "details" }
             DetailMemo.set(meta.id, meta: meta, info: info, similar: similar)
+        }
+        .sheet(item: $subChoice) { c in
+            DownloadSubsSheet(choice: c) { picked in
+                subChoice = nil
+                guard let picked else { return }
+                let all = c.ext + c.own
+                startDownload(c.stream, vid: c.vid, subs: all.filter { picked.contains($0.url) })
+            }
         }
         .sheet(item: Binding(get: { pickVideo.map { PickID(id: $0) } }, set: { if $0 == nil { pickVideo = nil } })) { _ in
             NavigationStack { streamList }
@@ -489,14 +498,38 @@ struct DetailView: View {
     }
 
     private func beginDownload(_ s: StreamItem, vid: String) {
+        guard s.url != nil else { return }
+        if UserDefaults.standard.bool(forKey: "askDownloadSubs") { Task { await offerSubs(s, vid: vid) } }
+        else { startDownload(s, vid: vid, subs: nil) }
+    }
+
+    /// Opens the subtitle picker: external subtitle addons first, then subtitles shipped with the stream's own addon; only the languages from the subtitle settings, in that order.
+    private func offerSubs(_ s: StreamItem, vid: String) async {
+        let prefs = app.current?.subPriority ?? []
+        func rank(_ l: String) -> Int? { prefs.firstIndex { Langs.matches(l, $0) } }
+        let m = meta
+        let net = await AddonClient.subtitles(app.addons, type: m.type, id: vid)
+        let ext = net.filter { rank($0.lang) != nil }.sorted { (rank($0.lang) ?? 99) < (rank($1.lang) ?? 99) }
+        let own = s.subs.filter { rank($0.lang) != nil }.sorted { (rank($0.lang) ?? 99) < (rank($1.lang) ?? 99) }
+        if ext.isEmpty && own.isEmpty { startDownload(s, vid: vid, subs: []); return }
+        var picked = Set<String>(), seen = Set<Int>()
+        for x in ext + own { if let r = rank(x.lang), seen.insert(r).inserted { picked.insert(x.url) } }
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        subChoice = SubChoice(stream: s, vid: vid, ext: ext, own: own, picked: picked)
+    }
+
+    private func startDownload(_ s: StreamItem, vid: String, subs: [SubItem]?) {
         guard let u = s.url else { return }
         let m = meta, title = pickTitle
         app.showToast(app.tr("Đã thêm vào tải xuống", "Added to downloads"))
         Task {
-            let net = await AddonClient.subtitles(app.addons, type: m.type, id: vid)
-            var chosen = s.subs
-            for code in Array((app.current?.subPriority ?? []).prefix(2)) {
-                if let b = net.first(where: { Langs.matches($0.lang, code) }) { chosen.append(b) }
+            var chosen: [SubItem]
+            if let subs { chosen = subs } else {
+                let net = await AddonClient.subtitles(app.addons, type: m.type, id: vid)
+                chosen = s.subs
+                for code in Array((app.current?.subPriority ?? []).prefix(2)) {
+                    if let b = net.first(where: { Langs.matches($0.lang, code) }) { chosen.append(b) }
+                }
             }
             downloads.start(title: title, url: u, meta: m, videoID: vid, subs: chosen)
         }
@@ -514,7 +547,7 @@ struct DetailView: View {
                         let vid = pickVideo ?? meta.id
                         if downloadMode {
                             pickVideo = nil
-                            beginDownload(s, vid: vid)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { beginDownload(s, vid: vid) }
                             return
                         }
                         let start = app.current?.history.first { $0.videoID == vid }.map { $0.progress < 0.95 ? $0.position : 0 } ?? 0
@@ -687,5 +720,63 @@ struct MetaFlow: Layout {
             x += s.width + spacing; rowH = max(rowH, s.height); maxW = max(maxW, x - spacing)
         }
         return (CGSize(width: maxW, height: y + rowH), pts)
+    }
+}
+
+
+struct SubChoice: Identifiable {
+    let id = UUID()
+    let stream: StreamItem
+    let vid: String
+    var ext: [SubItem]
+    var own: [SubItem]
+    var picked: Set<String>
+}
+
+/// Which subtitles to save with a download: external subtitle addons first, then the stream addon's own.
+struct DownloadSubsSheet: View {
+    @EnvironmentObject var app: AppState
+    let choice: SubChoice
+    let done: (Set<String>?) -> Void
+    @State private var picked: Set<String>
+
+    init(choice: SubChoice, done: @escaping (Set<String>?) -> Void) {
+        self.choice = choice; self.done = done
+        _picked = State(initialValue: choice.picked)
+    }
+
+    private func name(_ l: String) -> String { Langs.all.first { Langs.matches(l, $0.code) }?.name ?? l.uppercased() }
+
+    private func row(_ x: SubItem) -> some View {
+        Button {
+            if picked.contains(x.url) { picked.remove(x.url) } else { picked.insert(x.url) }
+            Haptic.select()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name(x.lang)).foregroundColor(Theme.text)
+                    Text(x.addon).font(.caption).foregroundColor(.secondary)
+                }
+                Spacer()
+                Image(systemName: picked.contains(x.url) ? "checkmark.circle.fill" : "circle").foregroundColor(picked.contains(x.url) ? Theme.accent : .secondary)
+            }
+        }.buttonStyle(.plain)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !choice.ext.isEmpty { Section(app.tr("Phụ đề rời", "External subtitles")) { ForEach(choice.ext) { row($0) } } }
+                if !choice.own.isEmpty { Section(app.tr("Phụ đề từ addon của luồng", "From the stream's addon")) { ForEach(choice.own) { row($0) } } }
+                Section {
+                    Button(app.tr("Tải xuống (\(picked.count) phụ đề)", "Download (\(picked.count) subtitles)")) { done(picked) }.bold()
+                    Button(app.tr("Tải xuống không kèm phụ đề", "Download without subtitles")) { done([]) }
+                }
+            }
+            .navigationTitle(app.tr("Phụ đề cho bản tải", "Subtitles for this download"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { done(nil) } } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

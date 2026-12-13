@@ -1011,7 +1011,7 @@ struct PlayerScreen: View {
         let w = UIScreen.main.bounds.width
         if dragKind == nil {
             if abs(v.translation.width) > abs(v.translation.height) {
-                dragKind = "seek"; dragStartValue = CGFloat(model.time); lastScrubMinute = Int(model.time / 60)
+                dragKind = "seek"; dragStartValue = CGFloat(model.time); lastScrubMinute = 0
             } else {
                 dragKind = v.startLocation.x < w / 2 ? "brightness" : "volume"
                 dragStartValue = dragKind == "brightness" ? UIScreen.main.brightness : CGFloat(SystemVolume.value)
@@ -1021,7 +1021,7 @@ struct PlayerScreen: View {
         if k == "seek" {
             let target = min(max(0, Double(dragStartValue) + Double(v.translation.width / w) * 180), max(model.duration, 0))
             seekDelta = Int((target - Double(dragStartValue)).rounded())
-            let mk = Int(target / 60); if mk != lastScrubMinute { lastScrubMinute = mk; Haptic.tick() }   // tick at every minute mark
+            let mk = Int((target - Double(dragStartValue)) / 60); if mk != lastScrubMinute { lastScrubMinute = mk; Haptic.tick() }   // tick each time the shown +/-m:ss crosses a whole minute
             return
         }
         let h = max(UIScreen.main.bounds.height, 1)
