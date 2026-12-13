@@ -244,7 +244,7 @@ struct ProfileSettingsView: View {
             }
         }
         .onAppear { if subOrder.isEmpty { subOrder = prof.subPriority.filter { $0 != "unknown" } } }
-        }.environment(\.editMode, .constant(.active))
+        .environment(\.editMode, .constant(.active))
         Section(app.t("subtitles")) {
             subToggle(app.t("autoSubs"), app.tr("Chọn ngôn ngữ ưu tiên cao nhất có phụ đề.", "Picks the top-priority language that has subtitles."), bind({ $0.autoSubs }, { $0.autoSubs = $1 }, fallback: true))
             subToggle(app.t("preferLoose"), app.tr("Tự chọn phụ đề do addon của luồng cung cấp.", "Use subtitles supplied by the stream's addon."), bind({ $0.preferLooseSubs }, { $0.preferLooseSubs = $1 }, fallback: true))
