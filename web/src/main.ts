@@ -67,6 +67,8 @@ async function start() {
   if (import.meta.env.DEV && location.search.includes('demo')) { // dev-only: skip auth, local profile (not shipped in production builds)
     const { OPENSUBTITLES } = await import('./addons');
     state.profiles = [{ id: 'DEMO', name: 'Demo', language: 'en', primarySub: 'en', preferredSubs: ['en'], addons: [OPENSUBTITLES], watchlist: [], favorites: [], history: [], pending: [], ratings: {}, avatar: 14, kid: false, kidMaxAge: 12, onlyReleased: true }];
+    if (location.search.includes('demo=login')) { loginView(app, () => {}); return; }
+    if (location.search.includes('demo=picker')) { await pickerView(app, () => {}); return; }
     await select('DEMO'); sessionStorage.setItem('orbo.intro', '1');
     shell(); bindScroll(); if (!location.hash || location.hash === '#/') location.hash = '#/home'; addEventListener('hashchange', render); render(); return;
   }
