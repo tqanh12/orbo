@@ -80,6 +80,7 @@ struct Top10Row: View {
     let load: () async -> [Meta]
     @State private var items: [Meta] = []
     @State private var loaded = false
+    @State private var rowLang = ""
 
     init(series: Bool) {
         self.init(title: Strings.t(series ? "top10Series" : "top10Movies", UserDefaults.standard.string(forKey: "lastLang") ?? Langs.deviceDefault())) { await Top10.load(series: series) }
@@ -110,8 +111,9 @@ struct Top10Row: View {
             }
         }
         .padding(.bottom, items.isEmpty && loaded ? 0 : 22)
-        .task(id: title + "\(app.current?.onlyReleased ?? true)\(app.reloadTick)") {
-            let snapKey = "top-\(app.current?.id.uuidString ?? "")-\(title)"
+        .task(id: title + "\(app.current?.onlyReleased ?? true)\(app.reloadTick)\(app.lang)") {
+            if rowLang != app.lang { if !rowLang.isEmpty { items = []; loaded = false }; rowLang = app.lang }
+            let snapKey = "top-\(app.current?.id.uuidString ?? "")-\(app.lang)-\(title)"
             if items.isEmpty, app.current?.kid != true {
                 let old = await Snap.load(snapKey)
                 if !old.isEmpty { items = old; loaded = true }

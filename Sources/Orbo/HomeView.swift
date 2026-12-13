@@ -211,6 +211,7 @@ struct HomeView: View {
     @State private var filter: String?
     @State private var heroes: [Meta] = []
     @State private var heroProfile: UUID?
+    @State private var heroLang = ""
     @State private var pageIndex = 1   // 0 and heroes.count + 1 are loop clones of the last / first hero
     private var heroIndex: Int { heroes.isEmpty ? 0 : (((pageIndex - 1) % heroes.count) + heroes.count) % heroes.count }
     @State private var showDownloads = false
@@ -261,15 +262,20 @@ struct HomeView: View {
         .task(id: app.currentID) {
             scroll.onRefresh = { await ResponseCache.shared.clear(); app.reloadTick += 1; await loadHero() }
             app.syncCatalogRows()
-            if heroProfile != app.currentID { heroes = []; heroProfile = app.currentID }
+            if heroProfile != app.currentID || heroLang != app.lang { heroes = []; heroProfile = app.currentID; heroLang = app.lang }
             // show the hero of the last visit at once; the fresh pick is saved for next time (pull to refresh swaps it in)
             if heroes.isEmpty, let p = app.current, !p.kid {
-                let old = await Snap.load("hero-\(p.id.uuidString)")
+                let old = await Snap.load("hero-\(p.id.uuidString)-\(app.lang)")
                 if !old.isEmpty { heroes = old; pageIndex = 1 }
             }
             await loadHero(replace: heroes.isEmpty)
         }
         .onChange(of: app.current?.addons) { _ in app.syncCatalogRows() }
+        .onChange(of: app.reloadTick) { _ in   // language switch: the hero must follow too (other reloads keep it)
+            guard heroLang != app.lang, heroLang != "" else { return }
+            heroLang = app.lang; heroes = []
+            Task { await loadHero() }
+        }
         .task(id: heroes.count) {   // auto-advance
             guard heroes.count > 1 else { return }
             while !Task.isCancelled {
@@ -353,7 +359,7 @@ struct HomeView: View {
             for await x in g { out.append(x) }
             return out.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
-        await Snap.save("hero-\(p.id.uuidString)", full)
+        await Snap.save("hero-\(p.id.uuidString)-\(app.lang)", full)
         if replace || heroes.isEmpty { heroes = full; pageIndex = 1 }
     }
 }
@@ -555,6 +561,7 @@ private struct CatalogRow: View {
     @State private var pages = 1
     @State private var loadingMore = false
     @State private var exhausted = false
+    @State private var rowLang = ""
 
     /// Infinite scroll: fetches the next page (skip=) when the last poster appears; stops after 5 pages or an empty page.
     private func loadMore() async {
@@ -574,7 +581,7 @@ private struct CatalogRow: View {
 
     private var taskID: String {
         let p = app.current
-        return "\(addon.id)\(cat.type)\(cat.id)\(p?.onlyReleased ?? true)\(p?.currentIDForTask ?? "")\(app.reloadTick)"
+        return "\(addon.id)\(cat.type)\(cat.id)\(p?.onlyReleased ?? true)\(p?.currentIDForTask ?? "")\(app.reloadTick)\(app.lang)"
     }
 
     var body: some View {
@@ -598,6 +605,7 @@ private struct CatalogRow: View {
         }
         .padding(.bottom, items.isEmpty && loaded ? 0 : 22)
         .task(id: taskID) {
+            if rowLang != app.lang { if !rowLang.isEmpty { items = []; loaded = false }; rowLang = app.lang }   // never keep the old language
             // stale-while-revalidate: show the last saved list right away (not for kid profiles, whose filter needs the network)
             if items.isEmpty, app.current?.kid != true {
                 let old = await AddonClient.cachedCatalog(addon, cat)
