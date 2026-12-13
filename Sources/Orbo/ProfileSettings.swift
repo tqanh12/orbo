@@ -91,7 +91,7 @@ struct ProfileSettingsView: View {
                 NavigationLink { Form { appearanceSection; ratingsSection }.navigationTitle(app.tr("Giao diện", "Appearance")) } label: {
                     SettingsRow(icon: "paintpalette.fill", title: app.tr("Giao diện", "Appearance"), subtitle: app.tr("Cỡ poster, kiểu thẻ, điểm đánh giá", "Poster size, card style, ratings"))
                 }
-                NavigationLink { Form { playerExtraSection; subtitlesSection(prof); streamSection(prof) }.navigationTitle(app.t("playback")) } label: {
+                NavigationLink { Form { playerExtraSection; subtitlesSection(prof); Section { NavigationLink { SubtitleStyleView() } label: { Label(app.tr("Giao diện phụ đề", "Subtitle appearance"), systemImage: "textformat.size") } }; streamSection(prof) }.navigationTitle(app.t("playback")) } label: {
                     SettingsRow(icon: "play.fill", title: app.t("playback"), subtitle: app.t("playbackSub"))
                 }
             }

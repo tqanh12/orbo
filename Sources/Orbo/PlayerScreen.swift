@@ -19,15 +19,15 @@ enum StyledSub {
         return b
     }
 
-    static func attributed(_ raw: String, size: CGFloat, color: Color) -> AttributedString {
+    static func attributed(_ raw: String, size: CGFloat, color: Color, design: Font.Design = .default, bold forceBold: Bool = false, italic: Bool = false) -> AttributedString {
         var out = AttributedString()
         var bold = false, ital = false, und = false
         var rest = Substring(raw)
         func add(_ t: Substring) {
             guard !t.isEmpty else { return }
             var a = AttributedString(String(t))
-            var f = Font.system(size: size, weight: bold ? .heavy : .semibold)
-            if ital { f = f.italic() }
+            var f = Font.system(size: size, weight: (bold || forceBold) ? .heavy : .semibold, design: design)
+            if ital || italic { f = f.italic() }
             a.font = f; a.foregroundColor = color
             if und { a.underlineStyle = .single }
             out += a
@@ -532,6 +532,8 @@ struct PlayerScreen: View {
     @State private var epSeason = 1
     @AppStorage("subSize") private var subSize = 20.0
     @AppStorage("subPos") private var subPos = 0.04
+    @AppStorage("sub2_pos") private var sub2Pos = "below"
+    @AppStorage("sub2_size") private var sub2Size = 16.0
 
     init(request: PlayRequest) {
         self.request = request
@@ -545,11 +547,14 @@ struct PlayerScreen: View {
             else { PlayerLayerView(player: model.player, fill: model.fill).ignoresSafeArea() }
 
             // subtitles
+            if sub2Pos == "top", let s = model.text(model.secondaryCues) {
+                VStack { StyledCue(text: s, size: sub2Size, secondary: true).padding(.top, 24); Spacer() }.padding(.horizontal, 60).allowsHitTesting(false)
+            }
             VStack(spacing: 4) {
                 Spacer()
-                if let s = model.text(model.secondaryCues) { cueText(s, size: subSize * 0.8, color: .yellow) }
-                if model.primaryIsEmbedded { if !model.embeddedText.isEmpty { cueText(model.embeddedText, size: subSize, color: .white) } }
-                else if let p = model.text(model.primaryCues) { cueText(p, size: subSize, color: .white) }
+                if model.primaryIsEmbedded { if !model.embeddedText.isEmpty { StyledCue(text: model.embeddedText, size: subSize) } }
+                else if let p = model.text(model.primaryCues) { StyledCue(text: p, size: subSize) }
+                if sub2Pos != "top", let s = model.text(model.secondaryCues) { StyledCue(text: s, size: sub2Size, secondary: true) }
             }
             .padding(.bottom, max(showControls && !locked ? 130 : 0, 12 + subPos * (min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) - 120))).padding(.horizontal, 60).allowsHitTesting(false)
             .animation(.easeInOut(duration: 0.2), value: showControls)
@@ -1068,12 +1073,6 @@ struct PlayerScreen: View {
     private func timeString(_ s: Double) -> String {
         guard s.isFinite, s >= 0 else { return "00:00" }
         let t = Int(s); return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60) : String(format: "%02d:%02d", t / 60, t % 60)
-    }
-
-    private func cueText(_ s: String, size: CGFloat, color: Color) -> some View {
-        Text(StyledSub.attributed(s, size: size, color: color)).multilineTextAlignment(.center)
-            .shadow(color: .black, radius: 1).shadow(color: .black, radius: 1).shadow(color: .black.opacity(0.9), radius: 3)
-            .padding(.horizontal, 8).padding(.vertical, 2)
     }
 
     /// Unknown (addon-supplied) first, then the main / second language, then the rest; "only preferred" hides the rest.
