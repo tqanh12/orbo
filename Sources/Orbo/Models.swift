@@ -168,6 +168,7 @@ struct SubItem: Identifiable, Hashable {
     var headers: [String: String]? = nil
     var stream = false   // delivered by the stream addon itself -> shown as "Unknown", always first
     var bitmap = false   // picture subtitle muxed in the file (PGS / VobSub)
+    var forced = false   // forced-narrative track muxed in the file
 }
 
 // MARK: - Per-profile data
