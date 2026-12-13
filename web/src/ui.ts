@@ -1,0 +1,54 @@
+import { esc } from './util';
+import { t } from './i18n';
+import type { Meta } from './addons';
+
+const svg = (p: string) => `<svg viewBox="0 0 24 24">${p}</svg>`;
+export const I = {
+  home: svg('<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),
+  lib: svg('<path d="M4 4h4v16H4zM10 4h4v16h-4zM16 6l4 1-3 13-4-1z"/>'),
+  search: svg('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'),
+  user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'),
+  play: '<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M7 4l13 8-13 8z"/></svg>',
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  check: svg('<path d="M5 12l5 5 9-10"/>'),
+  heart: svg('<path d="M12 21s-8-5.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 11-8 11z"/>'),
+  back: svg('<path d="M15 5l-7 7 7 7"/>'),
+  eye: svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  up: svg('<path d="M7 11l5-6 5 6M12 5v14"/>'),
+  down: svg('<path d="M17 13l-5 6-5-6M12 19V5"/>'),
+  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/>'),
+};
+
+export const imgUrl = (u?: string | null) => (u ? u.replace(/^http:/, 'https:') : '');
+export const avatarUrl = (i: number) => `/mascots/m${(((i - 12) % 16) + 16) % 16}.jpg`;
+
+export function posterCard(m: { id: string; type: string; name: string; poster?: string | null }, extra = '', rank?: number): string {
+  const href = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
+  return `<a class="card-p" href="${href}" data-id="${esc(m.id)}">${m.poster ? `<img loading="lazy" src="${esc(imgUrl(m.poster))}" alt="" onload="this.classList.add('ld')" onerror="this.remove()">` : ''}<span class="nm">${esc(m.name)}</span>${rank ? `<span class="rank">${rank}</span>` : ''}${extra}</a>`;
+}
+export function rowHTML(title: string, metas: Meta[], opts: { rank?: boolean } = {}): string {
+  if (!metas.length) return '';
+  return `<section><h2 class="rowtitle">${esc(title)}</h2><div class="strip">${metas.map((m, i) => posterCard(m, '', opts.rank ? i + 1 : undefined)).join('')}</div></section>`;
+}
+export function skeletonRow(title: string): string {
+  return `<section class="lazy"><h2 class="rowtitle">${esc(title)}</h2><div class="strip">${'<div class="card-p skel"></div>'.repeat(8)}</div></section>`;
+}
+export function sw(on: boolean): string { return `<span class="sw ${on ? 'on' : ''}"></span>`; }
+
+export function sheet(html: string, onClose?: () => void): HTMLElement {
+  const s = document.createElement('div'); s.className = 'scrim';
+  s.innerHTML = `<div class="sheet">${html}</div>`;
+  const close = () => { s.remove(); onClose?.(); };
+  s.addEventListener('click', (e) => { if (e.target === s) close(); });
+  (s as any).close = close;
+  document.body.appendChild(s); return s;
+}
+export function askPin(expected: string): Promise<boolean> {
+  return new Promise((res) => {
+    const s = sheet(`<h3>${esc(t('enterPin'))}</h3><input class="field" inputmode="numeric" maxlength="4" type="password" id="pin" style="text-align:center;letter-spacing:.6em;font-size:22px"><div class="err" id="pe"></div>`, () => res(false));
+    const inp = s.querySelector('#pin') as HTMLInputElement; inp.focus();
+    inp.addEventListener('input', () => {
+      if (inp.value.length === 4) { if (inp.value === expected) { s.remove(); res(true); } else { inp.value = ''; (s.querySelector('#pe') as HTMLElement).textContent = t('wrongPin'); } }
+    });
+  });
+}

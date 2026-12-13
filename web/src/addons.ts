@@ -1,0 +1,110 @@
+import { CINESENSE, CINEMETA } from './config';
+import { getJSON } from './util';
+
+export interface CatalogDef { type: string; id: string; name?: string; searchable: boolean; searchOnly: boolean; requiresExtra: boolean }
+export interface Addon { id: string; name: string; base: string; catalogs: CatalogDef[]; provides: string[]; builtin?: boolean; disabled?: boolean | null; about?: string; logo?: string }
+export interface Meta { id: string; type: string; name: string; poster?: string; background?: string; logo?: string; description?: string; releaseInfo?: string; imdbRating?: string; runtime?: string; year?: string; genres?: string[]; cast?: string[]; videos?: Video[]; fromCinesense?: boolean }
+export interface Video { id: string; season?: number; episode?: number; title?: string; released?: string; thumbnail?: string; overview?: string }
+export interface Stream { addon: string; name: string; detail: string; url?: string; infoHash?: string; filename?: string; playable: boolean }
+
+export const OPENSUBTITLES: Addon = { id: 'org.stremio.opensubtitlesv3', name: 'OpenSubtitles', base: 'https://opensubtitles-v3.strem.io', catalogs: [], provides: ['subtitles'], builtin: true };
+export const CINEMETA_ADDON: Addon = {
+  id: 'com.linvo.cinemeta', name: 'Cinemeta', base: CINEMETA, builtin: true, provides: ['catalog', 'meta'],
+  catalogs: [
+    { type: 'movie', id: 'top', name: 'Popular movies', searchable: true, searchOnly: false, requiresExtra: false },
+    { type: 'series', id: 'top', name: 'Popular series', searchable: true, searchOnly: false, requiresExtra: false },
+  ],
+};
+
+let cineLang = 'en';
+export const setCineLang = (l: string) => { cineLang = l; };
+const isCine = (u: string) => u.startsWith(CINESENSE);
+const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16));
+const withLang = (u: string) => (isCine(u) ? u + (u.includes('?') ? '&' : '?') + 'lang=' + cineLang : u);
+
+export function normalize(url: string): string {
+  let s = url.trim();
+  if (s.startsWith('stremio://')) s = 'https://' + s.slice('stremio://'.length);
+  if (s.endsWith('/manifest.json')) s = s.slice(0, -'/manifest.json'.length);
+  return s.replace(/\/+$/, '');
+}
+
+export async function loadAddon(url: string, builtin = false): Promise<Addon> {
+  const base = normalize(url);
+  const m: any = await getJSON(base + '/manifest.json' + (isCine(base) ? `?lang=${cineLang}&t=${Math.floor(Date.now() / 3600_000)}` : ''), 60_000);
+  if (!m?.id) throw new Error('bad manifest');
+  const catalogs: CatalogDef[] = (m.catalogs ?? []).filter((c: any) => c?.type && c?.id).map((c: any) => {
+    const extras: any[] = c.extra ?? [], req: string[] = c.extraRequired ?? [];
+    const search = extras.find((e) => e.name === 'search');
+    return {
+      type: c.type, id: c.id, name: c.name, searchable: !!search,
+      searchOnly: search?.isRequired === true || req.includes('search'),
+      requiresExtra: extras.some((e) => e.isRequired === true && e.name !== 'search') || req.some((r) => r !== 'search'),
+    };
+  });
+  const provides = (m.resources ?? []).map((r: any) => (typeof r === 'string' ? r : r?.name)).filter(Boolean);
+  return { id: m.id, name: m.name ?? m.id, base, catalogs, provides, builtin, about: m.description, logo: m.logo };
+}
+
+const clean = (m: any): Meta | null => (m && m.id ? { ...m, id: String(m.id), type: m.type ?? 'movie', name: m.name ?? '' } : null);
+
+export async function catalog(a: Addon, c: CatalogDef, o: { search?: string; skip?: number; genre?: string } = {}): Promise<Meta[]> {
+  const extra: string[] = [];
+  if (o.genre) extra.push('genre=' + enc(o.genre));
+  if (o.search) extra.push('search=' + enc(o.search));
+  if (o.skip) extra.push('skip=' + o.skip);
+  const path = `${a.base}/catalog/${c.type}/${enc(c.id)}${extra.length ? '/' + extra.join('&') : ''}.json`;
+  const d: any = await getJSON(withLang(path), o.search ? 30_000 : 15 * 60_000);
+  return (d?.metas ?? []).map(clean).filter(Boolean) as Meta[];
+}
+
+function merge(m: Meta, o: Meta): Meta {
+  const r = { ...m };
+  if (o.fromCinesense) { // localized to the profile language: its text and logo win
+    if (o.logo) r.logo = o.logo; if (o.description) r.description = o.description;
+    if (o.genres?.length) r.genres = o.genres; if (o.name) r.name = o.name; r.fromCinesense = true;
+  }
+  r.poster ||= o.poster; r.background ||= o.background; r.logo ||= o.logo; r.description ||= o.description;
+  r.releaseInfo ??= o.releaseInfo; r.imdbRating ??= o.imdbRating; r.runtime ??= o.runtime; r.year ??= o.year; r.genres ??= o.genres; r.cast ??= o.cast;
+  if (o.videos?.length) { const seen = new Set((r.videos ?? []).map((v) => v.id)); r.videos = [...(r.videos ?? []), ...o.videos.filter((v) => !seen.has(v.id))]; }
+  return r;
+}
+
+export async function meta(addons: Addon[], type: string, id: string): Promise<Meta | null> {
+  const list = addons.filter((a) => a.provides.includes('meta'));
+  const res = await Promise.all(list.map(async (a) => {
+    const d: any = await getJSON(withLang(`${a.base}/meta/${type}/${enc(id)}.json`), 30 * 60_000);
+    const m = clean(d?.meta); if (m && isCine(a.base)) m.fromCinesense = true; return m;
+  }));
+  const found = res.filter(Boolean) as Meta[];
+  if (type === 'series' && id.startsWith('tt') && !list.some((a) => a.base === CINEMETA)) { // never lose new seasons / specials
+    const d: any = await getJSON(`${CINEMETA}/meta/series/${enc(id)}.json`, 30 * 60_000); const m = clean(d?.meta); if (m) found.push(m);
+  }
+  if (!found.length) return null;
+  return found.slice(1).reduce(merge, found[0]);
+}
+
+export async function streams(addons: Addon[], type: string, id: string): Promise<Stream[]> {
+  const list = addons.filter((a) => a.provides.includes('stream'));
+  const res = await Promise.all(list.map(async (a) => {
+    const d: any = await getJSON(`${a.base}/stream/${type}/${enc(id)}.json`, 5 * 60_000);
+    return ((d?.streams ?? []) as any[]).filter((s) => s && (s.url || s.infoHash)).map((s): Stream => ({
+      addon: a.name, name: String(s.name ?? a.name).replace(/\n/g, ' '), detail: String(s.title ?? s.description ?? ''),
+      url: s.url, infoHash: s.infoHash, filename: s.behaviorHints?.filename,
+      playable: typeof s.url === 'string' && /^https?:/i.test(s.url) && !/\.(srt|ass|vtt)(\?|$)/i.test(s.url),
+    }));
+  }));
+  return res.flat();
+}
+
+/** Higher = better: resolution first, then HDR/remux hints. Used to sort the stream list. */
+export function streamScore(s: Stream): number {
+  const t = (s.name + ' ' + s.detail + ' ' + (s.filename ?? '')).toLowerCase();
+  let q = /2160|4k|uhd/.test(t) ? 40 : /1080/.test(t) ? 30 : /720/.test(t) ? 20 : /480|sd\b/.test(t) ? 10 : 15;
+  if (/remux|bluray|blu-ray/.test(t)) q += 3; if (/hdr|dolby\s?vision|dv\b/.test(t)) q += 2; if (/cam|hdts|telesync|\bts\b/.test(t)) q -= 30;
+  return q;
+}
+export function qualityLabel(s: Stream): string {
+  const t = (s.name + ' ' + s.detail).toLowerCase();
+  return /2160|4k|uhd/.test(t) ? '4K' : /1080/.test(t) ? '1080p' : /720/.test(t) ? '720p' : /480/.test(t) ? '480p' : '';
+}
