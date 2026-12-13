@@ -78,8 +78,8 @@ struct SubtitleStyleView: View {
     }
 
     @State private var showDual = false
-    private let sample1 = "The lights go down and the film begins."
-    private let sample2 = "Tonight the whole city is watching."
+    private let sample1 = "The name is Sherlock Holmes."
+    private let sample2 = "And the address is 221B Baker Street."
 
     private var preview: some View {
         ZStack {
