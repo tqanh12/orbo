@@ -339,7 +339,9 @@ struct HomeView: View {
         case "netflixSeries": if filter != "movie", !isKid { Top10Row(series: true) }
         default:
             if key.hasPrefix("cat:"), let c = app.catalogRows.first(where: { $0.key == key }) {
-                if filter == nil || filter == c.cat.type { CatalogRow(addon: c.addon, cat: c.cat) }
+                let label = ((c.cat.name ?? "") + " " + c.cat.id).lowercased()
+                let isTop = ["top", "rank", "hạng", "netflix", "trending", "popular", "thịnh hành", "phổ biến"].contains { label.contains($0) }
+                if (filter == nil || filter == c.cat.type), !(isKid && isTop) { CatalogRow(addon: c.addon, cat: c.cat) }
             } else if key.hasPrefix("prov:"), hasKey, !isKid, let id = Int(key.dropFirst(5)), let p = Tmdb.providers.first(where: { $0.id == id }) {
                 Top10Row(title: String(format: app.t("topOn"), p.name)) { await Tmdb.topOn(provider: id, lang: lang) }
             }
