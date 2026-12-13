@@ -38,6 +38,7 @@ struct ProfileSettingsView: View {
     @State private var notifStatus = ""
     @State private var pinMode: PinMode?
     @State private var showAvatars = false
+    @State private var showSources = false
     @State private var mdbKey = UserDefaults.standard.string(forKey: "mdblistKey") ?? ""
     @State private var mdbChecking = false
     @State private var mdbCheckTask: Task<Void, Never>?
@@ -78,38 +79,33 @@ struct ProfileSettingsView: View {
                 NavigationLink { Form { accountSection }.navigationTitle(app.t("account")) } label: {
                     SettingsRow(icon: "person.fill", title: app.t("account"), subtitle: app.email ?? app.t("accountSub"))
                 }
+                NavigationLink { Form { profilePage(prof); dangerSection }.navigationTitle(app.t("profile")) } label: {
+                    SettingsRow(icon: "person.crop.square", title: app.t("profile"), subtitle: app.t("profileSub"))
+                }
                 Button { app.currentID = nil } label: { SettingsRow(icon: "person.2.fill", title: app.t("switchProfile"), subtitle: prof.name) }
             }
             Section {
-                NavigationLink { Form { profilePage(prof) }.navigationTitle(app.t("profile")) } label: {
-                    SettingsRow(icon: "person.crop.square", title: app.t("profile"), subtitle: app.t("profileSub"))
+                NavigationLink { contentPage } label: {
+                    SettingsRow(icon: "safari.fill", title: app.t("contentDiscovery"), subtitle: app.tr("Addon, nguồn ngoài, danh mục, tìm kiếm, bộ lọc", "Addons, external sources, catalogs, search, filters"))
                 }
-                NavigationLink { SearchRowsView(profileID: profileID) } label: {
-                    SettingsRow(icon: "magnifyingglass", title: app.t("searchSources"), subtitle: app.t("searchSourcesSub"))
+                NavigationLink { Form { appearanceSection; ratingsSection }.navigationTitle(app.tr("Giao diện", "Appearance")) } label: {
+                    SettingsRow(icon: "paintpalette.fill", title: app.tr("Giao diện", "Appearance"), subtitle: app.tr("Cỡ poster, kiểu thẻ, điểm đánh giá", "Poster size, card style, ratings"))
                 }
-                NavigationLink { HomeRowsView(profileID: profileID) } label: {
-                    SettingsRow(icon: "square.grid.2x2.fill", title: app.t("catalogs"), subtitle: app.t("catalogsSub"))
-                }
-            }
-            Section {
-                NavigationLink { AddonsView(profileID: profileID) } label: {
-                    SettingsRow(icon: "safari.fill", title: app.t("contentDiscovery"), subtitle: app.t("contentSub"))
-                }
-                NavigationLink { Form { subtitlesSection(prof); playerExtraSection; streamSection(prof) }.navigationTitle(app.t("playback")) } label: {
+                NavigationLink { Form { playerExtraSection; subtitlesSection(prof); streamSection(prof) }.navigationTitle(app.t("playback")) } label: {
                     SettingsRow(icon: "play.fill", title: app.t("playback"), subtitle: app.t("playbackSub"))
                 }
             }
             Section {
                 NavigationLink { TrackingView(profileID: profileID) } label: {
-                    SettingsRow(icon: "arrow.triangle.2.circlepath", title: app.t("tracking"), subtitle: app.t("trackingSub"))
+                    SettingsRow(icon: "arrow.triangle.2.circlepath", title: app.tr("Theo dõi và đồng bộ", "Tracking and sync"), subtitle: app.t("trackingSub"))
                 }
-            }
-            Section {
                 NavigationLink { Form { notificationsSection }.navigationTitle(app.t("notifications")) } label: {
                     SettingsRow(icon: "bell.fill", title: app.t("notifications"), subtitle: app.t("notificationsSub"))
                 }
-                NavigationLink { Form { advancedSection(prof) }.navigationTitle(app.t("advanced")) } label: {
-                    SettingsRow(icon: "wrench.and.screwdriver.fill", title: app.t("advanced"), subtitle: app.t("advancedSub"))
+            }
+            Section {
+                NavigationLink { Form { advancedSection(prof) }.navigationTitle(app.tr("Tải xuống và bộ nhớ", "Downloads and storage")) } label: {
+                    SettingsRow(icon: "arrow.down.circle.fill", title: app.tr("Tải xuống và bộ nhớ", "Downloads and storage"), subtitle: app.tr("Tải xuống, xoá bộ nhớ đệm, đặt lại trang chủ", "Downloads, clear cache, reset home"))
                 }
                 NavigationLink { Form { aboutSection }.navigationTitle(app.t("about")) } label: {
                     SettingsRow(icon: "info.circle.fill", title: app.t("about"))
@@ -118,6 +114,53 @@ struct ProfileSettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.bg.ignoresSafeArea())
+    }
+
+    private var contentPage: some View {
+        Form {
+            Section {
+                NavigationLink { AddonsView(profileID: profileID) } label: { Label(app.t("addons"), systemImage: "puzzlepiece.extension") }
+                Button { showSources = true } label: { Label(app.tr("Nguồn ngoài (Jellyfin, Emby, file)", "External sources (Jellyfin, Emby, files)"), systemImage: "externaldrive.connected.to.line.below") }
+                NavigationLink { HomeRowsView(profileID: profileID) } label: { Label(app.t("catalogs"), systemImage: "square.grid.2x2") }
+                NavigationLink { SearchRowsView(profileID: profileID) } label: { Label(app.t("searchSources"), systemImage: "magnifyingglass") }
+            }
+            contentFiltersSection
+        }
+        .navigationTitle(app.t("contentDiscovery"))
+        .sheet(isPresented: $showSources) { SourcesView() }
+    }
+
+    @ViewBuilder private var appearanceSection: some View {
+        Section(app.t("posterSize")) {
+            Picker(app.t("posterSize"), selection: Binding(get: { p?.posterScale ?? 1.2 }, set: { v in app.edit(profileID) { $0.posterScale = v } })) {
+                Text("S").tag(1.05); Text("M").tag(1.2); Text("L").tag(1.4)
+            }.pickerStyle(.segmented)
+        }
+        Section(app.t("continueStyle")) {
+            Picker(app.t("continueStyle"), selection: Binding(get: { p?.continuePortrait ?? true }, set: { v in app.edit(profileID) { $0.continuePortrait = v } })) {
+                Text(app.t("portraitCard")).tag(true); Text(app.t("landscapeCard")).tag(false)
+            }.pickerStyle(.segmented)
+        }
+        Section {
+            Toggle(app.t("showTitles"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "showTitles") }, set: { UserDefaults.standard.set($0, forKey: "showTitles") }))
+            Toggle(app.t("showType"), isOn: Binding(get: { p?.showTypeSuffix ?? false }, set: { v in app.edit(profileID) { $0.showTypeSuffix = v } }))
+        }
+    }
+
+    @ViewBuilder private var contentFiltersSection: some View {
+        Section(app.t("contentFilters")) {
+            Toggle(isOn: Binding(get: { p?.onlyReleased ?? true }, set: { v in
+                app.edit(profileID) { $0.onlyReleased = v }
+                if let pr = p, let t = pr.cinesenseToken { Task { await Cinesense.saveFlags(token: t, releasedOnly: pr.onlyReleased, streamableOnly: false) } }
+            })) {
+                VStack(alignment: .leading) { Text(app.t("onlyReleased")); Text(app.t("onlyReleasedDesc")).font(.caption).foregroundColor(.secondary) }
+            }
+        }
+        Section {
+            NavigationLink { HiddenTitlesView(profileID: profileID) } label: {
+                HStack { Text(app.t("hiddenTitles")); Spacer(); Text("\(p?.hidden.count ?? 0)").foregroundColor(.secondary) }
+            }
+        }
     }
 
     // MARK: pages
@@ -215,6 +258,9 @@ struct ProfileSettingsView: View {
                 ForEach(Langs.all) { Text($0.name).tag($0.code) }
             }
         }
+    }
+
+    @ViewBuilder private var ratingsSection: some View {
         Section(header: Text(app.t("ratingsShown")), footer: Text(app.t("ratingsFreeDesc"))) {
             ratingToggle("imdb", "IMDb", defaultOn: true)
         }
@@ -411,7 +457,6 @@ struct ProfileSettingsView: View {
             Button(app.t("clearCache")) { URLCache.shared.removeAllCachedResponses(); Task { await ResponseCache.shared.clear() } }
             Button(app.t("resetHomeRows")) { app.edit(profileID) { $0.homeRows = HomeRow.defaults } }
         }
-        Section { dangerButton }
     }
 
     private var dangerSection: some View { Section { dangerButton } }
@@ -537,28 +582,6 @@ struct HomeRowsView: View {
 
     var body: some View {
         List {
-            Section(app.t("posterSize")) {
-                Picker(app.t("posterSize"), selection: Binding(get: { prof?.posterScale ?? 1.2 }, set: { v in app.edit(profileID) { $0.posterScale = v } })) {
-                    Text("S").tag(1.05); Text("M").tag(1.2); Text("L").tag(1.4)
-                }.pickerStyle(.segmented)
-            }
-            Section(app.t("continueStyle")) {
-                Picker(app.t("continueStyle"), selection: Binding(get: { prof?.continuePortrait ?? true }, set: { v in app.edit(profileID) { $0.continuePortrait = v } })) {
-                    Text(app.t("portraitCard")).tag(true); Text(app.t("landscapeCard")).tag(false)
-                }.pickerStyle(.segmented)
-            }
-            Section(app.t("contentFilters")) {
-                Toggle(isOn: Binding(get: { prof?.onlyReleased ?? true }, set: { v in app.edit(profileID) { $0.onlyReleased = v }; syncFlags() })) {
-                    VStack(alignment: .leading) { Text(app.t("onlyReleased")); Text(app.t("onlyReleasedDesc")).font(.caption).foregroundColor(.secondary) }
-                }
-                Toggle(app.t("showTitles"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "showTitles") }, set: { UserDefaults.standard.set($0, forKey: "showTitles") }))
-                Toggle(app.t("showType"), isOn: Binding(get: { prof?.showTypeSuffix ?? false }, set: { v in app.edit(profileID) { $0.showTypeSuffix = v } }))
-            }
-            Section {
-                NavigationLink { HiddenTitlesView(profileID: profileID) } label: {
-                    HStack { Text(app.t("hiddenTitles")); Spacer(); Text("\(prof?.hidden.count ?? 0)").foregroundColor(.secondary) }
-                }
-            }
             Section { ForEach(rows) { r in
                 HStack {
                     Toggle(label(r), isOn: Binding(get: { r.on }, set: { v in
