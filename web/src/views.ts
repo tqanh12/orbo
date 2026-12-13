@@ -311,9 +311,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(t('streams'))}</h3>
-      <div class="players">${PLAYERS.map(([k, n]) => `<button class="pill ${k === getPlayer() ? 'on' : ''}" data-p="${k}">${n}</button>`).join('')}</div>
       ${playable.length ? playable.map((x, i) => `<div class="st"><button data-i="${i}" style="text-align:left"><span class="tr"><b>${esc(x.name)}</b><span class="q">${esc(A.qualityLabel(x))}</span></span><small>${esc(x.detail)}</small><small style="color:var(--light)">${esc(x.addon)}</small></button><button class="link" data-c="${i}" style="text-align:left;margin-top:6px">${esc(t('copyLink'))}</button></div>`).join('') : `<div class="empty">${esc(list.length ? t('noPlayable') : t('noStreams'))}</div>`}`;
-    sheetEl.querySelectorAll<HTMLElement>('[data-p]').forEach((b) => (b.onclick = () => { localStorage.setItem('orbo.player', b.dataset.p!); draw(); }));
     sheetEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => (b.onclick = () => {
       const st = playable[+b.dataset.i!]; recordWatch(m, videoID, false);
       const sub = pickSub(st);
