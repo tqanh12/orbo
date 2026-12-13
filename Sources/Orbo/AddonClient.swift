@@ -202,7 +202,8 @@ enum AddonClient {
                     guard let d = try? await Net.data(url, timeout: 25), let r = try? JSONDecoder().decode(StreamsResponse.self, from: d) else { return (i, []) }
                     let rawAll = (r.streams ?? []).compactMap { $0.value }
                     let rawSubs = rawAll.filter { isSubtitleStream($0) }
-                    let items = rawAll.filter { !isSubtitleStream($0) }.map { s in
+                    let hideSubs = UserDefaults.standard.object(forKey: "hideSubStreams") as? Bool ?? true
+                    let items = rawAll.filter { !hideSubs || !isSubtitleStream($0) }.map { s in
                         var it = StreamItem(addon: a.name, name: (s.name ?? a.name).replacingOccurrences(of: "\n", with: " "),
                                    detail: s.title ?? s.description ?? "", url: s.url.flatMap { URL(string: $0) }, infoHash: s.infoHash)
                         it.headers = s.headers; it.filename = s.filename; it.videoHash = s.videoHash; it.videoSize = s.videoSize

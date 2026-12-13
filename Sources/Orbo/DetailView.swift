@@ -124,8 +124,14 @@ struct DetailView: View {
                     if !meta.isSeries {
                         HStack(spacing: 6) {
                             DownloadRing(videoID: meta.id, size: 20, pad: 0) { startPick(meta.id, title: meta.name, download: true) }
+                                .allowsHitTesting(false)
                             Text(app.t("download"))
                         }.frame(maxWidth: .infinity).capsuleStyle()
+                        .contentShape(Capsule())
+                        .onTapGesture {
+                            if let it = DownloadManager.shared.item(videoID: meta.id) { if !it.done { DownloadManager.shared.toggle(it.id) } }
+                            else { startPick(meta.id, title: meta.name, download: true) }
+                        }
                     }
                     }
                     if !overview.isEmpty {
@@ -463,12 +469,36 @@ struct DetailView: View {
                     streams = all; loadingStreams = false; pickVideo = videoID
                 }
             }
+        } else if download {
+            // Download: one playable source starts at once; several open the list to choose from.
+            resolving = true
+            Task {
+                let all = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: 25)
+                resolving = false
+                let ok = all.filter { $0.playable }
+                if ok.count == 1, let only = ok.first { beginDownload(only, vid: videoID) }
+                else { streams = all; loadingStreams = false; pickVideo = videoID }
+            }
         } else {
             pickVideo = videoID; streams = []; loadingStreams = true
             Task {
                 streams = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: 25)
                 loadingStreams = false
             }
+        }
+    }
+
+    private func beginDownload(_ s: StreamItem, vid: String) {
+        guard let u = s.url else { return }
+        let m = meta, title = pickTitle
+        app.showToast(app.tr("Đã thêm vào tải xuống", "Added to downloads"))
+        Task {
+            let net = await AddonClient.subtitles(app.addons, type: m.type, id: vid)
+            var chosen = s.subs
+            for code in Array((app.current?.subPriority ?? []).prefix(2)) {
+                if let b = net.first(where: { Langs.matches($0.lang, code) }) { chosen.append(b) }
+            }
+            downloads.start(title: title, url: u, meta: m, videoID: vid, subs: chosen)
         }
     }
 
@@ -484,15 +514,7 @@ struct DetailView: View {
                         let vid = pickVideo ?? meta.id
                         if downloadMode {
                             pickVideo = nil
-                            let m = meta
-                            Task {
-                                let net = await AddonClient.subtitles(app.addons, type: m.type, id: vid)
-                                var chosen = s.subs
-                                for code in Array((app.current?.subPriority ?? []).prefix(2)) {
-                                    if let b = net.first(where: { Langs.matches($0.lang, code) }) { chosen.append(b) }
-                                }
-                                downloads.start(title: pickTitle, url: s.url!, meta: m, videoID: vid, subs: chosen)
-                            }
+                            beginDownload(s, vid: vid)
                             return
                         }
                         let start = app.current?.history.first { $0.videoID == vid }.map { $0.progress < 0.95 ? $0.position : 0 } ?? 0
@@ -512,6 +534,11 @@ struct DetailView: View {
                     }
                     Spacer()
                     if downloadMode { Image(systemName: "arrow.down.circle") }
+                }
+                .contextMenu {
+                    if let u = s.url {
+                        Button { UIPasteboard.general.string = u.absoluteString; Haptic.success(); app.showToast(app.tr("Đã sao chép link luồng", "Stream link copied")) } label: { Label(app.tr("Sao chép link luồng", "Copy stream link"), systemImage: "doc.on.doc") }
+                    }
                 }
             }
         }
