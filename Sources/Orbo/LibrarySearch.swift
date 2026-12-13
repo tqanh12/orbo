@@ -86,6 +86,7 @@ struct SearchView: View {
     @State private var searching = false
     @State private var done = false
     @State private var suggestions: [Tmdb.Suggestion] = []
+    @State private var resultFilter = "all"
     @State private var committed = ""   // the term whose full results are shown; set only by Search / "Show all"
     @State private var openMeta: Meta?
     @State private var showOpen = false
@@ -94,6 +95,21 @@ struct SearchView: View {
 
     private var isQuery: Bool { q.trimmingCharacters(in: .whitespaces).count >= 2 }
     private var hasCommitted: Bool { committed.count >= 2 }
+    /// Best matches first: films and series interleaved in each addon's own order.
+    private var mergedResults: [Meta] {
+        var out: [Meta] = []; var seen = Set<String>()
+        let a = resultFilter == "series" ? [] : movies, b = resultFilter == "movie" ? [] : series
+        for i in 0..<max(a.count, b.count) {
+            for m in [i < a.count ? a[i] : nil, i < b.count ? b[i] : nil].compactMap({ $0 }) where seen.insert(m.id).inserted { out.append(m) }
+        }
+        return out
+    }
+    private func filterChip(_ t: String, _ v: String) -> some View {
+        Button { resultFilter = v } label: {
+            Text(t).font(.footnote.weight(.medium)).foregroundColor(.white).padding(.horizontal, 16).padding(.vertical, 7)
+                .background(resultFilter == v ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+        }
+    }
     private func commit() {
         focused = false; suggestions = []
         committed = q.trimmingCharacters(in: .whitespaces)
@@ -111,6 +127,12 @@ struct SearchView: View {
                     if !q.isEmpty { Button { q = ""; committed = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) } }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12).background(.ultraThinMaterial, in: Capsule()).padding(.horizontal)
+                if hasCommitted, !(focused && isQuery) {
+                    HStack(spacing: 8) {
+                        filterChip(app.t("all"), "all"); filterChip(app.t("films"), "movie"); filterChip(app.t("series"), "series")
+                        Spacer()
+                    }.padding(.horizontal)
+                }
                 if focused, isQuery {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
@@ -150,9 +172,23 @@ struct SearchView: View {
                         } else if searching && !done {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                         } else {
-                            if !movies.isEmpty { catalogRow(app.t("films"), movies, .movies) }
-                            if !series.isEmpty { catalogRow(app.t("series"), series, .series) }
-                            if movies.isEmpty && series.isEmpty { Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)).padding(.top, 20) }
+                            let shown = mergedResults
+                            if shown.isEmpty { Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)).padding(.top, 20) }
+                            else {
+                                let n = UIDevice.current.userInterfaceIdiom == .pad ? 6 : 3
+                                let w = (UIScreen.main.bounds.width - 32 - CGFloat(n - 1) * 10) / CGFloat(n)
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: n), spacing: 12) {
+                                    ForEach(shown) { m in
+                                        NavigationLink(value: m) {
+                                            PosterCard(meta: m, width: w)
+                                                .overlay(alignment: .topLeading) {
+                                                    Text(m.type == "series" ? app.t("series") : app.t("films")).font(.system(size: 10, weight: .semibold)).foregroundColor(.white)
+                                                        .padding(.horizontal, 6).padding(.vertical, 3).background(.black.opacity(0.6), in: Capsule()).padding(5)
+                                                }
+                                        }.buttonStyle(.plain)
+                                    }
+                                }
+                            }
                             NavigationLink(value: SearchFolder.hidden) {
                                 Text(app.t("searchHiddenAddons")).font(.footnote).underline().foregroundColor(.white)
                             }.padding(.top, 6)
