@@ -32,6 +32,7 @@ struct ProfileSettingsView: View {
     let standalone: Bool
     @AppStorage(ExternalPlayer.key) private var playerChoice = "internal"
     @AppStorage("hideSubStreams") private var hideSubStreams = true
+    @AppStorage("askDownloadSubs") private var askDownloadSubs = false
     @State private var subOrder: [String] = []
     @State private var addonURL = ""
     @State private var addonError: String?
@@ -142,11 +143,13 @@ struct ProfileSettingsView: View {
             Picker(app.t("posterSize"), selection: Binding(get: { p?.posterScale ?? 1.2 }, set: { v in app.edit(profileID) { $0.posterScale = v } })) {
                 Text("S").tag(1.05); Text("M").tag(1.2); Text("L").tag(1.4)
             }.pickerStyle(.segmented)
+                .pickerStyle(.navigationLink)
         }
         Section(app.t("continueStyle")) {
             Picker(app.t("continueStyle"), selection: Binding(get: { p?.continuePortrait ?? true }, set: { v in app.edit(profileID) { $0.continuePortrait = v } })) {
                 Text(app.t("portraitCard")).tag(true); Text(app.t("landscapeCard")).tag(false)
             }.pickerStyle(.segmented)
+                .pickerStyle(.navigationLink)
         }
         Section {
             Toggle(app.t("showTitles"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "showTitles") }, set: { UserDefaults.standard.set($0, forKey: "showTitles") }))
@@ -219,6 +222,7 @@ struct ProfileSettingsView: View {
             Picker(app.t("language"), selection: Binding(get: { prof.language }, set: { c in
                 app.changeLanguage(profileID, to: c)
             })) { ForEach(Langs.sorted) { Text($0.name).tag($0.code) } }
+                .pickerStyle(.navigationLink)
         }
         Section(app.t("kidProfile")) {
             Toggle(app.t("kidProfile"), isOn: bind({ $0.kid }, { $0.kid = $1 }, fallback: false))
@@ -226,6 +230,7 @@ struct ProfileSettingsView: View {
                 Picker(app.t("kidAge"), selection: bind({ $0.kidMaxAge }, { $0.kidMaxAge = $1 }, fallback: 12)) {
                     Text(app.t("age7")).tag(7); Text(app.t("age12")).tag(12); Text(app.t("age16")).tag(16)
                 }
+                    .pickerStyle(.navigationLink)
             }
         }
     }
@@ -272,6 +277,7 @@ struct ProfileSettingsView: View {
                 Text(app.t("audioOriginal")).tag("original")
                 ForEach(Langs.sorted) { Text($0.name).tag($0.code) }
             }
+                .pickerStyle(.navigationLink)
         }
     }
 
@@ -350,6 +356,7 @@ struct ProfileSettingsView: View {
                 Text(app.t("modeHighest")).tag("highest")
                 Text(app.t("modeRegex")).tag("regex")
             }
+                .pickerStyle(.navigationLink)
             if prof.stream.mode == "regex" {
                 TextField(app.t("regexPattern"), text: bind({ $0.stream.regex }, { $0.stream.regex = $1 }, fallback: ""))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -365,6 +372,7 @@ struct ProfileSettingsView: View {
             Picker(app.tr("Trình phát", "Player"), selection: $playerChoice) {
                 ForEach(ExternalPlayer.all, id: \.id) { Text($0.name).tag($0.id) }
             }
+                .pickerStyle(.navigationLink)
             Text(app.tr("Orbo là trình phát tích hợp. Chọn ứng dụng khác thì link http(s) sẽ mở bằng ứng dụng đó (không ghi lịch sử xem, không dùng phụ đề của Orbo). File trên máy luôn dùng Orbo.", "Orbo is the built-in player. Pick another app and http(s) links open there (no watch history, Orbo subtitles not used). Local files always use Orbo.")).font(.caption).foregroundColor(.secondary)
             Toggle(isOn: bind({ $0.stream.allowP2P }, { $0.stream.allowP2P = $1 }, fallback: false)) {
                 VStack(alignment: .leading) { Text(app.t("p2p")); Text(app.t("p2pDesc")).font(.caption).foregroundColor(.secondary) }
@@ -374,6 +382,7 @@ struct ProfileSettingsView: View {
                 Text(app.t("scopeMovies")).tag("movies")
                 Text(app.t("scopeSeries")).tag("series")
             }
+                .pickerStyle(.navigationLink)
             NavigationLink {
                 List(prof.addons.filter { $0.has("stream") }) { a in
                     Button {
@@ -476,6 +485,9 @@ struct ProfileSettingsView: View {
     @ViewBuilder private func advancedSection(_ prof: Profile) -> some View {
         Section {
             NavigationLink(app.t("downloads")) { DownloadsView() }
+            Toggle(isOn: $askDownloadSubs) {
+                VStack(alignment: .leading) { Text(app.tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download")); Text(app.tr("Bật: bấm tải sẽ hiện bảng phụ đề (theo thứ tự và ngôn ngữ trong cài đặt phụ đề) để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker (languages and order from the subtitle settings). Off: the top two languages are downloaded automatically. Downloaded subtitles work offline.")).font(.caption).foregroundColor(.secondary) }
+            }
             Button(app.t("clearCache")) { URLCache.shared.removeAllCachedResponses(); Task { await ResponseCache.shared.clear() }; app.showToast(app.tr("Đã xoá bộ nhớ đệm", "Cache cleared")) }
             Button(app.t("resetHomeRows")) { app.edit(profileID) { $0.homeRows = HomeRow.defaults } }
         }
