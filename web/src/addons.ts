@@ -84,6 +84,17 @@ export async function meta(addons: Addon[], type: string, id: string): Promise<M
   return found.slice(1).reduce(merge, found[0]);
 }
 
+const SUBEXT = /\.(srt|ass|ssa|vtt|sub)(\?|#|$)/i;
+export const fileOf = (u: string, fallback = 'subtitle.srt') => { try { return decodeURIComponent(new URL(u).pathname.split('/').pop() || '') || fallback; } catch { return fallback; } };
+const fkey = (f: string) => f.replace(/\.[a-z0-9]{2,4}$/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+/** Loose subtitle files delivered by stream addons, those named like the chosen stream first (same idea as the iOS app). */
+export function looseSubs(all: Stream[], stream?: Stream): Sub[] {
+  const vkey = fkey(stream?.filename || (stream?.url ? fileOf(stream.url, '') : ''));
+  const subs = all.filter((x) => x.url && (SUBEXT.test(x.url) || SUBEXT.test(x.filename ?? '') || /\[sub(title)?\]/i.test(x.name))).map((x) => ({ url: x.url!, lang: 'und', addon: x.addon, name: x.filename || fileOf(x.url!) }));
+  const score = (f: string) => { const k = fkey(f); return vkey && k && (k === vkey || k.startsWith(vkey) || vkey.startsWith(k)) ? 1 : 0; };
+  return subs.sort((a, b) => score(b.name ?? '') - score(a.name ?? ''));
+}
+
 export async function streams(addons: Addon[], type: string, id: string): Promise<Stream[]> {
   const list = addons.filter((a) => a.provides.includes('stream'));
   const res = await Promise.all(list.map(async (a) => {
@@ -109,7 +120,7 @@ export function qualityLabel(s: Stream): string {
   return /2160|4k|uhd/.test(t) ? '4K' : /1080/.test(t) ? '1080p' : /720/.test(t) ? '720p' : /480/.test(t) ? '480p' : '';
 }
 
-export interface Sub { url: string; lang: string; addon: string }
+export interface Sub { url: string; lang: string; addon: string; name?: string }
 const ISO3: Record<string, string[]> = { en: ['eng'], vi: ['vie'], de: ['ger', 'deu'], fr: ['fre', 'fra'], es: ['spa'], it: ['ita'], pt: ['por', 'pob'], nl: ['dut', 'nld'], pl: ['pol'], tr: ['tur'], ru: ['rus'], ja: ['jpn'], ko: ['kor'], zh: ['chi', 'zho', 'zht'], th: ['tha'], id: ['ind'], ar: ['ara'], hi: ['hin'] };
 export const subMatches = (tag: string, code: string) => { const t = tag.toLowerCase(); return t === code || t.startsWith(code + '-') || (ISO3[code] ?? []).includes(t); };
 /** Subtitle files from every addon that offers them (one request per addon). */

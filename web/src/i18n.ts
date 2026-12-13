@@ -26,6 +26,8 @@ const WEB: Record<string, Record<string, string>> = {
   remove: { en: 'Remove', vi: 'Gỡ', de: 'Entfernen' },
   newProfile: { en: 'New profile', vi: 'Profile mới', de: 'Neues Profil' },
   manage: { en: 'Manage profiles', vi: 'Quản lý profile', de: 'Profile verwalten' },
+  autoSubDl: { en: 'Download subtitle file when playing', vi: 'Tải file sub khi phát', de: 'Untertitel-Datei beim Abspielen laden' },
+  autoSubDlDesc: { en: 'Saves one subtitle file (original name) in the background, then opens the player. In the player, pick it from Files.', vi: 'Tải 1 file sub (giữ tên gốc) ở nền rồi mở player. Trong player hãy chọn file từ Tệp.', de: 'Lädt eine Untertitel-Datei (Originalname) im Hintergrund und öffnet dann den Player. Im Player aus Dateien wählen.' },
   skipped: { en: 'Skipped', vi: 'Bỏ qua', de: 'Übersprungen' },
 };
 
