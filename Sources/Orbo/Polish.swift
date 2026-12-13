@@ -5,6 +5,9 @@ import ImageIO
 /// Small tactile / visual touches.
 enum Haptic {
     static func tap(_ s: UIImpactFeedbackGenerator.FeedbackStyle = .light) { UIImpactFeedbackGenerator(style: s).impactOccurred() }
+    private static let tickGen = UIImpactFeedbackGenerator(style: .rigid)
+    /// Firm click for scrub marks; the generator is kept alive and prepared so it fires reliably mid-gesture.
+    static func tick() { tickGen.impactOccurred(intensity: 1); tickGen.prepare() }
     static func select() { UISelectionFeedbackGenerator().selectionChanged() }
     static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
 }

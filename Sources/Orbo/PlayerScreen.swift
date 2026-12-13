@@ -735,7 +735,7 @@ struct PlayerScreen: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(titleText).font(.title2.bold()).foregroundColor(.white)
                     if let e = episodeText { Text(e).font(.subheadline).foregroundColor(.white.opacity(0.8)) }
-                    Slider(value: Binding(get: { model.time }, set: { let m = Int($0 / 60); if m != lastScrubMinute { lastScrubMinute = m; Haptic.select() }; model.seek(to: $0); scheduleHide() }), in: 0...max(model.duration, 1)).tint(.white)
+                    Slider(value: Binding(get: { model.time }, set: { let m = Int($0 / 60); if m != lastScrubMinute { lastScrubMinute = m; Haptic.tick() }; model.seek(to: $0); scheduleHide() }), in: 0...max(model.duration, 1)).tint(.white)
                     HStack(spacing: 18) {
                         if model.nextEpisode != nil { icon("forward.end.fill") { playNext() } }
                         icon("captions.bubble") { model.addEmbedded(); openPanel(.subs) }
@@ -1016,7 +1016,7 @@ struct PlayerScreen: View {
         if k == "seek" {
             let target = min(max(0, Double(dragStartValue) + Double(v.translation.width / w) * 180), max(model.duration, 0))
             seekDelta = Int((target - Double(dragStartValue)).rounded())
-            let mk = Int(target / 60); if mk != lastScrubMinute { lastScrubMinute = mk; Haptic.select() }   // tick at every minute mark
+            let mk = Int(target / 60); if mk != lastScrubMinute { lastScrubMinute = mk; Haptic.tick() }   // tick at every minute mark
             return
         }
         let h = max(UIScreen.main.bounds.height, 1)
