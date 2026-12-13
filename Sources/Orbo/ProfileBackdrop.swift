@@ -136,6 +136,11 @@ struct ProfileBackdrop: View {
     private static var dir: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("orbo-backdrop", isDirectory: true)
     }
+    /// Loads the saved picture set into memory ahead of time (called during the intro).
+    static func prewarm(lang: String) async {
+        guard cached.isEmpty, let d = loadDisk(lang: lang) else { return }
+        cached = d
+    }
     private static func saveDisk(_ list: [Slide], lang: String) {
         guard !list.isEmpty else { return }
         let fm = FileManager.default

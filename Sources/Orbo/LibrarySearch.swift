@@ -228,6 +228,7 @@ struct SearchView: View {
                         }
                     }.padding(.horizontal).padding(.bottom, 100)
                 }.scrollDismissesKeyboard(.immediately)
+                .background(Color.black.opacity(0.001).onTapGesture { if focused && q.isEmpty { focused = false } })   // tap on empty space leaves the history view
                 }
             }
             .background(Theme.bg.ignoresSafeArea())
