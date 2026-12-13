@@ -113,11 +113,17 @@ export function recordWatch(m: { id: string; type: string; name: string; poster?
   }
   persist(p);
 }
-export function rate(m: { id: string; type: string }, r: number) {
+/** A vote counts as "watched" for movies (one tap: rating + watched go to Cinesense in one event). */
+export function rate(m: { id: string; type: string; name?: string; poster?: string }, r: number) {
   edit((p) => {
+    const watched = r > 0 && m.type === 'movie';
+    if (watched) {
+      const h: Hist = { videoID: m.id, imdb: m.id.split(':')[0], type: m.type, name: m.name ?? '', poster: m.poster ?? null, watchedAt: Date.now(), position: 0, duration: 0, completed: true };
+      p.history = [h, ...(p.history ?? []).filter((x) => x.videoID !== m.id)].slice(0, 300);
+    }
     p.ratings ??= {}; if (r === 0) delete p.ratings[m.id]; else p.ratings[m.id] = r;
     if (p.cinesenseToken && p.appKey) {
-      const ev: cine.HistEvent = { imdb: m.id.split(':')[0], type: m.type, watchedAt: Date.now(), progress: 0, completed: false, rating: r };
+      const ev: cine.HistEvent = { imdb: m.id.split(':')[0], type: m.type, watchedAt: Date.now(), progress: watched ? 1 : 0, completed: watched, rating: r };
       if (r === 3) ev.favorite = true; else if (r === 0) ev.favorite = false;
       void cine.postHistory(p.cinesenseToken, p.appKey, [ev]);
     }

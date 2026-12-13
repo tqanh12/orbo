@@ -215,7 +215,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       </div>`;
     $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
     $('#wl', el)!.onclick = () => { toggleList('watchlist', m as any); haptic(); draw(); };
-    const setRate = (n: number) => () => { rate(m, r === n ? 0 : n); haptic(); draw(); };
+    const setRate = (n: number) => () => { const v = r === n ? 0 : n; rate(m, v); if (v > 0 && !isSeries) doneIds.add(m.id); haptic(); draw(); };
     $('#love', el)!.onclick = setRate(3); $('#like', el)!.onclick = setRate(2); $('#dis', el)!.onclick = setRate(1);
     const seen = $('#seen', el); if (seen) seen.onclick = () => { recordWatch(m, m.id, !doneIds.has(m.id)); if (doneIds.has(m.id)) doneIds.delete(m.id); else doneIds.add(m.id); draw(); };
     const mo = $('#more', el); if (mo) mo.onclick = () => { more = !more; draw(); };
