@@ -111,12 +111,18 @@ struct Top10Row: View {
         }
         .padding(.bottom, items.isEmpty && loaded ? 0 : 22)
         .task(id: title + "\(app.current?.onlyReleased ?? true)\(app.reloadTick)") {
+            let snapKey = "top-\(app.current?.id.uuidString ?? "")-\(title)"
+            if items.isEmpty, app.current?.kid != true {
+                let old = await Snap.load(snapKey)
+                if !old.isEmpty { items = old; loaded = true }
+            }
             var r = await load()
             if let p = app.current {
                 if p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
                 if p.onlyReleased { r = await Released.filter(r) }
             }
             items = Array(app.unhidden(r).prefix(10)); loaded = true
+            if app.current?.kid != true { await Snap.save(snapKey, items) }
         }
     }
 }

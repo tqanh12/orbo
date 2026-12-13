@@ -210,6 +210,7 @@ struct HomeView: View {
     @StateObject private var scroll = ScrollState()
     @State private var filter: String?
     @State private var heroes: [Meta] = []
+    @State private var heroProfile: UUID?
     @State private var pageIndex = 1   // 0 and heroes.count + 1 are loop clones of the last / first hero
     private var heroIndex: Int { heroes.isEmpty ? 0 : (((pageIndex - 1) % heroes.count) + heroes.count) % heroes.count }
     @State private var showDownloads = false
@@ -259,7 +260,14 @@ struct HomeView: View {
         }
         .task(id: app.currentID) {
             scroll.onRefresh = { await ResponseCache.shared.clear(); app.reloadTick += 1; await loadHero() }
-            app.syncCatalogRows(); await loadHero()
+            app.syncCatalogRows()
+            if heroProfile != app.currentID { heroes = []; heroProfile = app.currentID }
+            // show the hero of the last visit at once; the fresh pick is saved for next time (pull to refresh swaps it in)
+            if heroes.isEmpty, let p = app.current, !p.kid {
+                let old = await Snap.load("hero-\(p.id.uuidString)")
+                if !old.isEmpty { heroes = old; pageIndex = 1 }
+            }
+            await loadHero(replace: heroes.isEmpty)
         }
         .onChange(of: app.current?.addons) { _ in app.syncCatalogRows() }
         .task(id: heroes.count) {   // auto-advance
@@ -321,7 +329,7 @@ struct HomeView: View {
     }
 
     /// Hero pool = the ★ catalogs (Settings → Catalogs), else the first two enabled catalogs; falls back to TMDB trending / Cinemeta.
-    private func loadHero() async {
+    private func loadHero(replace: Bool = true) async {
         guard let p = app.current else { return }
         let cats = app.catalogRows
         var chosen = cats.filter { p.heroKeys.contains($0.key) }
@@ -345,8 +353,8 @@ struct HomeView: View {
             for await x in g { out.append(x) }
             return out.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
-        heroes = full
-        pageIndex = 1
+        await Snap.save("hero-\(p.id.uuidString)", full)
+        if replace || heroes.isEmpty { heroes = full; pageIndex = 1 }
     }
 }
 
