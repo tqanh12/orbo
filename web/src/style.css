@@ -167,3 +167,8 @@ select, select option { color:var(--text); background:#0b0f35; }
 .rec { padding:0 16px 8px; } .rechead { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; } .rechead .v { background:none; border:0; color:var(--light); font-size:14px; }
 .recrow { display:flex; align-items:center; gap:12px; width:100%; background:none; border:0; color:var(--text); font-size:16px; padding:10px 0; text-align:left; } .recrow svg { width:18px; opacity:.6; }
 .recitem { display:flex; align-items:center; gap:14px; padding:8px 16px; color:var(--text); text-decoration:none; } .recitem img { width:56px; height:84px; object-fit:cover; border-radius:8px; background:var(--surface); } .recitem b { display:block; font-size:16px; } .recitem small { color:var(--dim); font-size:13px; }
+
+.wall { display:flex; gap:12px; padding:0 12px; justify-content:center; } .wall::after { background:radial-gradient(ellipse at center, rgba(2,3,13,.5), rgba(2,3,13,.9)); }
+.wall .wcol { flex:1; max-width:140px; display:flex; flex-direction:column; gap:12px; animation:drift linear infinite; will-change:transform; }
+.wall .wcol img { width:100%; aspect-ratio:2/3; object-fit:cover; border-radius:8px; opacity:.55; }
+@keyframes drift { from { transform:translateY(0); } to { transform:translateY(-50%); } }
