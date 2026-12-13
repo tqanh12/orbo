@@ -48,6 +48,7 @@ enum Cinesense {
         let batch = events.prefix(500).map { e -> [String: Any] in
             var o: [String: Any] = ["imdb": e.imdb, "type": e.type, "watchedAt": Int(e.watchedAt), "progress": e.progress, "completed": e.completed]
             if let f = e.favorite { o["favorite"] = f }
+            if let r = e.rating { o["rating"] = r }
             if e.type == "series" {
                 let parts = e.videoID.split(separator: ":")
                 if parts.count >= 3, let s = Int(parts[parts.count - 2]), let ep = Int(parts[parts.count - 1]) { o["season"] = s; o["episode"] = ep }

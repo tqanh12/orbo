@@ -192,6 +192,7 @@ struct HistItem: Codable, Hashable {
     var duration: Double
     var completed: Bool
     var favorite: Bool? = nil
+    var rating: Int? = nil   // 1 dislike, 2 like, 3 love, 0 cleared
     var progress: Double { duration > 0 ? min(1, position / duration) : 0 }
 }
 
