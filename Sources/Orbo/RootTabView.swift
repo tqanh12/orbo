@@ -33,7 +33,7 @@ struct RootTabView: View {
     }
 
     private func padItem(_ i: Int, _ icon: String, _ title: String) -> some View {
-        Button { tab = i } label: {
+        Button { if tab != i { Haptic.select() }; tab = i } label: {
             VStack(spacing: 1) { Image(systemName: icon).font(.system(size: 16)); Text(title).font(.system(size: 9.5)) }
                 .foregroundColor(tab == i ? Theme.light : .white.opacity(0.75)).frame(width: 66).padding(.vertical, 5)
                 .background(tab == i ? Color.black.opacity(0.35) : .clear, in: Capsule())
@@ -41,14 +41,15 @@ struct RootTabView: View {
     }
 
     var body: some View {
-        if UIDevice.current.userInterfaceIdiom == .pad { padBody.tint(Theme.light) } else { phoneBody }
+        Group { if UIDevice.current.userInterfaceIdiom == .pad { padBody.tint(Theme.light) } else { phoneBody } }
+            .overlay { ToastOverlay() }
     }
 
     private var phoneBody: some View {
-        TabView {
-            HomeView().tabItem { Label(app.t("home"), systemImage: "house.fill") }
-            LibraryView().tabItem { Label(app.t("library"), systemImage: "books.vertical.fill") }
-            SearchView().tabItem { Label(app.t("search"), systemImage: "magnifyingglass") }
+        TabView(selection: $tab) {
+            HomeView().tag(0).tabItem { Label(app.t("home"), systemImage: "house.fill") }
+            LibraryView().tag(1).tabItem { Label(app.t("library"), systemImage: "books.vertical.fill") }
+            SearchView().tag(2).tabItem { Label(app.t("search"), systemImage: "magnifyingglass") }
             Group {
                 if app.current?.kid == true {
                     ZStack { Theme.bg.ignoresSafeArea(); Button(app.t("switchProfile")) { app.currentID = nil }.buttonStyle(.borderedProminent) }
@@ -56,8 +57,9 @@ struct RootTabView: View {
                     NavigationStack { ProfileSettingsView(profileID: app.currentID ?? UUID(), standalone: false) }
                 }
             }
-                .tabItem { Label(app.t("profile"), systemImage: "person.crop.circle") }
+                .tag(3).tabItem { Label(app.t("profile"), systemImage: "person.crop.circle") }
         }
+        .onChange(of: tab) { _ in Haptic.select() }
         .tint(Theme.light)
     }
 }

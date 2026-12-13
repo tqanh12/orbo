@@ -88,12 +88,14 @@ struct SearchView: View {
     @State private var suggestions: [Tmdb.Suggestion] = []
     @State private var resultFilter = "all"
     @State private var committed = ""   // the term whose full results are shown; set only by Search / "Show all"
+    @AppStorage("recentSearches") private var recentRaw = ""
     @State private var openMeta: Meta?
     @State private var showOpen = false
     @State private var lastKey = ""
     @FocusState private var focused: Bool
 
     private var isQuery: Bool { q.trimmingCharacters(in: .whitespaces).count >= 2 }
+    private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
     private var hasCommitted: Bool { committed.count >= 2 }
     /// Best matches first: films and series interleaved in each addon's own order.
     private var mergedResults: [Meta] {
@@ -113,6 +115,11 @@ struct SearchView: View {
     private func commit() {
         focused = false; suggestions = []
         committed = q.trimmingCharacters(in: .whitespaces)
+        if committed.count >= 2 {
+            var r = recent.filter { $0.caseInsensitiveCompare(committed) != .orderedSame }
+            r.insert(committed, at: 0)
+            recentRaw = r.prefix(8).joined(separator: "\n")
+        }
     }
 
     var body: some View {
@@ -167,6 +174,23 @@ struct SearchView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         if !hasCommitted {
+                            if q.isEmpty, !recent.isEmpty {
+                                HStack {
+                                    Text(app.tr("Tìm gần đây", "Recent searches")).font(.headline).foregroundColor(Theme.text)
+                                    Spacer()
+                                    Button(app.tr("Xoá", "Clear")) { recentRaw = "" }.font(.footnote).foregroundColor(Theme.light)
+                                }
+                                ForEach(recent, id: \.self) { t in
+                                    Button { q = t; commit() } label: {
+                                        HStack(spacing: 12) {
+                                            Image(systemName: "clock.arrow.circlepath").foregroundColor(Theme.text.opacity(0.5))
+                                            Text(t).foregroundColor(Theme.text)
+                                            Spacer()
+                                        }.padding(.vertical, 6).contentShape(Rectangle())
+                                    }.buttonStyle(.plain)
+                                }
+                                Divider().background(Color.white.opacity(0.1))
+                            }
                             Text(app.t("recommended")).font(.headline).foregroundColor(Theme.text)
                             ForEach(recommended) { row($0) }
                         } else if searching && !done {

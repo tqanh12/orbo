@@ -109,7 +109,7 @@ struct DetailView: View {
                     }
                     if let g = ((meta.fromCinesense ? meta.genres : nil) ?? (info?.genres.isEmpty == false ? info?.genres : nil) ?? meta.genres), !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
                     VStack(spacing: 8) {
-                    Label(app.t("play"), systemImage: "play.fill").frame(maxWidth: .infinity).capsuleStyle(filled: true)
+                    Label(playLabel, systemImage: "play.fill").frame(maxWidth: .infinity).capsuleStyle(filled: true)
                         .contentShape(Capsule())
                         .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
                         .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
@@ -395,6 +395,16 @@ struct DetailView: View {
     }
 
     private struct PickID: Identifiable { let id: String }
+
+    /// "Continue from 43:40" (series: "Continue S1 E2 · 43:40") when there is a half-watched entry in the history.
+    private var playLabel: String {
+        let id = meta.isSeries ? firstEpisode() : meta.id
+        guard let h = app.current?.history.first(where: { $0.videoID == id }), h.position > 30, h.progress < 0.95 else { return app.t("play") }
+        let s = Int(h.position), t = s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+        let parts = id.split(separator: ":")
+        if meta.isSeries, parts.count >= 3 { return app.tr("Tiếp tục S\(parts[1]) E\(parts[2]) · \(t)", "Continue S\(parts[1]) E\(parts[2]) · \(t)") }
+        return app.tr("Tiếp tục từ \(t)", "Continue from \(t)")
+    }
 
     private func firstEpisode() -> String {
         let v = (meta.videos ?? []).filter { ($0.season ?? 0) > 0 }.sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }
