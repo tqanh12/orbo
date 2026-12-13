@@ -30,6 +30,7 @@ struct ProfileSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     let profileID: UUID
     let standalone: Bool
+    @AppStorage(ExternalPlayer.key) private var playerChoice = "internal"
     @State private var subOrder: [String] = []
     @State private var addonURL = ""
     @State private var addonError: String?
@@ -357,6 +358,10 @@ struct ProfileSettingsView: View {
                 HStack { Text(app.t("selTimeout")); Spacer(); Text("\(Int(prof.stream.timeout))s").foregroundColor(.secondary) }
                 Slider(value: bind({ $0.stream.timeout }, { $0.stream.timeout = $1 }, fallback: 3), in: 1...15, step: 1)
             }
+            Picker(app.tr("Trình phát", "Player"), selection: $playerChoice) {
+                ForEach(ExternalPlayer.all, id: \.id) { Text($0.name).tag($0.id) }
+            }
+            Text(app.tr("Orbo là trình phát tích hợp. Chọn ứng dụng khác thì link http(s) sẽ mở bằng ứng dụng đó (không ghi lịch sử xem, không dùng phụ đề của Orbo). File trên máy luôn dùng Orbo.", "Orbo is the built-in player. Pick another app and http(s) links open there (no watch history, Orbo subtitles not used). Local files always use Orbo.")).font(.caption).foregroundColor(.secondary)
             Toggle(isOn: bind({ $0.stream.allowP2P }, { $0.stream.allowP2P = $1 }, fallback: false)) {
                 VStack(alignment: .leading) { Text(app.t("p2p")); Text(app.t("p2pDesc")).font(.caption).foregroundColor(.secondary) }
             }
