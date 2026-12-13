@@ -26,6 +26,8 @@ targets:
       path: Sources/Orbo/Info.plist
       properties:
         CFBundleDisplayName: Orbo
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
         UIFileSharingEnabled: true
