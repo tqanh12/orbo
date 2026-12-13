@@ -79,7 +79,7 @@ fun OrboApp(sb: Supabase) {
         Screen.Login -> LoginScreen(sb) { scope.launch { profiles = sb.profiles(); screen = Screen.Profiles } }
         Screen.Profiles -> ProfilesScreen(profiles, onPick = { profile = it; screen = Screen.Home }, onSignOut = { sb.signOut(); screen = Screen.Login })
         Screen.Home -> MainTabs(profile!!) { stack.add(Screen.Home); screen = Screen.Detail(it.type, it.id) }
-        is Screen.Detail -> DetailScreen(profile!!, s.type, s.id) { screen = stack.removeLastOrNull() ?: Screen.Home }
+        is Screen.Detail -> DetailScreen(sb, profile!!, s.type, s.id) { screen = stack.removeLastOrNull() ?: Screen.Home }
     }
 }
 
@@ -158,7 +158,7 @@ fun PosterCard(it: Item, onClick: () -> Unit) {
 }
 
 @Composable
-fun DetailScreen(profile: JSONObject, type: String, id: String, onBack: () -> Unit) {
+fun DetailScreen(sb: Supabase, profile: JSONObject, type: String, id: String, onBack: () -> Unit) {
     val lang = profile.optString("language", "en")
     val addons = remember(profile) { Addons.fromProfile(profile) }
     val meta by produceState<Item?>(null, id) { value = Addons.meta(addons, type, id, lang) }
@@ -167,6 +167,8 @@ fun DetailScreen(profile: JSONObject, type: String, id: String, onBack: () -> Un
     var streamTitle by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    var inList by remember(profile, id) { mutableStateOf(inArray(profile.optJSONArray("watchlist"), id)) }
+    var seen by remember(profile, id) { mutableStateOf(false) }
     val prefs = remember(profile) { val a = profile.optJSONArray("preferredSubs"); a.strings().ifEmpty { listOf(profile.optString("language", "en")) } }
 
     fun play(videoID: String) {
@@ -182,6 +184,24 @@ fun DetailScreen(profile: JSONObject, type: String, id: String, onBack: () -> Un
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (m.logo != null) AsyncImage(m.logo, m.name, Modifier.height(80.dp), contentScale = ContentScale.Fit) else Text(m.name, fontSize = 26.sp, color = Txt)
                 Text(listOfNotNull(m.year, m.genres.take(3).joinToString(" · ").ifEmpty { null }).joinToString("  ·  "), color = Color(0xFF8A93B8), fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = {
+                        val arr = profile.optJSONArray("watchlist") ?: org.json.JSONArray().also { profile.put("watchlist", it) }
+                        if (inList) { val keep = org.json.JSONArray(); for (i in 0 until arr.length()) if (arr.getJSONObject(i).optString("id") != id) keep.put(arr.getJSONObject(i)); profile.put("watchlist", keep) }
+                        else { val n = org.json.JSONArray().put(JSONObject().put("id", id).put("type", type).put("name", m.name).put("poster", m.poster ?: JSONObject.NULL)); for (i in 0 until arr.length()) n.put(arr.getJSONObject(i)); profile.put("watchlist", n) }
+                        inList = !inList
+                        scope.launch { sb.saveProfile(profile) }
+                    }) { Text(if (inList) "✓ My List" else "+ My List") }
+                    if (type == "movie") OutlinedButton(enabled = !seen, onClick = {
+                        seen = true
+                        val h = profile.optJSONArray("history") ?: org.json.JSONArray().also { profile.put("history", it) }
+                        val e = JSONObject().put("videoID", id).put("imdb", id.substringBefore(":")).put("type", type).put("name", m.name).put("poster", m.poster ?: JSONObject.NULL)
+                            .put("watchedAt", System.currentTimeMillis().toDouble()).put("position", 0).put("duration", 0).put("completed", true)
+                        val n = org.json.JSONArray().put(e); for (i in 0 until h.length()) if (h.getJSONObject(i).optString("videoID") != id) n.put(h.getJSONObject(i))
+                        profile.put("history", n)
+                        scope.launch { sb.saveProfile(profile); Cine.watched(profile, id, type) }
+                    }) { Text(if (seen) "✓ Watched" else "Mark watched") }
+                }
                 Button(onClick = { play(if (type == "series") (m.videos.firstOrNull { it.season > 0 } ?: m.videos.firstOrNull())?.id ?: id else id) }) { Text("Play") }
                 m.description?.let { Text(it, color = Txt, fontSize = 14.sp) }
                 TextButton(onBack) { Text("Back", color = Light) }
@@ -289,3 +309,5 @@ fun LibraryScreen(profile: JSONObject, onOpen: (Item) -> Unit) {
         }
     }
 }
+
+private fun inArray(a: org.json.JSONArray?, id: String): Boolean = a != null && (0 until a.length()).any { a.getJSONObject(it).optString("id") == id }
