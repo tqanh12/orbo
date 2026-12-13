@@ -9,6 +9,9 @@ export const LANGS: Lang[] = [
 const files = import.meta.glob('./i18n/*.json', { import: 'default' }) as Record<string, () => Promise<Record<string, string>>>;
 // Strings only the web app needs (others fall back to English).
 const WEB: Record<string, Record<string, string>> = {
+  recent: { en: 'Recent searches', vi: 'Tìm gần đây', de: 'Zuletzt gesucht' },
+  clear: { en: 'Clear', vi: 'Xoá', de: 'Löschen' },
+  showAll: { en: 'Show all results for "%@"', vi: 'Hiện tất cả kết quả cho "%@"', de: 'Alle Ergebnisse für "%@" anzeigen' },
   openIn: { en: 'Open in…', vi: 'Mở bằng…', de: 'Öffnen mit…' },
   copyLink: { en: 'Copy link', vi: 'Sao chép link', de: 'Link kopieren' },
   copied: { en: 'Copied', vi: 'Đã sao chép', de: 'Kopiert' },
