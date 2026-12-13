@@ -183,7 +183,7 @@ export function addonsView(el: HTMLElement) {
   const draw = () => {
     el.innerHTML = `<div class="page"><h3 class="sec">${esc(t('addons2'))}</h3><div class="list">
       ${p.addons.map((a, i) => `<div class="item"><span>${esc(a.name)}<small>${esc((a.provides ?? []).join(', '))}${a.base.startsWith(CINESENSE) ? ' · Cinesense' : ''}</small></span>
-        <span style="display:flex;gap:12px;align-items:center">${i > 0 ? `<button data-u="${i}" class="v">▲</button>` : ''}${i < p.addons.length - 1 ? `<button data-dn="${i}" class="v">▼</button>` : ''}<button data-t="${i}">${sw(a.disabled !== true)}</button>${a.builtin ? '' : `<button data-r="${i}" class="v">${esc(t('remove'))}</button>`}</span></div>`).join('')}</div>
+        <span class="acts">${i > 0 ? `<button data-u="${i}" class="v">▲</button>` : ''}${i < p.addons.length - 1 ? `<button data-dn="${i}" class="v">▼</button>` : ''}<button data-t="${i}">${sw(a.disabled !== true)}</button>${a.builtin ? '' : `<button data-r="${i}" class="v">${esc(t('remove'))}</button>`}</span></div>`).join('')}</div>
       <h3 class="sec">${esc(t('addAddon'))}</h3><div class="list"><div class="item"><input class="field" id="u" placeholder="https://…/manifest.json" style="flex:1"><button class="btn small" id="add">${esc(t('add'))}</button></div></div></div>`;
     el.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => (b.onclick = () => { edit((x) => { const a = x.addons[+b.dataset.t!]; a.disabled = a.disabled === true ? null : true; }); draw(); }));
     const move = (i: number, d: number) => { edit((x) => { const [a] = x.addons.splice(i, 1); x.addons.splice(i + d, 0, a); }); draw(); };
