@@ -46,16 +46,6 @@ final class ExtStore: ObservableObject {
     func remove(_ f: ExtFolder) { folders.removeAll { $0.id == f.id }; save() }
 }
 
-/// Resume positions for external items (they are not part of the Stremio watch history / Cinesense).
-enum ExtPos {
-    static func get(_ id: String) -> Double { (UserDefaults.standard.dictionary(forKey: "extPos") as? [String: Double])?[id] ?? 0 }
-    static func set(_ id: String, _ pos: Double, _ dur: Double) {
-        var d = (UserDefaults.standard.dictionary(forKey: "extPos") as? [String: Double]) ?? [:]
-        if dur > 0, pos / dur > 0.95 || pos < 10 { d.removeValue(forKey: id) } else { d[id] = pos }
-        UserDefaults.standard.set(d, forKey: "extPos")
-    }
-}
-
 /// Keeps security-scoped access to picked files/folders open while the app runs.
 enum ScopedAccess {
     private static var held: [URL] = []
@@ -215,8 +205,7 @@ extension ExtServer {
             si.stream = false
             subs.append(si)
         }
-        let saved = ExtPos.get(mid)
-        return PlayRequest(meta: meta, videoID: mid, title: title, url: u, start: saved > 0 ? saved : it.resumeSec, extraSubs: subs, offline: true)
+        return PlayRequest(meta: meta, videoID: mid, title: title, url: u, start: 0, extraSubs: subs, offline: true)
     }
 }
 
@@ -246,8 +235,7 @@ enum LocalMedia {
             si.stream = true
             subs.append(si)
         }
-        let saved = ExtPos.get(mid)
-        return PlayRequest(meta: meta, videoID: mid, title: title, url: url, start: saved, extraSubs: subs, offline: true)
+        return PlayRequest(meta: meta, videoID: mid, title: title, url: url, start: 0, extraSubs: subs, offline: true)
     }
 }
 
@@ -261,7 +249,22 @@ struct SourcesView: View {
     @State private var showPicker = false
     @State private var pickFolder = false
     @State private var err: String?
+    @State private var picked: URL?
     @Environment(\.dismiss) private var dismiss
+
+    /// Runs once the picker sheet has fully closed, so presenting the player right after is not dropped.
+    private func handlePicked() {
+        guard let u = picked else { return }
+        picked = nil
+        if !pickFolder, !LocalMedia.isVideo(u) { err = app.tr("Định dạng này chưa hỗ trợ (chỉ video và nhạc).", "Unsupported file type (video and audio only)."); return }
+        err = nil
+        ScopedAccess.hold(u)
+        if pickFolder {
+            if let b = try? u.bookmarkData() { store.add(ExtFolder(name: u.lastPathComponent, bookmark: b)) } else { err = app.tr("Không lưu được thư mục.", "Could not save the folder.") }
+        } else {
+            player.request = LocalMedia.request(for: u)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -288,6 +291,9 @@ struct SourcesView: View {
                 if let e = err { Section { Text(e).foregroundColor(.red) } }
             }
             .fullScreenCover(item: $player.request) { PlayerScreen(request: $0) }
+            .background(Color.clear.sheet(isPresented: $showPicker, onDismiss: handlePicked) {
+                DocPicker(folder: pickFolder, onPick: { picked = $0.first; showPicker = false }, onCancel: { showPicker = false }).ignoresSafeArea()
+            })
             .navigationTitle(app.tr("Nguồn ngoài", "External sources"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button(app.tr("Đóng", "Close")) { dismiss() } } }
@@ -299,19 +305,7 @@ struct SourcesView: View {
         .sheet(item: Binding(get: { addKind.map { AddKind(id: $0) } }, set: { addKind = $0?.id })) { k in
             AddServerSheet(kind: k.id) { store.add($0) }
         }
-        .fileImporter(isPresented: $showPicker, allowedContentTypes: pickFolder ? [.folder] : [.movie, .audiovisualContent, .data], allowsMultipleSelection: false) { res in
-            guard case .success(let urls) = res, let u = urls.first else { return }
-            if !pickFolder, !LocalMedia.isVideo(u) { err = app.tr("Định dạng này chưa hỗ trợ (chỉ video và nhạc).", "Unsupported file type (video and audio only)."); return }
-            err = nil
-            ScopedAccess.hold(u)
-            if pickFolder {
-                if let b = try? u.bookmarkData() { store.add(ExtFolder(name: u.lastPathComponent, bookmark: b)) } else { err = app.tr("Không lưu được thư mục.", "Could not save the folder.") }
-            } else {
-                let r = LocalMedia.request(for: u)
-                // the file picker is still dismissing; presenting the player in the same moment is silently dropped
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { player.request = r }
-            }
-        }
+
     }
 }
 
@@ -510,5 +504,28 @@ struct LocalFolderView: View {
         files = all.filter { u in
             (try? u.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true || LocalMedia.isVideo(u)
         }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+}
+
+/// UIKit document picker: every file stays selectable (the SwiftUI importer greyed files out for some types).
+struct DocPicker: UIViewControllerRepresentable {
+    let folder: Bool
+    let onPick: ([URL]) -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coord { Coord(self) }
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let p = UIDocumentPickerViewController(forOpeningContentTypes: folder ? [.folder] : [.item], asCopy: false)
+        p.allowsMultipleSelection = false
+        p.delegate = context.coordinator
+        return p
+    }
+    func updateUIViewController(_ vc: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coord: NSObject, UIDocumentPickerDelegate {
+        let parent: DocPicker
+        init(_ p: DocPicker) { parent = p }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { parent.onPick(urls) }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { parent.onCancel() }
     }
 }

@@ -685,7 +685,7 @@ struct PlayerScreen: View {
             UIApplication.shared.isIdleTimerDisabled = true
             let meta = request.meta
             model.onProgress = { pos, dur in
-                if meta.id.hasPrefix("ext:") { ExtPos.set(meta.id, pos, dur); return }   // external sources keep their own resume position
+                if meta.id.hasPrefix("ext:") { return }   // external sources are not part of the watch history
                 app.record(meta: meta, videoID: model.videoID, position: pos, duration: dur)
                 app.rememberLink(model.videoID, model.currentURL)
             }
@@ -702,7 +702,6 @@ struct PlayerScreen: View {
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
-            if request.meta.id.hasPrefix("ext:"), model.ready { ExtPos.set(request.meta.id, model.time, model.duration) }
             model.stop()
             Task { await app.flushHistory() }
         }
