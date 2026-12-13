@@ -89,6 +89,8 @@ actor ResponseCache {
     private static func ttl(_ k: String) -> TimeInterval {
         if k.contains("/find/") { return 30 * 24 * 3600 }                       // imdb -> tmdb id never changes
         if k.contains("/person/") || k.contains("/images") || k.contains("introdb") { return 7 * 24 * 3600 }
+        if k.contains("/external_ids") || k.contains("/content_ratings") || k.contains("/release_dates") { return 30 * 24 * 3600 }   // never / rarely change
+        if k.contains("/meta/series/") || k.contains("/season/") { return 12 * 3600 }   // running shows get new episodes
         if k.contains("mdblist") { return 24 * 3600 }
         if k.contains("/meta/") || k.contains("/movie/") && k.contains("themoviedb") || k.contains("/tv/") && k.contains("themoviedb") { return 7 * 24 * 3600 }   // title details change rarely
         if k.contains("trending") || k.contains("discover") { return 6 * 3600 }
