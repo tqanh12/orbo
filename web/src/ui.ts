@@ -24,7 +24,7 @@ export const avatarUrl = (i: number) => `/mascots/m${(((i - 12) % 16) + 16) % 16
 
 export function posterCard(m: { id: string; type: string; name: string; poster?: string | null }, extra = '', rank?: number): string {
   const href = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
-  return `<a class="card-p" href="${href}" data-id="${esc(m.id)}">${m.poster ? `<img loading="lazy" src="${esc(imgUrl(m.poster))}" alt="" onload="this.classList.add('ld');this.parentNode.classList.add('has')" onerror="this.remove()">` : ''}<span class="nm">${esc(m.name)}</span>${rank ? `<span class="rank">${rank}</span>` : ''}${extra}</a>`;
+  return `<a class="card-p" href="${href}" data-id="${esc(m.id)}" data-type="${esc(m.type)}" data-name="${esc(m.name)}" data-poster="${esc(m.poster ?? '')}">${m.poster ? `<img loading="lazy" src="${esc(imgUrl(m.poster))}" alt="" onload="this.classList.add('ld');this.parentNode.classList.add('has')" onerror="this.remove()">` : ''}<span class="nm">${esc(m.name)}</span>${rank ? `<span class="rank">${rank}</span>` : ''}${extra}</a>`;
 }
 export function rowHTML(title: string, metas: Meta[], opts: { rank?: boolean } = {}): string {
   if (!metas.length) return '';

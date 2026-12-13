@@ -131,3 +131,9 @@ export function rate(m: { id: string; type: string; name?: string; poster?: stri
 }
 
 export async function boot(): Promise<void> { await setLang(deviceLang()); }
+
+export const isWatched = (id: string) => !!state.current?.history?.some((h) => h.videoID === id && h.completed);
+export const hiddenIds = () => new Set((state.current?.hidden ?? []).map((h: Saved) => h.id));
+export function hideTitle(m: { id: string; type: string; name: string; poster?: string | null }) {
+  edit((p) => { p.hidden = [{ id: m.id, type: m.type, name: m.name, poster: m.poster ?? null }, ...(p.hidden ?? []).filter((x: Saved) => x.id !== m.id)]; });
+}

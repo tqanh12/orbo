@@ -1,7 +1,7 @@
 import { $, esc, getJSON, toast, haptic, clearCache } from './util';
 import { t, lang, LANGS } from './i18n';
 import { I, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
-import { state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink } from './store';
+import { state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
 import * as A from './addons';
 import * as cine from './cinesense';
 import * as sb from './supabase';
@@ -46,7 +46,7 @@ export async function homeView(el: HTMLElement) {
   let heroItems: A.Meta[] = [];
   const cats = enabledCatalogs(filter ?? undefined);
   cats.forEach(({ a, c }, i) => addRow(catTitle(a, c), async () => {
-    const metas = await A.catalog(a, c);
+    const hid = hiddenIds(); const metas = (await A.catalog(a, c)).filter((x) => !hid.has(x.id));
     if (i === 0) { heroItems = metas.filter((m) => m.poster).slice(0, 5); void drawHero(heroItems); }
     return rowHTML(catTitle(a, c), metas.slice(0, 30));
   }));
@@ -91,7 +91,7 @@ export async function searchView(el: HTMLElement) {
     const out = await Promise.all(targets.map(async ({ a, c }) => ({ a, c, m: await A.catalog(a, c, { search: term }) })));
     if (my !== seq) return;
     const seen = new Set<string>(); // IMDb dedupe across addons: first addon wins
-    const html = out.map(({ a, c, m }) => { const u = m.filter((x) => !seen.has(x.id)); u.forEach((x) => seen.add(x.id)); return rowHTML(`${c.name || a.name} · ${c.type === 'series' ? t('series') : t('films')}`, u.slice(0, 30)); }).join('');
+    const html = out.map(({ a, c, m }) => { const hid = hiddenIds(); const u = m.filter((x) => !seen.has(x.id) && !hid.has(x.id)); u.forEach((x) => seen.add(x.id)); return rowHTML(`${c.name || a.name} · ${c.type === 'series' ? t('series') : t('films')}`, u.slice(0, 30)); }).join('');
     res.innerHTML = html || `<div class="empty">${esc(t('noResults'))}</div>`;
   };
   q.oninput = () => { clearTimeout(tm); tm = window.setTimeout(run, 450); };
@@ -272,4 +272,19 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     sheetEl.querySelectorAll<HTMLElement>('[data-c]').forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(playable[+b.dataset.c!].url!); toast(t('copied')); } catch { prompt('URL', playable[+b.dataset.c!].url!); } }));
   };
   draw();
+}
+
+/** Long-press (touch) or right-click on a poster: add/remove from list, mark watched, hide - same three actions as the iOS app. */
+export function posterMenu(card: HTMLElement, refresh: () => void) {
+  const m = { id: card.dataset.id!, type: card.dataset.type!, name: card.dataset.name ?? '', poster: card.dataset.poster || undefined };
+  const inL = inList(state.current?.watchlist, m.id), watched = isWatched(m.id);
+  const s = sheet(`<h3>${esc(m.name)}</h3>
+    <button class="item" data-a="list" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px"><span>${esc(inL ? t('removeFromList') : t('addToList'))}</span></button>
+    ${m.type === 'movie' && !watched ? `<button class="item" data-a="seen" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px"><span>${esc(t('markWatched'))}</span></button>` : ''}
+    <button class="item danger" data-a="hide" style="border-radius:12px;background:rgba(255,255,255,.06)"><span>${esc(t('hideTitle'))}</span></button>`);
+  s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
+    const a = b.dataset.a;
+    if (a === 'list') toggleList('watchlist', m as any); else if (a === 'seen') recordWatch(m as any, m.id, true); else hideTitle(m);
+    (s as any).close(); haptic(); if (a === 'hide') refresh();
+  }));
 }
