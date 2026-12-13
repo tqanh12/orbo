@@ -32,6 +32,7 @@ struct ScrollObserver: UIViewRepresentable {
             while let s = v, !(s is UIScrollView) { v = s.superview }
             guard let sv = v as? UIScrollView else { return }
             // Safari-style native pull-to-refresh: the content is held down with a spinner above it while loading
+            sv.alwaysBounceVertical = true
             if sv.refreshControl == nil {
                 let c = UIRefreshControl()
                 c.tintColor = .white
@@ -40,7 +41,8 @@ struct ScrollObserver: UIViewRepresentable {
                 rc = c
             } else { rc = sv.refreshControl }
             refreshSub = state?.$refreshing.receive(on: DispatchQueue.main).sink { [weak self] r in
-                if !r, self?.rc?.isRefreshing == true { self?.rc?.endRefreshing() }
+                if r { if self?.rc?.isRefreshing == false { self?.rc?.beginRefreshing() } }
+                else if self?.rc?.isRefreshing == true { self?.rc?.endRefreshing() }
             }
             obs = sv.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
                 let y = s.contentOffset.y + s.adjustedContentInset.top
@@ -76,6 +78,7 @@ final class ScrollState: ObservableObject {
         if tracking { wasTracking = true; past = over >= Self.threshold }
         else if wasTracking {
             wasTracking = false
+            if past && !refreshing { start() }   // also works when the system control does not fire
             past = false
         }
     }
