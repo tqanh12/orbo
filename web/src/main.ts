@@ -92,3 +92,5 @@ async function start() {
   if (!ok) loginView(app, afterLogin); else { void linkType; await gate(); }
 }
 start();
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
