@@ -6,7 +6,8 @@ import PhotosUI
 
 extension AppState {
     /// Tiny inline translation for the new screens (Vietnamese or English).
-    func tr(_ vi: String, _ en: String) -> String { lang == "vi" ? vi : en }
+    func tr(_ vi: String, _ en: String) -> String { lang == "vi" ? vi : (Strings.trMore[lang]?[en] ?? en) }
+    func trf(_ vi: String, _ en: String, _ args: Any...) -> String { String(format: tr(vi, en), arguments: args.map { "\($0)" as NSString }) }
 }
 
 // MARK: - Storage

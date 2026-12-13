@@ -195,7 +195,7 @@ struct SearchView: View {
                             Button { commit() } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "magnifyingglass").frame(width: 34)
-                                    Text(app.tr("Hiện tất cả kết quả cho \"\(q)\"", "Show all results for \"\(q)\"")).font(.body.weight(.semibold)).lineLimit(1)
+                                    Text(app.trf("Hiện tất cả kết quả cho \"%@\"", "Show all results for \"%@\"", q)).font(.body.weight(.semibold)).lineLimit(1)
                                     Spacer(minLength: 0)
                                 }.foregroundColor(Theme.text).padding(.horizontal).padding(.vertical, 12).contentShape(Rectangle())
                             }.buttonStyle(.plain)
