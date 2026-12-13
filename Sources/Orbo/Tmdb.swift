@@ -93,6 +93,15 @@ enum Tmdb {
         let year: String
         let kind: String
         let poster: String?
+        var tmdbId = 0
+    }
+
+    /// Resolves a suggestion to an IMDb-based Meta so it can open its detail page directly.
+    static func meta(for sg: Suggestion) async -> Meta? {
+        let kind = sg.kind == "tv" ? "tv" : "movie"
+        guard let d = await get("/\(kind)/\(sg.tmdbId)/external_ids", []),
+              let imdb = (try? JSONDecoder().decode(Ext.self, from: d))?.imdb_id, !imdb.isEmpty else { return nil }
+        return Meta(id: imdb, type: kind == "tv" ? "series" : "movie", name: sg.title, poster: sg.poster?.replacingOccurrences(of: "/w92/", with: "/w342/"))
     }
 
     /// Fast type-ahead: raw TMDB multi-search (titles only, no IMDb resolution), best matches by popularity.
@@ -107,7 +116,7 @@ enum Tmdb {
             guard !title.isEmpty, seen.insert(title.lowercased()).inserted else { continue }
             let y = String((it.release_date ?? it.first_air_date ?? "").prefix(4))
             out.append(Suggestion(id: "\(it.media_type ?? "")\(it.id)", title: title, year: y, kind: it.media_type ?? "",
-                                  poster: it.poster_path.map { "https://image.tmdb.org/t/p/w92" + $0 }))
+                                  poster: it.poster_path.map { "https://image.tmdb.org/t/p/w92" + $0 }, tmdbId: it.id))
             if out.count >= 8 { break }
         }
         return out

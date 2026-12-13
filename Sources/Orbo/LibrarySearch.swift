@@ -86,6 +86,8 @@ struct SearchView: View {
     @State private var searching = false
     @State private var done = false
     @State private var suggestions: [Tmdb.Suggestion] = []
+    @State private var openMeta: Meta?
+    @State private var showOpen = false
     @State private var lastKey = ""
     @FocusState private var focused: Bool
 
@@ -107,7 +109,10 @@ struct SearchView: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(suggestions) { sg in
-                                Button { q = sg.title; focused = false; suggestions = [] } label: {
+                                Button {
+                                    focused = false; suggestions = []
+                                    Task { if let m = await Tmdb.meta(for: sg) { openMeta = m; showOpen = true } else { q = sg.title } }
+                                } label: {
                                     HStack(spacing: 12) {
                                         AsyncImage(url: URL(string: sg.poster ?? "")) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.08) }
                                             .frame(width: 34, height: 50).clipShape(RoundedRectangle(cornerRadius: 4))
@@ -121,6 +126,13 @@ struct SearchView: View {
                                     }.padding(.horizontal).padding(.vertical, 8).contentShape(Rectangle())
                                 }.buttonStyle(.plain)
                             }
+                            Button { focused = false; suggestions = [] } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "magnifyingglass").frame(width: 34)
+                                    Text(app.tr("Hiện tất cả kết quả cho \"\(q)\"", "Show all results for \"\(q)\"")).font(.body.weight(.semibold)).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }.foregroundColor(Theme.text).padding(.horizontal).padding(.vertical, 12).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
                         }
                     }.scrollDismissesKeyboard(.never)
                 } else {
@@ -148,6 +160,7 @@ struct SearchView: View {
             .toolbar(.hidden, for: .navigationBar)
             .environment(\.zoomNS, zoomNS)
             .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.id, zoomNS) }
+            .navigationDestination(isPresented: $showOpen) { if let m = openMeta { DetailView(meta: m) } }
             .navigationDestination(for: SearchFolder.self) { f in
                 SearchResultsList(title: f == .movies ? app.t("films") : f == .series ? app.t("series") : app.t("searchHiddenAddons"),
                                   items: f == .movies ? movies : f == .series ? series : hidden)
