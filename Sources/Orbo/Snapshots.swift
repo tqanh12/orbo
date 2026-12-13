@@ -3,19 +3,19 @@ import Foundation
 /// Last-seen list of titles saved on disk, so Home can show it the moment the app opens (the fresh list replaces it later).
 struct MetaSnap: Codable {
     var id: String, type: String, name: String
-    var poster, background, logo, description, releaseInfo, imdbRating, runtime, year: String?
+    var poster, background, logo, description, releaseInfo, imdbRating, runtime, year, originalName: String?
     var genres, cast: [String]?
     var fromCinesense: Bool
 
     init(_ m: Meta) {
         id = m.id; type = m.type; name = m.name; poster = m.poster; background = m.background; logo = m.logo
-        description = m.description; releaseInfo = m.releaseInfo; imdbRating = m.imdbRating; runtime = m.runtime; year = m.year
+        description = m.description; releaseInfo = m.releaseInfo; imdbRating = m.imdbRating; runtime = m.runtime; year = m.year; originalName = m.originalName
         genres = m.genres; cast = m.cast; fromCinesense = m.fromCinesense
     }
     var meta: Meta {
         var m = Meta(id: id, type: type, name: name, poster: poster)
         m.background = background; m.logo = logo; m.description = description; m.releaseInfo = releaseInfo
-        m.imdbRating = imdbRating; m.runtime = runtime; m.year = year; m.genres = genres; m.cast = cast; m.fromCinesense = fromCinesense
+        m.imdbRating = imdbRating; m.runtime = runtime; m.year = year; m.originalName = originalName; m.genres = genres; m.cast = cast; m.fromCinesense = fromCinesense
         return m
     }
 }

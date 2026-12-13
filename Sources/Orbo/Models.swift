@@ -41,13 +41,14 @@ struct Meta: Decodable, Hashable, Identifiable {
     var imdbRating: String?
     var runtime: String?
     var year: String?
+    var originalName: String?   // untranslated title when the addon provides it (used to rank search results)
     var genres: [String]?
     var cast: [String]?
     var videos: [Video]?
     /// Set when the localized fields came from the Cinesense addon (it follows the profile language).
     var fromCinesense = false
 
-    enum K: String, CodingKey { case id, type, name, poster, background, logo, description, releaseInfo, imdbRating, runtime, year, genres, cast, videos }
+    enum K: String, CodingKey { case id, type, name, poster, background, logo, description, releaseInfo, imdbRating, runtime, year, genres, cast, videos, originalName }
 
     init(id: String, type: String, name: String, poster: String? = nil) {
         self.id = id; self.type = type; self.name = name; self.poster = poster
@@ -67,6 +68,7 @@ struct Meta: Decodable, Hashable, Identifiable {
         imdbRating = c.lenientString(.imdbRating)
         runtime = c.lenientString(.runtime)
         year = c.lenientString(.year)
+        originalName = c.lenientString(.originalName)
         genres = try? c.decode([String].self, forKey: .genres)
         cast = try? c.decode([String].self, forKey: .cast)
         videos = (try? c.decode([Lossy<Video>].self, forKey: .videos))?.compactMap { $0.value }
