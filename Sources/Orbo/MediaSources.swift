@@ -517,7 +517,7 @@ enum ExtPickers {
     }
 
     static func files(folder: Bool, completion: @escaping (URL?) -> Void) {
-        let p = UIDocumentPickerViewController(forOpeningContentTypes: folder ? [.folder] : [.item], asCopy: false)
+        let p = UIDocumentPickerViewController(forOpeningContentTypes: folder ? [.folder] : [.item], asCopy: !folder)
         p.allowsMultipleSelection = false
         let d = DocDelegate(completion)
         p.delegate = d
