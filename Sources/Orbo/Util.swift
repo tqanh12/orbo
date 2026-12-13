@@ -78,8 +78,11 @@ actor ResponseCache {
     static let shared = ResponseCache()
     private var store: [String: (Data, Date)] = [:]
     private let dir: URL = {
-        let u = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("orbo-responses", isDirectory: true)
+        // Application Support (not Caches): the system or a container host may empty Caches, which made Home reload from scratch
+        var u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("orbo-responses", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        var rv = URLResourceValues(); rv.isExcludedFromBackup = true
+        try? u.setResourceValues(rv)
         return u
     }()
 
