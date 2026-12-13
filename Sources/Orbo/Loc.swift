@@ -29,6 +29,9 @@ enum Langs {
         Lang(code: "hi", name: "हिन्दी", iso3: ["hin"]),
     ]
 
+    /// For pickers: alphabetical by display name.
+    static let sorted: [Lang] = all.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+
     static func name(_ code: String) -> String { all.first { $0.code == code }?.name ?? code }
 
     static func deviceDefault() -> String {

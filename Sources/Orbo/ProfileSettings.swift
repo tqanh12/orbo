@@ -216,7 +216,7 @@ struct ProfileSettingsView: View {
             TextField(app.t("name"), text: bind({ $0.name }, { $0.name = $1 }, fallback: ""))
             Picker(app.t("language"), selection: Binding(get: { prof.language }, set: { c in
                 app.changeLanguage(profileID, to: c)
-            })) { ForEach(Langs.all) { Text($0.name).tag($0.code) } }
+            })) { ForEach(Langs.sorted) { Text($0.name).tag($0.code) } }
         }
         Section(app.t("kidProfile")) {
             Toggle(app.t("kidProfile"), isOn: bind({ $0.kid }, { $0.kid = $1 }, fallback: false))
@@ -238,7 +238,7 @@ struct ProfileSettingsView: View {
             .onMove { from, to in subOrder.move(fromOffsets: from, toOffset: to); saveSubOrder() }
             .onDelete { idx in subOrder.remove(atOffsets: idx); saveSubOrder() }
             Menu(app.t("addLanguage")) {
-                ForEach(Langs.all.filter { l in !subOrder.contains(l.code) }) { l in
+                ForEach(Langs.sorted.filter { l in !subOrder.contains(l.code) }) { l in
                     Button(l.name) { subOrder.append(l.code); saveSubOrder() }
                 }
             }
@@ -268,7 +268,7 @@ struct ProfileSettingsView: View {
             Toggle(app.t("autoSkipIntro"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "autoSkipIntro") }, set: { UserDefaults.standard.set($0, forKey: "autoSkipIntro") }))
             Picker(app.t("audioLang"), selection: Binding(get: { UserDefaults.standard.string(forKey: "audioLang") ?? "original" }, set: { UserDefaults.standard.set($0, forKey: "audioLang") })) {
                 Text(app.t("audioOriginal")).tag("original")
-                ForEach(Langs.all) { Text($0.name).tag($0.code) }
+                ForEach(Langs.sorted) { Text($0.name).tag($0.code) }
             }
         }
     }
