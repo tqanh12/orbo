@@ -5,6 +5,23 @@ enum LogoTone {
     private static var cache: [String: Bool] = [:]
     private static let lock = NSLock()
 
+    private static var images: [String: UIImage] = [:]
+    static func cachedImage(_ url: String) -> UIImage? { lock.lock(); defer { lock.unlock() }; return images[url] }
+
+    /// Downloads a logo once (retrying, so a request cancelled by a view rebuild does not leave the title as plain text).
+    static func image(_ url: String) async -> UIImage? {
+        if let i = cachedImage(url) { return i }
+        guard let u = URL(string: url) else { return nil }
+        for _ in 0..<3 {
+            if let (d, _) = try? await URLSession.shared.data(from: u), let i = UIImage(data: d) {
+                lock.lock(); images[url] = i; lock.unlock()
+                return i
+            }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+        }
+        return nil
+    }
+
     static func cached(_ url: String) -> Bool? { lock.lock(); defer { lock.unlock() }; return cache[url] }
 
     /// Runs detached from the caller, so a view that is rebuilt (and cancels its task) can't keep the measurement from finishing.
@@ -14,7 +31,7 @@ enum LogoTone {
 
     private static func measure(_ url: String) async -> Bool {
         if let hit = cached(url) { return hit }
-        guard let u = URL(string: url), let (d, _) = try? await URLSession.shared.data(from: u), let img = UIImage(data: d)?.cgImage else { return false }
+        guard let img = await image(url)?.cgImage else { return false }
         let n = 32
         var px = [UInt8](repeating: 0, count: n * n * 4)
         guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(),
