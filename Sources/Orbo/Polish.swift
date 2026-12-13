@@ -78,3 +78,24 @@ struct CachedImage<Placeholder: View>: View {
         }
     }
 }
+
+/// Title-vs-query match level, computed on the device (no extra requests). Ignores case and accents.
+enum Relevance {
+    static func norm(_ s: String) -> String {
+        let f = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).replacingOccurrences(of: "đ", with: "d")
+        let cleaned = f.map { $0.isLetter || $0.isNumber ? $0 : " " }
+        return String(cleaned).split(separator: " ").joined(separator: " ")
+    }
+    static func score(_ title: String, _ query: String) -> Int {
+        let t = norm(title), q = norm(query)
+        guard !q.isEmpty, !t.isEmpty else { return 0 }
+        if t == q { return 100 }
+        if t.hasPrefix(q + " ") || t.hasPrefix(q) { return 80 }
+        let tw = Set(t.split(separator: " ").map(String.init)), qw = q.split(separator: " ").map(String.init)
+        if qw.allSatisfy({ tw.contains($0) }) { return 60 }
+        if t.contains(q) { return 40 }
+        let tl = t.split(separator: " ").map(String.init)
+        if qw.allSatisfy({ w in tl.contains { $0.hasPrefix(w) } }) { return 30 }
+        return qw.contains { tw.contains($0) } ? 15 : 0
+    }
+}
