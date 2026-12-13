@@ -162,11 +162,18 @@ export const PLAYERS: [string, string][] = ANDROID
   : [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
 export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
 
-export function settingsView(el: HTMLElement) {
+export function settingsView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
-  const draw = () => {
+  const sub = params[0] ?? '';
+  if (!['profile', 'content', 'playback', 'advanced'].includes(sub)) {
+    const rows: [string, string, string, string][] = [['profile', I.user, t('profile'), t('profileSub')], ['content', I.lib, t('contentDiscovery'), t('contentSub')], ['playback', I.play, t('playback'), t('playbackSub')], ['advanced', I.search, t('advanced'), t('advancedSub')]];
     el.innerHTML = `<div class="page"><div class="sethead"><img src="${avatarUrl(p.avatar)}" alt=""><div><b>${esc(p.name)}</b><small>${esc(LANGS.find((l) => l.code === p.language)?.name ?? '')}${p.kid ? ' · ' + esc(t('kidProfile')) : ''}</small></div></div>
-      <div class="list" style="margin-bottom:6px"><a class="item" href="#/addons" style="text-decoration:none;color:inherit"><span>${esc(t('contentDiscovery'))}<small>${esc(t('contentSub'))}</small></span><span class="v">›</span></a></div>
+      <div class="list">${rows.map(([k, ic, n, d]) => `<a class="item hubrow" href="#/settings/${k}"><span class="hubic">${ic}</span><span style="flex:1">${esc(n)}<small>${esc(d)}</small></span><span class="v">›</span></a>`).join('')}</div></div>`;
+    return;
+  }
+  const draw = () => {
+    const show = (g: string) => (g === sub ? '' : 'style="display:none"');
+    el.innerHTML = `<div class="page"><button class="backlink" id="sb">‹ ${esc(t('settings'))}</button><div data-g="profile" ${show('profile')}>
       <h3 class="sec">${esc(t('profile'))}</h3><div class="list">
       <div class="item"><span>${esc(t('name'))}</span><input class="field" id="nm" value="${esc(p.name)}" maxlength="24" style="width:50%"></div>
       <button class="item" id="av"><span>${esc(t('chooseAvatar'))}</span><img src="${avatarUrl(p.avatar)}" alt="" style="width:40px;height:40px;border-radius:50%"></button>
@@ -174,17 +181,18 @@ export function settingsView(el: HTMLElement) {
       <button class="item" id="kid"><span>${esc(t('kidProfile'))}</span>${sw(!!p.kid)}</button></div>
       <h3 class="sec">${esc(t('language'))}</h3><div class="list">
       <div class="item"><span>${esc(t('language'))}</span><select class="field" id="lg">${LANGS.map((l) => `<option value="${l.code}" ${l.code === p.language ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
-      <h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
+      </div><div data-g="playback" ${show('playback')}><h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
       <div class="item"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><select class="field" id="pl">${PLAYERS.map(([k, n]) => `<option value="${k}" ${k === getPlayer() ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
       <div class="list" style="margin-top:12px"><button class="item" id="sdl"><span>${esc(t('autoSubDl'))}<small>${esc(t('autoSubDlDesc'))}</small></span>${sw(localStorage.getItem('orbo.subDl') !== '0')}</button></div>
-      <h3 class="sec">${esc(t('contentFilters'))}</h3><div class="list">
+      </div><div data-g="content" ${show('content')}><div class="list" style="margin-bottom:6px"><a class="item" href="#/addons" style="text-decoration:none;color:inherit"><span>${esc(t('addons'))}</span><span class="v">›</span></a></div><h3 class="sec">${esc(t('contentFilters'))}</h3><div class="list">
       <button class="item" id="rel"><span>${esc(t('onlyReleased'))}<small>${esc(t('onlyReleasedDesc'))}</small></span>${sw(p.onlyReleased !== false)}</button></div>
       <h3 class="sec">Cinesense</h3><div class="list">
       <div class="item"><span>${esc(p.cinesenseToken ? t('cinesenseLinked') : t('cinesenseMissing'))}</span>${p.cinesenseToken ? '' : `<button class="btn small" id="relink">${esc(t('retryLink'))}</button>`}</div></div>
       ${(p.hidden ?? []).length ? `<h3 class="sec">${esc(t('hiddenTitles'))}</h3><div class="list">${(p.hidden as any[]).map((h, i) => `<div class="item"><span>${esc(h.name)}</span><button class="v" data-uh="${i}">${esc(t('unhide'))}</button></div>`).join('')}</div>` : ''}
-      <h3 class="sec"> </h3><div class="list">
+      </div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
-      <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div>`;
+      <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
+    $('#sb', el)!.onclick = () => { location.hash = '#/settings'; };
     ($('#nm', el) as HTMLInputElement).onchange = (e) => edit((x) => { x.name = (e.target as HTMLInputElement).value.trim() || x.name; });
     $('#av', el)!.onclick = () => {
       const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${Array.from({ length: 16 }, (_, k) => `<button data-a="${12 + k}"><img src="${avatarUrl(12 + k)}" alt="" style="width:100%;border-radius:50%;border:3px solid ${p.avatar === 12 + k ? '#fff' : 'transparent'}"></button>`).join('')}</div>`);
@@ -262,7 +270,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
         ${m.description ? `<div class="desc ${more ? '' : 'clamp'}" id="desc">${esc(m.description)}</div>${(m.description.length > 220) ? `<button class="link" id="more" style="align-self:flex-start">${esc(more ? t('showLess') : t('showMore'))}</button>` : ''}` : ''}
         ${m.cast?.length ? `<div class="chips"><b>${esc(t('castTitle'))}:</b> ${esc(m.cast.slice(0, 8).join(', '))}</div>` : ''}
         ${isSeries && seasons.length ? `<div class="seg" style="padding:6px 0 0">${seasons.map((s) => `<button class="pill ${s === season ? 'on' : ''}" data-s="${s}">${s === 0 ? esc(t('specials')) : esc(t('season')) + ' ' + s}</button>`).join('')}</div>
-          <div class="eps">${vids.filter((v) => v.season === season).map((v) => `<div class="ep ${doneIds.has(v.id) ? 'done' : ''}" data-v="${esc(v.id)}" role="button">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : '<div class="th"></div>'}<span><b>${v.episode}. ${esc(v.title ?? '')}</b><br><small>${esc(v.overview ?? v.released?.slice(0, 10) ?? '')}</small></span><button class="round ${doneIds.has(v.id) ? 'on' : ''}" data-w="${esc(v.id)}" style="margin-left:auto;flex:none;width:36px;height:36px">${I.check}</button></div>`).join('')}</div>` : ''}
+          <div class="eps">${vids.filter((v) => v.season === season).map((v) => `<div class="ep ${doneIds.has(v.id) ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="thw">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : '<div class="th"></div>'}<button class="ck ${doneIds.has(v.id) ? 'on' : ''}" data-w="${esc(v.id)}">${I.check}</button></div><span><b>${v.episode}. ${esc(v.title ?? '')}</b><br><small>${esc(v.overview ?? v.released?.slice(0, 10) ?? '')}</small></span></div>`).join('')}</div>` : ''}
         <div style="height:30px"></div>
       </div>`;
     $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
@@ -274,7 +282,16 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     $('#play', el)!.onclick = () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id);
     el.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => (b.onclick = () => { season = +b.dataset.s!; draw(); }));
     el.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-w]')) return; openStreams(m, b.dataset.v!, b.dataset.v!); }));
-    el.querySelectorAll<HTMLElement>('[data-w]').forEach((b) => (b.onclick = () => { const v = b.dataset.w!; recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); }));
+    const toggleEp = (v: string) => { recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); };
+    el.querySelectorAll<HTMLElement>('[data-w]').forEach((b) => (b.onclick = () => toggleEp(b.dataset.w!)));
+    // long-press an episode to toggle watched
+    el.querySelectorAll<HTMLElement>('.ep[data-v]').forEach((row) => {
+      let tm: number | undefined, fired = false;
+      row.addEventListener('touchstart', () => { fired = false; tm = window.setTimeout(() => { fired = true; toggleEp(row.dataset.v!); }, 550); }, { passive: true });
+      ['touchend', 'touchmove', 'touchcancel'].forEach((ev) => row.addEventListener(ev, () => clearTimeout(tm), { passive: true }));
+      row.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
+      row.addEventListener('contextmenu', (e) => { e.preventDefault(); toggleEp(row.dataset.v!); });
+    });
   };
   draw();
 }

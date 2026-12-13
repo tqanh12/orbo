@@ -73,7 +73,7 @@ async function render() {
   } else pills.innerHTML = '';
   const map: Record<string, (el: HTMLElement, p: string[]) => unknown> = {
     home: (el) => homeView(el), search: (el) => searchView(el), library: (el) => libraryView(el), profile: (el) => profileView(el),
-    settings: (el) => settingsView(el), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p),
+    settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p),
   };
   view.innerHTML = '';
   await (map[r.name] ?? map.home)(view, r.params);
