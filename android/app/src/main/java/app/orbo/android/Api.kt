@@ -33,7 +33,7 @@ object Http {
 
 /** Supabase auth + profiles table (same project and row format as the iOS and web apps). Read-only for now. */
 class Supabase(private val ctx: Context) {
-    private val prefs = ctx.getSharedPreferences("orbo", Context.MODE_PRIVATE)
+    val prefs = ctx.getSharedPreferences("orbo", Context.MODE_PRIVATE)
     private val url = BuildConfig.SUPABASE_URL
     private val anon = BuildConfig.SUPABASE_ANON_KEY
     var access: String? = null
@@ -66,6 +66,14 @@ class Supabase(private val ctx: Context) {
 
     fun signOut() { access = null; prefs.edit().remove("refresh").apply() }
 
+    /** Upserts the whole profile row (the JSONObject keeps every key the other apps wrote, so nothing is lost). */
+    suspend fun saveProfile(p: JSONObject): Boolean {
+        val row = JSONObject().put("id", p.optString("id").lowercase()).put("data", p).put("updated_at", java.time.Instant.now().toString())
+        val h = headers(access) + mapOf("Prefer" to "resolution=merge-duplicates,return=minimal")
+        val (c, _) = Http.request("POST", "$url/rest/v1/profiles", JSONArray().put(row).toString(), h)
+        return c in 200..299
+    }
+
     suspend fun profiles(): List<JSONObject> {
         val (c, b) = Http.request("GET", "$url/rest/v1/profiles?select=data&order=updated_at.asc", null, headers(access))
         if (c != 200) return emptyList()
@@ -75,7 +83,7 @@ class Supabase(private val ctx: Context) {
 }
 
 data class Addon(val name: String, val base: String, val provides: List<String>, val catalogs: List<Catalog>, val disabled: Boolean)
-data class Catalog(val type: String, val id: String, val name: String)
+data class Catalog(val type: String, val id: String, val name: String, val searchable: Boolean = false, val searchOnly: Boolean = false, val requiresExtra: Boolean = false)
 data class Item(val id: String, val type: String, val name: String, val poster: String?, val background: String?, val logo: String?, val description: String?, val year: String?, val genres: List<String>, val videos: List<Video>)
 data class Video(val id: String, val season: Int, val episode: Int, val title: String)
 data class Stream(val addon: String, val name: String, val detail: String, val url: String?)
@@ -85,7 +93,7 @@ fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 
 object Addons {
-    val cinemeta = Addon("Cinemeta", CINEMETA, listOf("catalog", "meta"), listOf(Catalog("movie", "top", "Popular movies"), Catalog("series", "top", "Popular series")), false)
+    val cinemeta = Addon("Cinemeta", CINEMETA, listOf("catalog", "meta"), listOf(Catalog("movie", "top", "Popular movies", searchable = true), Catalog("series", "top", "Popular series", searchable = true)), false)
 
     /** Addons stored in the profile JSON (no manifest fetch needed), enabled ones, Cinemeta always last. */
     fun fromProfile(p: JSONObject): List<Addon> {
@@ -96,10 +104,10 @@ object Addons {
             val cats = a.optJSONArray("catalogs") ?: JSONArray()
             Addon(
                 a.optString("name"), a.optString("base"), a.optJSONArray("provides").strings(),
-                (0 until cats.length()).mapNotNull { j ->
+                (0 until cats.length()).map { j ->
                     val c = cats.getJSONObject(j)
-                    if (c.optBoolean("searchOnly") || c.optBoolean("requiresExtra")) null
-                    else Catalog(c.optString("type"), c.optString("id"), c.optString("name").ifEmpty { a.optString("name") + " " + c.optString("type") })
+                    Catalog(c.optString("type"), c.optString("id"), c.optString("name").ifEmpty { a.optString("name") + " " + c.optString("type") },
+                        c.optBoolean("searchable"), c.optBoolean("searchOnly"), c.optBoolean("requiresExtra"))
                 }, false)
         }
         return list + cinemeta
@@ -122,6 +130,12 @@ object Addons {
 
     suspend fun catalog(a: Addon, c: Catalog, lang: String, hidden: Set<String>): List<Item> {
         val u = withLang(a.base, "${a.base}/catalog/${c.type}/${enc(c.id)}.json", lang)
+        val metas = Http.getJson(u)?.optJSONArray("metas") ?: return emptyList()
+        return (0 until metas.length()).mapNotNull { item(metas.getJSONObject(it)) }.filter { it.id !in hidden }
+    }
+
+    suspend fun search(a: Addon, c: Catalog, term: String, lang: String, hidden: Set<String>): List<Item> {
+        val u = withLang(a.base, "${a.base}/catalog/${c.type}/${enc(c.id)}/search=${enc(term)}.json", lang)
         val metas = Http.getJson(u)?.optJSONArray("metas") ?: return emptyList()
         return (0 until metas.length()).mapNotNull { item(metas.getJSONObject(it)) }.filter { it.id !in hidden }
     }
@@ -177,4 +191,15 @@ object Addons {
     private val ISO3 = mapOf("en" to listOf("eng"), "vi" to listOf("vie"), "de" to listOf("ger", "deu"), "fr" to listOf("fre", "fra"), "es" to listOf("spa"), "it" to listOf("ita"),
         "pt" to listOf("por", "pob"), "nl" to listOf("dut", "nld"), "pl" to listOf("pol"), "tr" to listOf("tur"), "ru" to listOf("rus"), "ja" to listOf("jpn"), "ko" to listOf("kor"),
         "zh" to listOf("chi", "zho", "zht"), "th" to listOf("tha"), "id" to listOf("ind"), "ar" to listOf("ara"), "hi" to listOf("hin"))
+}
+
+object Cine {
+    /** Tells Cinesense a title was watched (same event shape as the iOS/web apps). */
+    suspend fun watched(profile: JSONObject, imdb: String, type: String, season: Int? = null, episode: Int? = null) {
+        val token = profile.optString("cinesenseToken"); val key = profile.optString("appKey")
+        if (token.isEmpty() || key.isEmpty()) return
+        val ev = JSONObject().put("imdb", imdb).put("type", type).put("watchedAt", System.currentTimeMillis()).put("progress", 1.0).put("completed", true)
+        if (season != null && episode != null) ev.put("season", season).put("episode", episode)
+        Http.request("POST", "$CINESENSE/api/$token/history", JSONObject().put("events", JSONArray().put(ev)).put("sync", true).toString(), mapOf("Authorization" to "Bearer $key"))
+    }
 }
