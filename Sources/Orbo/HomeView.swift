@@ -112,12 +112,38 @@ struct PullIndicator: View {
         let size: CGFloat = 44
         // Comes in from above the screen, follows the drag downwards; at full pull the arrow turns into the reload glyph.
         let y = scroll.refreshing ? finalY : -size - 10 + min(1, scroll.pull / ScrollState.threshold) * (finalY + size + 10)
-        // Safari-like: a plain spinner that follows the drag and keeps turning while the page reloads
-        ProgressView().progressViewStyle(.circular).tint(.white).scaleEffect(1.15)
+        // Safari-like: spokes light up one by one while pulling; only when all are lit (pull is enough) does it spin.
+        SpokeSpinner(progress: t, spinning: ready)
             .frame(width: size, height: size)
             .offset(y: y)
             .opacity(scroll.refreshing ? 1 : min(1, scroll.pull / 40))
+            .onChange(of: t >= 1) { full in if full && !scroll.refreshing { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
         .allowsHitTesting(false)
+    }
+}
+
+/// Ring of spokes like UIRefreshControl: `progress` lights them one at a time, `spinning` turns the ring.
+struct SpokeSpinner: View {
+    let progress: CGFloat
+    let spinning: Bool
+    private let n = 12
+    @State private var step = 0
+    private let timer = Timer.publish(every: 0.083, on: .main, in: .common).autoconnect()
+    var body: some View {
+        let lit = spinning ? n : Int(progress * CGFloat(n))
+        ZStack {
+            ForEach(0..<n, id: \.self) { i in
+                let on = i < lit
+                // while spinning: a bright head with a fading tail, moving one spoke per tick
+                let k = spinning ? ((i - step) % n + n) % n : 0
+                let alpha: Double = spinning ? max(0.2, 1 - Double(n - 1 - k) * 0.07) : (on ? 1 : 0.25)
+                Capsule().fill(Color.white.opacity(alpha))
+                    .frame(width: 2.6, height: 8)
+                    .offset(y: -11)
+                    .rotationEffect(.degrees(Double(i) * 360 / Double(n)))
+            }
+        }
+        .onReceive(timer) { _ in if spinning { step = (step + 1) % n } }
     }
 }
 
