@@ -1,6 +1,6 @@
 import { $, esc, getJSON, toast, haptic, clearCache } from './util';
 import { t, lang, LANGS } from './i18n';
-import { I, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
+import { I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
 import { state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
 import * as A from './addons';
 import * as cine from './cinesense';
@@ -85,9 +85,23 @@ export async function searchView(el: HTMLElement) {
   el.innerHTML = `<div class="page"><div class="searchbox">${I.search}<input id="q" type="search" enterkeyhint="search" placeholder="${esc(t('searchPlaceholder'))}" value="${esc(lastQ)}"></div><div id="res"></div></div>`;
   const q = $('#q', el) as HTMLInputElement, res = $('#res', el)!;
   let tm: number | undefined, seq = 0;
+  const recent = (): string[] => { try { return JSON.parse(localStorage.getItem('orbo.recent') || '[]'); } catch { return []; } };
+  const saveRecent = (term: string) => localStorage.setItem('orbo.recent', JSON.stringify([term, ...recent().filter((x) => x.toLowerCase() !== term.toLowerCase())].slice(0, 8)));
+  let recs: A.Meta[] | null = null;
+  const showHome = async () => {
+    const my = ++seq;
+    const rc = recent();
+    res.innerHTML = (rc.length ? `<div class="rec"><div class="rechead"><b>${esc(t('recent'))}</b><button class="v" id="clr">${esc(t('clear'))}</button></div>${rc.map((x) => `<button class="recrow" data-q="${esc(x)}">${I.search}<span>${esc(x)}</span></button>`).join('')}</div>` : '') + `<h3 class="sec">${esc(t('recommended'))}</h3><div id="recl"><div class="spin"></div></div>`;
+    res.querySelectorAll<HTMLElement>('.recrow').forEach((b) => (b.onclick = () => { q.value = b.dataset.q!; void run(); }));
+    const clr = $('#clr', res); if (clr) clr.onclick = () => { localStorage.removeItem('orbo.recent'); void showHome(); };
+    if (!recs) { const cats = A.CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 2); recs = (await Promise.all(cats.map((c) => A.catalog(A.CINEMETA_ADDON, c)))).flatMap((x) => x.slice(0, 8)); const hid = hiddenIds(); recs = recs.filter((m) => !hid.has(m.id)); }
+    if (my !== seq) return;
+    $('#recl', res)!.innerHTML = recs.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(thumb(m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span></a>`).join('');
+  };
   const run = async () => {
     const term = q.value.trim(); lastQ = term; const my = ++seq;
-    if (term.length < 2) { res.innerHTML = ''; return; }
+    if (term.length < 2) { void showHome(); return; }
+    saveRecent(term);
     res.innerHTML = '<div class="spin"></div>';
     const targets = state.addons.flatMap((a) => a.catalogs.filter((c) => c.searchable).map((c) => ({ a, c })));
     const out = await Promise.all(targets.map(async ({ a, c }) => ({ a, c, m: await A.catalog(a, c, { search: term }) })));
@@ -96,8 +110,21 @@ export async function searchView(el: HTMLElement) {
     const html = out.map(({ a, c, m }) => { const hid = hiddenIds(); const u = m.filter((x) => !seen.has(x.id) && !hid.has(x.id)); u.forEach((x) => seen.add(x.id)); return rowHTML(`${c.name || a.name} · ${c.type === 'series' ? t('series') : t('films')}`, u.slice(0, 30)); }).join('');
     res.innerHTML = html || `<div class="empty">${esc(t('noResults'))}</div>`;
   };
-  q.oninput = () => { clearTimeout(tm); tm = window.setTimeout(run, 450); };
-  if (lastQ) run(); else q.focus();
+  const suggest = async () => {
+    const term = q.value.trim(); const my = ++seq;
+    if (term.length < 2) { void showHome(); return; }
+    const cats = A.CINEMETA_ADDON.catalogs.filter((c) => c.searchable);
+    const out = (await Promise.all(cats.map((c) => A.catalog(A.CINEMETA_ADDON, c, { search: term })))).flatMap((x) => x.slice(0, 4));
+    if (my !== seq) return;
+    const hid = hiddenIds(); const seen = new Set<string>();
+    const list = out.filter((m) => !hid.has(m.id) && !seen.has(m.id) && seen.add(m.id));
+    res.innerHTML = list.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(thumb(m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span></a>`).join('') +
+      `<button class="recrow" id="all" style="padding:12px 16px;font-weight:600">${I.search}<span>${esc(t('showAll').replace('%@', term))}</span></button>`;
+    const all = $('#all', res); if (all) all.onclick = () => { q.blur(); void run(); };
+  };
+  q.oninput = () => { clearTimeout(tm); tm = window.setTimeout(suggest, 250); };
+  q.onkeydown = (e) => { if (e.key === 'Enter') { clearTimeout(tm); q.blur(); void run(); } };
+  if (lastQ) run(); else { void showHome(); q.focus(); }
 }
 
 // ---------------- Library ----------------

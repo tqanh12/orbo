@@ -12,9 +12,26 @@ const app = $('#app')!;
 function intro(): Promise<void> {
   if (sessionStorage.getItem('orbo.intro')) return Promise.resolve();
   sessionStorage.setItem('orbo.intro', '1');
-  const el = document.createElement('div'); el.id = 'intro'; el.innerHTML = '<div class="orb"></div><div class="word">ORBO</div>';
+  const el = document.createElement('div'); el.id = 'intro';
+  el.innerHTML = `<div class="cv"><div class="ripple"></div><div class="orbw"><div class="glow"></div><div class="ball"></div><div class="rim"></div></div>
+    <div class="wordrow"><span class="slot"></span><span class="lt">R</span><span class="lt">B</span><span class="lt">O</span></div></div>`;
   document.body.appendChild(el);
-  return new Promise((res) => setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 800); res(); }, 2300));
+  const cv = el.querySelector<HTMLElement>('.cv')!;
+  const fit = () => { cv.style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth * 0.96 / 600, innerHeight / 300)})`; };
+  fit();
+  const orbw = el.querySelector<HTMLElement>('.orbw')!, ripple = el.querySelector<HTMLElement>('.ripple')!, glow = el.querySelector<HTMLElement>('.glow')!;
+  const slot = el.querySelector<HTMLElement>('.slot')!, lts = [...el.querySelectorAll<HTMLElement>('.lt')];
+  const row = el.querySelector<HTMLElement>('.wordrow')!;
+  const sx = row.offsetLeft + slot.offsetLeft + slot.offsetWidth / 2, sy = row.offsetTop + slot.offsetTop + slot.offsetHeight / 2;
+  const f = { fill: 'forwards' as const };
+  orbw.animate([{ transform: 'scale(.03)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { delay: 300, duration: 1000, easing: 'cubic-bezier(.2,.8,.2,1)', ...f });
+  orbw.style.opacity = '0';
+  glow.animate([{ opacity: 1 }, { opacity: .55 }], { delay: 1600, duration: 1300, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' });
+  ripple.animate([{ transform: 'scale(1)', opacity: .7 }, { transform: 'scale(2.3)', opacity: 0 }], { delay: 1200, duration: 1000, easing: 'ease-out', ...f });
+  orbw.animate([{ transform: 'scale(1) translate(0,0)' }, { transform: `translate(${sx - 300}px,${sy - 150}px) scale(.514)` }], { delay: 2000, duration: 900, easing: 'cubic-bezier(.6,0,.2,1)', ...f });
+  lts.forEach((l, i) => l.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { delay: 2500 + i * 180, duration: 550, easing: 'ease-out', ...f }));
+  lts.forEach((l) => (l.style.opacity = '0'));
+  return new Promise((res) => setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); res(); }, 4300));
 }
 
 type Route = { name: string; params: string[] };
