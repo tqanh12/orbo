@@ -7,6 +7,7 @@ struct LibraryView: View {
     @State private var typeFilter = "all"
     @State private var showDownloads = false
     @State private var showSources = false
+    @StateObject private var scroll = ScrollState()
     private let cols = [GridItem(.adaptive(minimum: 105), spacing: 10)]
 
     private var items: [Meta] {
@@ -44,10 +45,14 @@ struct LibraryView: View {
                     Spacer(); Text(app.t("empty")).foregroundColor(Theme.text.opacity(0.6)); Spacer()
                 } else {
                     ScrollView {
+                        RefreshGap(scroll: scroll, height: 50)
                         LazyVGrid(columns: cols, spacing: 12) {
                             ForEach(items) { m in NavigationLink(value: m) { PosterCard(meta: m, width: 105) } }
                         }.padding(.horizontal).padding(.bottom, 100)
+                        .background(ScrollObserver { y, t in scroll.update(y, t) })
                     }
+                    .overlay(alignment: .top) { PullIndicator(scroll: scroll, finalY: 2).frame(maxWidth: .infinity, alignment: .top) }
+                    .task { scroll.onRefresh = { await app.refreshFromAccount() } }
                 }
             }
             .background(Theme.bg.ignoresSafeArea())
