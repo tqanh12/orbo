@@ -124,8 +124,12 @@ export function profileView(el: HTMLElement) {
   $('#out', el)!.onclick = async () => { await sb.signOut(); sessionStorage.clear(); location.hash = '#/'; location.reload(); };
 }
 
-export const PLAYERS: [string, string][] = [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
-export const getPlayer = () => localStorage.getItem('orbo.player') ?? 'outplayer';
+const ANDROID = /android/i.test(navigator.userAgent);
+// iOS apps use URL schemes; on Android a VIEW intent opens the system chooser (VLC, MX Player, Just Player, ...).
+export const PLAYERS: [string, string][] = ANDROID
+  ? [['intent', 'Android'], ['browser', 'Browser']]
+  : [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
+export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
 
 export function settingsView(el: HTMLElement) {
   const p = state.current!;
@@ -222,6 +226,7 @@ function playerURL(kind: string, u: string): string {
   switch (kind) {
     case 'vlc': return `vlc-x-callback://x-callback-url/stream?url=${e}`;
     case 'infuse': return `infuse://x-callback-url/play?url=${e}`;
+    case 'intent': return u.replace(/^(https?):\/\//i, (_m, sc) => `intent://`) + `#Intent;scheme=${/^https/i.test(u) ? 'https' : 'http'};action=android.intent.action.VIEW;type=video/*;end`;
     case 'outplayer': return `outplayer://${u}`;
     default: return u;
   }
