@@ -141,3 +141,4 @@ select.field { appearance:none; width:auto; padding:8px 12px; font-size:14px; }
 .cbtn{text-decoration:none}
 .card-p.has .nm { display:none; }
 select, select option { color:var(--text); background:#0b0f35; }
+.ep{cursor:pointer}
