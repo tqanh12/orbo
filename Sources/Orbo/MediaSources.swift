@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import PhotosUI
 
 // Sources outside the Stremio addons: Jellyfin / Emby servers and local files (Files app, iCloud Drive, folders).
 
@@ -246,23 +247,20 @@ struct SourcesView: View {
     @ObservedObject private var store = ExtStore.shared
     @StateObject private var player = ExtPlayer()
     @State private var addKind: String?
-    @State private var showPicker = false
-    @State private var pickFolder = false
     @State private var err: String?
-    @State private var picked: URL?
     @Environment(\.dismiss) private var dismiss
 
-    /// Runs once the picker sheet has fully closed, so presenting the player right after is not dropped.
-    private func handlePicked() {
-        guard let u = picked else { return }
-        picked = nil
-        if !pickFolder, !LocalMedia.isVideo(u) { err = app.tr("Định dạng này chưa hỗ trợ (chỉ video và nhạc).", "Unsupported file type (video and audio only)."); return }
+    /// A picked file/folder/video. The picker is still closing, so the player is presented a moment later (otherwise the request is dropped).
+    private func handle(_ u: URL?, folder: Bool) {
+        guard let u else { return }
+        if !folder, !LocalMedia.isVideo(u) { err = app.tr("Định dạng này chưa hỗ trợ (chỉ video và nhạc).", "Unsupported file type (video and audio only)."); return }
         err = nil
         ScopedAccess.hold(u)
-        if pickFolder {
+        if folder {
             if let b = try? u.bookmarkData() { store.add(ExtFolder(name: u.lastPathComponent, bookmark: b)) } else { err = app.tr("Không lưu được thư mục.", "Could not save the folder.") }
         } else {
-            player.request = LocalMedia.request(for: u)
+            let r = LocalMedia.request(for: u)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { player.request = r }
         }
     }
 
@@ -282,8 +280,9 @@ struct SourcesView: View {
                     Button { addKind = "emby" } label: { Label(app.tr("Thêm máy chủ Emby", "Add Emby server"), systemImage: "plus.circle") }
                 }
                 Section(header: Text(app.tr("File trên máy", "Local files")), footer: Text(app.tr("Chọn file từ ứng dụng Tệp (Files), iCloud Drive hoặc ổ USB. Phụ đề .srt cùng tên sẽ tự được nhận.", "Pick files from the Files app, iCloud Drive or a USB drive. A .srt with the same name is picked up automatically."))) {
-                    Button { pickFolder = false; showPicker = true } label: { Label(app.tr("Mở file video…", "Open a video file…"), systemImage: "doc.badge.plus") }
-                    Button { pickFolder = true; showPicker = true } label: { Label(app.tr("Thêm thư mục…", "Add a folder…"), systemImage: "folder.badge.plus") }
+                    Button { ExtPickers.files(folder: false) { handle($0, folder: false) } } label: { Label(app.tr("Mở file từ Tệp…", "Open from Files…"), systemImage: "doc.badge.plus") }
+                    Button { ExtPickers.photos { handle($0, folder: false) } } label: { Label(app.tr("Chọn video từ Ảnh…", "Pick a video from Photos…"), systemImage: "photo.on.rectangle") }
+                    Button { ExtPickers.files(folder: true) { handle($0, folder: true) } } label: { Label(app.tr("Thêm thư mục…", "Add a folder…"), systemImage: "folder.badge.plus") }
                     ForEach(store.folders) { f in
                         NavigationLink(value: f) { Label(f.name, systemImage: "folder") }
                     }.onDelete { idx in for i in idx { store.remove(store.folders[i]) } }
@@ -291,9 +290,6 @@ struct SourcesView: View {
                 if let e = err { Section { Text(e).foregroundColor(.red) } }
             }
             .fullScreenCover(item: $player.request) { PlayerScreen(request: $0) }
-            .background(Color.clear.sheet(isPresented: $showPicker, onDismiss: handlePicked) {
-                DocPicker(folder: pickFolder, onPick: { picked = $0.first; showPicker = false }, onCancel: { showPicker = false }).ignoresSafeArea()
-            })
             .navigationTitle(app.tr("Nguồn ngoài", "External sources"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button(app.tr("Đóng", "Close")) { dismiss() } } }
@@ -507,25 +503,63 @@ struct LocalFolderView: View {
     }
 }
 
-/// UIKit document picker: every file stays selectable (the SwiftUI importer greyed files out for some types).
-struct DocPicker: UIViewControllerRepresentable {
-    let folder: Bool
-    let onPick: ([URL]) -> Void
-    let onCancel: () -> Void
+/// Pickers presented straight from UIKit on the top-most view controller (more reliable than nesting SwiftUI sheets).
+@MainActor
+enum ExtPickers {
+    private static var holder: AnyObject?
 
-    func makeCoordinator() -> Coord { Coord(self) }
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+    private static func top() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        var vc = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? scene?.windows.first?.rootViewController
+        while let p = vc?.presentedViewController { vc = p }
+        return vc
+    }
+
+    static func files(folder: Bool, completion: @escaping (URL?) -> Void) {
         let p = UIDocumentPickerViewController(forOpeningContentTypes: folder ? [.folder] : [.item], asCopy: false)
         p.allowsMultipleSelection = false
-        p.delegate = context.coordinator
-        return p
+        let d = DocDelegate(completion)
+        p.delegate = d
+        holder = d
+        top()?.present(p, animated: true)
     }
-    func updateUIViewController(_ vc: UIDocumentPickerViewController, context: Context) {}
 
-    final class Coord: NSObject, UIDocumentPickerDelegate {
-        let parent: DocPicker
-        init(_ p: DocPicker) { parent = p }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { parent.onPick(urls) }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { parent.onCancel() }
+    static func photos(completion: @escaping (URL?) -> Void) {
+        var cfg = PHPickerConfiguration()
+        cfg.filter = .videos
+        cfg.selectionLimit = 1
+        cfg.preferredAssetRepresentationMode = .current
+        let p = PHPickerViewController(configuration: cfg)
+        let d = PhotoDelegate(completion)
+        p.delegate = d
+        holder = d
+        top()?.present(p, animated: true)
+    }
+
+    private final class DocDelegate: NSObject, UIDocumentPickerDelegate {
+        let done: (URL?) -> Void
+        init(_ done: @escaping (URL?) -> Void) { self.done = done }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { done(urls.first) }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { done(nil) }
+    }
+
+    private final class PhotoDelegate: NSObject, PHPickerViewControllerDelegate {
+        let done: (URL?) -> Void
+        init(_ done: @escaping (URL?) -> Void) { self.done = done }
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            picker.dismiss(animated: true)
+            guard let item = results.first?.itemProvider else { done(nil); return }
+            // the system deletes the provided file when this handler returns: keep a copy
+            item.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { url, _ in
+                var out: URL?
+                if let url {
+                    let ext = url.pathExtension.isEmpty ? "mov" : url.pathExtension
+                    let dst = FileManager.default.temporaryDirectory.appendingPathComponent("orbo-" + UUID().uuidString + "." + ext)
+                    if (try? FileManager.default.copyItem(at: url, to: dst)) != nil { out = dst }
+                }
+                DispatchQueue.main.async { self.done(out) }
+            }
+        }
     }
 }
