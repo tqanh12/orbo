@@ -86,12 +86,18 @@ struct SearchView: View {
     @State private var searching = false
     @State private var done = false
     @State private var suggestions: [Tmdb.Suggestion] = []
+    @State private var committed = ""   // the term whose full results are shown; set only by Search / "Show all"
     @State private var openMeta: Meta?
     @State private var showOpen = false
     @State private var lastKey = ""
     @FocusState private var focused: Bool
 
     private var isQuery: Bool { q.trimmingCharacters(in: .whitespaces).count >= 2 }
+    private var hasCommitted: Bool { committed.count >= 2 }
+    private func commit() {
+        focused = false; suggestions = []
+        committed = q.trimmingCharacters(in: .whitespaces)
+    }
 
     var body: some View {
         NavigationStack {
@@ -101,11 +107,11 @@ struct SearchView: View {
                     Image(systemName: "magnifyingglass").foregroundColor(.white.opacity(0.6))
                     TextField("", text: $q, prompt: Text(app.t("searchPlaceholder")).foregroundColor(.white.opacity(0.5)))
                         .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search).foregroundColor(.white)
-                        .onSubmit { focused = false; suggestions = [] }
-                    if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) } }
+                        .onSubmit { commit() }
+                    if !q.isEmpty { Button { q = ""; committed = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) } }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12).background(.ultraThinMaterial, in: Capsule()).padding(.horizontal)
-                if focused, isQuery, !suggestions.isEmpty {
+                if focused, isQuery {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(suggestions) { sg in
@@ -126,7 +132,7 @@ struct SearchView: View {
                                     }.padding(.horizontal).padding(.vertical, 8).contentShape(Rectangle())
                                 }.buttonStyle(.plain)
                             }
-                            Button { focused = false; suggestions = [] } label: {
+                            Button { commit() } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "magnifyingglass").frame(width: 34)
                                     Text(app.tr("Hiện tất cả kết quả cho \"\(q)\"", "Show all results for \"\(q)\"")).font(.body.weight(.semibold)).lineLimit(1)
@@ -138,7 +144,7 @@ struct SearchView: View {
                 } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        if !isQuery {
+                        if !hasCommitted {
                             Text(app.t("recommended")).font(.headline).foregroundColor(Theme.text)
                             ForEach(recommended) { row($0) }
                         } else if searching && !done {
@@ -171,7 +177,8 @@ struct SearchView: View {
                 if r.isEmpty { r = await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]) }
                 recommended = r
             }
-            .task(id: q) { await runSearch() }
+            .task(id: committed) { await runSearch() }
+            .onChange(of: q) { v in if v.trimmingCharacters(in: .whitespaces).count < 2 { committed = "" } }
             .task(id: q) {
                 let t = q.trimmingCharacters(in: .whitespaces)
                 guard t.count >= 2, focused else { suggestions = []; return }
@@ -214,7 +221,7 @@ struct SearchView: View {
     }
 
     private func runSearch() async {
-        let term = q.trimmingCharacters(in: .whitespaces)
+        let term = committed
         guard term.count >= 2 else { series = []; movies = []; hidden = []; diag = []; searching = false; done = false; lastKey = ""; return }
         // the task restarts whenever the tab re-appears: same query and settings -> keep the results (and scroll position) as they are
         let key = "\(term)|\(app.currentID?.uuidString ?? "")|\(app.reloadTick)|\(app.lang)"

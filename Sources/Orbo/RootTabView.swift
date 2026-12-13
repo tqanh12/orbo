@@ -114,6 +114,9 @@ struct LogoView: View {
     @State private var logoDark = false
     @State private var resolved = false
     @State private var toneURL: String?
+    @State private var shown: UIImage?
+    @State private var shownURL: String?
+    @State private var failedURL: String?
 
     private var useTmdb: Bool { !Config.tmdbKey.isEmpty && meta.id.hasPrefix("tt") && !(meta.fromCinesense && !(meta.logo ?? "").isEmpty) }
     private var url: String? {
@@ -124,14 +127,13 @@ struct LogoView: View {
     var body: some View {
         Group {
             if let u = url {
-                AsyncImage(url: URL(string: u)) { phase in
-                    if let img = phase.image, toneURL == u || LogoTone.cached(u) != nil {
-                        Group { if LogoTone.cached(u) ?? logoDark { img.renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { img.resizable().scaledToFit() } }
+                Group {
+                    if let img = shown, shownURL == u, toneURL == u || LogoTone.cached(u) != nil {
+                        Group { if LogoTone.cached(u) ?? logoDark { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
                             .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading)
                             .shadow(color: .black.opacity(0.45), radius: 4)
                     }
-                    else if phase.image != nil { Color.clear.frame(width: 10, height: maxHeight) }
-                    else if phase.error != nil { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
+                    else if failedURL == u { Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4) }
                     else { Color.clear.frame(width: 10, height: maxHeight) }
                 }
             } else if useTmdb && !resolved { Color.clear.frame(width: 10, height: maxHeight) }
@@ -139,6 +141,9 @@ struct LogoView: View {
         }
         .task(id: url ?? "") {
             guard let u = url else { logoDark = false; toneURL = nil; return }
+            if let i = LogoTone.cachedImage(u) { shown = i; shownURL = u }
+            else if let i = await LogoTone.image(u) { shown = i; shownURL = u }
+            else { failedURL = u; return }
             if let c = LogoTone.cached(u) { logoDark = c; toneURL = u; return }
             // never leave the logo blank: after 2.5 s show it as it is
             Task { try? await Task.sleep(nanoseconds: 2_500_000_000); if toneURL != u { toneURL = u } }
