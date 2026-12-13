@@ -633,6 +633,9 @@ struct PlayerScreen: View {
                     if v > 1.08 { withAnimation { model.fill = true } } else if v < 0.92 { withAnimation { model.fill = false } }
                 })
                 .allowsHitTesting(panel == nil && !locked)
+            if locked {   // locked: every gesture is blocked, but a tap still brings up the unlock button
+                Color.clear.contentShape(Rectangle()).onTapGesture { showControls.toggle(); if showControls { scheduleHide() } }
+            }
             Color.clear.frame(width: 0, height: 0).alert(app.t("mirrorTitle"), isPresented: $showMirrorHint) { Button("OK", role: .cancel) {} } message: { Text(app.t("mirrorHint")) }
             VolumeHost().frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
             gestureHUD
