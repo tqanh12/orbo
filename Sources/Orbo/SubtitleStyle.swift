@@ -75,14 +75,17 @@ struct SubtitleStyleView: View {
         Binding(get: { SubStyle.color(b.wrappedValue) }, set: { b.wrappedValue = SubStyle.hex($0) })
     }
 
+    private var sample1: String { app.tr("Đèn rạp tắt rồi, phim bắt đầu thôi.", "The lights go down and the film begins.") }
+    private var sample2: String { app.tr("The lights go down and the film begins.", "Đèn rạp tắt rồi, phim bắt đầu thôi.") }
+
     private var preview: some View {
         ZStack {
             LinearGradient(colors: [Color(white: 0.35), Color(red: 0.1, green: 0.15, blue: 0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
             VStack(spacing: 4) {
-                if pos2 == "top" { StyledCue(text: "Every story begins with a little curiosity.", size: size2, secondary: true).padding(.top, 6) }
+                if pos2 == "top" { StyledCue(text: sample2, size: size2, secondary: true).padding(.top, 6) }
                 Spacer()
-                StyledCue(text: app.tr("Mọi câu chuyện đều bắt đầu từ một chút tò mò.", "Every story begins with a little curiosity."), size: size)
-                if pos2 != "top" { StyledCue(text: "Every story begins with a little curiosity.", size: size2, secondary: true) }
+                StyledCue(text: sample1, size: size)
+                if pos2 != "top" { StyledCue(text: sample2, size: size2, secondary: true) }
             }.padding(.vertical, 10).padding(.horizontal, 8)
         }.frame(height: 170).clipShape(RoundedRectangle(cornerRadius: 12))
     }
