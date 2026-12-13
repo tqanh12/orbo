@@ -59,6 +59,7 @@ sealed interface Screen {
     data object Profiles : Screen
     data object Home : Screen
     data class Detail(val type: String, val id: String) : Screen
+    data class Play(val req: PlayRequest) : Screen
 }
 
 @Composable
@@ -73,13 +74,32 @@ fun OrboApp(sb: Supabase) {
         if (sb.configured && sb.restore()) { profiles = sb.profiles(); screen = Screen.Profiles } else screen = Screen.Login
     }
     BackHandler(enabled = screen is Screen.Detail) { screen = stack.removeLastOrNull() ?: Screen.Home }
+    val prefs = remember { sb.prefs }
+    // history entry for the playing title; the network save happens only on pause/exit (final = true)
+    fun progress(r: PlayRequest, pos: Long, dur: Long, final: Boolean) {
+        val p = profile ?: return
+        val completed = dur > 0 && pos.toDouble() / dur >= 0.9
+        val h = p.optJSONArray("history") ?: org.json.JSONArray().also { p.put("history", it) }
+        val e = JSONObject().put("videoID", r.videoID).put("imdb", r.item.id.substringBefore(":")).put("type", r.item.type).put("name", r.item.name)
+            .put("poster", r.item.poster ?: JSONObject.NULL).put("watchedAt", System.currentTimeMillis().toDouble()).put("position", pos / 1000.0).put("duration", dur / 1000.0).put("completed", completed)
+        val n = org.json.JSONArray().put(e); for (i in 0 until h.length()) if (h.getJSONObject(i).optString("videoID") != r.videoID && n.length() < 300) n.put(h.getJSONObject(i))
+        p.put("history", n)
+        if (final) scope.launch {
+            sb.saveProfile(p)
+            if (completed) {
+                val parts = r.videoID.split(":")
+                Cine.watched(p, e.optString("imdb"), r.item.type, if (r.item.type == "series" && parts.size >= 3) parts[parts.size - 2].toIntOrNull() else null, if (r.item.type == "series" && parts.size >= 3) parts.last().toIntOrNull() else null)
+            }
+        }
+    }
 
     when (val s = screen) {
         Screen.Boot -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("ORBO", fontSize = 28.sp, letterSpacing = 8.sp, color = Txt) }
         Screen.Login -> LoginScreen(sb) { scope.launch { profiles = sb.profiles(); screen = Screen.Profiles } }
         Screen.Profiles -> ProfilesScreen(profiles, onPick = { profile = it; screen = Screen.Home }, onSignOut = { sb.signOut(); screen = Screen.Login })
-        Screen.Home -> MainTabs(profile!!) { stack.add(Screen.Home); screen = Screen.Detail(it.type, it.id) }
-        is Screen.Detail -> DetailScreen(sb, profile!!, s.type, s.id) { screen = stack.removeLastOrNull() ?: Screen.Home }
+        Screen.Home -> MainTabs(sb, profile!!, onSwitchProfile = { screen = Screen.Profiles }, onSignOut = { sb.signOut(); screen = Screen.Login }) { stack.add(Screen.Home); screen = Screen.Detail(it.type, it.id) }
+        is Screen.Detail -> DetailScreen(sb, profile!!, s.type, s.id, onPlay = { r -> stack.add(s); screen = Screen.Play(r) }) { screen = stack.removeLastOrNull() ?: Screen.Home }
+        is Screen.Play -> PlayerScreen(s.req, onProgress = { pos, dur, fin -> progress(s.req, pos, dur, fin) }) { screen = stack.removeLastOrNull() ?: Screen.Home }
     }
 }
 
@@ -133,6 +153,13 @@ fun HomeScreen(profile: JSONObject, onOpen: (Item) -> Unit) {
     val rows = remember(profile) { Addons.fromProfile(profile).flatMap { a -> a.catalogs.filter { !it.searchOnly && !it.requiresExtra }.map { a to it } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 36.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item { Text("ORBO", fontSize = 22.sp, letterSpacing = 6.sp, color = Txt, modifier = Modifier.padding(horizontal = 16.dp)) }
+        val cont = continueWatching(profile)
+        if (cont.isNotEmpty()) item {
+            Column {
+                Text("Continue watching", fontSize = 18.sp, color = Txt, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { items(cont) { PosterCard(it) { onOpen(it) } } }
+            }
+        }
         items(rows) { (addon, cat) ->
             val items by produceState<List<Item>?>(null, addon, cat) { value = Addons.catalog(addon, cat, lang, hidden) }
             val list = items
@@ -158,7 +185,7 @@ fun PosterCard(it: Item, onClick: () -> Unit) {
 }
 
 @Composable
-fun DetailScreen(sb: Supabase, profile: JSONObject, type: String, id: String, onBack: () -> Unit) {
+fun DetailScreen(sb: Supabase, profile: JSONObject, type: String, id: String, onPlay: (PlayRequest) -> Unit, onBack: () -> Unit) {
     val lang = profile.optString("language", "en")
     val addons = remember(profile) { Addons.fromProfile(profile) }
     val meta by produceState<Item?>(null, id) { value = Addons.meta(addons, type, id, lang) }
@@ -223,9 +250,16 @@ fun DetailScreen(sb: Supabase, profile: JSONObject, type: String, id: String, on
                     Column(Modifier.fillMaxWidth().clickable {
                         scope.launch {
                             val sub = Addons.subtitle(addons, type, streamTitle, prefs)
-                            val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(s.url), "video/*")
-                            if (sub != null) i.putExtra("subtitles_location", sub) // VLC for Android
-                            ctx.startActivity(Intent.createChooser(i, "Orbo"))
+                            if ((sb.prefs.getString("player", "internal") ?: "internal") == "internal" && meta != null) {
+                                val hist = profile.optJSONArray("history")
+                                val resume = (0 until (hist?.length() ?: 0)).map { hist!!.getJSONObject(it) }.firstOrNull { it.optString("videoID") == streamTitle && !it.optBoolean("completed") }
+                                streams = null
+                                onPlay(PlayRequest(s.url!!, meta!!.name, streamTitle, meta!!, sub, ((resume?.optDouble("position") ?: 0.0) * 1000).toLong()))
+                            } else {
+                                val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(s.url), "video/*")
+                                if (sub != null) i.putExtra("subtitles_location", sub) // VLC for Android
+                                ctx.startActivity(Intent.createChooser(i, "Orbo"))
+                            }
                         }
                     }.padding(vertical = 8.dp)) {
                         Text(s.name, color = Txt, fontSize = 14.sp)
@@ -238,12 +272,12 @@ fun DetailScreen(sb: Supabase, profile: JSONObject, type: String, id: String, on
 }
 
 @Composable
-fun MainTabs(profile: JSONObject, onOpen: (Item) -> Unit) {
+fun MainTabs(sb: Supabase, profile: JSONObject, onSwitchProfile: () -> Unit, onSignOut: () -> Unit, onOpen: (Item) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     Scaffold(containerColor = Bg, bottomBar = {
         NavigationBar(containerColor = Deep) {
-            listOf("Home", "Search", "Library").forEachIndexed { i, n ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(listOf("⌂", "⌕", "▤")[i], fontSize = 20.sp) }, label = { Text(n) })
+            listOf("Home", "Search", "Library", "Settings").forEachIndexed { i, n ->
+                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(listOf("⌂", "⌕", "▤", "⚙")[i], fontSize = 20.sp) }, label = { Text(n) })
             }
         }
     }) { pad ->
@@ -251,7 +285,8 @@ fun MainTabs(profile: JSONObject, onOpen: (Item) -> Unit) {
             when (tab) {
                 0 -> HomeScreen(profile, onOpen)
                 1 -> SearchScreen(profile, onOpen)
-                else -> LibraryScreen(profile, onOpen)
+                2 -> LibraryScreen(profile, onOpen)
+                else -> SettingsScreen(sb, profile, onSwitchProfile, onSignOut)
             }
         }
     }
@@ -311,3 +346,28 @@ fun LibraryScreen(profile: JSONObject, onOpen: (Item) -> Unit) {
 }
 
 private fun inArray(a: org.json.JSONArray?, id: String): Boolean = a != null && (0 until a.length()).any { a.getJSONObject(it).optString("id") == id }
+
+/** Unfinished titles from the profile history (same data the iPhone app writes). */
+fun continueWatching(profile: JSONObject): List<Item> {
+    val h = profile.optJSONArray("history") ?: return emptyList()
+    val seen = mutableSetOf<String>()
+    return (0 until h.length()).map { h.getJSONObject(it) }.filter { !it.optBoolean("completed") && it.optDouble("position") > 0 && seen.add(it.optString("imdb")) }.take(20).map {
+        Item(it.optString("imdb"), it.optString("type", "movie"), it.optString("name"), it.optString("poster").ifEmpty { null }, null, null, null, null, emptyList(), emptyList())
+    }
+}
+
+@Composable
+fun SettingsScreen(sb: Supabase, profile: JSONObject, onSwitchProfile: () -> Unit, onSignOut: () -> Unit) {
+    var player by remember { mutableStateOf(sb.prefs.getString("player", "internal") ?: "internal") }
+    Column(Modifier.fillMaxSize().padding(top = 44.dp, start = 16.dp, end = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(profile.optString("name"), fontSize = 22.sp, color = Txt)
+        Text("Player", color = Color(0xFF8A93B8), fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("internal" to "Orbo player", "external" to "External app").forEach { (k, n) ->
+                FilterChip(selected = player == k, onClick = { player = k; sb.prefs.edit().putString("player", k).apply() }, label = { Text(n) })
+            }
+        }
+        OutlinedButton(onSwitchProfile) { Text("Switch profile") }
+        OutlinedButton(onSignOut) { Text("Sign out") }
+    }
+}
