@@ -31,6 +31,7 @@ targets:
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
         UIFileSharingEnabled: true
+        LSApplicationQueriesSchemes: [vlc-x-callback, infuse, outplayer]
         UIAppFonts: [cinesence.otf]
         CFBundleURLTypes:
           - CFBundleURLName: app.orbo.Orbo
