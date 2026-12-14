@@ -80,16 +80,17 @@ struct MetaLink<Label: View>: View {
     @Environment(\.inDetailSheet) private var inSheet
     let meta: Meta
     @ViewBuilder let label: () -> Label
-    @State private var touch: CGPoint = .zero
     init(_ meta: Meta, @ViewBuilder label: @escaping () -> Label) { self.meta = meta; self.label = label }
     var body: some View {
         if AppState.isPad && !inSheet {
-            Button {
-                Haptic.select()
-                app.padDetailFrom = CGRect(x: touch.x - 55, y: touch.y - 82, width: 110, height: 165)
-                app.padDetail = meta
-            } label: { label() }.buttonStyle(.plain)
-            .simultaneousGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global).onChanged { if touch != $0.startLocation { touch = $0.startLocation } })
+            // a plain tap recogniser: no press-dimming of the whole card, and it never competes with the scroll view's pan
+            label().contentShape(Rectangle())
+                .gesture(SpatialTapGesture(coordinateSpace: .global).onEnded { v in
+                    Haptic.select()
+                    app.padDetailFrom = CGRect(x: v.location.x - 55, y: v.location.y - 82, width: 110, height: 165)
+                    app.padDetail = meta
+                })
+                .accessibilityAddTraits(.isButton)
         } else {
             NavigationLink(value: meta) { label() }
         }
