@@ -462,7 +462,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <h3 class="sec">${esc(t('language'))}</h3><div class="list">
       <div class="item"><span>${esc(t('language'))}</span><select class="field" id="lg">${LANGS.map((l) => `<option value="${l.code}" ${l.code === p.language ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
       </div><div data-g="playback" ${show('playback')}><h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
-      <div class="item"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><select class="field" id="pl">${PLAYERS.map(([k, n]) => `<option value="${k}" ${k === getPlayer() ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+      <div class="item"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><select class="field" id="pl">${PLAYERS.map(([k, n]) => `<option value="${k}" ${k === getPlayer() ? 'selected' : ''}>${n}</option>`).join('')}</select></div>${getPlayer() === 'vlc' ? `<button class="item" id="alo"><span>${esc(tr('Tự phát kèm sub rời', 'Auto-play with loose subtitle'))}<small>${esc(tr('Nếu addon có sub rời thì bỏ qua bảng chọn sub và mở VLC kèm sub đó.', 'If the addon provides a loose subtitle, skip the picker and open VLC with it.'))}</small></span>${sw(localStorage.getItem('orbo.autoLoose') === '1')}</button>` : ''}</div>
       <h3 class="sec">${esc(t('subPriority'))}</h3><p class="note">${esc(t('subOrderDesc'))}</p><div class="list" id="slist">${subPrio().map((c, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${i + 1}  ${esc(LANGS.find((l) => l.code === c)?.name ?? c)}</span><span class="acts"><button data-sx="${i}" class="v">✕</button></span></div>`).join('')}<div class="item"><span>${esc(t('addLanguage'))}</span><select class="field" id="sadd" style="width:0;height:0;opacity:0;position:absolute;pointer-events:none"><option value=""></option>${LANGS.filter((l) => !subPrio().includes(l.code)).map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('')}</select></div></div>
       <div class="list" style="margin-top:12px"><button class="item" id="sauto"><span>${esc(t('autoSubs'))}<small>${esc(t('autoSubsDesc'))}</small></span>${sw(p.autoSubs !== false)}</button><button class="item" id="sloose"><span>${esc(t('preferLoose'))}<small>${esc(t('preferLooseDesc'))}</small></span>${sw(p.preferLooseSubs !== false)}</button></div>
       </div><div data-g="content" ${show('content')}><div class="list" style="margin-bottom:6px"><a class="item" href="#/addons" style="text-decoration:none;color:inherit"><span>${esc(t('addons'))}</span><span class="v">›</span></a><a class="item" href="#/settings/catalogs" style="text-decoration:none;color:inherit"><span>${esc(t('catalogs'))}</span><span class="v">›</span></a><a class="item" href="#/settings/searchsrc" style="text-decoration:none;color:inherit"><span>${esc(t('searchSources'))}</span><span class="v">›</span></a></div><h3 class="sec">${esc(t('contentFilters'))}</h3><div class="list">
@@ -530,7 +530,8 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); void clearRowCache(); draw(); }));
     if (sub === 'tracking') void bindTracking(el, draw);
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { await changeLanguage((e.target as HTMLSelectElement).value); clearCache(); toast(t('done')); draw(); };
-    ($('#pl', el) as HTMLSelectElement).onchange = (e) => localStorage.setItem('orbo.player', (e.target as HTMLSelectElement).value);
+    ($('#pl', el) as HTMLSelectElement).onchange = (e) => { localStorage.setItem('orbo.player', (e.target as HTMLSelectElement).value); draw(); };
+    const alo = $('#alo', el); if (alo) alo.onclick = () => { localStorage.setItem('orbo.autoLoose', localStorage.getItem('orbo.autoLoose') === '1' ? '0' : '1'); draw(); };
     $('#rel', el)!.onclick = () => { edit((x) => { x.onlyReleased = x.onlyReleased === false; if (x.cinesenseToken) cine.saveFlags(x.cinesenseToken, x.onlyReleased); }); draw(); };
     const rl = $('#relink', el); if (rl) rl.onclick = async () => { await ensureLink(p); draw(); };
     $('#cc', el)!.onclick = () => { clearCache(); toast(t('done')); };
@@ -733,11 +734,19 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const pickSub = async (st: A.Stream) => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><div class="spin"></div>`;
+    type Opt = { label: string; sub: string; url: string; name: string };
+    const loose = A.looseSubs(list, st);
+    const prepare = async (o: Opt) => {
+      sheetEl.innerHTML = `<h3>${esc(tr('Đang chuẩn bị sub…', 'Preparing subtitle…'))}</h3><div class="spin"></div>`;
+      let link = '';
+      try { const r = await fetch('/s', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ u: o.url, name: o.name }) }); if (r.ok) link = (await r.json()).url; } catch { /* fall through */ }
+      if (!link) { toast(tr('Không tải được sub, phát không kèm sub', 'Could not fetch the subtitle, playing without it')); launch(st); return; }
+      launch(st, link);
+    };
+    if (localStorage.getItem('orbo.autoLoose') === '1' && loose.length) { void prepare({ label: '', sub: '', url: loose[0].url, name: 'sub_1' }); return; }
     const prio = subPrio();
     const addons = await A.subtitles(state.addons, m.type, streamID).catch(() => [] as A.Sub[]);
-    const loose = A.looseSubs(list, st);
     const byLang = prio.flatMap((c) => addons.filter((x) => A.subMatches(x.lang, c)).slice(0, 8).map((x) => ({ ...x, code: c })));
-    type Opt = { label: string; sub: string; url: string; name: string };
     const opts: Opt[] = [
       ...loose.map((x, i) => ({ label: x.name || A.fileOf(x.url), sub: tr('Sub rời · ', 'Loose sub · ') + x.addon, url: x.url, name: `sub_${i + 1}` })),
       ...byLang.map((x, i) => ({ label: LANGS.find((l) => l.code === x.code)?.name ?? x.code, sub: x.addon + (x.name ? ' · ' + x.name : ''), url: x.url, name: `${x.code.toUpperCase()}_${i + 1}` })),
@@ -748,11 +757,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     sheetEl.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => (b.onclick = async () => {
       const o = opts[+b.dataset.o!];
       if (!o) { launch(st); return; }
-      sheetEl.innerHTML = `<h3>${esc(tr('Đang chuẩn bị sub…', 'Preparing subtitle…'))}</h3><div class="spin"></div>`;
-      let link = '';
-      try { const r = await fetch('/s', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ u: o.url, name: o.name }) }); if (r.ok) link = (await r.json()).url; } catch { /* fall through */ }
-      if (!link) { toast(tr('Không tải được sub, phát không kèm sub', 'Could not fetch the subtitle, playing without it')); launch(st); return; }
-      launch(st, link);
+      await prepare(o);
     }));
   };
   const choose = (st: A.Stream) => { if (getPlayer() === 'vlc') void pickSub(st); else launch(st); };
