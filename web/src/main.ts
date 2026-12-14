@@ -50,7 +50,7 @@ function route(): Route {
 }
 
 function shell() {
-  app.innerHTML = `<div class="shell"><div class="barglass" id="bglass"></div><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main>
+  app.innerHTML = `<div class="shell"><div class="barglass" id="bglass"></div><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main><div id="dview"></div>
     <nav class="tabs" id="tabs">${[['home', I.home, 'home'], ['library', I.lib, 'library'], ['search', I.search, 'search'], ['profile', I.user, 'profile']].map(([k, ic, l]) => `<a class="tab" data-k="${k}" href="#/${k}">${ic}<span>${t(l)}</span></a>`).join('')}</nav></div>`;
   $('#dn')!.innerHTML = ['home', 'library', 'search', 'profile'].map((k) => `<a data-k="${k}" href="#/${k}">${t(k)}</a>`).join('');
 }
@@ -73,6 +73,7 @@ function bindScroll() {
 }
 
 // Pages of the tab routes stay alive while a detail page is open, so going back restores the page and scroll position (no reload).
+let overlayOpen = false, underKey = '';
 const kept = new Map<string, { f: DocumentFragment; y: number }>();
 const KEEP = new Set(['home', 'search', 'library']);
 let curKey = '';
@@ -81,6 +82,22 @@ async function render() {
   const r = route(), view = $('#view'); if (!view || !state.current) return;
   document.querySelectorAll('.scrim').forEach((x) => x.remove());
   const key = location.hash || '#/home', same = key === curKey;
+  // Detail pages open as an overlay ABOVE the page they were opened from (Home/Search/Library stay in the DOM untouched):
+  // going back just hides the overlay - nothing is re-attached, re-decoded or re-scrolled, so nothing can flash.
+  const dview = $('#dview');
+  if (dview && r.name !== 'title' && overlayOpen) {
+    dview.innerHTML = ''; dview.classList.remove('on'); overlayOpen = false;
+    if (key === underKey) { curKey = key; $('#bar')!.classList.remove('hidden'); $('#tabs')!.classList.remove('hidden'); syncBar(); return; }
+    kept.clear(); underKey = '';
+  }
+  if (dview && r.name === 'title' && (overlayOpen || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
+    if (!overlayOpen) underKey = curKey;
+    overlayOpen = true; curKey = key;
+    dview.classList.add('on'); dview.scrollTop = 0; dview.innerHTML = '';
+    $('#bar')!.classList.add('hidden'); $('#tabs')!.classList.add('hidden');
+    await detailView(dview, r.params);
+    return;
+  }
   if (!same && curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length) {
     const f = document.createDocumentFragment(); while (view.firstChild) f.appendChild(view.firstChild); kept.set(curKey, { f, y: curY });
   }
