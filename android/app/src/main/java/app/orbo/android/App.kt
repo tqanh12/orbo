@@ -31,7 +31,7 @@ object App {
         lastLang = prefs.getString("lastLang", null) ?: Langs.deviceDefault()
         AddonClient.cineLang = lastLang
         I18n.set(lastLang)
-        prefs.getString("profiles", null)?.let { s -> runCatching { profiles = JSONArray(s).objs().map { Prof(it) } } }
+        prefs.getString("profiles", null)?.let { s -> runCatching { profiles = JSONArray(s).objs().map { Prof(it) }.sortedBy { it.createdAt } } }
         email = prefs.getString("email", null)?.takeIf { Backend.secureGet("sb.refresh") != null }
         AddonClient.hideSubStreams = prefs.getBoolean("hideSubStreams", true)
     }
@@ -75,8 +75,10 @@ object App {
     suspend fun refreshFromAccount() { if (saveJobs.isEmpty()) pull() }
 
     private suspend fun pull() {
-        val remote = Backend.loadProfiles() ?: return
-        profiles = remote.map { Prof(it) }
+        var remote = Backend.loadProfiles()
+        if (remote == null) { delay(1200); Backend.restore(); remote = Backend.loadProfiles() }
+        if (remote == null) return
+        profiles = remote.map { Prof(it) }.sortedBy { it.createdAt }
         persistLocal()
         prefs.getString("lastProfileID", null)?.let { id -> profiles.firstOrNull { it.id.equals(id, true) }?.let { lastLang = it.language } }
         bump()
@@ -85,7 +87,7 @@ object App {
     // ---- profiles
     private fun persistLocal() { prefs.edit().putString("profiles", JSONArray().also { a -> profiles.forEach { a.put(it.j) } }.toString()).putString("lastLang", lastLang).apply() }
     fun update(p: Prof) {
-        profiles = if (profiles.any { it.id == p.id }) profiles.map { if (it.id == p.id) p else it } else profiles + p
+        profiles = (if (profiles.any { it.id == p.id }) profiles.map { if (it.id == p.id) p else it } else profiles + p).sortedBy { it.createdAt }
         persistLocal(); bump(); scheduleSave(p.id)
     }
     private val saveJobs = mutableMapOf<String, Job>()
