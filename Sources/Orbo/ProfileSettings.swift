@@ -88,10 +88,9 @@ struct ProfileSettingsView: View {
                 NavigationLink { Form { accountSection }.navigationTitle(app.t("account")) } label: {
                     SettingsRow(icon: "person.fill", title: app.t("account"), subtitle: app.email ?? app.t("accountSub"))
                 }
-                NavigationLink { Form { profilePage(prof); dangerSection }.navigationTitle(app.t("profile")) } label: {
+                NavigationLink { Form { profilePage(prof); Section { Button { app.currentID = nil } label: { Label(app.t("switchProfile"), systemImage: "person.2.fill") } }; dangerSection }.navigationTitle(app.t("profile")) } label: {
                     SettingsRow(icon: "person.crop.square", title: app.t("profile"), subtitle: app.t("profileSub"))
                 }
-                Button { app.currentID = nil } label: { SettingsRow(icon: "person.2.fill", title: app.t("switchProfile"), subtitle: prof.name) }
             }
             Section {
                 NavigationLink { contentPage } label: {
