@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import AuthenticationServices
 
 extension AppState {
     func edit(_ id: UUID, _ f: (inout Profile) -> Void) {
@@ -424,9 +425,9 @@ struct ProfileSettingsView: View {
                 }
             }.disabled(addonURL.isEmpty)
         }
-        if let t = prof.cinesenseToken, let u = Cinesense.configURL(token: t, lang: prof.language) {
+        if prof.cinesenseToken != nil {
             Section("Cinesense") {
-                Link(destination: u) { Label(app.t("configure"), systemImage: "slider.horizontal.3") }
+                NavigationLink { SeedsView(profileID: profileID) } label: { Label(app.tr("Phim yêu thích", "Favourite titles"), systemImage: "heart.text.square") }
             }
         }
     }
@@ -642,12 +643,12 @@ struct AddonsView: View {
     let profileID: UUID
     @State private var url = ""
     @State private var error: String?
+    @State private var showSeeds = false
 
     private var prof: Profile? { app.profiles.first { $0.id == profileID } }
 
     private func configURL(_ a: Addon) -> URL? {
-        if a.base.hasPrefix(Cinesense.base), let t = prof?.cinesenseToken { return Cinesense.configURL(token: t, lang: prof?.language ?? "en") }
-        return URL(string: a.base + "/configure")
+        URL(string: a.base + "/configure")
     }
 
     var body: some View {
@@ -682,7 +683,9 @@ struct AddonsView: View {
                             Toggle("", isOn: Binding(get: { a.disabled != true }, set: { on in
                                 app.edit(profileID) { p in if let i = p.addons.firstIndex(where: { $0.id == a.id }) { p.addons[i].disabled = on ? nil : true } }
                             })).labelsHidden()
-                            if let u = configURL(a) { Link(destination: u) { Image(systemName: "gearshape.fill").foregroundColor(Theme.light) } }
+                            if a.base.hasPrefix(Cinesense.base) {
+                                if prof?.cinesenseToken != nil { Button { showSeeds = true } label: { Image(systemName: "gearshape.fill").foregroundColor(Theme.light) }.buttonStyle(.plain) }
+                            } else if let u = configURL(a) { Link(destination: u) { Image(systemName: "gearshape.fill").foregroundColor(Theme.light) } }
                         }
                     }
                     .padding(.vertical, 4)
@@ -695,6 +698,7 @@ struct AddonsView: View {
         }
         .environment(\.editMode, .constant(.active))
         .navigationTitle(app.t("addons"))
+        .sheet(isPresented: $showSeeds) { NavigationStack { SeedsView(profileID: profileID) } }
     }
 }
 
@@ -757,82 +761,213 @@ struct SearchRowsView: View {
 }
 
 
-/// Nuvio-style tracking cards: Trakt / Simkl / MDBList.
+/// Tracking cards: Trakt / Simkl / MDBList. Linking happens here (not on the Cinesense server): the history is sent to
+/// Cinesense once, then Orbo pushes watched titles and ratings to the linked services.
 struct TrackingView: View {
     @EnvironmentObject var app: AppState
     let profileID: UUID
-    @State private var link: String?
-    @State private var syncing: String?
-    @State private var synced: String?
-    @State private var infos: [String: Cinesense.LinkInfo]?
-    private struct LinkID: Identifiable { let id: String }
+    @State private var busy: String?
+    @State private var message: [String: String] = [:]
+    @State private var simklFor: String?
+    @State private var mdbFor: String?
+    @State private var tick = 0
+    private struct SheetID: Identifiable { let id: String }
     private var prof: Profile? { app.profiles.first { $0.id == profileID } }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if prof?.cinesenseToken == nil {
-                    Text(app.t("cinesenseMissing")).foregroundColor(.secondary)
-                } else {
-                    card("trakt", title: "trakt", colors: [Color(red: 0.55, green: 0.17, blue: 0.6), Color(red: 0.93, green: 0.12, blue: 0.2)], font: .system(size: 40, weight: .heavy, design: .rounded))
-                    card("simkl", title: "SIMKL", colors: [Color(white: 0.12), Color(white: 0.18)], font: .system(size: 36, weight: .black))
-                    card("mdblist", title: "MDBList", colors: [Color(red: 0.1, green: 0.3, blue: 0.55), Color(red: 0.12, green: 0.4, blue: 0.7)], font: .system(size: 26, weight: .bold))
-                }
+                if prof?.cinesenseToken == nil { Text(app.t("cinesenseMissing")).foregroundColor(.secondary) }
+                card("trakt", title: "trakt", colors: [Color(red: 0.55, green: 0.17, blue: 0.6), Color(red: 0.93, green: 0.12, blue: 0.2)], font: .system(size: 40, weight: .heavy, design: .rounded))
+                card("simkl", title: "SIMKL", colors: [Color(white: 0.12), Color(white: 0.18)], font: .system(size: 36, weight: .black))
+                card("mdblist", title: "MDBList", colors: [Color(red: 0.1, green: 0.3, blue: 0.55), Color(red: 0.12, green: 0.4, blue: 0.7)], font: .system(size: 26, weight: .bold))
             }.padding()
         }
+        .id(tick)
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(app.t("tracking"))
-        .task { await refresh() }
-        .sheet(item: Binding(get: { link.map { LinkID(id: $0) } }, set: { if $0 == nil { link = nil } })) { s in
-            NavigationStack { LinkServiceView(service: s.id, token: prof?.cinesenseToken ?? "", profileID: profileID) }
+        .sheet(item: Binding(get: { simklFor.map { SheetID(id: $0) } }, set: { if $0 == nil { simklFor = nil } })) { _ in
+            NavigationStack { if let p = prof { SimklLinkView(profile: p) { Task { await finish("simkl") } } } }
         }
-        .onChange(of: link) { v in if v == nil { Task { await refresh() } } }
+        .sheet(item: Binding(get: { mdbFor.map { SheetID(id: $0) } }, set: { if $0 == nil { mdbFor = nil } })) { _ in
+            NavigationStack { if let p = prof { MDBLinkView(profile: p) { Task { await finish("mdblist") } } } }
+        }
     }
 
-    private func refresh() async {
-        guard let t = prof?.cinesenseToken, let k = prof?.appKey, let r = await Cinesense.links(token: t, appKey: k) else { return }
-        infos = r
-        app.edit(profileID) { p in p.linkedServices = r.filter { $0.value.connected }.map { $0.key } }
+    /// After linking: send the history to Cinesense once.
+    private func finish(_ svc: String) async {
+        guard let p = prof else { return }
+        tick += 1; busy = svc; message[svc] = nil
+        do {
+            let n = try await Trackers.importOnce(svc, p)
+            message[svc] = p.cinesenseToken == nil ? nil : String(format: app.tr("Đã gửi %@ mục cho Cinesense", "Sent %@ titles to Cinesense"), "\(n)")
+        } catch { message[svc] = error.localizedDescription }
+        busy = nil; tick += 1
+    }
+
+    private func connect(_ svc: String) {
+        guard let p = prof else { return }
+        switch svc {
+        case "trakt":
+            busy = svc; message[svc] = nil
+            Task {
+                do { try await Trackers.connectTrakt(p); await finish(svc) }
+                catch { if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin { message[svc] = error.localizedDescription }; busy = nil; tick += 1 }
+            }
+        case "simkl": simklFor = svc
+        default: mdbFor = svc
+        }
     }
 
     private func card(_ svc: String, title: String, colors: [Color], font: Font) -> some View {
-        let info = infos?[svc]
-        let on = info?.connected ?? (prof?.linkedServices.contains(svc) ?? false)
-        let reauth = info?.needsReauth ?? false
-        let soon = svc == "mdblist"
+        let on = Trackers.isLinked(svc, profileID)
+        let reauth = Trackers.needsReauth(svc, profileID)
         return VStack(alignment: .leading, spacing: 10) {
             Text(title).font(font).foregroundColor(.white)
-            Text(soon ? app.t("notConnected") : (on ? (reauth ? app.t("needsReauth") : (info?.username.map { app.t("connectedAs") + " " + $0 } ?? app.t("connected"))) : app.t("notConnected"))).font(.subheadline).foregroundColor(.white.opacity(0.9))
+            Text(on ? (reauth ? app.t("needsReauth") : (Trackers.username(svc, profileID).map { app.t("connectedAs") + " " + $0 } ?? app.t("connected"))) : app.t("notConnected"))
+                .font(.subheadline).foregroundColor(.white.opacity(0.9))
             Text(app.t(svc == "trakt" ? "traktDesc" : (svc == "simkl" ? "simklDesc" : "mdblistDesc"))).font(.footnote).foregroundColor(.white.opacity(0.8))
-            if soon {
-                Text(app.t("comingSoon")).font(.footnote.weight(.semibold)).foregroundColor(.white.opacity(0.7))
-            } else if on {
+            if let m = message[svc] { Text(m).font(.footnote.weight(.semibold)).foregroundColor(.white) }
+            if busy == svc {
+                HStack { ProgressView().tint(.black); Text(app.tr("Đang xử lý…", "Working…")) }
+                    .font(.body.weight(.semibold)).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 13).background(Color.white, in: Capsule())
+            } else if on && !reauth {
                 Button {
-                    syncing = svc
-                    Task { await app.resyncHistory(); await refresh(); syncing = nil; synced = svc }
+                    Trackers.disconnect(svc, profileID); message[svc] = nil; tick += 1
                 } label: {
-                    HStack { if syncing == svc { ProgressView() } else { Image(systemName: "arrow.triangle.2.circlepath") }
-                        Text(synced == svc && syncing == nil ? app.t("synced") : app.t("syncNow")) }
-                        .font(.body.weight(.semibold)).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 13).background(Color.white, in: Capsule())
+                    Text(app.t("disconnect")).font(.body.weight(.semibold)).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 13).background(Color.white, in: Capsule())
                 }
-                HStack {
-                    Button(app.t("relink")) { link = svc }
-                    Spacer()
-                    Button(app.t("disconnect")) {
-                        Task {
-                            if let t = prof?.cinesenseToken, let k = prof?.appKey { await Cinesense.unlink(token: t, appKey: k, service: svc) }
-                            await refresh()
-                        }
-                    }
-                }.font(.subheadline.weight(.semibold)).foregroundColor(.white)
             } else {
-                Button { link = svc } label: {
-                    Text(app.t("connect")).font(.body.weight(.semibold)).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 13).background(Color.white, in: Capsule())
+                Button { connect(svc) } label: {
+                    Text(on ? app.t("relink") : app.t("connect")).font(.body.weight(.semibold)).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 13).background(Color.white, in: Capsule())
                 }
             }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
+    }
+}
+
+struct SimklLinkView: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    let profile: Profile
+    let onLinked: () -> Void
+    @State private var pin: Trackers.SimklPin?
+    @State private var status = ""
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Simkl").font(.title2.bold())
+            if let pin {
+                Text(pin.userCode).font(.system(size: 34, weight: .bold, design: .monospaced))
+                Link(destination: pin.url) { Text(String(format: app.t("openService"), "Simkl")).bold().padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10) }
+            } else { ProgressView() }
+            Text(status).font(.footnote).multilineTextAlignment(.center)
+        }
+        .padding()
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("done")) { dismiss() } } }
+        .task {
+            do {
+                let p = try await Trackers.simklStart(profile)
+                pin = p; status = app.t("waiting")
+                for _ in 0..<150 {
+                    try await Task.sleep(nanoseconds: UInt64(max(3, p.interval)) * 1_000_000_000)
+                    if try await Trackers.simklCheck(profile, p) { dismiss(); onLinked(); return }
+                }
+            } catch is CancellationError {
+            } catch { status = error.localizedDescription }
+        }
+    }
+}
+
+struct MDBLinkView: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    let profile: Profile
+    let onLinked: () -> Void
+    @State private var key = UserDefaults.standard.string(forKey: "mdblistKey") ?? ""
+    @State private var status = ""
+    @State private var working = false
+    var body: some View {
+        Form {
+            Section(footer: Text(app.tr("Lấy API key ở mdblist.com, mục Preferences.", "Get your API key at mdblist.com under Preferences."))) {
+                SecureField("MDBList API key", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button {
+                    working = true; status = ""
+                    Task {
+                        do { try await Trackers.connectMDB(profile, key: key); dismiss(); onLinked() }
+                        catch { status = error.localizedDescription }
+                        working = false
+                    }
+                } label: { HStack { if working { ProgressView() }; Text(app.t("connect")) } }.disabled(key.isEmpty || working)
+                if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.red) }
+            }
+        }
+        .navigationTitle("MDBList")
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("done")) { dismiss() } } }
+    }
+}
+
+/// The only Cinesense setting left: up to 20 favourite titles that seed the recommendations.
+struct SeedsView: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    let profileID: UUID
+    @State private var seeds: [Cinesense.Seed] = []
+    @State private var loaded: [Cinesense.Seed] = []
+    @State private var q = ""
+    @State private var results: [Meta] = []
+    @State private var ready = false
+    private var prof: Profile? { app.profiles.first { $0.id == profileID } }
+
+    var body: some View {
+        List {
+            Section(header: Text(app.tr("Phim bạn yêu thích (\(seeds.count)/20)", "Your favourite titles (\(seeds.count)/20)")),
+                    footer: Text(app.tr("Cinesense dựa vào các phim này để gợi ý. Tối đa 20.", "Cinesense uses these to tailor recommendations. Up to 20."))) {
+                ForEach(seeds) { s in
+                    HStack { Text(s.name); Spacer(); Image(systemName: s.type == "series" ? "tv" : "film").foregroundColor(.secondary) }
+                }.onDelete { seeds.remove(atOffsets: $0) }
+            }
+            if !results.isEmpty {
+                Section(app.t("search")) {
+                    ForEach(results) { m in
+                        let on = seeds.contains { $0.id == m.imdbID }
+                        Button { toggle(m) } label: {
+                            HStack {
+                                Text(m.name + (m.yearText.map { " (\($0))" } ?? "")).foregroundColor(Theme.text)
+                                Spacer()
+                                Image(systemName: on ? "checkmark.circle.fill" : "plus.circle").foregroundColor(on ? Theme.light : .secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always))
+        .onSubmit(of: .search) { Task { results = await Tmdb.search(q, lang: prof?.language ?? "en") } }
+        .scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea())
+        .navigationTitle(app.tr("Phim yêu thích", "Favourite titles"))
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(app.t("done")) { save(); dismiss() } } }
+        .task {
+            guard !ready, let p = prof, let t = p.cinesenseToken, let a = p.appKey else { return }
+            if let s = await Cinesense.seeds(token: t, appKey: a) { seeds = s; loaded = s }
+            ready = true
+        }
+        .onDisappear { save() }
+    }
+
+    private func toggle(_ m: Meta) {
+        Haptic.select()
+        if let i = seeds.firstIndex(where: { $0.id == m.imdbID }) { seeds.remove(at: i); return }
+        guard seeds.count < 20 else { Haptic.tap(); return }
+        seeds.append(Cinesense.Seed(id: m.imdbID, type: m.type == "series" ? "series" : "movie", name: m.name))
+    }
+
+    /// One request when the screen closes, and only if the list changed (the server re-tunes the recommendations on every change).
+    private func save() {
+        guard ready, seeds != loaded, let p = prof, let t = p.cinesenseToken, let a = p.appKey else { return }
+        let items = seeds; loaded = items
+        Task { _ = await Cinesense.putSeeds(token: t, appKey: a, items: items) }
     }
 }
 
