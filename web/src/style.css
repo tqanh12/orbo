@@ -316,3 +316,12 @@ select, select option { color:var(--text); background:#0b0f35; }
 .center .field { background:rgba(255,255,255,.1); border:0; border-radius:10px; padding:16px; }
 .center .btn { border-radius:10px; padding:16px; }
 .center .card .link, .center .card a { font-size:13px; color:var(--light); }
+/* landscape Continue Watching card (portrait=false) and titles under posters */
+.cw.land { width:200px; } .cw.land .lcard { width:200px; aspect-ratio:16/9; } .cw.land .cwplay { top:calc(200px * 9 / 32); }
+body.stitles .card-p { overflow:visible; border-radius:8px; } body.stitles .card-p > img { border-radius:8px; }
+body.stitles .card-p::after { content:attr(data-name); position:absolute; left:0; right:0; top:calc(100% + 5px); font-size:13px; color:rgba(223,230,255,.85); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+body.stitles .strip, body.stitles .grid { padding-bottom:26px; }
+body.stitles .cw .card-p::after { display:none; } body.stitles .cw::after { content:''; }
+/* profile picker values from Gate.swift: padding 34/20/24, wide tiles 74 */
+.picker .panel { padding:34px 20px calc(var(--safe-b) + 24px); gap:16px; }
+@media (min-width:700px) { .pf, .pf .sq { width:74px; } .pf .sq { height:74px; } }
