@@ -599,9 +599,21 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
     $('#wl', el)!.onclick = () => { toggleList('watchlist', m as any); haptic(); draw(); };
     const setRate = (n: number) => () => { const v = r === n ? 0 : n; rate(m, v); if (v > 0 && !isSeries) doneIds.add(m.id); haptic(); draw(); };
-    $('#rate', el)!.onclick = () => {
-      const sh = sheet(`<h3>${esc(t('rate'))}</h3>${[[3, I.heart, t('love')], [2, I.thumbUp, t('like')], [1, I.thumbDown, t('dislike')]].map(([n, ic, l]) => `<button class="item" data-r="${n}" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px;gap:14px;justify-content:flex-start"><span class="hubic">${ic}</span><span>${esc(String(l))}</span>${r === n ? `<span class="v" style="margin-left:auto">${I.check}</span>` : ''}</button>`).join('')}`);
-      sh.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { (sh as any).close(); setRate(+b.dataset.r!)(); }));
+    $('#rate', el)!.onclick = (ev) => {
+      // small floating menu right at the Rate button (like the app's Menu): Not for me / I like this / Love this!
+      document.querySelector('.ratepop')?.remove();
+      const btn = ev.currentTarget as HTMLElement, rc = btn.getBoundingClientRect();
+      const pop = document.createElement('div'); pop.className = 'ratepop';
+      pop.innerHTML = `<div class="rpscrim"></div><div class="rpmenu">${[[1, I.thumbDown, t('dislike')], [2, I.thumbUp, t('like')], [3, I.heart, t('love')]].map(([n, ic, l]) => `<button data-r="${n}"><span class="rpi">${ic}</span><span>${esc(String(l))}</span></button>`).join('')}</div>`;
+      document.body.appendChild(pop);
+      const menu = pop.querySelector('.rpmenu') as HTMLElement, mh = menu.offsetHeight, mw = menu.offsetWidth;
+      const above = rc.top - mh - 8 >= 70;
+      menu.style.left = `${Math.max(12, Math.min(innerWidth - mw - 12, rc.left))}px`;
+      menu.style.top = `${above ? rc.top - mh - 8 : rc.bottom + 8}px`;
+      menu.style.transformOrigin = above ? 'bottom left' : 'top left';
+      const close = () => pop.remove();
+      pop.querySelector('.rpscrim')!.addEventListener('click', close);
+      pop.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { close(); setRate(+b.dataset.r!)(); }));
     };
     const seen = $('#seen', el); if (seen) seen.onclick = () => { recordWatch(m, m.id, !doneIds.has(m.id)); if (doneIds.has(m.id)) doneIds.delete(m.id); else doneIds.add(m.id); draw(); };
     const mo = $('#more', el); if (mo) mo.onclick = () => { more = !more; draw(); };
