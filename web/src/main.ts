@@ -18,18 +18,23 @@ function intro(): Promise<void> {
   document.body.appendChild(el);
   const cv = el.querySelector<HTMLElement>('.cv')!;
   const fit = () => { cv.style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth * 0.96 / 600, innerHeight / 300)})`; };
-  fit();
+  fit(); addEventListener('resize', fit);
   const orbw = el.querySelector<HTMLElement>('.orbw')!, ripple = el.querySelector<HTMLElement>('.ripple')!, glow = el.querySelector<HTMLElement>('.glow')!;
   const slot = el.querySelector<HTMLElement>('.slot')!, lts = [...el.querySelectorAll<HTMLElement>('.lt')];
   const row = el.querySelector<HTMLElement>('.wordrow')!;
-  const sx = row.offsetLeft + slot.offsetLeft + slot.offsetWidth / 2, sy = row.offsetTop - row.offsetHeight / 2 + slot.offsetTop + slot.offsetHeight / 2; // the row is centred with translateY(-50%), which offsetTop does not include
   const f = { fill: 'forwards' as const };
   orbw.animate([{ transform: 'scale(.03)' }, { transform: 'scale(1)' }], { delay: 300, duration: 1000, easing: 'cubic-bezier(.2,.8,.2,1)', ...f });
   orbw.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 300, duration: 150, easing: 'ease-out', ...f });
   orbw.style.opacity = '0';
   glow.animate([{ opacity: 1 }, { opacity: .55 }], { delay: 1600, duration: 1300, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' });
   ripple.animate([{ transform: 'scale(1)', opacity: .7 }, { transform: 'scale(2.3)', opacity: 0 }], { delay: 1200, duration: 1000, easing: 'ease-out', ...f });
-  orbw.animate([{ transform: 'scale(1) translate(0,0)' }, { transform: `translate(${sx - 300}px,${sy - 150}px) scale(.514)` }], { delay: 2000, duration: 900, easing: 'cubic-bezier(.6,0,.2,1)', ...f });
+  // measure the real slot position (viewport rects, after fonts are ready) right before the orb moves, so Safari's own layout decides
+  setTimeout(() => {
+    const k = Math.min(innerWidth * 0.96 / 600, innerHeight / 300);
+    const o = orbw.getBoundingClientRect(), r = slot.getBoundingClientRect(); // orb is at scale 1 here
+    const dx = ((r.left + r.width / 2) - (o.left + o.width / 2)) / k, dy = ((r.top + r.height / 2) - (o.top + o.height / 2)) / k;
+    orbw.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx}px,${dy}px) scale(.514)` }], { duration: 900, easing: 'cubic-bezier(.6,0,.2,1)', ...f });
+  }, 2000);
   lts.forEach((l, i) => l.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { delay: 2500 + i * 180, duration: 550, easing: 'ease-out', ...f }));
   lts.forEach((l) => (l.style.opacity = '0'));
   return new Promise((res) => { setTimeout(() => el.classList.add('out'), 4300); setTimeout(() => { el.remove(); res(); }, 4700); });
@@ -42,7 +47,7 @@ function route(): Route {
 }
 
 function shell() {
-  app.innerHTML = `<div class="shell"><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div><div class="acts"><button id="bell" aria-label="notifications">${I.bell}</button></div></div><div class="pills" id="pills"></div></header><main id="view"></main>
+  app.innerHTML = `<div class="shell"><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main>
     <nav class="tabs" id="tabs">${[['home', I.home, 'home'], ['library', I.lib, 'library'], ['search', I.search, 'search'], ['profile', I.user, 'profile']].map(([k, ic, l]) => `<a class="tab" data-k="${k}" href="#/${k}">${ic}<span>${t(l)}</span></a>`).join('')}</nav></div>`;
   $('#dn')!.innerHTML = ['home', 'library', 'search', 'profile'].map((k) => `<a data-k="${k}" href="#/${k}">${t(k)}</a>`).join('');
 }
@@ -156,7 +161,6 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(timer); }, { passive: true });
   addEventListener('touchend', () => clearTimeout(timer), { passive: true });
   addEventListener('touchcancel', () => clearTimeout(timer), { passive: true });
-  addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('#bell')) { sheet(`<h3>${esc(t('notifications'))}</h3><div class="empty" style="padding:24px 0">${esc(t('noNotifications'))}</div>`); return; } const b = (e.target as HTMLElement).closest('[data-more]'); if (!b) return; const c = b.closest('.cw')?.querySelector('.card-p') as HTMLElement | null; if (c) posterMenu(c, refresh); });
   addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) posterMenu(c, refresh); fired = false; });
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
