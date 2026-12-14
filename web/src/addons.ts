@@ -89,10 +89,13 @@ export const fileOf = (u: string, fallback = 'subtitle.srt') => { try { return d
 const fkey = (f: string) => f.replace(/\.[a-z0-9]{2,4}$/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 /** Loose subtitle files delivered by stream addons, those named like the chosen stream first (same idea as the iOS app). */
 export function looseSubs(all: Stream[], stream?: Stream): Sub[] {
-  const vkey = fkey(stream?.filename || (stream?.url ? fileOf(stream.url, '') : ''));
+  // what identifies the chosen stream's file: its filename, the name in its URL, and every line of its description (addons often put the release name there)
+  const keys = [stream?.filename, stream?.url ? fileOf(stream.url, '') : '', ...(stream?.detail ?? '').split('\n')].filter(Boolean).map((f) => fkey(f as string)).filter((k) => k.length > 3);
+  const ep = (f: string) => f.match(/s(\d{1,2})\s?[ex](\d{1,3})/i)?.slice(1).map(Number).join('x');
+  const eps = [stream?.filename, stream?.url ? fileOf(stream.url, '') : '', stream?.detail, stream?.name].map((f) => ep(f ?? '')).filter(Boolean);
   const subs = all.filter((x) => x.url && (SUBEXT.test(x.url) || SUBEXT.test(x.filename ?? '') || /\[sub(title)?\]/i.test(x.name))).map((x) => ({ url: x.url!, lang: 'und', addon: x.addon, name: x.filename || fileOf(x.url!) }));
-  const score = (f: string) => { const k = fkey(f); return vkey && k && (k === vkey || k.startsWith(vkey) || vkey.startsWith(k)) ? 1 : 0; };
-  return subs.sort((a, b) => score(b.name ?? '') - score(a.name ?? ''));
+  const score = (f: string) => { const k = fkey(f); if (keys.some((v) => k === v || k.startsWith(v) || v.startsWith(k))) return 2; const e = ep(f); return e && eps.includes(e) ? 1 : 0; };
+  return subs.map((x) => ({ ...x, match: score(x.name ?? '') })).sort((a, b) => b.match - a.match);
 }
 
 export async function streams(addons: Addon[], type: string, id: string): Promise<Stream[]> {
@@ -120,7 +123,7 @@ export function qualityLabel(s: Stream): string {
   return /2160|4k|uhd/.test(t) ? '4K' : /1080/.test(t) ? '1080p' : /720/.test(t) ? '720p' : /480/.test(t) ? '480p' : '';
 }
 
-export interface Sub { url: string; lang: string; addon: string; name?: string }
+export interface Sub { url: string; lang: string; addon: string; name?: string; match?: number }
 const ISO3: Record<string, string[]> = { en: ['eng'], vi: ['vie'], de: ['ger', 'deu'], fr: ['fre', 'fra'], es: ['spa'], it: ['ita'], pt: ['por', 'pob'], nl: ['dut', 'nld'], pl: ['pol'], tr: ['tur'], ru: ['rus'], ja: ['jpn'], ko: ['kor'], zh: ['chi', 'zho', 'zht'], th: ['tha'], id: ['ind'], ar: ['ara'], hi: ['hin'] };
 export const subMatches = (tag: string, code: string) => { const t = tag.toLowerCase(); return t === code || t.startsWith(code + '-') || (ISO3[code] ?? []).includes(t); };
 /** Subtitle files from every addon that offers them (one request per addon). */
