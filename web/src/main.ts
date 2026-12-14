@@ -47,10 +47,11 @@ function shell() {
 }
 
 let lastY = 0;
+let curY = 0; // scroll position of the page on screen (saved when leaving it)
 function bindScroll() {
   const bar = $('#bar')!;
   addEventListener('scroll', () => {
-    const y = scrollY, d = y - lastY; lastY = y;
+    const y = scrollY, d = y - lastY; lastY = y; curY = y;
     bar.classList.toggle('solid', y > 60);
     if (y <= 10 || d < -6) bar.classList.remove('pillsHidden'); else if (d > 6) bar.classList.add('pillsHidden');
     bar.style.transform = d > 6 && y > 120 && route().name !== 'home' ? 'translateY(-110%)' : '';
@@ -58,10 +59,31 @@ function bindScroll() {
   }, { passive: true });
 }
 
+// Pages of the tab routes stay alive while a detail page is open, so going back restores the page and scroll position (no reload).
+const kept = new Map<string, { f: DocumentFragment; y: number }>();
+const KEEP = new Set(['home', 'search', 'library']);
+let curKey = '';
 async function render() {
   const r = route(), view = $('#view'); if (!view || !state.current) return;
   document.querySelectorAll('.scrim').forEach((x) => x.remove());
-  window.scrollTo(0, 0); lastY = 0;
+  const key = location.hash || '#/home', same = key === curKey;
+  if (!same && curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length) {
+    const f = document.createDocumentFragment(); while (view.firstChild) f.appendChild(view.firstChild); kept.set(curKey, { f, y: curY });
+  }
+  if (['settings', 'addons', 'profile'].includes(r.name)) kept.clear(); // these change data the kept pages were built from
+  const back = !same && kept.get(key);
+  curKey = key;
+  if (back) {
+    kept.delete(key); view.innerHTML = ''; view.appendChild(back.f);
+    const bar0 = $('#bar')!; bar0.style.transform = ''; bar0.classList.remove('pillsHidden'); bar0.classList.toggle('solid', back.y > 60);
+    $('#bar')!.classList.remove('hidden'); $('#tabs')!.classList.remove('hidden');
+    document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
+    const pills0 = $('#pills')!;
+    if (r.name === 'home') { pills0.innerHTML = [['series', t('series')], ['movie', t('films')]].map(([k, n]) => `<button class="pill ${homeFilter.get() === k ? 'on' : ''}" data-f="${k}">${n}</button>`).join(''); pills0.querySelectorAll<HTMLElement>('.pill').forEach((b) => (b.onclick = () => { homeFilter.set(homeFilter.get() === b.dataset.f ? null : b.dataset.f!); render(); })); } else pills0.innerHTML = '';
+    requestAnimationFrame(() => { window.scrollTo(0, back.y); lastY = back.y; curY = back.y; });
+    return;
+  }
+  window.scrollTo(0, 0); lastY = 0; curY = 0;
   const bar = $('#bar')!; bar.style.transform = ''; bar.classList.remove('solid', 'pillsHidden');
   const detail = r.name === 'title';
   bar.classList.toggle('hidden', detail); $('#tabs')!.classList.toggle('hidden', detail);
