@@ -189,7 +189,7 @@ export async function homeView(el: HTMLElement) {
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
-  const rkey = (title: string) => `row:${p.id}:${p.language}:${p.onlyReleased !== false}:${sig}:${filter ?? ''}:${title}`;
+  const rkey = (title: string) => `row2:${p.id}:${p.language}:${p.onlyReleased !== false}:${sig}:${filter ?? ''}:${title}`;
   const hk = `hero:${p.id}:${p.language}:${sig}:${filter ?? ''}`;
   let heroShown = false;
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
