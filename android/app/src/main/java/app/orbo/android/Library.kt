@@ -211,7 +211,7 @@ fun SearchScreen() {
                 item { Row(Modifier.fillMaxWidth().tap { commit() }.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Filled.Search, null, tint = Theme.text, modifier = Modifier.width(34.dp)); Text(t("showAll", q), color = Theme.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
             }
             else -> LazyColumn(Modifier.fillMaxSize().tap { if (focused && q.isEmpty()) focus.clearFocus() }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!hasCommitted) { item { Text(t("recommended"), color = Theme.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }; items(recommended, key = { it.id }) { SearchRow(it) } }
+                if (!hasCommitted) { item { Text(t("recommended"), color = Theme.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }; items(recommended.distinctBy { it.id }, key = { it.id }) { SearchRow(it) } }
                 else if (searching && !done && movies.isEmpty() && series.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { CircularProgressIndicator(color = Color.White) } }
                 else {
                     if (merged.isEmpty()) item { Text(t("noResults"), color = Theme.text.copy(alpha = 0.6f), modifier = Modifier.padding(top = 20.dp)) }
