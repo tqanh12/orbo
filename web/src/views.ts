@@ -104,7 +104,7 @@ const uniqHist = <T extends { imdb: string }>(h: T[]): T[] => { const seen = new
 /** TMDB trending (movies / series) resolved to IMDb ids; cached, so it can be warmed while the profile picker is showing. */
 async function top10Metas(kind: 'movie' | 'tv'): Promise<A.Meta[]> {
       const d: any = await getJSON(`https://api.themoviedb.org/3/trending/${kind}/day?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY + '&'}language=${lang()}`, 3 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined);
-      const items = ((d?.results ?? []) as any[]).filter((x) => x.poster_path).slice(0, 10);
+      const items = ((d?.results ?? []) as any[]).filter((x) => x.poster_path).slice(0, 14); // spare titles: some have no IMDb id or are not released yet, and the row must still reach 10
       const ids = await Promise.all(items.map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY}`, 24 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined); return e?.imdb_id as string | undefined; }));
       const metas = items.map((x, i) => ({ id: ids[i]!, type: kind === 'tv' ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path })).filter((m) => m.id);
   return metas as A.Meta[];
@@ -209,7 +209,7 @@ export async function homeView(el: HTMLElement) {
       const kind = k === 'topMovies' ? 'movie' : 'tv';
       if (filter === (kind === 'movie' ? 'series' : 'movie')) continue;
       const title = t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday');
-      addRow(title, async () => rowHTML(title, await filterReleased((await top10Metas(kind)) as A.Meta[]), { rank: true })); shown++;
+      addRow(title, async () => rowHTML(title, (await filterReleased((await top10Metas(kind)) as A.Meta[])).slice(0, 10), { rank: true })); shown++;
     } else if (k.startsWith('cat:')) {
       const x = catMap.get(k); if (!x || (filter && x.c.type !== filter)) continue;
       const { a, c } = x;
