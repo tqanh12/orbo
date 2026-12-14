@@ -744,9 +744,28 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       let link = '';
       try { const r = await fetch('/s', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ u: o.url, name: o.name }) }); if (r.ok) link = (await r.json()).url; } catch { /* fall through */ }
       if (!link) { toast(tr('Không tải được sub, phát không kèm sub', 'Could not fetch the subtitle, playing without it')); launch(st); return; }
-      launch(st, link);
+      if (getPlayer() === 'vlc') { launch(st, link); return; }
+      // Outplayer / Infuse cannot take a subtitle link: hand the (cleaned) file to iOS first, then open the player right away
+      const base = (A.fileNameOf(st) || o.label || 'subtitle').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'subtitle';
+      const ext = (link.match(/\.(srt|vtt|ass|ssa|sub)$/i)?.[1] ?? 'srt').toLowerCase();
+      const fname = `${base}.${ext}`;
+      try {
+        const blob = await (await fetch(link)).blob();
+        const file = new File([blob], fname, { type: ext === 'vtt' ? 'text/vtt' : 'application/x-subrip' });
+        let done = false;
+        if ((navigator as any).canShare?.({ files: [file] })) {
+          try { await navigator.share({ files: [file], title: fname }); done = true; } catch (e: any) { if (e?.name === 'AbortError') done = true; }
+        }
+        if (!done) {
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+          toast(tr('Đã tải sub: ', 'Subtitle saved: ') + fname);
+          await new Promise((r) => setTimeout(r, 1200));
+          setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        }
+      } catch { toast(tr('Không lưu được sub, mở phim không kèm sub', 'Could not save the subtitle, opening without it')); }
+      launch(st);
     };
-    if (localStorage.getItem('orbo.autoLoose') === '1' && loose.length && (loose.length === 1 || (loose[0].match ?? 0) > 0)) { void prepare({ label: '', sub: '', url: loose[0].url, name: 'sub_1' }); return; }
+    if (getPlayer() === 'vlc' && localStorage.getItem('orbo.autoLoose') === '1' && loose.length && (loose.length === 1 || (loose[0].match ?? 0) > 0)) { void prepare({ label: '', sub: '', url: loose[0].url, name: 'sub_1' }); return; }
     const prio = subPrio();
     const onlyPref = localStorage.getItem('orbo.onlyPrefSubs') !== '0';
     const addons = await A.subtitles(state.addons, m.type, streamID, { filename: A.fileNameOf(st), videoSize: st.videoSize ? String(st.videoSize) : '', videoHash: st.videoHash ?? '' }).catch(() => [] as A.Sub[]);
@@ -775,7 +794,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     const opts: Opt[] = shown.flatMap((g) => g.items);
     if (!opts.length) { launch(st); return; }
     let k = 0;
-    sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><p class="note">${esc(tr('Chọn 1 sub, sẽ ghép sẵn vào VLC. Sub có sẵn trong phim vẫn hiện bình thường.', 'Pick one; it is attached in VLC. Subtitles built into the video still show.'))}</p>${A.subStatus.length ? `<p class="note" style="margin-top:-6px">${A.subStatus.map((x) => `${esc(x.addon)}: ${x.ok ? x.n : esc(tr('không tải được', 'failed'))}`).join(' · ')}</p>` : ''}
+    sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><p class="note">${esc(tr('Chọn 1 sub: VLC được ghép sẵn; Outplayer/Infuse sẽ lưu file sub trước rồi mở phim. Sub có sẵn trong phim vẫn hiện bình thường.', 'Pick one: attached directly in VLC; Outplayer/Infuse save the subtitle file first, then open the video. Subtitles built into the video still show.'))}</p>${A.subStatus.length ? `<p class="note" style="margin-top:-6px">${A.subStatus.map((x) => `${esc(x.addon)}: ${x.ok ? x.n : esc(tr('không tải được', 'failed'))}`).join(' · ')}</p>` : ''}
       <div class="pickl"><button class="item" data-o="-1"><span>${esc(tr('Không thêm sub', 'No extra subtitle'))}</span></button>${shown.map((g) => `<button class="item gh" data-gh><span>${esc(g.title)} (${g.items.length})</span><span class="v gch">›</span></button><div class="gl" hidden>${g.items.map((o) => `<button class="item" data-o="${k++}"><span>${esc(o.label)}<small>${esc(o.sub)}</small></span></button>`).join('')}</div>`).join('')}</div>`;
     sheetEl.querySelectorAll<HTMLElement>('[data-gh]').forEach((h) => (h.onclick = () => { const l = h.nextElementSibling as HTMLElement; l.hidden = !l.hidden; h.classList.toggle('open', !l.hidden); }));
     sheetEl.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => (b.onclick = async () => {
@@ -784,7 +803,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       await prepare(o);
     }));
   };
-  const choose = (st: A.Stream) => { if (getPlayer() === 'vlc') void pickSub(st); else launch(st); };
+  const choose = (st: A.Stream) => { if (['vlc', 'outplayer', 'infuse'].includes(getPlayer())) void pickSub(st); else launch(st); };
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(t('streams'))}</h3>
