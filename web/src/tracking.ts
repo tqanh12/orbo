@@ -39,13 +39,25 @@ export async function importOnce(s: Service): Promise<number> {
   return r.data.count ?? 0;
 }
 async function importMdblist(apikey: string): Promise<number> {
-  const r = await fetch(`https://api.mdblist.com/sync/watched?apikey=${encodeURIComponent(apikey)}&limit=1000`);
-  if (!r.ok) throw new Error('MDBList ' + r.status);
-  const j: any = await r.json();
-  const rows: any[] = [...(j.movies ?? []).map((x: any) => ({ ...x, _t: 'movie' })), ...(j.shows ?? j.series ?? []).map((x: any) => ({ ...x, _t: 'series' })), ...(Array.isArray(j) ? j : [])];
-  const ev = rows.map((x) => { const m = x.movie ?? x.show ?? x; const imdb = m.ids?.imdb ?? m.imdb_id ?? m.imdbid ?? m.imdb; const at = Date.parse(x.last_watched_at ?? x.watched_at ?? '') || Date.now();
-    const type = x._t ?? (x.show ? 'series' : 'movie'); const score = Math.round(x.rating ?? x.score ?? 0);
-    return imdb ? { imdb, type, watchedAt: at, progress: 1, completed: true, ...(score >= 1 && score <= 10 ? { score } : {}) } : null; }).filter(Boolean) as any[];
+  // Response shape is not documented in one place: read movies / episodes / shows / bare arrays defensively; unknown rows are skipped.
+  const seen = new Map<string, any>();
+  for (const mt of ['movie', 'episode']) {
+    let cursor = '';
+    for (let page = 0; page < 5; page++) {
+      const r = await fetch(`https://api.mdblist.com/sync/watched?apikey=${encodeURIComponent(apikey)}&mediatype=${mt}&limit=1000${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+      if (!r.ok) throw new Error('MDBList ' + r.status);
+      const j: any = await r.json();
+      const rows: any[] = [...(j.movies ?? []), ...(j.episodes ?? []), ...(j.shows ?? []), ...(Array.isArray(j) ? j : [])];
+      for (const x of rows) {
+        const m = x.movie ?? x.show ?? x; const imdb = x.show?.ids?.imdb ?? m.ids?.imdb ?? m.imdb_id ?? m.imdbid ?? m.imdb; if (!imdb) continue;
+        const type = x.show || mt === 'episode' ? 'series' : 'movie';
+        const at = Date.parse(x.last_watched_at ?? x.watched_at ?? '') || Date.now(); const cur = seen.get(imdb);
+        if (!cur || at > cur.watchedAt) seen.set(imdb, { imdb, type, watchedAt: at, progress: 1, completed: true });
+      }
+      cursor = j.pagination?.next_cursor ?? j.next_cursor ?? ''; if (!cursor) break;
+    }
+  }
+  const ev = [...seen.values()];
   for (let i = 0; i < ev.length; i += 500) {
     const r2 = await csCall('/history', 'POST', { events: ev.slice(i, i + 500), sync: i + 500 >= ev.length });
     if (r2.code !== 200) throw new Error(r2.data?.error || 'history failed');
