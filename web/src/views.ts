@@ -743,7 +743,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       if (!link) { toast(tr('Không tải được sub, phát không kèm sub', 'Could not fetch the subtitle, playing without it')); launch(st); return; }
       launch(st, link);
     };
-    if (localStorage.getItem('orbo.autoLoose') === '1' && loose.length) { void prepare({ label: '', sub: '', url: loose[0].url, name: 'sub_1' }); return; }
+    if (localStorage.getItem('orbo.autoLoose') === '1' && loose.length && (loose.length === 1 || (loose[0].match ?? 0) > 0)) { void prepare({ label: '', sub: '', url: loose[0].url, name: 'sub_1' }); return; }
     const prio = subPrio();
     const addons = await A.subtitles(state.addons, m.type, streamID).catch(() => [] as A.Sub[]);
     const byLang = prio.flatMap((c) => addons.filter((x) => A.subMatches(x.lang, c)).slice(0, 8).map((x) => ({ ...x, code: c })));
