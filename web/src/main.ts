@@ -4,8 +4,8 @@ import { $ } from './util';
 import { boot, state, pull, select } from './store';
 import { t, setLang } from './i18n';
 import { I } from './ui';
-import { loginView, pickerView } from './auth-views';
-import { posterMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
+import { loginView, pickerView, preloadArt } from './auth-views';
+import { warmHome, warmProfile, posterMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
 
 const app = $('#app')!;
 
@@ -101,6 +101,13 @@ async function render() {
   await (map[r.name] ?? map.home)(view, r.params);
 }
 
+// the moment a finger lands on a poster, its detail data starts loading (cached for 7 days), so the page opens already filled
+const touched = new Set<string>();
+addEventListener('touchstart', (e) => {
+  const c = (e.target as HTMLElement | null)?.closest?.('.card-p') as HTMLElement | null; if (!c || !c.dataset.id || touched.has(c.dataset.id)) return;
+  touched.add(c.dataset.id); void import('./addons').then((A) => A.meta(state.addons, c.dataset.type!, c.dataset.id!));
+}, { passive: true });
+
 async function start() {
   await boot();
   if (import.meta.env.DEV && location.search.includes('demo')) { // dev-only: skip auth, local profile (not shipped in production builds)
@@ -114,9 +121,12 @@ async function start() {
   if (!sb.configured()) { app.innerHTML = `<div class="center"><div class="card"><h1>ORBO</h1><p class="err">${t('setupMissing')}</p></div></div>`; return; }
   const linkType = await sb.adoptFromHash();
   const introDone = intro();
+  // everything that does not depend on the chosen profile loads while the intro plays
+  void preloadArt(); warmHome();
   let ok = sb.signedIn();
   if (ok) ok = (await sb.token()) !== null;
   if (ok) { try { await pull(); } catch { /* offline: pick again later */ } }
+  if (ok) { const last = state.profiles.find((x) => x.id === localStorage.getItem('orbo.last')); if (last) warmProfile(last as any); }
   await introDone;
   const afterLogin = async () => { await pull(); gate(); };
   const gate = async () => {
