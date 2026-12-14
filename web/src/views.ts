@@ -462,7 +462,7 @@ export const PLAYERS: [string, string][] = ANDROID
   : [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
 export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
 
-export function applyPosterScale() { document.body.classList.toggle('stitles', localStorage.getItem('orbo.showTitles') === '1'); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2)}px` : `${Math.round(100 * sc)}px`); }
+export function applyPosterScale() { document.body.classList.toggle('stitles', localStorage.getItem('orbo.showTitles') === '1'); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2 * (document.documentElement.classList.contains('desk') ? 1.25 : 1))}px` : `${Math.round(100 * sc)}px`); }
 const subPrio = (): string[] => { const p = state.current!; const l = p.preferredSubs?.length ? p.preferredSubs : [p.primarySub, p.secondarySub].filter(Boolean) as string[]; return [...new Set(l)].filter((c) => c !== 'unknown'); };
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export function settingsView(el: HTMLElement, params: string[] = []) {
