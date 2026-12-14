@@ -636,6 +636,10 @@ private struct CatalogRow: View {
             all = app.unhidden(all)
             if items.map({ $0.id }) != all.map({ $0.id }) { items = all }   // an unchanged list is not re-rendered
             loaded = true
+            // Quietly warm the posters just past the visible part of the row (one at a time, low priority), so swiping shows them at once.
+            let pw = 100 * app.posterScale * 3
+            let urls = all.prefix(16).compactMap { $0.poster }
+            Task.detached(priority: .background) { for u in urls { _ = await ImageLoader.load(u, maxPixel: pw) } }
             // Fill the row: a catalog should hold at least ~24 titles so it covers an iPad's width and can be swiped.
             var guardLoops = 0
             while items.count < 24, !exhausted, pages < 5, guardLoops < 5, !Task.isCancelled {
