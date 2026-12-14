@@ -68,7 +68,8 @@ export async function homeView(el: HTMLElement) {
   const storedHero = await idbGet<A.Meta[]>(hk);
   if (storedHero?.v?.length) { heroShown = true; void renderHero(storedHero.v); }
 
-  const cont = uniqHist(p.history ?? []).filter((h) => !h.completed).slice(0, 20);
+  // same rule as the app: genuinely in-progress titles only (2%..95% watched), newest per title, max 15
+  const cont = (() => { const seen = new Set<string>(); return (p.history ?? []).filter((h) => { const pr = h.duration > 0 ? Math.min(1, h.position / h.duration) : 0; return !h.completed && pr > 0.02 && pr < 0.95 && !seen.has(h.imdb) && seen.add(h.imdb); }).slice(0, 15); })();
   if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })).join('')}</div></section>`);
   if (TMDB_KEY && !filter) {
     for (const kind of ['movie', 'tv'] as const) addRow(t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday'), async () => {
