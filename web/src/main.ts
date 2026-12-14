@@ -5,7 +5,7 @@ import { boot, state, pull, select } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { loginView, pickerView, preloadArt } from './auth-views';
-import { applyPosterScale, warmHome, warmProfile, posterMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
+import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
 
 const app = $('#app')!;
 
@@ -162,6 +162,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(timer); }, { passive: true });
   addEventListener('touchend', () => clearTimeout(timer), { passive: true });
   addEventListener('touchcancel', () => clearTimeout(timer), { passive: true });
+  addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest?.('.cwact [data-more]'); if (!b) return; e.preventDefault(); contMenu(b.closest('.cw') as HTMLElement, refresh); });
   addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) posterMenu(c, refresh); fired = false; });
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
