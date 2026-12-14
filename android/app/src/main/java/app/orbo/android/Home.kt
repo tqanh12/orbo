@@ -1,0 +1,424 @@
+package app.orbo.android
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.*
+
+@Composable
+fun IMDbBadge(rating: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("IMDb", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Theme.imdb).padding(horizontal = 4.dp, vertical = 1.5.dp))
+        Text(rating, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun HeroView(meta: Meta?, height: Dp) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height).background(Theme.deep)) {
+        if (meta != null) FocusImage(meta.bgURL, Modifier.fillMaxSize(), 0.38f)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 0.75f to Theme.bg.copy(alpha = 0.65f), 1f to Theme.bg)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Theme.bg, 0.1f to Theme.bg.copy(alpha = 0.6f), 0.32f to Color.Transparent)))
+        if (meta != null) {
+            Box(Modifier.fillMaxSize().tap { Nav.open(meta) })
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LogoView(meta)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp) }
+                    meta.runtime?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp) }
+                    meta.imdbRating?.let { IMDbBadge(it) }
+                }
+                meta.genres?.takeIf { it.isNotEmpty() }?.let { Text(it.take(3).joinToString(" · "), color = Theme.light, fontSize = 13.sp) }
+                meta.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 520.dp)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Capsule(t("play"), Icons.Filled.PlayArrow) { Nav.open(meta) }
+                    val inList = App.inWatchlist(meta)
+                    Capsule(t("myList"), if (inList) Icons.Filled.Check else Icons.Filled.Add, filled = false) { App.toggleWatchlist(meta) }
+                }
+            }
+        }
+    }
+}
+
+class PullState {
+    var pull by mutableFloatStateOf(0f); var refreshing by mutableStateOf(false)
+    var y by mutableFloatStateOf(0f); var showPills by mutableStateOf(true)
+}
+
+@Composable
+fun HomeScreen() {
+    val cfg = LocalConfiguration.current; val dens = LocalDensity.current
+    val landscape = cfg.screenWidthDp > cfg.screenHeightDp
+    val heroH = (cfg.screenHeightDp * (if (landscape) 0.8f else 0.78f)).dp
+    val list = rememberLazyListState(); val scope = rememberCoroutineScope()
+    var filter by remember { mutableStateOf<String?>(null) }
+    var heroes by remember { mutableStateOf<List<Meta>>(emptyList()) }
+    val ps = remember { PullState() }
+    var showDownloads by remember { mutableStateOf(false) }; var showNotifs by remember { mutableStateOf(false) }
+    val p = App.current ?: return
+    val threshold = with(dens) { 80.dp.toPx() }
+
+    suspend fun loadHero(replace: Boolean = true) {
+        val cur = App.current ?: return
+        val cats = App.catalogRows
+        var chosen = cats.filter { it.key in cur.heroKeys }
+        if (chosen.isEmpty()) { val on = cur.homeRows.filter { it.on }.map { it.key }.toSet(); chosen = cats.filter { it.key in on }.take(2) }
+        if (chosen.isEmpty()) chosen = cats.take(2)
+        var pool = chosen.pmap { AddonClient.catalog(it.addon, it.cat).take(10) }.flatten()
+        if (pool.isEmpty()) pool = Tmdb.trending(App.lang).take(10)
+        if (pool.isEmpty()) pool = AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]).take(10)
+        if (cur.kid) pool = Kids.filter(pool, cur.kidMaxAge)
+        if (cur.onlyReleased) pool = Released.filter(pool)
+        pool = App.unhidden(pool)
+        val picks = pool.shuffled().distinctBy { it.id }.take(8)
+        val addons = App.addons
+        val full = picks.pmap { m -> AddonClient.meta(addons, m.type, m.id)?.let { m.merged(it) } ?: m }
+        Snap.save("hero-${cur.id}-${App.lang}", full)
+        if (replace || heroes.isEmpty()) heroes = full
+    }
+
+    LaunchedEffect(App.currentID) {
+        if (heroes.isEmpty() && !p.kid) Snap.load("hero-${p.id}-${App.lang}").takeIf { it.isNotEmpty() }?.let { heroes = it }
+        withContext(Dispatchers.IO) { App.syncCatalogRows(); loadHero(heroes.isEmpty()) }
+        delay(4000)
+        withContext(Dispatchers.IO) { MetaPrefetch.run(heroes) }
+    }
+    val lang = App.lang
+    LaunchedEffect(App.reloadTick) { if (App.reloadTick > 0) withContext(Dispatchers.IO) { loadHero(true) } }
+
+    // scroll tracking: y, header pills (hide on scroll down, show on scroll up)
+    var last by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(list) {
+        snapshotFlow { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 100000f }.collect { y ->
+            ps.y = y
+            if (y <= 10) ps.showPills = true else { val d = y - last; if (d > 6) ps.showPills = false else if (d < -6) ps.showPills = true }
+            last = y
+        }
+    }
+    val conn = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (ps.pull > 0 && available.y < 0 && !ps.refreshing) { val c = maxOf(available.y, -ps.pull); ps.pull += c; return Offset(0f, c) }
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0 && source == NestedScrollSource.UserInput && !ps.refreshing) {
+                    val before = ps.pull; ps.pull += available.y * 0.55f
+                    if (before < threshold && ps.pull >= threshold) Haptic.tap()
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (ps.pull >= threshold && !ps.refreshing) {
+                    ps.refreshing = true
+                    scope.launch { withContext(Dispatchers.IO) { Net.clearAll() }; App.reloadTick++; withContext(Dispatchers.IO) { loadHero(true) }; ps.refreshing = false; ps.pull = 0f }
+                } else if (!ps.refreshing) ps.pull = 0f
+                return Velocity.Zero
+            }
+        }
+    }
+    val rowKeys = remember(App.rev, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
+    val gap by animateDpAsState(if (ps.refreshing) 126.dp else 0.dp, tween(250), label = "gap")
+    val pullDp = with(dens) { (if (ps.refreshing) 0f else ps.pull).toDp() }
+
+    Box(Modifier.fillMaxSize().background(Theme.bg).nestedScroll(conn)) {
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 110.dp)) {
+            item { Spacer(Modifier.height(gap + pullDp.coerceAtMost(60.dp))) }
+            item { HeroPager(heroes, heroH) }
+            item { Spacer(Modifier.height(8.dp)) }
+            items(rowKeys, key = { it }) { k -> HomeRow(k, filter) }
+        }
+        HomeTopBar(ps, filter, { filter = if (filter == it) null else it }, { showDownloads = true }, { showNotifs = true })
+        val t = (ps.pull / threshold).coerceIn(0f, 1f); val ready = ps.refreshing || t >= 1f
+        val finalY = 74.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val y = if (ps.refreshing) finalY else (-54).dp + (finalY + 54.dp) * t
+        Box(Modifier.align(Alignment.TopCenter).offset(y = y).alpha(if (ps.refreshing) 1f else minOf(1f, ps.pull / with(dens) { 40.dp.toPx() }))) { SpokeSpinner(t, ready, Modifier.size(44.dp)) }
+    }
+    if (showDownloads) Sheet({ showDownloads = false }, full = false) { DownloadsContent() }
+    if (showNotifs) Sheet({ showNotifs = false }, full = false) { NotificationsContent() }
+}
+
+@Composable
+private fun HeroPager(heroes: List<Meta>, height: Dp) {
+    if (heroes.isEmpty()) { HeroView(null, height); return }
+    val n = heroes.size
+    val pager = rememberPagerState(initialPage = if (n > 1) 5000 - 5000 % n else 0) { if (n > 1) 10000 else 1 }
+    LaunchedEffect(n) { if (n > 1) while (true) { delay(7000); pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(400)) } }
+    Box(Modifier.fillMaxWidth().height(height)) {
+        HorizontalPager(pager, Modifier.fillMaxSize()) { i -> HeroView(heroes[i % n], height) }
+        if (n > 1) {
+            val cur = pager.currentPage % n
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                for (i in 0 until n) { val w by animateDpAsState(if (i == cur) 26.dp else 12.dp, tween(250), label = "dot"); Box(Modifier.size(w, 3.dp).clip(CircleShape).background(if (i == cur) Color.White else Color.White.copy(alpha = 0.3f))) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTopBar(ps: PullState, filter: String?, onFilter: (String) -> Unit, onDownloads: () -> Unit, onNotifs: () -> Unit) {
+    val a = (ps.y / 120f).coerceIn(0f, 1f)
+    val updateBuild = App.prefs.getInt("updateBuild", 0)
+    val wide = LocalConfiguration.current.screenWidthDp > 700
+    Column(Modifier.fillMaxWidth().drawBehind { drawRect(Color(0xFF14172B).copy(alpha = 0.92f * a)) }.statusBarsPadding().padding(top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("ORBO", color = Theme.text, fontSize = if (wide) 32.sp else 22.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = if (wide) 6.sp else 4.sp, modifier = Modifier.weight(1f))
+            Icon(Icons.Outlined.FileDownload, null, tint = Color.White, modifier = Modifier.size(24.dp).tap { Haptic.tap(); onDownloads() })
+            Icon(if (updateBuild > 0) Icons.Filled.NotificationsActive else Icons.Outlined.Notifications, null, tint = if (updateBuild > 0) Color(0xFFFFC857) else Color.White, modifier = Modifier.size(24.dp).tap { Haptic.tap(); onNotifs() })
+        }
+        AnimatedVisibility(ps.showPills, enter = fadeIn(tween(250)) + scaleIn(tween(250), 0.85f, TransformOrigin(0f, 0f)) + expandVertically(tween(250), Alignment.Top), exit = fadeOut(tween(250)) + scaleOut(tween(250), 0.85f, TransformOrigin(0f, 0f)) + shrinkVertically(tween(250), Alignment.Top)) {
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((label, type) in listOf(t("series") to "series", t("films") to "movie")) {
+                    Box(Modifier.clip(CircleShape).background(if (filter == type) Theme.accent else Color.White.copy(alpha = 0.1f)).border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape).tap { Haptic.select(); onFilter(type) }.padding(horizontal = 16.dp, vertical = 7.dp)) {
+                        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                }
+            }
+        }
+    }
+}
+
+// ---------------- rows
+@Composable
+fun HomeRow(key: String, filter: String?) {
+    val p = App.current ?: return; val lang = App.lang; val hasKey = Tmdb.key.isNotEmpty(); val isKid = p.kid
+    when {
+        key == "continue" -> ContinueRow()
+        key == "topMovies" -> if (filter != "series") {
+            if (isKid && hasKey) Top10Row(tr("Top 10 phim cho bé", "Top 10 movies for kids"), "kid-m") { Tmdb.kidsTop("movie", p.kidMaxAge, lang) }
+            else if (!isKid) Top10Row(t("top10MoviesToday"), "m") { if (hasKey) Tmdb.trendingKind("movie", lang) else Top10.load(false) }
+        }
+        key == "topSeries" -> if (filter != "movie") {
+            if (isKid && hasKey) Top10Row(tr("Top 10 series cho bé", "Top 10 series for kids"), "kid-s") { Tmdb.kidsTop("tv", p.kidMaxAge, lang) }
+            else if (!isKid) Top10Row(t("top10SeriesToday"), "s") { if (hasKey) Tmdb.trendingKind("tv", lang) else Top10.load(true) }
+        }
+        key == "netflixMovies" -> if (filter != "series" && !isKid) Top10Row(t("top10Movies"), "nm") { Top10.load(false) }
+        key == "netflixSeries" -> if (filter != "movie" && !isKid) Top10Row(t("top10Series"), "ns") { Top10.load(true) }
+        key.startsWith("cat:") -> App.catalogRows.firstOrNull { it.key == key }?.let { c ->
+            val label = ((c.cat.name ?: "") + " " + c.cat.id).lowercase()
+            val isTop = listOf("top", "rank", "hạng", "netflix", "trending", "popular", "thịnh hành", "phổ biến").any { it in label }
+            if ((filter == null || filter == c.cat.type) && !(isKid && isTop)) CatalogRow(c.addon, c.cat)
+        }
+        key.startsWith("prov:") -> if (hasKey && !isKid) key.drop(5).toIntOrNull()?.let { id -> Tmdb.providers.firstOrNull { it.first == id }?.let { pv -> Top10Row(t("topOn", pv.second), "prov$id") { Tmdb.topOn(id, lang) } } }
+    }
+}
+
+@Composable
+fun RowTitle(s: String) = Text(s, color = Theme.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
+
+@Composable
+fun CatalogRow(addon: Addon, cat: CatalogDef) {
+    var items by remember(addon.id, cat.id, App.lang) { mutableStateOf<List<Meta>>(emptyList()) }
+    var loaded by remember(addon.id, cat.id, App.lang) { mutableStateOf(false) }
+    var rawCount by remember { mutableIntStateOf(0) }; var pages by remember { mutableIntStateOf(1) }; var exhausted by remember { mutableStateOf(false) }
+    val p = App.current ?: return
+    var loadingMore by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    suspend fun loadMore() {
+        if (loadingMore || exhausted || pages >= 5 || rawCount < 5) return
+        loadingMore = true
+        try {
+            var more = withContext(Dispatchers.IO) { AddonClient.catalog(addon, cat, skip = rawCount) }
+            val known = items.map { it.id }.toSet(); more = more.filter { it.id !in known }
+            if (more.isEmpty()) { exhausted = true; return }
+            rawCount += more.size; pages += 1
+            if (p.kid) more = Kids.filter(more, p.kidMaxAge)
+            if (!addon.isCinesense && p.onlyReleased) more = Released.filter(more)
+            items = items + App.unhidden(more)
+        } finally { loadingMore = false }
+    }
+    LaunchedEffect(addon.id, cat.id, cat.type, p.onlyReleased, p.id, App.reloadTick, App.lang) {
+        if (items.isEmpty() && !p.kid) { val old = AddonClient.cachedCatalog(addon, cat); if (old.isNotEmpty()) { items = App.unhidden(old); loaded = true } }
+        var all = withContext(Dispatchers.IO) { AddonClient.catalog(addon, cat) }
+        if (all.isEmpty()) { delay(1500); all = withContext(Dispatchers.IO) { AddonClient.catalog(addon, cat) } }
+        rawCount = all.size; pages = 1; exhausted = false
+        if (p.kid) all = Kids.filter(all, p.kidMaxAge)
+        if (!addon.isCinesense && p.onlyReleased) all = Released.filter(all)
+        all = App.unhidden(all)
+        if (items.map { it.id } != all.map { it.id }) items = all
+        loaded = true
+        var g = 0
+        while (items.size < 24 && !exhausted && pages < 5 && g < 5) { val b = items.size; loadMore(); g++; if (items.size == b && exhausted) break }
+    }
+    if (items.size >= 5 || !loaded) Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RowTitle(App.catalogLabel(cat, p.showTypeSuffix))
+        if (items.isEmpty()) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(3) { SkeletonCard() } }
+        val st = rememberLazyListState()
+        LazyRow(state = st, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(items, key = { it.id }) { m -> PosterCard(m) { Nav.open(it) }; if (m.id == items.lastOrNull()?.id) LaunchedEffect(m.id) { loadMore() } }
+        }
+    }
+}
+
+// ---------------- Top 10
+@Composable
+fun Top10Row(title: String, id: String, load: suspend () -> List<Meta>) {
+    var items by remember(id, App.lang) { mutableStateOf<List<Meta>>(emptyList()) }; var loaded by remember(id, App.lang) { mutableStateOf(false) }
+    val p = App.current ?: return
+    val w = (100 * App.posterScale).dp
+    LaunchedEffect(id, p.onlyReleased, App.reloadTick, App.lang, p.id) {
+        val snapKey = "top-${p.id}-${App.lang}-$title"
+        if (items.isEmpty() && !p.kid) Snap.load(snapKey).takeIf { it.isNotEmpty() }?.let { items = it; loaded = true }
+        var r = withContext(Dispatchers.IO) { load() }
+        if (p.kid) r = Kids.filter(r, p.kidMaxAge)
+        if (p.onlyReleased) r = Released.filter(r)
+        items = App.unhidden(r).take(10); loaded = true
+        if (!p.kid) Snap.save(snapKey, items)
+    }
+    if (items.isNotEmpty() || !loaded) Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RowTitle(title)
+        if (items.isEmpty()) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(3) { SkeletonCard(w) } }
+        val showTitles = App.prefs.getBoolean("showTitles", false)
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(w * 0.1f), verticalAlignment = Alignment.Bottom) {
+            itemsIndexed(items, key = { _, m -> m.id }) { i, m ->
+                val size = w.value * 1.45f
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Box(Modifier.height(w * 1.5f).layout { me, c -> val pl = me.measure(c.copy(maxWidth = androidx.compose.ui.unit.Constraints.Infinity)); val ov = (w.toPx() * (if (i >= 9) 0.52f else 0.27f)).toInt(); layout(maxOf(0, pl.width - ov), pl.height) { pl.place(0, 0) } }
+                        .offset(y = if (showTitles) 0.dp else (size * 0.17f).dp), contentAlignment = Alignment.BottomStart) { OutlinedNumber(i + 1, size) }
+                    PosterCard(m, w) { Nav.open(it) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OutlinedNumber(n: Int, size: Float) {
+    val ls = if (n >= 10) (-size * 0.09f).sp else 0.sp
+    val base = TextStyle(fontFamily = RankFont, fontSize = size.sp, fontWeight = FontWeight.Bold, letterSpacing = ls)
+    Box {
+        Text("$n", style = base.copy(color = Color.White, drawStyle = Stroke(width = with(LocalDensity.current) { 4.dp.toPx() }, join = StrokeJoin.Round)), softWrap = false, maxLines = 1)
+        Text("$n", style = base.copy(color = Theme.bg), softWrap = false, maxLines = 1)
+    }
+}
+
+object Top10 {
+    private val urls = listOf("https://www.netflix.com/tudum/top10/data/all-weeks-global.tsv", "https://top10.netflix.com/data/all-weeks-global.tsv")
+    private fun clean(t: String): String = t.split(" // ").first().replace(Regex(":\\s*(Season|Limited Series|Part|Volume|Chapter)\\b.*$", RegexOption.IGNORE_CASE), "").trim()
+    private suspend fun raw(): List<Triple<String, Boolean, Double>> {
+        var text: String? = null
+        for (u in urls) { text = Net.get(u, timeout = 40); if (text != null) break }
+        val t = text ?: return emptyList()
+        val lines = t.split("\n").filter { it.isNotEmpty() }.map { it.split("\t") }
+        if (lines.isEmpty()) return emptyList()
+        val head = lines.first().map { it.trim() }
+        val iw = head.indexOf("week"); val it = head.indexOf("show_title"); val ic = head.indexOf("category")
+        if (iw < 0 || it < 0 || ic < 0) return emptyList()
+        val iv = head.indexOf("weekly_views"); val ih = head.indexOf("weekly_hours_viewed"); val ir = head.indexOf("weekly_rank")
+        val rows = lines.drop(1).filter { it.size >= head.size - 1 }
+        val latest = rows.maxOfOrNull { it[iw] } ?: ""
+        return rows.filter { it[iw] == latest }.map { r ->
+            val views = if (iv >= 0) r.getOrNull(iv)?.toDoubleOrNull() ?: 0.0 else 0.0
+            val hours = if (ih >= 0) r.getOrNull(ih)?.toDoubleOrNull() ?: 0.0 else 0.0
+            val rank = if (ir >= 0) r.getOrNull(ir)?.toDoubleOrNull() ?: 0.0 else 0.0
+            Triple(r[it], r[ic].startsWith("TV"), if (views > 0) views else if (hours > 0) hours else 1000 - rank)
+        }
+    }
+    suspend fun load(series: Boolean): List<Meta> {
+        val top = raw().filter { it.second == series }.sortedByDescending { it.third }.take(14)
+        val type = if (series) "series" else "movie"; val cat = Addon.cinemeta.catalogs[if (series) 1 else 0]
+        return top.pmap { tt -> val q = clean(tt.first); val res = AddonClient.catalog(Addon.cinemeta, cat, search = q); res.firstOrNull { it.name.equals(q, true) && it.type == type } ?: res.firstOrNull() }.filterNotNull()
+    }
+}
+
+// ---------------- Continue watching
+@Composable
+fun ContinueRow() {
+    val p = App.current ?: return
+    val items = remember(App.rev) { val seen = mutableSetOf<String>(); p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && seen.add(it.imdb) }.take(15) }
+    if (items.isEmpty()) return
+    Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RowTitle(t("history"))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(items, key = { it.videoID }) { ContinueCard(it) } }
+    }
+}
+
+@Composable
+fun ProgressBar(progress: Double, modifier: Modifier = Modifier, h: Dp = 3.dp) {
+    Box(modifier.height(h).background(Color.White.copy(alpha = 0.25f))) { Box(Modifier.fillMaxWidth(progress.toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Theme.accent, Theme.purple)))) }
+}
+
+@Composable
+fun ContinueCard(h: HistItem) {
+    val m = Meta(h.imdb, h.type, h.name, h.poster)
+    val portrait = App.current?.continuePortrait ?: true
+    val w = if (portrait) (100 * App.posterScale).dp else 270.dp
+    var resolving by remember { mutableStateOf(false) }; var menu by remember { mutableStateOf(false) }; var rate by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope(); val showTitles = App.prefs.getBoolean("showTitles", false)
+    val isEp = h.type == "series" && h.videoID.split(":").size >= 3
+    val epLabel = if (isEp) h.videoID.split(":").let { "S${it[1]} E${it[2]}" } else null
+    var epVideo by remember { mutableStateOf<Video?>(null) }
+    LaunchedEffect(h.videoID) { if (isEp && !portrait) epVideo = AddonClient.meta(App.addons, "series", m.imdbID)?.videos?.firstOrNull { it.id == h.videoID } }
+    Column(Modifier.width(w)) {
+        Box(Modifier.width(w).height(if (portrait) w * 1.5f else w * 9 / 16).clip(RoundedCornerShape(8.dp)).background(Theme.surface).tapOrHold({ menu = true }) { if (!resolving) { resolving = true; scope.launch { launchContinue(h, m); resolving = false } } }) {
+            if (portrait) { if (m.poster != null) OImage(m.poster.hiRes(), Modifier.fillMaxSize(), maxPx = (w.value * 3).toInt()) }
+            else {
+                FocusImage(epVideo?.thumbnail ?: m.bgURL, Modifier.fillMaxSize(), 0.4f, 800)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
+                Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    epLabel?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    Text(h.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    epVideo?.title?.takeIf { isEp && it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1) }
+                    ProgressBar(h.progress, Modifier.width(w * 0.28f).padding(top = 4.dp))
+                }
+                if (!isEp && h.duration > 0) { val s = maxOf(0, (h.duration - h.position).toInt()); val hr = s / 3600; val mn = (s % 3600) / 60
+                    Text((if (hr > 0) "${hr}h ${mn}m " else "${maxOf(mn, 1)}m ") + tr("còn lại", "left"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 4.dp)) }
+            }
+            if (portrait || resolving) Box(Modifier.align(Alignment.Center).size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).border(1.5.dp, Color.White, CircleShape), Alignment.Center) {
+                if (resolving) CircularProgressIndicator(Modifier.size(22.dp), Color.White, strokeWidth = 2.dp) else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+            if (menu) HoldMenu(listOf(MenuItem(t("details")) { Nav.open(m) }, MenuItem(t(if (App.inWatchlist(m)) "removeFromList" else "addToList")) { App.toggleWatchlist(m) }, MenuItem(t("markWatched")) { App.markWatched(m) },
+                MenuItem(t("rate") + " ▸") { rate = true }, MenuItem(t("removeRow")) { App.removeFromContinue(h.imdb) }, MenuItem(t("hideTitle"), true) { App.hide(m) })) { menu = false }
+            if (rate) HoldMenu(listOf(MenuItem(t("dislike")) { App.rate(m, 1) }, MenuItem(t("like")) { App.rate(m, 2) }, MenuItem(t("love")) { App.rate(m, 3) })) { rate = false }
+        }
+        if (portrait) ProgressBar(h.progress, Modifier.width(w))
+        if (showTitles) Text(h.name, color = Theme.text.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+    }
+}
+
+/** Resume with the link used last time (else rank the addons' streams), keeping the saved position. */
+suspend fun launchContinue(h: HistItem, base: Meta) {
+    var meta = base; val addons = App.addons; val vid = h.videoID; val start = if (h.progress < 0.95) h.position else 0.0
+    val full = withContext(Dispatchers.IO) { AddonClient.meta(addons, base.type, base.imdbID) }
+    if (full != null) meta = meta.merged(full)
+    val p = App.current ?: return
+    p.lastLinks[vid]?.let { link -> startPlay(PlayRequest(meta, vid, base.name, link, start, emptyList(), true)); return }
+    val prefs = p.stream
+    val list = addons.filter { prefs.allowedAddons.isEmpty() || it.id in prefs.allowedAddons }
+    val all = withContext(Dispatchers.IO) { collectStreams(list, base.type, vid, prefs.timeout) }
+    val ranked = StreamPicker.order(all, prefs)
+    val first = ranked.firstOrNull()
+    if (first?.url != null) startPlay(PlayRequest(meta, vid, base.name, first.url, start, ranked, prefs.fallback, first.subs, first)) else Nav.open(base)
+}

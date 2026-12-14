@@ -1,0 +1,487 @@
+package app.orbo.android
+
+import android.app.Activity
+import android.graphics.Bitmap
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gitems
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import kotlinx.coroutines.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+// ---------------- mascots
+object Mascot {
+    const val photoBase = 12; const val photoCount = 16; const val total = 28; const val adminAvatar = 28
+    private const val adminHash = "16b5f3a1f6daac1eb30349326f7408807f995c94d3763651055af909d34e0c21"
+    fun isAdmin(email: String?) = email != null && sha256("orbo-admin:" + email.lowercase()) == adminHash
+    fun picker(email: String?): List<Int> = (photoBase until total).toList() + if (isAdmin(email)) listOf(adminAvatar) else emptyList()
+    fun res(index: Int): Int {
+        val n = if (index == adminAvatar) photoCount else if (index >= photoBase) index - photoBase else index % photoCount
+        return Net.ctx.resources.getIdentifier("mascot${minOf(n, photoCount)}", "drawable", Net.ctx.packageName)
+    }
+}
+
+@Composable fun MascotView(index: Int, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) =
+    Image(painterResource(Mascot.res(index)), null, modifier.size(size).clip(CircleShape).border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape), contentScale = ContentScale.Crop)
+
+@Composable fun MascotTile(index: Int, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val sh = RoundedCornerShape(size * 0.2f)
+    Image(painterResource(Mascot.res(index)), null, modifier.size(size).clip(sh).border(1.dp, Color.White.copy(alpha = 0.2f), sh), contentScale = ContentScale.Crop)
+}
+
+// ---------------- sheet helper
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Sheet(onDismiss: () -> Unit, full: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full), containerColor = Theme.bg, contentColor = Theme.text,
+        dragHandle = { Box(Modifier.padding(top = 8.dp, bottom = 4.dp).size(36.dp, 4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.3f))) }) { content() }
+}
+
+// ---------------- poster wall (login background)
+@Composable
+fun PosterWall(modifier: Modifier = Modifier) {
+    var posters by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        val list = withContext(Dispatchers.IO) {
+            val u = mutableListOf<String>()
+            Tmdb.trendingWeek("en").forEach { it.poster?.let { p -> u += "https://image.tmdb.org/t/p/w342$p" } }
+            if (u.size < 24) AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]).forEach { m -> m.poster?.let { u += it } }
+            u.distinct().shuffled()
+        }
+        posters = list
+    }
+    val cfg = LocalConfiguration.current
+    val cols = if (cfg.screenWidthDp < 640) 4 else 6
+    val a by animateFloatAsState(if (posters.isEmpty()) 0f else 0.85f, tween(1200), label = "wallA")
+    Box(modifier.fillMaxSize().background(Theme.bg)) {
+        if (posters.isNotEmpty()) {
+            val inf = rememberInfiniteTransition(label = "wall")
+            Box(Modifier.fillMaxSize().clipToBounds()) {
+                Row(Modifier.requiredWidth((cfg.screenWidthDp * 1.4f).dp).align(Alignment.Center).rotate(-8f).graphicsLayer { scaleX = 1.15f; scaleY = 1.15f; alpha = a }.blur(3.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    for (c in 0 until cols) {
+                        val rev = c % 2 == 1; val dur = if (rev) 95000 else 80000
+                        val p by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(dur, easing = LinearEasing)), label = "c$c")
+                        val colPosters = remember(posters, c) { val s = posters.drop(c * 3) + posters.take(c * 3); (0 until 8).map { s[it % s.size] } }
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                            val w = maxWidth; val ph = w * 1.5f + 14.dp
+                            val total = ph * 8
+                            Column(Modifier.requiredHeight(total * 2).graphicsLayer { translationY = (if (rev) -(1f - p) else -p) * total.toPx() }, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                repeat(2) { colPosters.forEach { OImage(it, Modifier.fillMaxWidth().aspectRatio(1f / 1.5f).clip(RoundedCornerShape(14.dp)), maxPx = 342) } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Theme.accent.copy(alpha = 0.28f), Color.Transparent), Offset(0f, 0f), 900f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Theme.purple.copy(alpha = 0.22f), Color.Transparent), Offset(2000f, 3000f), 1400f)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Theme.bg.copy(alpha = 0.45f), Theme.bg.copy(alpha = 0.62f), Theme.bg.copy(alpha = 0.8f)))))
+    }
+}
+
+// ---------------- login
+@Composable
+fun PasswordField(placeholder: String, value: String, onChange: (String) -> Unit) {
+    var shown by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.text.BasicTextField(value, onChange, Modifier.weight(1f).padding(vertical = 16.dp), singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White),
+            visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            decorationBox = { f -> if (value.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.4f), fontSize = 16.sp); f() })
+        Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp).tap { shown = !shown })
+    }
+}
+
+@Composable
+fun FieldBox(placeholder: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, size: Int = 16, center: Boolean = false) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.1f)).padding(16.dp)) {
+        androidx.compose.foundation.text.BasicTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = size.sp, textAlign = if (center) TextAlign.Center else TextAlign.Start), cursorBrush = SolidColor(Color.White),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            decorationBox = { f -> if (value.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.4f), fontSize = size.sp, modifier = Modifier.fillMaxWidth(), textAlign = if (center) TextAlign.Center else TextAlign.Start); f() })
+    }
+}
+
+@Composable
+fun LoginCard() {
+    var mode by remember { mutableStateOf("in") }
+    var email by remember { mutableStateOf("") }; var pw by remember { mutableStateOf("") }; var confirm by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }; var isErr by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope(); val ctx = LocalContext.current; val focus = LocalFocusManager.current
+    val valid = email.contains("@") && email.contains(".") && when (mode) { "forgot" -> true; "in" -> pw.length >= 6; else -> pw.length >= 6 && confirm.isNotEmpty() }
+    fun go(m: String) { mode = m; msg = null; pw = ""; confirm = "" }
+    Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().glass(RoundedCornerShape(18.dp), 0.6f).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("ORBO", color = Theme.text, fontSize = 34.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 6.sp)
+        FieldBox(t("email"), email, { email = it }, keyboard = KeyboardType.Email)
+        if (mode != "forgot") PasswordField(t("password"), pw) { pw = it }
+        if (mode == "up") PasswordField(t("confirmPassword"), confirm) { confirm = it }
+        msg?.let { Text(it, color = if (isErr) Color(0xFFFF6B6B) else Theme.light, fontSize = 13.sp, textAlign = TextAlign.Center) }
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Theme.accent.copy(alpha = if (valid && !busy) 1f else 0.4f)).tap(valid && !busy) {
+            focus.clearFocus(); msg = null; busy = true
+            val e = email.trim()
+            scope.launch {
+                try {
+                    when (mode) {
+                        "in" -> App.signIn(e, pw)
+                        "up" -> { if (pw != confirm) { isErr = true; msg = t("passwordsDiffer") } else if (!App.signUp(e, pw)) { isErr = false; msg = t("confirmSent"); mode = "in"; pw = ""; confirm = "" } }
+                        else -> { Backend.resetPassword(e); isErr = false; msg = t("resetSent") }
+                    }
+                } catch (x: Throwable) { isErr = true; msg = App.authMessage(x) }
+                busy = false
+            }
+        }.padding(16.dp), Alignment.Center) {
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp), Color.White, strokeWidth = 2.dp) else Text(t(when (mode) { "in" -> "signIn"; "up" -> "signUp"; else -> "sendReset" }), color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        if (mode != "forgot" && Backend.configured) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.14f)).tap(!busy) {
+                busy = true
+                scope.launch {
+                    try { val tok = GoogleAuth.signIn(ctx as Activity); if (tok != null) App.google(tok) } catch (x: Throwable) { isErr = true; msg = if (x is AuthException) App.authMessage(x) else t("errGeneric") }
+                    busy = false
+                }
+            }.padding(16.dp), Arrangement.Center, Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.google_g), null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)); Text(t("continueGoogle"), color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (mode) {
+                "in" -> { Text(t("forgotPassword"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { go("forgot") }); Text(t("noAccount"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { go("up") }) }
+                "up" -> Text(t("haveAccount"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { go("in") })
+                else -> Text(t("back"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { go("in") })
+            }
+        }
+    }
+}
+
+object GoogleAuth {
+    suspend fun signIn(act: Activity): String? {
+        val cm = androidx.credentials.CredentialManager.create(act)
+        val opt = com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID).build()
+        val req = androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(opt).build()
+        return try {
+            val r = cm.getCredential(act, req)
+            com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(r.credential.data).idToken
+        } catch (e: androidx.credentials.exceptions.GetCredentialCancellationException) { null }
+    }
+}
+
+@Composable
+fun NewPasswordSheet(onDone: () -> Unit) {
+    var pw by remember { mutableStateOf("") }; var err by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
+    Sheet(onDone) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(t("setPassword"), color = Theme.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            PasswordField(t("newPassword"), pw) { pw = it }
+            err?.let { Text(it, color = Color(0xFFFF6B6B), fontSize = 13.sp) }
+            Capsule(t("setPassword"), modifier = Modifier.alpha(if (pw.length >= 6 && !busy) 1f else 0.4f)) { if (pw.length >= 6 && !busy) { busy = true; scope.launch { try { App.updatePassword(pw); onDone() } catch (x: Throwable) { err = App.authMessage(x) }; busy = false } } }
+        }
+    }
+}
+
+// ---------------- profile backdrop (Netflix-style key art)
+class Slide(val url: String, val logo: String?, val subtitle: String, var focalX: Float = 0.5f, var focalY: Float = 0.4f, var bmp: ImageBitmap? = null)
+
+object Backdrop {
+    private val file get() = File(Net.ctx.filesDir, "orbo-backdrop.json")
+    fun load(lang: String, wide: Boolean): List<Slide>? = runCatching {
+        val o = JSONObject(file.readText()); if (o.optString("lang") != lang || o.optBoolean("wide") != wide) return null
+        o.optJSONArray("slides").objs().map { Slide(it.optString("url"), it.str("logo"), it.optString("sub"), it.optDouble("fx", .5).toFloat(), it.optDouble("fy", .4).toFloat()) }.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+    fun save(lang: String, wide: Boolean, s: List<Slide>) { runCatching { file.writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()) }).toString()) } }
+
+    /** Faces first (platform FaceDetector), else the default (0.5, 0.4). */
+    fun focal(b: Bitmap): Pair<Float, Float> {
+        val s = 480f / maxOf(b.width, b.height, 1); val w = maxOf(2, (b.width * s).toInt() and 1.inv()); val h = maxOf(2, (b.height * s).toInt())
+        return runCatching {
+            val small = Bitmap.createScaledBitmap(b, w, h, true).copy(Bitmap.Config.RGB_565, false)
+            val faces = arrayOfNulls<android.media.FaceDetector.Face>(2)
+            val n = android.media.FaceDetector(w, h, 2).findFaces(small, faces)
+            if (n > 0) {
+                val pts = faces.filterNotNull().map { f -> val p = android.graphics.PointF(); f.getMidPoint(p); p }
+                (pts.map { it.x }.average().toFloat() / w) to (pts.map { it.y }.average().toFloat() / h)
+            } else 0.5f to 0.4f
+        }.getOrDefault(0.5f to 0.4f)
+    }
+
+    suspend fun loadBitmap(url: String, px: Int): Bitmap? = withContext(Dispatchers.IO) {
+        val r = Net.ctx.let { c -> imageLoader(c).execute(ImageRequest.Builder(c).data(url).size(px, px).allowHardware(false).build()) }
+        ((r as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+    }
+
+    suspend fun build(lang: String, wide: Boolean): List<Slide> = withContext(Dispatchers.IO) {
+        val trend = Tmdb.getObj("/trending/all/week", listOf("language=$lang"))?.optJSONArray("results").objs().filter { it.optString("media_type") in listOf("movie", "tv") }.take(12).shuffled().take(5)
+        trend.pmap { it ->
+            val kind = it.optString("media_type"); val id = it.optInt("id")
+            val im = Tmdb.getObj("/$kind/$id/images", listOf("include_image_language=$lang,en,null")) ?: return@pmap null
+            fun best(key: String): JSONObject? { val a = im.optJSONArray(key).objs(); return a.filter { x -> x.isNull("iso_639_1") }.maxByOrNull { x -> x.optDouble("vote_average") } ?: a.maxByOrNull { x -> x.optDouble("vote_average") } }
+            val art = best(if (wide) "backdrops" else "posters") ?: return@pmap null
+            val logos = im.optJSONArray("logos").objs()
+            val logo = (logos.firstOrNull { x -> x.optString("iso_639_1") == lang } ?: logos.firstOrNull { x -> x.optString("iso_639_1") == "en" } ?: logos.firstOrNull { x -> x.isNull("iso_639_1") })?.str("file_path")
+            val year = (it.str("release_date") ?: it.str("first_air_date") ?: "").take(4)
+            val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $year")
+            val bmp = loadBitmap(s.url, 780) ?: return@pmap null
+            val (fx, fy) = focal(bmp); s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap(); s
+        }.filterNotNull()
+    }
+}
+
+/** Fills its frame with the image, placing the subject at (centre, targetY), with an optional zoom around that anchor. */
+@Composable
+fun FocusCanvas(img: ImageBitmap, fx: Float, fy: Float, targetY: Float, zoom: Float, modifier: Modifier) {
+    Canvas(modifier.clipToBounds()) {
+        val iw = img.width.toFloat(); val ih = img.height.toFloat()
+        val sc = maxOf(size.width / iw, size.height / ih)
+        val sw = iw * sc; val sh = ih * sc
+        val x = minOf(0f, maxOf(size.width - sw, size.width / 2 - fx * sw)); val y = minOf(0f, maxOf(size.height - sh, size.height * targetY - fy * sh))
+        val ax = size.width / 2; val ay = size.height * targetY
+        withTransform({ scale(zoom, zoom, Offset(ax, ay)) }) {
+            drawImage(img, srcOffset = IntOffset.Zero, srcSize = IntSize(img.width, img.height), dstOffset = IntOffset(x.toInt(), y.toInt()), dstSize = IntSize(sw.toInt() + 1, sh.toInt() + 1), filterQuality = FilterQuality.Medium)
+        }
+    }
+}
+
+@Composable
+fun ProfileBackdrop(modifier: Modifier = Modifier) {
+    val cfg = LocalConfiguration.current; val wide = cfg.screenWidthDp > 700
+    var slides by remember { mutableStateOf<List<Slide>>(emptyList()) }
+    val lang = App.lastLang
+    LaunchedEffect(lang, wide) {
+        val saved = Backdrop.load(lang, wide)
+        if (saved != null) {
+            slides = withContext(Dispatchers.IO) { saved.pmap { s -> Backdrop.loadBitmap(s.url, 780)?.let { s.bmp = it.asImageBitmap(); s } }.filterNotNull() }
+        }
+        val fresh = Backdrop.build(lang, wide)
+        if (fresh.isNotEmpty()) { Backdrop.save(lang, wide, fresh); if (slides.isEmpty()) slides = fresh }
+    }
+    val period = 9f; val fade = 1.4f
+    var time by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(slides.size) { if (slides.isEmpty()) return@LaunchedEffect; val t0 = withFrameNanos { it }; while (true) { withFrameNanos { time = (it - t0) / 1e9f } } }
+    BoxWithConstraints(modifier.fillMaxSize().background(Color(0xFF0E0B24))) {
+        val ty = if (wide) 0.38f else 0.34f; val frameH = maxHeight * (if (wide) 0.78f else 0.82f)
+        if (slides.isNotEmpty()) {
+            val n = slides.size; val k = (time / period).toInt()
+            fun layer(j: Int, a: Float) {}
+            @Composable fun L(j: Int, alpha: Float) {
+                val s = slides[((j % n) + n) % n]; val local = time - j * period
+                val z = 1f + 0.16f * (local / (period + fade)).coerceIn(0f, 1f)
+                s.bmp?.let { FocusCanvas(it, s.focalX, s.focalY, ty, z, Modifier.fillMaxWidth().height(frameH).alpha(alpha)) }
+            }
+            if (k >= 1) L(k - 1, 1f)
+            L(k, if (k == 0) 1f else ((time - k * period) / fade).coerceIn(0f, 1f))
+            val logoIdx = ((time - fade) / period).toInt().coerceAtLeast(0)
+            val cur = slides[logoIdx % n]
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.78f to Color(0xFF0E0B24).copy(alpha = 0.85f), 0.9f to Color(0xFF0E0B24))))
+            Box(Modifier.fillMaxWidth().height(maxHeight * 0.18f).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
+            Crossfade(cur, animationSpec = tween(600), label = "logo") { s ->
+                Column(Modifier.fillMaxSize().padding(bottom = maxHeight * 0.30f), Arrangement.Bottom, Alignment.CenterHorizontally) {
+                    if (s.logo != null) OImage(s.logo, Modifier.size(260.dp, 84.dp), maxPx = 500, scale = ContentScale.Fit) else Text("", Modifier.height(84.dp))
+                    Text(s.subtitle, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+// ---------------- gate: login or profile picker
+@Composable
+fun GateScreen(onEdit: (Prof) -> Unit) {
+    val cfg = LocalConfiguration.current; val wide = cfg.screenWidthDp > 700
+    var editing by remember { mutableStateOf(false) }; var create by remember { mutableStateOf(false) }; var pinFor by remember { mutableStateOf<Prof?>(null) }
+    val scope = rememberCoroutineScope(); val focus = LocalFocusManager.current
+    if (App.email == null) {
+        Box(Modifier.fillMaxSize().tap { focus.clearFocus() }) {
+            PosterWall()
+            Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), Arrangement.Center, Alignment.CenterHorizontally) { LoginCard() }
+        }
+        return
+    }
+    Box(Modifier.fillMaxSize()) {
+        ProfileBackdrop()
+        val shape = RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp)
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF14172B).copy(alpha = 0.7f), Color.Black.copy(alpha = 0.78f))))
+            .navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 34.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(t("chooseProfile"), color = Theme.light, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            val tile = if (wide) 74.dp else minOf(90f, (cfg.screenWidthDp - 40 - 36) / 3f).dp - 10.dp
+            val items = buildList<@Composable () -> Unit> {
+                App.profiles.forEach { p ->
+                    add {
+                        Column(Modifier.width(tile).tap { if (editing) onEdit(p) else if (p.pin != null) pinFor = p else App.select(p.id) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box { MascotTile(p.avatar, tile)
+                                if (editing) Icon(Icons.Filled.Edit, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(18.dp))
+                                else if (p.pin != null) Icon(Icons.Filled.Lock, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(18.dp).background(Theme.bg, CircleShape).padding(3.dp)) }
+                            Text(p.name, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (App.profiles.size < App.maxProfiles) add {
+                    Column(Modifier.width(tile).tap { create = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(tile).clip(RoundedCornerShape(tile * 0.2f)).background(Color.White.copy(alpha = 0.12f)), Alignment.Center) { Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(tile * 0.4f)) }
+                        Text(t("addProfile"), color = Color.White, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+                add {
+                    Column(Modifier.width(tile).tap { editing = !editing }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(tile).clip(RoundedCornerShape(tile * 0.2f)).background(Color(0xFF3A3A66)), Alignment.Center) { Icon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, null, tint = Color.White, modifier = Modifier.size(tile * 0.4f)) }
+                        Text(if (editing) t("done") else t("edit"), color = Color.White, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+            }
+            if (wide) Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) { items.forEach { it() } }
+            else Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { items.chunked(3).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { r.forEach { it() } } } }
+            Text(t("signOut"), color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, modifier = Modifier.tap { scope.launch { App.signOut() } })
+        }
+    }
+    if (create) NewProfileSheet { create = false }
+    pinFor?.let { p -> PinGate(p, onDismiss = { pinFor = null }) { pinFor = null; App.select(p.id) } }
+}
+
+// ---------------- PIN
+@Composable
+fun PinPad(title: String, subtitle: String?, error: Boolean, onComplete: (String) -> Unit, onClose: (() -> Unit)? = null) {
+    var pin by remember { mutableStateOf("") }
+    val shake = remember { Animatable(0f) }
+    LaunchedEffect(error, pin.length) { if (error && pin.length == 4) { repeat(5) { shake.animateTo(10f, tween(80)); shake.animateTo(-10f, tween(80)) }; shake.snapTo(0f); delay(450); pin = "" } }
+    LaunchedEffect(pin) { if (pin.length == 4) { delay(120); onComplete(pin) } }
+    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        subtitle?.let { Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, textAlign = TextAlign.Center) }
+        Row(Modifier.graphicsLayer { translationX = shake.value * density }, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            repeat(4) { Box(Modifier.size(14.dp).clip(CircleShape).background(if (it < pin.length) Color.White else Color.White.copy(alpha = 0.2f))) }
+        }
+        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("", "0", "⌫")).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                row.forEach { k ->
+                    if (k.isEmpty()) Spacer(Modifier.size(72.dp))
+                    else Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).tap { Haptic.tap(); if (k == "⌫") pin = pin.dropLast(1) else if (pin.length < 4) pin += k }, Alignment.Center) { Text(k, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Medium) }
+                }
+            }
+        }
+        onClose?.let { Text(t("cancel"), color = Theme.light, modifier = Modifier.tap(onClick = it)) }
+    }
+}
+
+@Composable
+fun PinGate(p: Prof, onDismiss: () -> Unit, onOK: () -> Unit) {
+    var err by remember { mutableStateOf(false) }; var forgot by remember { mutableStateOf(false) }; var pw by remember { mutableStateOf("") }; var shown by remember { mutableStateOf<String?>(null) }; var bad by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Sheet(onDismiss, full = false) {
+        Column(Modifier.padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            MascotView(p.avatar, 64.dp)
+            if (!forgot) {
+                PinPad(p.name, t("enterPin"), err, { if (it == p.pin) onOK() else { err = true; scope.launch { delay(900); err = false } } })
+                Text(t("forgotPin"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { forgot = true })
+            } else Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (shown != null) Text(shown!!, color = Color.White, fontSize = 44.sp, letterSpacing = 8.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                else { PasswordField(t("password"), pw) { pw = it; bad = false }; if (bad) Text(t("errInvalid"), color = Color(0xFFFF6B6B), fontSize = 13.sp)
+                    Capsule(t("continue")) { scope.launch { val ok = withContext(Dispatchers.IO) { runCatching { Backend.signIn(App.email ?: "", pw) }.isSuccess }; if (ok) shown = p.pin else bad = true } } }
+            }
+        }
+    }
+}
+
+/** Set / change a PIN (new -> confirm). */
+@Composable
+fun PinFlowSheet(current: String?, onDismiss: () -> Unit, onSet: (String) -> Unit) {
+    var stage by remember { mutableStateOf(if (current != null) 0 else 1) }; var first by remember { mutableStateOf("") }; var err by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope(); var forgot by remember { mutableStateOf(false) }; var pw by remember { mutableStateOf("") }; var bad by remember { mutableStateOf(false) }
+    Sheet(onDismiss, full = false) {
+        Column(Modifier.padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (forgot) Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PasswordField(t("password"), pw) { pw = it; bad = false }; if (bad) Text(t("errInvalid"), color = Color(0xFFFF6B6B), fontSize = 13.sp)
+                Capsule(t("continue")) { scope.launch { val ok = withContext(Dispatchers.IO) { runCatching { Backend.signIn(App.email ?: "", pw) }.isSuccess }; if (ok) { forgot = false; stage = 1 } else bad = true } }
+            } else when (stage) {
+                0 -> { PinPad(t("changePin"), t("enterOldPin"), err, { if (it == current) stage = 1 else { err = true; scope.launch { delay(900); err = false } } }); Text(t("forgotPin"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { forgot = true }) }
+                1 -> PinPad(t("setPin"), t("enterNewPin"), false, { first = it; stage = 2 })
+                else -> PinPad(t("setPin"), t("confirmPin"), err, { if (it == first) { onSet(it); onDismiss() } else { err = true; scope.launch { delay(900); err = false; stage = 1 } } })
+            }
+        }
+    }
+}
+
+// ---------------- new profile
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NewProfileSheet(onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }; var lang by remember { mutableStateOf(Langs.deviceDefault()) }; var kid by remember { mutableStateOf(false) }; var age by remember { mutableIntStateOf(12) }
+    var avatar by remember { mutableIntStateOf(Mascot.picker(App.email).first()) }; var pickAvatar by remember { mutableStateOf(false) }; var pin by remember { mutableStateOf("") }
+    var subs by remember { mutableStateOf<List<String>>(emptyList()) }; var busy by remember { mutableStateOf(false) }; var pinFlow by remember { mutableStateOf(false) }
+    var langMenu by remember { mutableStateOf(false) }; var subMenu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    @Composable fun Card(title: String, c: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.07f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title.uppercase(), color = Theme.text.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold); c() }
+    Sheet(onDismiss) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(t("addProfile"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold); Text(t("cancel"), color = Theme.light, modifier = Modifier.tap(onClick = onDismiss)) }
+            Box(Modifier.tap { pickAvatar = true }) { MascotView(avatar, 104.dp); Icon(Icons.Filled.Edit, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).size(30.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(6.dp)) }
+            FieldBox(t("name"), name, { name = it }, center = true, size = 20)
+            Card(t("language")) { Box { Row(Modifier.tap { langMenu = true }, verticalAlignment = Alignment.CenterVertically) { Text(Langs.name(lang), color = Color.White, fontSize = 16.sp); Icon(Icons.Filled.ArrowDropDown, null, tint = Color.White) }
+                DropdownMenu(langMenu, { langMenu = false }) { Langs.all.forEach { l -> DropdownMenuItem({ Text(l.name) }, { lang = l.code; langMenu = false }) } } } }
+            Card(t("subLanguages")) {
+                subs.forEachIndexed { i, s -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(22.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Text("${i + 1}", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.width(10.dp)); Text(Langs.name(s), color = Color.White, modifier = Modifier.weight(1f)); Icon(Icons.Filled.Close, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(20.dp).tap { subs = subs - s }) } }
+                Box { Icon(Icons.Filled.Add, null, tint = Theme.light, modifier = Modifier.tap { subMenu = true })
+                    DropdownMenu(subMenu, { subMenu = false }) { Langs.all.filter { it.code !in subs }.forEach { l -> DropdownMenuItem({ Text(l.name) }, { subs = subs + l.code; subMenu = false }) } } }
+            }
+            Card(t("kidProfile")) { Row(verticalAlignment = Alignment.CenterVertically) { Text(t("kidProfile"), color = Color.White, modifier = Modifier.weight(1f)); Switch(kid, { kid = it }) }
+                if (kid) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(7, 12, 16).forEach { a -> Pill("$a+", age == a) { age = a } } } }
+            Card("PIN") { if (pin.isEmpty()) Text(t("setPin"), color = Theme.light, modifier = Modifier.tap { pinFlow = true }) else Row { Text(t("pinSet"), color = Color.White, modifier = Modifier.weight(1f)); Text(t("changePin"), color = Theme.light, modifier = Modifier.tap { pinFlow = true }) } }
+            Box(Modifier.fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = if (name.isBlank() || busy) 0.4f else 1f)).tap(name.isNotBlank() && !busy) {
+                busy = true; scope.launch { App.createProfile(name.trim(), lang, kid, age, avatar, pin.ifEmpty { null }, subs.ifEmpty { null }); onDismiss() } }.padding(14.dp), Alignment.Center) {
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp), Color.Black, strokeWidth = 2.dp) else Text(t("create"), color = Color.Black, fontWeight = FontWeight.Bold) }
+        }
+    }
+    if (pickAvatar) AvatarPicker(avatar, { pickAvatar = false }) { avatar = it; pickAvatar = false }
+    if (pinFlow) PinFlowSheet(null, { pinFlow = false }) { pin = it }
+}
+
+@Composable
+fun AvatarPicker(selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    Sheet(onDismiss, full = false) {
+        LazyVerticalGrid(GridCells.Fixed(4), Modifier.padding(20.dp).heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            gitems(Mascot.picker(App.email)) { i -> Box(Modifier.tap { onPick(i) }.then(if (i == selected) Modifier.border(3.dp, Color.White, RoundedCornerShape(16.dp)).padding(2.dp) else Modifier), Alignment.Center) { MascotTile(i, 74.dp) } }
+        }
+    }
+}
