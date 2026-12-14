@@ -14,7 +14,7 @@ export async function filterReleased<T extends Meta>(items: T[]): Promise<T[]> {
     if (y && y < nowY) return true; if (y && y > nowY) return false;
     if (!TMDB_KEY || !/^tt\d+$/.test(m.id.split(':')[0])) return true;
     try {
-      const f: any = await getJSON(`https://api.themoviedb.org/3/find/${m.id.split(':')[0]}?external_source=imdb_id${key}`, 24 * 3600_000, hdr);
+      const f: any = await getJSON(`https://api.themoviedb.org/3/find/${m.id.split(':')[0]}?external_source=imdb_id${key}`, 30 * 86400_000, hdr);
       const d = f?.movie_results?.[0]?.release_date ?? f?.tv_results?.[0]?.first_air_date ?? '';
       return !d || d <= today;
     } catch { return true; }
