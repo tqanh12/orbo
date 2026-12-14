@@ -530,7 +530,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     $('#kid', el)!.onclick = () => { edit((x) => { x.kid = !x.kid; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: x.kid ? x.kidMaxAge : null }) }).catch(() => {}); }); clearCache(); draw(); };
     el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); void clearRowCache(); draw(); }));
     if (sub === 'tracking') void bindTracking(el, draw);
-    ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { await changeLanguage((e.target as HTMLSelectElement).value); clearCache(); toast(t('done')); draw(); };
+    ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { const c = (e.target as HTMLSelectElement).value; await changeLanguage(c, () => { clearCache(); draw(); }); toast(t('done')); };
     $('#plrow', el)!.onclick = () => {
       const s = sheet(`<div class="pickl">${PLAYERS.map(([k, n]) => `<button class="item" data-pk="${k}"><span>${esc(n)}</span>${k === getPlayer() ? '<span class="v">✓</span>' : ''}</button>`).join('')}</div>`);
       s.querySelectorAll<HTMLElement>('[data-pk]').forEach((b) => b.onclick = () => { localStorage.setItem('orbo.player', b.dataset.pk!); (s as any).close(); draw(); });
