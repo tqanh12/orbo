@@ -522,7 +522,7 @@ struct ContinueCard: View {
                     }
                     .frame(width: 46, height: 46).background(Circle().fill(Color.black.opacity(0.45))).overlay(Circle().stroke(Color.white, lineWidth: 1.5))
                     .frame(maxHeight: .infinity)
-                    } }
+                    }
                 }
                 .frame(width: w, height: portrait ? w * 1.5 : w * 9 / 16).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
             }.buttonStyle(.plain)
