@@ -153,6 +153,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var hud by remember { mutableStateOf<Pair<String, Float>?>(null) }; var hudTick by remember { mutableIntStateOf(0) }
     var flash by remember { mutableStateOf<String?>(null) }; var flashTotal by remember { mutableIntStateOf(10) }; var flashTick by remember { mutableIntStateOf(0) }
     var seekDelta by remember { mutableStateOf<Int?>(null) }; var epSeason by remember { mutableIntStateOf(1) }
+    var loadingSources by remember { mutableStateOf(false) }
     val errors = remember { mutableStateListOf<String>() }
     val triedSources = remember { mutableSetOf<String>() }
 
@@ -233,6 +234,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             sources = StreamPicker.order(withContext(Dispatchers.IO) { collectStreams(l, req.meta.type, req.videoID, 6.0) }, StreamPrefs()) }
     }
     // IntroDB
+    LaunchedEffect(panel) { if (panel == "sources" && sources.none { it.playable } && !req.offline) { loadingSources = true
+        val pf = prof?.stream ?: StreamPrefs()
+        sources = StreamPicker.order(withContext(Dispatchers.IO) { collectStreams(App.addons.filter { pf.allowedAddons.isEmpty() || it.id in pf.allowedAddons }, cur.meta.type, videoID, 8.0) }, StreamPrefs()); loadingSources = false } }
     LaunchedEffect(videoID) {
         segments = emptyList(); val parts = videoID.split(":")
         if (parts.size == 3 && parts[0].startsWith("tt") && !req.offline) {
@@ -306,7 +310,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         val bottomPad = maxOf(if (showControls && !locked) 130.dp else 0.dp, 12.dp + with(dens) { (subPos * (minOf(screenW, screenH) / dens.density - 120f)).dp })
         val pText = if (!subsOn) null else if (primary?.url?.startsWith("embedded:") == true) embeddedText.ifEmpty { null } else pCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
         val sText = if (!subsOn || !bilingual) null else sCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = bottomPad).padding(horizontal = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().wrapContentHeight(Alignment.Bottom).padding(bottom = bottomPad).padding(horizontal = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
             pText?.let { StyledCue(it, subSize, false) }
             sText?.let { StyledCue(it, 16f, true) }
         }
@@ -417,7 +421,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                     if (menu) HoldMenu(episodes.map { it.season }.distinct().sorted().map { sn -> MenuItem(t("season") + " " + sn) { epSeason = sn } }, { menu = false }) }
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (panel) {
-                        "sources" -> sources.filter { it.playable }.take(60).forEach { s -> val l = s.info.label; PRow(s.addon + " · " + (l.ifEmpty { s.name }), s.detail, s.url == cur.url) { switchTo(s); panel = null; scheduleHide() } }
+                        "sources" -> { if (sources.none { it.playable }) Text(if (loadingSources) t("findingSources") else t("noStreams"), color = Color.White.copy(alpha = 0.6f)); sources.filter { it.playable }.take(60).forEach { s -> val l = s.info.label; PRow(s.addon + " · " + (l.ifEmpty { s.name }), s.detail, s.url == cur.url) { switchTo(s); panel = null; scheduleHide() } } }
                         "audio" -> { if (audio.isEmpty()) Text(t("none"), color = Color.White.copy(alpha = 0.6f)); audio.forEach { a -> PRow(a.title, null, a.selected) { selectAudio(a) } } }
                         else -> episodes.filter { it.season == epSeason }.sortedBy { it.episode }.forEach { v -> PRow("${v.episode}. ${v.title}", null, v.id == videoID) { panel = null; playEpisode(v) } }
                     }
@@ -452,10 +456,9 @@ private fun PRow(title: String, sub: String?, selected: Boolean, onClick: () -> 
 private fun StyledCue(text: String, size: Float, secondary: Boolean) {
     val color = if (secondary) Color(0xFFFFD60A) else Color.White
     val a = remember(text, secondary) { SubParser.styled(text, bold = false, italic = secondary, fill = true) }
-    Box(Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) {
-        Text(a, color = Color.Black, fontSize = size.sp, textAlign = TextAlign.Center, style = androidx.compose.ui.text.TextStyle(drawStyle = Stroke(width = 6f, join = androidx.compose.ui.graphics.StrokeJoin.Round)))
-        Text(a, color = color, fontSize = size.sp, textAlign = TextAlign.Center)
-    }
+    Text(a, color = color, fontSize = size.sp, textAlign = TextAlign.Center, lineHeight = (size * 1.25f).sp,
+        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, Offset(0f, 0f), 7f)),
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
 }
 
 @Composable
