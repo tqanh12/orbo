@@ -389,9 +389,29 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
   const sub = params[0] ?? '';
   if (!['account', 'profile', 'content', 'appearance', 'playback', 'tracking', 'notifications', 'advanced', 'about', 'catalogs', 'searchsrc'].includes(sub)) {
-    const rows: [string, string, string, string][] = [['account', I.user, t('account'), sb.email() || t('accountSub')], ['profile', I.user, t('profile'), t('profileSub')], ['content', I.lib, t('contentDiscovery'), t('contentSub')], ['appearance', I.star, tr('Giao diện', 'Appearance'), tr('Cỡ poster, kiểu thẻ, điểm đánh giá', 'Poster size, card style, ratings')], ['playback', I.play, t('playback'), t('playbackSub')], ['tracking', I.eye, tr('Theo dõi và đồng bộ', 'Tracking and sync'), t('trackingSub')], ['notifications', I.bell, t('notifications'), t('notificationsSub')], ['advanced', I.search, tr('Tải xuống và bộ nhớ', 'Downloads and storage'), tr('Xoá bộ nhớ đệm, đặt lại trang chủ', 'Clear cache, reset home')], ['about', I.gear, t('about'), 'Orbo web']];
+    const ic = (d: string, fill = false) => `<svg viewBox="0 0 24 24" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
+    const IC = {
+      person: ic('<circle cx="12" cy="8" r="4" fill="currentColor" stroke="none"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor" stroke="none"/>'),
+      card: ic('<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="10" r="2.6"/><path d="M7 18c.8-2.4 2.6-3.6 5-3.6s4.2 1.2 5 3.6"/>'),
+      two: ic('<circle cx="9" cy="8.5" r="3.3" fill="currentColor" stroke="none"/><circle cx="17" cy="9.5" r="2.6" fill="currentColor" stroke="none"/><path d="M2.5 20c0-3.6 2.8-6 6.5-6s6.5 2.4 6.5 6zM16 14.4c3 0 5.5 1.8 5.5 5.2H17.5" fill="currentColor" stroke="none"/>'),
+      safari: ic('<circle cx="12" cy="12" r="9.5"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z" fill="currentColor"/>'),
+      palette: ic('<path d="M12 3a9 9 0 1 0 0 18c1.3 0 1.8-.9 1.4-1.9-.4-1 .2-2.1 1.4-2.1H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.8" cy="11.5" r="1.1" fill="currentColor"/><circle cx="10.5" cy="7.6" r="1.1" fill="currentColor"/><circle cx="15.2" cy="7.8" r="1.1" fill="currentColor"/>'),
+      play: ic('<path d="M7 4l13 8-13 8z"/>', true),
+      sync: ic('<path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 13a8 8 0 0 0 14 4.5l2-2.5M4 4v5h5M20 20v-5h-5"/>'),
+      bell: ic('<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0" fill="currentColor"/>'),
+      down: ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 7v8m-3.5-3.2L12 15.3l3.5-3.5"/>'),
+      info: ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2"/>'),
+    };
+    type Row = [string, string, string, string];
+    const groups: Row[][] = [
+      [['account', IC.person, t('account'), sb.email() || t('accountSub')], ['profile', IC.card, t('profile'), t('profileSub')], ['switch', IC.two, t('switchProfile'), p.name]],
+      [['content', IC.safari, t('contentDiscovery'), tr('Addon, nguồn ngoài, danh mục, tìm kiếm, bộ lọc', 'Addons, external sources, catalogs, search, filters')], ['appearance', IC.palette, tr('Giao diện', 'Appearance'), tr('Cỡ poster, kiểu thẻ, điểm đánh giá', 'Poster size, card style, ratings')], ['playback', IC.play, t('playback'), t('playbackSub')]],
+      [['tracking', IC.sync, tr('Theo dõi và đồng bộ', 'Tracking and sync'), t('trackingSub')], ['notifications', IC.bell, t('notifications'), t('notificationsSub')]],
+      [['advanced', IC.down, tr('Tải xuống và bộ nhớ', 'Downloads and storage'), tr('Xoá bộ nhớ đệm, đặt lại trang chủ', 'Clear cache, reset home')], ['about', IC.info, t('about'), '']],
+    ];
     el.innerHTML = `<div class="page"><div class="sethead"><img src="${avatarUrl(p.avatar)}" alt=""><div><b>${esc(p.name)}</b><small>${esc(LANGS.find((l) => l.code === p.language)?.name ?? '')}${p.kid ? ' · ' + esc(t('kidProfile')) : ''}</small></div></div>
-      <div class="list">${rows.map(([k, ic, n, d]) => `<a class="item hubrow" href="#/settings/${k}"><span class="hubic">${ic}</span><span style="flex:1">${esc(n)}<small>${esc(d)}</small></span><span class="v">›</span></a>`).join('')}</div></div>`;
+      ${groups.map((g) => `<div class="sgroup">${g.map(([k, i, n, d]) => `<a class="srow" href="#/settings/${k}" data-k="${k}"><span class="sic">${i}</span><span class="stx"><span class="stt">${esc(n)}</span>${d ? `<span class="sst">${esc(d)}</span>` : ''}</span><svg class="chev" viewBox="0 0 8 14" width="8" height="14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`).join('')}</div>`).join('')}</div>`;
+    el.querySelector<HTMLElement>('[data-k="switch"]')!.onclick = (e) => { e.preventDefault(); sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
     return;
   }
   const draw = () => {
@@ -496,19 +516,37 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
 
 export function addonsView(el: HTMLElement) {
   const p = state.current!;
+  const cfg = (a: A.Addon) => a.base.startsWith(CINESENSE) ? (p.cinesenseToken ? `${CINESENSE}/${p.cinesenseToken}/configure?lang=${p.language}` : '') : `${a.base}/configure`;
+  const gear = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  const trash = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
   const draw = () => {
-    el.innerHTML = `<div class="page"><h3 class="sec">${esc(t('addons2'))}</h3><div class="list">
-      ${p.addons.map((a, i) => `<div class="item"><span>${esc(a.name)}<small>${esc((a.provides ?? []).join(', '))}${a.base.startsWith(CINESENSE) ? ' · Cinesense' : ''}</small></span>
-        <span class="acts">${i > 0 ? `<button data-u="${i}" class="v">▲</button>` : ''}${i < p.addons.length - 1 ? `<button data-dn="${i}" class="v">▼</button>` : ''}<button data-t="${i}">${sw(a.disabled !== true)}</button>${a.builtin ? '' : `<button data-r="${i}" class="v">${esc(t('remove'))}</button>`}</span></div>`).join('')}</div>
-      <h3 class="sec">${esc(t('addAddon'))}</h3><div class="list"><div class="item"><input class="field" id="u" placeholder="https://…/manifest.json" style="flex:1"><button class="btn small" id="add">${esc(t('add'))}</button></div></div></div>`;
+    el.innerHTML = `<div class="page"><div class="sgroup addadd"><input class="field" id="u" placeholder="${esc(t('addAddon'))}" autocapitalize="none" autocorrect="off" spellcheck="false"><button class="btn small" id="add">${esc(t('add'))}</button></div><p class="aerr" id="aerr"></p>
+      <div class="sgroup" id="alist">${p.addons.map((a, i) => { const url = cfg(a); return `<div class="arow" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span>${a.logo ? `<img class="alogo" src="${esc(a.logo)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="alogo aph">${esc(a.name.slice(0, 1))}</span>`}
+        <span class="atx"><b>${esc(a.name)}</b><span class="ad">${esc(a.about || (a.provides ?? []).join(', '))}</span>${a.about ? `<span class="ap">${esc((a.provides ?? []).join(' · '))}</span>` : ''}</span>
+        <span class="aact"><button data-t="${i}" aria-label="toggle">${sw(a.disabled !== true)}</button><span class="aic">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener" aria-label="configure">${gear}</a>` : ''}${a.builtin ? '' : `<button data-r="${i}" aria-label="delete" class="adel">${trash}</button>`}</span></span></div>`; }).join('')}</div>
+      <p class="sfoot">${esc(t('addonOrderNote'))}</p></div>`;
     el.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => (b.onclick = () => { edit((x) => { const a = x.addons[+b.dataset.t!]; a.disabled = a.disabled === true ? null : true; }); draw(); }));
-    const move = (i: number, d: number) => { edit((x) => { const [a] = x.addons.splice(i, 1); x.addons.splice(i + d, 0, a); }); draw(); };
-    el.querySelectorAll<HTMLElement>('[data-u]').forEach((b) => (b.onclick = () => move(+b.dataset.u!, -1)));
-    el.querySelectorAll<HTMLElement>('[data-dn]').forEach((b) => (b.onclick = () => move(+b.dataset.dn!, 1)));
     el.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { edit((x) => x.addons.splice(+b.dataset.r!, 1)); draw(); }));
+    // drag to reorder with the ≡ handle (rows move live in the DOM, the new order is saved on release)
+    const list = $('#alist', el)!;
+    el.querySelectorAll<HTMLElement>('.ahandle').forEach((h) => {
+      h.onpointerdown = (e) => {
+        e.preventDefault(); const row = h.closest('.arow') as HTMLElement; h.setPointerCapture(e.pointerId); row.classList.add('drag');
+        const mv = (ev: PointerEvent) => {
+          const rows = [...list.querySelectorAll<HTMLElement>('.arow')];
+          for (const r of rows) { if (r === row) continue; const b = r.getBoundingClientRect(); if (ev.clientY > b.top && ev.clientY < b.bottom) { const after = rows.indexOf(r) > rows.indexOf(row); list.insertBefore(row, after ? r.nextSibling : r); break; } }
+        };
+        const up = () => {
+          h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); row.classList.remove('drag');
+          const order = [...list.querySelectorAll<HTMLElement>('.arow')].map((r) => +r.dataset.i!);
+          if (order.some((v, k) => v !== k)) { edit((x) => { x.addons = order.map((k) => x.addons[k]); }); draw(); }
+        };
+        h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+      };
+    });
     $('#add', el)!.onclick = async () => {
       const u = ($('#u', el) as HTMLInputElement).value; if (!u.trim()) return;
-      try { const a = await A.loadAddon(u); if (p.addons.some((x) => x.id === a.id)) throw new Error('dup'); edit((x) => x.addons.push(a)); toast(t('addonAdded')); draw(); } catch { toast(t('addonFail')); }
+      try { const a = await A.loadAddon(u); edit((x) => { x.addons = x.addons.filter((y) => y.base !== a.base); x.addons.push(a); }); toast(t('addonAdded')); draw(); } catch (e) { $('#aerr', el)!.textContent = t('addonFail'); }
     };
   };
   draw();
@@ -706,13 +744,39 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
 export function posterMenu(card: HTMLElement, refresh: () => void) {
   const m = { id: card.dataset.id!, type: card.dataset.type!, name: card.dataset.name ?? '', poster: card.dataset.poster || undefined };
   const inL = inList(state.current?.watchlist, m.id), watched = isWatched(m.id);
-  const s = sheet(`<h3>${esc(m.name)}</h3>
-    <button class="item" data-a="list" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px"><span>${esc(inL ? t('removeFromList') : t('addToList'))}</span></button>
-    ${m.type === 'movie' && !watched ? `<button class="item" data-a="seen" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px"><span>${esc(t('markWatched'))}</span></button>` : ''}
-    <button class="item danger" data-a="hide" style="border-radius:12px;background:rgba(255,255,255,.06)"><span>${esc(t('hideTitle'))}</span></button>`);
+  const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const rows: [string, string, string, string][] = [
+    ['list', inL ? ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8"/>') : ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8M12 8v8"/>'), inL ? t('removeFromList') : t('addToList'), ''],
+    ...(!watched ? [['seen', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), t('markWatched'), ''] as [string, string, string, string]] : []),
+    ['hide', ic('<path d="M3 12s3.6-6.5 9-6.5S21 12 21 12s-3.6 6.5-9 6.5S3 12 3 12zM4 4l16 16"/>'), t('hideTitle'), 'danger'],
+  ];
+  const s = sheet(`<div class="cmhead"><h3>${esc(m.name)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l, c]) => `<button class="item cmrow ${c}" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
+  s.classList.add('cmscrim');
+  s.querySelector<HTMLElement>('.cmx')!.onclick = () => (s as any).close();
   s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
     const a = b.dataset.a;
     if (a === 'list') toggleList('watchlist', m as any); else if (a === 'seen') recordWatch(m as any, m.id, true); else hideTitle(m);
     (s as any).close(); haptic(); if (a === 'hide') { void clearRowCache().then(refresh); }
+  }));
+}
+
+/** Continue-watching "…" menu, same rows as the app (no Download on web). */
+export function contMenu(cw: HTMLElement, refresh: () => void) {
+  const a = cw.querySelector<HTMLElement>('.card-p[data-id]'); if (!a) return;
+  const m = { id: a.dataset.id!, type: a.dataset.type!, name: a.dataset.name ?? '', poster: a.dataset.poster || undefined };
+  const h = (state.current?.history ?? []).find((x) => x.imdb === m.id && !x.completed);
+  const se = h && h.videoID.includes(':') ? h.videoID.split(':').slice(1) : [];
+  const title = se.length >= 2 ? `${m.name} S${se[0]}E${se[1]}` : m.name;
+  const info = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg>';
+  const xc = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6" stroke-linecap="round"/></svg>';
+  const rows: [string, string, string][] = [['d', info, t('details')], ['1', I.thumbDown, t('dislike')], ['2', I.thumbUp, t('like')], ['3', I.heart, t('love')], ['x', xc, t('removeRow')]];
+  const s = sheet(`<div class="cmhead"><h3>${esc(title)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, ic, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${ic}</span><span>${esc(l)}</span></button>`).join('')}`);
+  s.classList.add('cmscrim');
+  s.querySelector<HTMLElement>('.cmx')!.onclick = () => (s as any).close();
+  s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.a!; (s as any).close(); haptic();
+    if (k === 'd') location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
+    else if (k === 'x') { edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
+    else { rate(m as any, Number(k)); refresh(); }
   }));
 }
