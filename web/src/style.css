@@ -360,4 +360,51 @@ select, select option { background:#1c1c1e; }
 /* Continue watching: <a> inside a block parent ignored aspect-ratio (inline) -> poster stretched; same size as other rows */
 .cw .card-p { display:block; }
 /* ORBO wordmark: own top layer above the frosted ::before, solid colour, no opacity/filter/shadow */
-.bar .brand { position:relative; z-index:2; color:#fff; font-weight:300; opacity:1; filter:none; text-shadow:none; transform:translateZ(0); -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
+.bar .brand { position:relative; z-index:2; color:#fff; font-weight:300; opacity:1; filter:none; text-shadow:none; -webkit-font-smoothing:antialiased; }
+/* intro letters: iOS system font at ultraLight (SwiftUI .ultraLight = 100), no synthesised weight */
+#intro .lt { font-family:-apple-system,'SF Pro Display',system-ui,'Helvetica Neue',Arial,sans-serif; font-weight:100; font-synthesis:none; -webkit-font-smoothing:antialiased; }
+
+/* continue-watching options sheet: app layout (title + round X, icon rows), neutral gray */
+.cmscrim .sheet { background:#14172a; border:0; border-radius:28px 28px 0 0; padding:14px 8px calc(var(--safe-b) + 28px); width:min(640px,100%); }
+.cmhead { display:flex; align-items:center; justify-content:space-between; padding:6px 14px 10px; } .cmhead h3 { margin:0; font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cmx { width:32px; height:32px; border-radius:50%; background:rgba(255,255,255,.15); color:#fff; border:0; display:flex; align-items:center; justify-content:center; flex:none; }
+.cmrow { justify-content:flex-start; display:flex; align-items:center; gap:18px; width:100%; background:none; border:0; padding:15px 14px; font-size:17px; color:#fff; text-align:left; }
+.cmic { width:26px; height:26px; display:flex; align-items:center; justify-content:center; } .cmic svg { width:24px; height:24px; }
+
+/* Settings hub like the app: inset grouped list, 34pt circle icons, title 17 / caption 12 at .55, hairline separators inset past the icon */
+.sgroup { background:#1c1c1e; border-radius:12px; margin:0 16px 30px; overflow:hidden; }
+.srow { display:flex; align-items:center; gap:14px; padding:11px 16px; min-height:44px; color:var(--text); text-decoration:none; position:relative; -webkit-tap-highlight-color:transparent; }
+.srow:active { background:rgba(255,255,255,.08); }
+.srow + .srow::before { content:''; position:absolute; top:0; left:64px; right:0; height:.5px; background:rgba(255,255,255,.16); }
+.sic { width:34px; height:34px; border-radius:50%; background:rgba(16,22,90,.7); color:var(--light); display:flex; align-items:center; justify-content:center; flex:none; } .sic svg { width:17px; height:17px; }
+.stx { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; } .stt { font-size:17px; line-height:1.25; } .sst { font-size:12px; line-height:1.3; color:rgba(223,230,255,.55); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chev { color:rgba(255,255,255,.3); flex:none; }
+/* floating tab bar: nearly full width like the iOS 26 tab bar */
+.tabs { left:16px; right:16px; transform:none; width:auto; justify-content:space-around; padding:6px; gap:0; max-width:640px; margin:0 auto; }
+.tab { flex:1; width:auto; }
+
+/* Addons page like the app: add field on top, rows = logo + name/desc/provides + toggle with gear/trash, ≡ drag handle */
+.addadd { display:flex; align-items:center; gap:10px; padding:10px 12px; }
+.addadd .field { flex:1; min-width:0; height:40px; border-radius:10px; background:rgba(255,255,255,.08); border:0; padding:0 12px; color:var(--text); font-size:16px; }
+.aerr { color:#ff6b6b; font-size:12px; margin:-18px 20px 18px; } .aerr:empty { display:none; }
+.arow { display:flex; align-items:flex-start; gap:12px; padding:12px 14px 12px 6px; position:relative; background:#1c1c1e; }
+.arow + .arow::before { content:''; position:absolute; top:0; left:56px; right:0; height:.5px; background:rgba(255,255,255,.16); }
+.arow.drag { background:#2a2a2e; z-index:2; box-shadow:0 6px 18px rgba(0,0,0,.5); }
+.ahandle { width:28px; align-self:center; text-align:center; color:rgba(255,255,255,.35); font-size:22px; touch-action:none; cursor:grab; user-select:none; }
+.alogo { width:40px; height:40px; border-radius:9px; object-fit:cover; flex:none; background:rgba(16,22,90,.7); } .aph { display:flex; align-items:center; justify-content:center; color:var(--light); font-weight:600; }
+.atx { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; } .atx b { font-size:17px; font-weight:600; line-height:1.25; }
+.ad { font-size:12px; line-height:1.35; color:rgba(223,230,255,.7); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; } .ap { font-size:10px; color:rgba(223,230,255,.4); }
+.aact { display:flex; flex-direction:column; align-items:center; gap:12px; flex:none; } .aact button, .aact a { background:none; border:0; padding:0; color:var(--light); display:flex; } .aic { display:flex; gap:14px; align-items:center; } .adel { color:#ff6b6b !important; }
+.sfoot { font-size:12px; color:rgba(223,230,255,.5); margin:-18px 20px 24px; line-height:1.4; }
+
+/* header glass is a separate fixed layer BELOW the bar (not a pseudo-element inside it), so the wordmark is never rasterised together with a backdrop-filter */
+.bar::before { display:none !important; }
+.barglass { position:fixed; top:0; left:0; right:0; height:var(--bh,96px); z-index:29; pointer-events:none; opacity:var(--bo,0); background:rgba(40,40,44,.55); -webkit-backdrop-filter:blur(24px) saturate(1.8); backdrop-filter:blur(24px) saturate(1.8); transition:transform .28s, height .28s; }
+
+.cmrow.danger { color:#ff8a8a; } .cmrow { border-bottom:0 !important; } .cmrow + .cmrow { position:relative; } .cmrow + .cmrow::before { content:''; position:absolute; top:0; left:58px; right:14px; height:.5px; background:rgba(255,255,255,.14); }
+/* settings rows with ▲▼ / toggle: always one line, label shrinks with ellipsis (no wrapped action rows) */
+.item:has(.acts) { flex-wrap:nowrap; }
+.item:has(.acts) > span:first-child { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.item:has(.acts) > span:first-child small { white-space:normal; }
+.item .acts { gap:12px; flex-wrap:nowrap; flex:none; } .item .acts .v { padding:4px 2px; }
+.note { padding:0 20px; }
