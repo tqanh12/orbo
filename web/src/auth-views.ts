@@ -58,13 +58,17 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
 
 /** Login background: columns of small posters drifting slowly. */
 export function posterWall(): { el: HTMLElement; stop: () => void } {
+  // Same wall as the iOS app (PosterWall.swift): 4/6 tilted columns (-8deg, x1.15, blur 3), 14px gaps, radius 14, columns drift in opposite directions (80s / 95s)
   const el = document.createElement('div'); el.className = 'show wall';
   void (async () => {
     const [mv, sr]: any[] = await Promise.all([getJSON(`${CINEMETA}/catalog/movie/top.json`, 6 * 3600_000), getJSON(`${CINEMETA}/catalog/series/top.json`, 6 * 3600_000)]);
-    const ps = [...((mv?.metas ?? []) as any[]), ...((sr?.metas ?? []) as any[])].filter((m) => m.poster).map((m) => String(m.poster));
+    let ps = [...((mv?.metas ?? []) as any[]), ...((sr?.metas ?? []) as any[])].filter((m) => m.poster).map((m) => String(m.poster).replace(/\/poster\/(small|large)\//, '/poster/medium/'));
     if (!ps.length) return;
-    const cols = innerWidth > 900 ? 7 : 4;
-    el.innerHTML = Array.from({ length: cols }, (_, c) => { const mine = ps.filter((_, k) => k % cols === c); const strip = [...mine, ...mine].map((u) => `<img loading="lazy" decoding="async" src="${esc(u.replace(/\/poster\/(medium|large)\//, '/poster/small/'))}" alt="">`).join(''); return `<div class="wcol" style="animation-duration:${70 + (c % 3) * 25}s;animation-direction:${c % 2 ? 'reverse' : 'normal'}">${strip}</div>`; }).join('');
+    ps = ps.sort(() => Math.random() - 0.5);
+    const cols = innerWidth < 640 ? 4 : 6, perCol = 8;
+    const colHtml = (c: number) => { const imgs = Array.from({ length: perCol }, (_, i) => `<img decoding="async" src="${esc(ps[(c * 3 + i) % ps.length])}" alt="">`).join(''); return `<div class="wcol ${c % 2 ? 'ev' : ''}">${imgs}${imgs}</div>`; };
+    el.innerHTML = `<div class="wtilt">${Array.from({ length: cols }, (_, c) => colHtml(c)).join('')}</div>`;
+    requestAnimationFrame(() => el.classList.add('on'));
   })();
   return { el, stop: () => {} };
 }
@@ -82,21 +86,18 @@ export function loginView(root: HTMLElement, done: () => void) {
   const draw = () => {
     wrap.innerHTML = `<form class="card" autocomplete="on">
       <h1>ORBO</h1>
-      <button type="button" class="gbtn" id="g"><img src="/googleG.png" alt="">${esc(t('continueGoogle'))}</button>
-      <div class="sep">·</div>
       <input class="field" type="email" name="email" autocomplete="email" placeholder="${esc(t('email'))}" required>
       <div class="pw"><input class="field" type="password" name="password" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" placeholder="${esc(t('password'))}" required minlength="6"><button type="button" id="eye" aria-label="show"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       <div class="err" id="err"></div>
       <button class="btn" id="go">${esc(mode === 'in' ? t('signIn') : t('signUp'))}</button>
-      <button type="button" class="link" id="sw">${esc(mode === 'in' ? t('signUp') : t('haveAccount'))}</button>
+      <button type="button" class="gbtn dark" id="g"><img src="/googleG.png" alt="">${esc(t('continueGoogle'))}</button>
       ${mode === 'in' ? `<button type="button" class="link" id="fp">${esc(t('forgotPassword'))}</button>` : ''}
-      <select class="field" id="lg" style="align-self:center">${LANGS.map((l) => `<option value="${l.code}" ${l.code === (document.documentElement.lang || 'en') ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
+      <button type="button" class="link" id="sw">${esc(mode === 'in' ? t('noAccount') : t('haveAccount'))}</button>
     </form>`;
     const f = $('form', wrap) as HTMLFormElement, err = $('#err', wrap)!;
     $('#g', wrap)!.onclick = () => sb.googleSignIn();
     $('#eye', wrap)!.onclick = () => { const i = f.elements.namedItem('password') as HTMLInputElement; i.type = i.type === 'password' ? 'text' : 'password'; };
     $('#sw', wrap)!.onclick = () => { mode = mode === 'in' ? 'up' : 'in'; draw(); };
-    ($('#lg', wrap) as HTMLSelectElement).onchange = async (e) => { await setLang((e.target as HTMLSelectElement).value); draw(); };
     const fp = $('#fp', wrap); if (fp) fp.onclick = async () => { const em = (f.elements.namedItem('email') as HTMLInputElement).value; if (!em) return; try { await sb.resetPassword(em); err.textContent = t('resetSent'); } catch (e) { err.textContent = errText(e); } };
     f.onsubmit = async (ev) => {
       ev.preventDefault(); err.textContent = '';
