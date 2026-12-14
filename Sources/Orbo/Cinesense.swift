@@ -59,7 +59,7 @@ enum Cinesense {
         return code == 200
     }
 
-    static func postHistory(token: String, appKey: String, events: [HistItem]) async throws {
+    static func postHistory(token: String, appKey: String, events: [HistItem], sync: Bool? = nil) async throws {
         let batch = events.prefix(500).map { e -> [String: Any] in
             var o: [String: Any] = ["imdb": e.imdb, "type": e.type, "watchedAt": Int(e.watchedAt), "progress": e.progress, "completed": e.completed]
             if let f = e.favorite { o["favorite"] = f }
@@ -70,8 +70,40 @@ enum Cinesense {
             }
             return o
         }
-        let (code, d) = try await Net.post("\(base)/api/\(token)/history", json: ["events": Array(batch), "sync": events.contains { $0.completed || $0.favorite != nil || $0.rating != nil }], headers: ["Authorization": "Bearer \(appKey)"])
+        let (code, d) = try await Net.post("\(base)/api/\(token)/history", json: ["events": Array(batch), "sync": sync ?? events.contains { $0.completed || $0.favorite != nil || $0.rating != nil }], headers: ["Authorization": "Bearer \(appKey)"])
         guard code == 200 else { throw CinesenseError(message: message(d, code)) }
+    }
+
+    // MARK: tracker links done by Orbo itself (Trakt / Simkl tokens are used once for an import, never stored on the server)
+    static func trackingKeys(token: String, appKey: String) async -> (trakt: String?, simkl: String?)? {
+        guard let d = try? await Net.data("\(base)/api/\(token)/tracking-keys", headers: ["Authorization": "Bearer \(appKey)"], fresh: true),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
+        return (o["traktClientId"] as? String, o["simklClientId"] as? String)
+    }
+
+    /// POST /api/:token/import/<trakt|simkl>/token: Cinesense reads the history once and forgets the token.
+    static func importToken(service: String, token: String, appKey: String, accessToken: String, clientId: String) async throws -> Int {
+        let (code, d) = try await Net.post("\(base)/api/\(token)/import/\(service)/token", json: ["accessToken": accessToken, "clientId": clientId, "sync": true],
+                                           headers: ["Authorization": "Bearer \(appKey)"], timeout: 120)
+        guard code == 200 else { throw CinesenseError(message: message(d, code)) }
+        return ((try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["count"] as? Int) ?? 0
+    }
+
+    struct Seed: Codable, Hashable, Identifiable { var id: String; var type: String; var name: String }
+
+    static func seeds(token: String, appKey: String) async -> [Seed]? {
+        guard let d = try? await Net.data("\(base)/api/\(token)/seeds", headers: ["Authorization": "Bearer \(appKey)"], fresh: true),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let a = o["items"] as? [[String: Any]] else { return nil }
+        return a.compactMap { x in
+            guard let id = x["id"] as? String, let t = x["type"] as? String else { return nil }
+            return Seed(id: id, type: t, name: x["name"] as? String ?? "")
+        }
+    }
+
+    static func putSeeds(token: String, appKey: String, items: [Seed]) async -> Bool {
+        let arr = items.map { ["id": $0.id, "type": $0.type, "name": $0.name] }
+        guard let (code, _) = try? await Net.post("\(base)/api/\(token)/seeds", json: ["items": arr], headers: ["Authorization": "Bearer \(appKey)"], method: "PUT") else { return false }
+        return code == 200
     }
 
     struct LinkInfo { var connected = false; var username: String?; var needsReauth = false; var lastError: String? }
