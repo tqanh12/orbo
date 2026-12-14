@@ -1,0 +1,192 @@
+package app.orbo.android
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+const val CINESENSE = "https://cinesense-eta.vercel.app"
+const val CINEMETA = "https://v3-cinemeta.strem.io"
+
+data class Video(val id: String, val season: Int, val episode: Int, val title: String, val released: String? = null, val thumbnail: String? = null, val overview: String? = null)
+
+data class Meta(
+    val id: String, val type: String, val name: String, val poster: String? = null, val background: String? = null, val logo: String? = null,
+    val description: String? = null, val releaseInfo: String? = null, val imdbRating: String? = null, val runtime: String? = null, val year: String? = null,
+    val originalName: String? = null, val genres: List<String>? = null, val cast: List<String>? = null, val videos: List<Video>? = null, val fromCinesense: Boolean = false,
+) {
+    val imdbID get() = id.substringBefore(":")
+    val isSeries get() = type == "series"
+    val yearText get() = year ?: releaseInfo
+
+    fun merged(o: Meta): Meta {
+        var m = this
+        fun empty(s: String?) = s.isNullOrEmpty()
+        if (o.fromCinesense) {
+            if (!empty(o.logo)) m = m.copy(logo = o.logo)
+            if (!empty(o.description)) m = m.copy(description = o.description)
+            if (!o.genres.isNullOrEmpty()) m = m.copy(genres = o.genres)
+            if (o.name.isNotEmpty()) m = m.copy(name = o.name)
+            m = m.copy(fromCinesense = true)
+        }
+        if (empty(m.poster)) m = m.copy(poster = o.poster)
+        if (empty(m.background)) m = m.copy(background = o.background)
+        if (empty(m.logo)) m = m.copy(logo = o.logo)
+        if (empty(m.description)) m = m.copy(description = o.description)
+        m = m.copy(releaseInfo = m.releaseInfo ?: o.releaseInfo, imdbRating = m.imdbRating ?: o.imdbRating, runtime = m.runtime ?: o.runtime, year = m.year ?: o.year,
+            genres = m.genres ?: o.genres, cast = m.cast ?: o.cast, originalName = m.originalName ?: o.originalName)
+        val ov = o.videos
+        if (!ov.isNullOrEmpty()) {
+            val seen = (m.videos ?: emptyList()).map { it.id }.toMutableSet()
+            val all = (m.videos ?: emptyList()).toMutableList()
+            for (v in ov) if (seen.add(v.id)) all.add(v)
+            m = m.copy(videos = all)
+        }
+        return m
+    }
+
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("type", type).put("name", name).put("poster", poster ?: JSONObject.NULL).put("background", background ?: JSONObject.NULL)
+        .put("logo", logo ?: JSONObject.NULL).put("description", description ?: JSONObject.NULL).put("releaseInfo", releaseInfo ?: JSONObject.NULL).put("imdbRating", imdbRating ?: JSONObject.NULL)
+        .put("runtime", runtime ?: JSONObject.NULL).put("year", year ?: JSONObject.NULL).put("originalName", originalName ?: JSONObject.NULL)
+        .put("genres", genres?.toJson() ?: JSONObject.NULL).put("cast", cast?.toJson() ?: JSONObject.NULL)
+        .put("videos", videos?.toJsonArr { JSONObject().put("id", it.id).put("season", it.season).put("episode", it.episode).put("title", it.title).put("released", it.released ?: JSONObject.NULL).put("thumbnail", it.thumbnail ?: JSONObject.NULL).put("overview", it.overview ?: JSONObject.NULL) } ?: JSONObject.NULL)
+        .put("fromCinesense", fromCinesense)
+
+    companion object {
+        fun parse(o: JSONObject, cine: Boolean = false): Meta? {
+            val id = o.str("id") ?: return null
+            val vids = o.optJSONArray("videos")?.objs()?.mapNotNull { v ->
+                val vid = v.str("id") ?: return@mapNotNull null
+                val s = v.optInt("season", -1); val e = v.optInt("episode", v.optInt("number", -1))
+                if (s < 0 || e < 0) null else Video(vid, s, e, v.str("title") ?: v.str("name") ?: "", v.str("released"), v.str("thumbnail"), v.str("overview") ?: v.str("description"))
+            }
+            return Meta(id, o.str("type") ?: "movie", o.str("name") ?: "", o.str("poster")?.replace("http://", "https://"), o.str("background"), o.str("logo"), o.str("description"),
+                o.str("releaseInfo"), o.str("imdbRating"), o.str("runtime"), o.str("year"), o.str("originalName"),
+                o.optJSONArray("genres")?.strings(), o.optJSONArray("cast")?.strings(), vids, cine || o.optBoolean("fromCinesense"))
+        }
+    }
+}
+
+data class CatalogDef(val type: String, val id: String, val name: String?, val searchable: Boolean, val searchOnly: Boolean, val requiresExtra: Boolean)
+
+data class Addon(
+    val id: String, val name: String, val base: String, val catalogs: List<CatalogDef>, val provides: List<String>,
+    val builtin: Boolean = false, val disabled: Boolean = false, val about: String? = null, val logo: String? = null,
+) {
+    fun has(r: String) = r in provides
+    val isCinesense get() = base.startsWith(CINESENSE)
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("base", base).put("provides", provides.toJson()).put("builtin", builtin)
+        .put("disabled", disabled).put("about", about ?: JSONObject.NULL).put("logo", logo ?: JSONObject.NULL)
+        .put("catalogs", catalogs.toJsonArr { JSONObject().put("type", it.type).put("id", it.id).put("name", it.name ?: JSONObject.NULL).put("searchable", it.searchable).put("searchOnly", it.searchOnly).put("requiresExtra", it.requiresExtra) })
+
+    companion object {
+        fun parse(o: JSONObject): Addon = Addon(o.optString("id"), o.optString("name"), o.optString("base"),
+            o.optJSONArray("catalogs").objs().map { CatalogDef(it.optString("type"), it.optString("id"), it.str("name"), it.optBoolean("searchable"), it.optBoolean("searchOnly"), it.optBoolean("requiresExtra")) },
+            o.optJSONArray("provides").strings(), o.optBoolean("builtin"), o.optBoolean("disabled"), o.str("about"), o.str("logo"))
+        val openSubtitles = Addon("org.stremio.opensubtitlesv3", "OpenSubtitles", "https://opensubtitles-v3.strem.io", emptyList(), listOf("subtitles"), true)
+        val cinemeta = Addon("com.linvo.cinemeta", "Cinemeta", CINEMETA, listOf(CatalogDef("movie", "top", "Popular movies", true, false, false), CatalogDef("series", "top", "Popular series", true, false, false)), listOf("catalog", "meta"), true)
+    }
+}
+
+data class SubItem(val id: String, val url: String, val lang: String, val addon: String, val matched: Boolean = false, val headers: Map<String, String>? = null,
+                   val stream: Boolean = false, val bitmap: Boolean = false, val forced: Boolean = false)
+
+data class StreamItem(val addon: String, val name: String, val detail: String, val url: String?, val infoHash: String? = null, val subs: List<SubItem> = emptyList(),
+                      val filename: String? = null, val videoSize: Long? = null, val videoHash: String? = null, val headers: Map<String, String>? = null) {
+    val playable get() = url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))
+}
+
+data class Saved(val id: String, val type: String, val name: String, val poster: String?) {
+    fun meta() = Meta(id, type, name, poster)
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("type", type).put("name", name).put("poster", poster ?: JSONObject.NULL)
+    companion object { fun parse(o: JSONObject) = Saved(o.optString("id"), o.optString("type", "movie"), o.optString("name"), o.str("poster")) }
+}
+
+data class HistItem(val videoID: String, val imdb: String, val type: String, val name: String, val poster: String?, val watchedAt: Double, val position: Double,
+                    val duration: Double, val completed: Boolean, val favorite: Boolean? = null, val rating: Int? = null) {
+    val progress get() = if (duration > 0) minOf(1.0, position / duration) else 0.0
+    fun toJson(): JSONObject = JSONObject().put("videoID", videoID).put("imdb", imdb).put("type", type).put("name", name).put("poster", poster ?: JSONObject.NULL)
+        .put("watchedAt", watchedAt).put("position", position).put("duration", duration).put("completed", completed)
+        .also { if (favorite != null) it.put("favorite", favorite); if (rating != null) it.put("rating", rating) }
+    companion object {
+        fun parse(o: JSONObject) = HistItem(o.optString("videoID"), o.optString("imdb"), o.optString("type", "movie"), o.optString("name"), o.str("poster"), o.optDouble("watchedAt", 0.0),
+            o.optDouble("position", 0.0), o.optDouble("duration", 0.0), o.optBoolean("completed"),
+            if (o.has("favorite") && !o.isNull("favorite")) o.optBoolean("favorite") else null, if (o.has("rating") && !o.isNull("rating")) o.optInt("rating") else null)
+    }
+}
+
+data class HomeRow(val key: String, val on: Boolean) {
+    fun toJson(): JSONObject = JSONObject().put("key", key).put("on", on)
+    companion object {
+        val defaults = listOf(HomeRow("continue", true), HomeRow("topMovies", true), HomeRow("topSeries", true), HomeRow("prov:337", false), HomeRow("prov:9", false), HomeRow("prov:1899", false),
+            HomeRow("prov:350", false), HomeRow("netflixMovies", false), HomeRow("netflixSeries", false))
+        fun merged(saved: List<HomeRow>): List<HomeRow> {
+            val out = saved.filter { s -> s.key.startsWith("cat:") || defaults.any { it.key == s.key } }.toMutableList()
+            for (d in defaults) if (out.none { it.key == d.key }) out.add(d)
+            return out
+        }
+        fun parse(a: JSONArray?) = a.objs().map { HomeRow(it.optString("key"), it.optBoolean("on")) }
+    }
+}
+
+data class StreamPrefs(val mode: String = "highest", val regex: String = "", val fallback: Boolean = true, val timeout: Double = 3.0, val scope: String = "all",
+                       val allowedAddons: List<String> = emptyList(), val reuseLast: Boolean = false, val allowP2P: Boolean = false) {
+    fun toJson(): JSONObject = JSONObject().put("mode", mode).put("regex", regex).put("fallback", fallback).put("timeout", timeout).put("scope", scope)
+        .put("allowedAddons", allowedAddons.toJson()).put("reuseLast", reuseLast).put("allowP2P", allowP2P)
+    companion object {
+        fun parse(o: JSONObject?) = if (o == null) StreamPrefs() else StreamPrefs(o.optString("mode", "highest"), o.optString("regex"), o.optBoolean("fallback", true),
+            o.optDouble("timeout", 3.0), o.optString("scope", "all"), o.optJSONArray("allowedAddons").strings(), o.optBoolean("reuseLast", false), o.optBoolean("allowP2P", false))
+    }
+}
+
+/** Profile = thin typed wrapper over the Supabase row JSON, so keys written by iOS/web are never lost. */
+class Prof(val j: JSONObject) {
+    var id: String get() = j.optString("id"); set(v) { j.put("id", v) }
+    var name: String get() = j.optString("name", "Profile"); set(v) { j.put("name", v) }
+    var language: String get() = j.optString("language", "en"); set(v) { j.put("language", v) }
+    var primarySub: String get() = j.optString("primarySub", language); set(v) { j.put("primarySub", v) }
+    var secondarySub: String? get() = j.str("secondarySub"); set(v) { j.put("secondarySub", v ?: JSONObject.NULL) }
+    var preferredSubs: List<String> get() = j.optJSONArray("preferredSubs").strings(); set(v) { j.put("preferredSubs", v.toJson()) }
+    val subPriority: List<String> get() { val l = preferredSubs.ifEmpty { listOfNotNull(primarySub, secondarySub) }; return l.distinct() }
+    var cinesenseToken: String? get() = j.str("cinesenseToken"); set(v) { j.put("cinesenseToken", v ?: JSONObject.NULL) }
+    var appKey: String? get() = j.str("appKey"); set(v) { j.put("appKey", v ?: JSONObject.NULL) }
+    var cinesenseNote: String? get() = j.str("cinesenseNote"); set(v) { j.put("cinesenseNote", v ?: JSONObject.NULL) }
+    var addons: List<Addon> get() = j.optJSONArray("addons")?.objs()?.map { Addon.parse(it) } ?: listOf(Addon.openSubtitles); set(v) { j.put("addons", v.toJsonArr { it.toJson() }) }
+    var stream: StreamPrefs get() = StreamPrefs.parse(j.optJSONObject("stream")); set(v) { j.put("stream", v.toJson()) }
+    var lastLinks: Map<String, String> get() = j.optJSONObject("lastLinks")?.let { o -> o.keys().asSequence().associateWith { o.optString(it) } } ?: emptyMap()
+        set(v) { j.put("lastLinks", JSONObject(v)) }
+    var watchlist: List<Saved> get() = j.optJSONArray("watchlist").objs().map { Saved.parse(it) }; set(v) { j.put("watchlist", v.toJsonArr { it.toJson() }) }
+    var favorites: List<Saved> get() = j.optJSONArray("favorites").objs().map { Saved.parse(it) }; set(v) { j.put("favorites", v.toJsonArr { it.toJson() }) }
+    var hidden: List<Saved> get() = j.optJSONArray("hidden").objs().map { Saved.parse(it) }; set(v) { j.put("hidden", v.toJsonArr { it.toJson() }) }
+    var history: List<HistItem> get() = j.optJSONArray("history").objs().map { HistItem.parse(it) }; set(v) { j.put("history", v.toJsonArr { it.toJson() }) }
+    var pending: List<HistItem> get() = j.optJSONArray("pending").objs().map { HistItem.parse(it) }; set(v) { j.put("pending", v.toJsonArr { it.toJson() }) }
+    var kid: Boolean get() = j.optBoolean("kid"); set(v) { j.put("kid", v) }
+    var kidMaxAge: Int get() = j.optInt("kidMaxAge", 12); set(v) { j.put("kidMaxAge", v) }
+    var homeRows: List<HomeRow> get() = if (j.optInt("homeRowsV", 1) < 3) HomeRow.defaults else HomeRow.merged(HomeRow.parse(j.optJSONArray("homeRows")))
+        set(v) { j.put("homeRowsV", 3); j.put("homeRows", v.toJsonArr { it.toJson() }) }
+    var subOffsets: Map<String, Double> get() = j.optJSONObject("subOffsets")?.let { o -> o.keys().asSequence().associateWith { o.optDouble(it) } } ?: emptyMap(); set(v) { j.put("subOffsets", JSONObject(v)) }
+    var avatar: Int get() = j.optInt("avatar", 12); set(v) { j.put("avatar", v) }
+    var pin: String? get() = j.str("pin"); set(v) { j.put("pin", v ?: JSONObject.NULL) }
+    var showTypeSuffix: Boolean get() = j.optBoolean("showTypeSuffix"); set(v) { j.put("showTypeSuffix", v) }
+    var onlyReleased: Boolean get() = j.optBoolean("onlyReleased", true); set(v) { j.put("onlyReleased", v) }
+    var heroKeys: List<String> get() = j.optJSONArray("heroKeys").strings(); set(v) { j.put("heroKeys", v.toJson()) }
+    var ratings: Map<String, Int> get() = j.optJSONObject("ratings")?.let { o -> o.keys().asSequence().associateWith { o.optInt(it) } } ?: emptyMap(); set(v) { j.put("ratings", JSONObject(v)) }
+    var libSort: String get() = j.optString("libSort", "added"); set(v) { j.put("libSort", v) }
+    var posterScale: Double get() = maxOf(1.05, j.optDouble("posterScale", 1.2)); set(v) { j.put("posterScale", v) }
+    var onlyPreferredSubs: Boolean get() = j.optBoolean("onlyPreferredSubs"); set(v) { j.put("onlyPreferredSubs", v) }
+    var continuePortrait: Boolean get() = j.optBoolean("continuePortrait", true); set(v) { j.put("continuePortrait", v) }
+    var autoSubs: Boolean get() = j.optBoolean("autoSubs", true); set(v) { j.put("autoSubs", v) }
+    var preferLooseSubs: Boolean get() = j.optBoolean("preferLooseSubs", true); set(v) { j.put("preferLooseSubs", v) }
+    var searchRows: List<HomeRow> get() = HomeRow.parse(j.optJSONArray("searchRows")); set(v) { j.put("searchRows", v.toJsonArr { it.toJson() }) }
+    var linkedServices: List<String> get() = j.optJSONArray("linkedServices").strings(); set(v) { j.put("linkedServices", v.toJson()) }
+
+    companion object {
+        fun create(name: String, lang: String): Prof {
+            val j = JSONObject().put("id", java.util.UUID.randomUUID().toString().uppercase()).put("name", name).put("language", lang).put("primarySub", lang)
+                .put("secondarySub", if (lang == "en") JSONObject.NULL else "en").put("avatar", 12 + (Math.random() * 16).toInt()).put("hue", 0.55 + Math.random() * 0.25)
+                .put("kid", false).put("kidMaxAge", 12).put("onlyReleased", true).put("homeRowsV", 3)
+            val p = Prof(j)
+            p.preferredSubs = if (lang == "en") listOf("en") else listOf(lang, "en")
+            p.addons = listOf(Addon.openSubtitles)
+            return p
+        }
+    }
+}

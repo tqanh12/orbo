@@ -1,0 +1,158 @@
+package app.orbo.android
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Size
+import java.io.File
+
+fun imageLoader(c: android.content.Context) = ImageLoader.Builder(c)
+    .memoryCache { MemoryCache.Builder(c).maxSizePercent(0.25).build() }
+    .diskCache { DiskCache.Builder().directory(File(c.cacheDir, "img")).maxSizeBytes(600L * 1024 * 1024).build() }
+    .respectCacheHeaders(false).crossfade(false).build()
+
+/** Metahub small posters are upgraded to /big/ (same as String.hiRes on iOS). */
+fun String.hiRes(): String = replace("/medium/", "/big/").replace("/small/", "/big/")
+
+@Composable
+fun OImage(url: String?, modifier: Modifier = Modifier, maxPx: Int = 600, scale: ContentScale = ContentScale.Crop, alignment: Alignment = Alignment.Center, fade: Int = 250, onLoaded: (() -> Unit)? = null) {
+    if (url.isNullOrEmpty()) { Box(modifier); return }
+    val ctx = LocalContext.current
+    AsyncImage(
+        model = ImageRequest.Builder(ctx).data(url).size(Size(maxPx, maxPx)).precision(coil.size.Precision.INEXACT).crossfade(fade).memoryCachePolicy(CachePolicy.ENABLED).diskCachePolicy(CachePolicy.ENABLED).build(),
+        contentDescription = null, modifier = modifier, contentScale = scale, alignment = alignment, onSuccess = { onLoaded?.invoke() })
+}
+
+/** Click without ripple. */
+fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier = clickable(interactionSource = null, indication = null, enabled = enabled, onClick = onClick)
+
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.tapOrHold(onHold: () -> Unit, onClick: () -> Unit): Modifier = combinedClickable(interactionSource = null, indication = null, onClick = onClick, onLongClick = { Haptic.medium(); onHold() })
+
+@Composable fun H(text: String, style: TextStyle = TextStyle(), modifier: Modifier = Modifier, color: Color = Theme.text, size: Int = 14, weight: FontWeight = FontWeight.Normal, maxLines: Int = Int.MAX_VALUE, align: androidx.compose.ui.text.style.TextAlign? = null) =
+    Text(text, modifier, color = color, fontSize = size.sp, fontWeight = weight, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = align, style = style)
+
+@Composable
+fun Capsule(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, filled: Boolean = true, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+    val bgc = if (filled) Color.White else Color.White.copy(alpha = 0.2f); val fg = if (filled) Color.Black else Color.White
+    Row(modifier.clip(CircleShape).background(bgc).let { if (onHold != null) it.tapOrHold(onHold, onClick) else it.tap(onClick = onClick) }.padding(horizontal = 22.dp, vertical = 11.dp),
+        Arrangement.Center, Alignment.CenterVertically) {
+        if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(label, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(Modifier.clip(CircleShape).background(if (selected) Theme.accent else Color.White.copy(alpha = 0.12f)).tap { Haptic.select(); onClick() }.padding(horizontal = 16.dp, vertical = 7.dp)) {
+        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Glassy surface (stand-in for iOS ultraThinMaterial: translucent dark + hairline). */
+fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp), alpha: Float = 0.55f): Modifier =
+    this.clip(shape).background(Color(0xFF14172B).copy(alpha = alpha)).border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
+
+@Composable
+fun Toast() {
+    val s = App.toast
+    Box(Modifier.fillMaxSize().statusBarsPadding(), Alignment.TopCenter) {
+        AnimatedVisibility(s != null, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
+            Text(s ?: "", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp).glass(CircleShape, 0.85f).padding(horizontal = 16.dp, vertical = 9.dp))
+        }
+    }
+}
+
+// ---- Poster card with long-press menu
+data class MenuItem(val label: String, val destructive: Boolean = false, val onClick: () -> Unit)
+
+@Composable
+fun HoldMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
+    Popup(alignment = Alignment.Center, onDismissRequest = onDismiss) {
+        Column(Modifier.width(230.dp).glass(RoundedCornerShape(16.dp), 0.96f).padding(vertical = 6.dp)) {
+            items.forEach { it ->
+                Text(it.label, color = if (it.destructive) Color(0xFFFF6B6B) else Color.White, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().tap { onDismiss(); it.onClick() }.padding(horizontal = 18.dp, vertical = 13.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun posterMenu(m: Meta, extra: List<MenuItem> = emptyList()): List<MenuItem> {
+    val inList = App.inWatchlist(m); val watched = App.isWatched(m)
+    return buildList {
+        add(MenuItem(t(if (inList) "removeFromList" else "addToList")) { App.toggleWatchlist(m) })
+        if (!watched) add(MenuItem(t("markWatched")) { App.markWatched(m); App.showToast(t("markWatched")) })
+        addAll(extra)
+        add(MenuItem(t("hideTitle"), true) { App.hide(m) })
+    }
+}
+
+@Composable
+fun PosterCard(m: Meta, width: Dp = (100 * App.posterScale).dp, showTitle: Boolean = App.prefs.getBoolean("showTitles", false), onOpen: (Meta) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.width(width)) {
+        Box(Modifier.width(width).aspectRatio(1f / 1.5f).clip(RoundedCornerShape(8.dp)).background(Theme.surface).tapOrHold({ menu = true }) { Haptic.tap(); onOpen(m) }) {
+            if (m.poster != null) OImage(m.poster.hiRes(), Modifier.fillMaxSize(), maxPx = (width.value * 3).toInt())
+            else Text(m.name, color = Theme.text, fontSize = 11.sp, modifier = Modifier.padding(6.dp))
+            if (menu) HoldMenu(posterMenu(m)) { menu = false }
+        }
+        if (showTitle) Text(m.name, color = Theme.text.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable fun SkeletonCard(width: Dp = (100 * App.posterScale).dp) {
+    Box(Modifier.width(width).aspectRatio(1f / 1.5f).pulse().clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.07f)))
+}
+
+/** Netflix-style pull to refresh indicator (12 spokes) driven by pull distance. */
+@Composable
+fun SpokeSpinner(progress: Float, spinning: Boolean, modifier: Modifier = Modifier) {
+    val inf = rememberInfiniteTransition(label = "spin")
+    val step by inf.animateFloat(0f, 12f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "s")
+    androidx.compose.foundation.Canvas(modifier.size(28.dp)) {
+        val r = size.minDimension / 2
+        for (i in 0 until 12) {
+            val lit = if (spinning) { val d = ((step.toInt() - i) % 12 + 12) % 12; 1f - d / 12f * 0.8f } else if (progress * 12 > i) 1f else 0.25f
+            val a = Math.toRadians(i * 30.0 - 90)
+            val c = Offset(center.x + (r * 0.66f * Math.cos(a)).toFloat(), center.y + (r * 0.66f * Math.sin(a)).toFloat())
+            val e = Offset(center.x + (r * 0.98f * Math.cos(a)).toFloat(), center.y + (r * 0.98f * Math.sin(a)).toFloat())
+            drawLine(Color.White.copy(alpha = lit.coerceIn(0.25f, 1f)), c, e, 2.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
+}
+
+fun Color.alphaMul(a: Float) = copy(alpha = alpha * a)
