@@ -69,6 +69,9 @@ function shell() {
   $('#dn')!.innerHTML = ['home', 'library', 'search', 'profile'].map((k) => `<a data-k="${k}" href="#/${k}">${t(k)}</a>`).join('');
 }
 
+// iOS home-screen apps report dvh/lvh about one safe-area short (a dark strip under the intro and profile picker): size full-screen screens from the real innerHeight instead
+function setVh() { document.documentElement.style.setProperty('--vh', innerHeight + 'px'); }
+setVh(); addEventListener('resize', setVh); addEventListener('orientationchange', setVh);
 let lastY = 0;
 function setBo(y: number) { document.documentElement.style.setProperty('--bo', String(Math.min(1, Math.max(0, y / 120)))); }
 function syncBar() { const bar = $('#bar'); if (!bar) return; const y = scrollY; bar.classList.toggle('solid', y > 60); bar.classList.toggle('glassOn', y > 2); setBo(y); }
