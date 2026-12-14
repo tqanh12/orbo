@@ -540,3 +540,9 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 /* the poster layer behind the picker/login ends at the layout viewport; fill 300px below it in the screen's bottom colour so a short viewport can never leave a strip (poster framing unchanged) */
 .show { overflow:visible; clip-path:inset(0 0 -300px 0); }
 .show::before { content:''; position:absolute; left:0; right:0; top:100%; height:300px; background:#0e0b24; }
+/* sheets: one fixed-width vertical list; long unbreakable file names wrap instead of widening the page (and iOS text autosizing cannot enlarge single rows) */
+.sheet { overflow-x:hidden; -webkit-text-size-adjust:100%; text-size-adjust:100%; touch-action:pan-y; }
+.pickl { overflow-x:hidden; touch-action:pan-y; width:100%; }
+.pickl .item { min-width:0; max-width:100%; text-align:left; font-size:16px; }
+.pickl .item > span:first-child { min-width:0; flex:1 1 auto; overflow-wrap:anywhere; word-break:break-word; font-size:16px; line-height:1.3; }
+.pickl .item small { display:block; font-size:12px; line-height:1.3; overflow-wrap:anywhere; }
