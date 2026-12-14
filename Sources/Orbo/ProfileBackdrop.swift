@@ -17,6 +17,14 @@ struct ProfileBackdrop: View {
         let id = UUID()
         var image: UIImage; var focal: CGPoint
         var logoImage: UIImage?; var subtitle: String
+        /// a black / near-black logo would vanish on the dark backdrop: it is drawn white (same rule as LogoView)
+        var logoDark = false
+        /// shown as plain text when TMDB has no logo for the title
+        var name = ""
+        init(image: UIImage, focal: CGPoint, logoImage: UIImage?, subtitle: String, name: String = "") {
+            self.name = name; self.image = image; self.focal = focal; self.logoImage = logoImage; self.subtitle = subtitle
+            if let cg = logoImage?.cgImage { logoDark = LogoTone.isDark(cg: cg) }
+        }
     }
     private static var cached: [Slide] = []
     private static let base = Color(hex: 0x0E0B24)
@@ -86,8 +94,14 @@ struct ProfileBackdrop: View {
 
     private func titleBlock(_ p: Slide, height: CGFloat) -> some View {
         VStack(spacing: 10) {
+            if p.logoImage == nil, !p.name.isEmpty {
+                Text(p.name).font(.system(size: 30, weight: .heavy)).foregroundColor(.white).multilineTextAlignment(.center).lineLimit(2).shadow(radius: 4).frame(maxWidth: 300)
+            }
             if let l = p.logoImage {
-                Image(uiImage: l).resizable().scaledToFit().frame(maxWidth: 260, maxHeight: 84)
+                Group {
+                    if p.logoDark { Image(uiImage: l).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) }
+                    else { Image(uiImage: l).resizable().scaledToFit() }
+                }.frame(maxWidth: 260, maxHeight: 84)
             }
             Text(p.subtitle).font(.subheadline).foregroundColor(.white.opacity(0.9))
         }
@@ -121,7 +135,7 @@ struct ProfileBackdrop: View {
         var out: [Int: Slide] = [:]
         await withTaskGroup(of: (Int, Slide?).self) { g in
             for (i, it) in items.enumerated() {
-                g.addTask { (i, await Self.makeSlide(it.id, it.media_type ?? "movie", lang: lang, wide: wide,
+                g.addTask { (i, await Self.makeSlide(it.id, name: it.title ?? it.name ?? "", it.media_type ?? "movie", lang: lang, wide: wide,
                                                      year: String((it.release_date ?? it.first_air_date ?? "").prefix(4)), tv: it.media_type == "tv",
                                                      seriesLabel: seriesLabel, filmLabel: filmLabel)) }
             }
@@ -132,7 +146,7 @@ struct ProfileBackdrop: View {
 
     // MARK: saved set (Application Support)
     private struct Manifest: Codable {
-        struct S: Codable { var img: String; var logo: String?; var fx: Double; var fy: Double; var subtitle: String }
+        struct S: Codable { var img: String; var logo: String?; var fx: Double; var fy: Double; var subtitle: String; var name: String? }
         var lang: String; var wide: Bool; var slides: [S]
     }
     private static var dir: URL {
@@ -154,7 +168,7 @@ struct ProfileBackdrop: View {
             try? jpg.write(to: dir.appendingPathComponent("s\(i).jpg"))
             var logoName: String?
             if let l = s.logoImage, let png = l.pngData() { try? png.write(to: dir.appendingPathComponent("l\(i).png")); logoName = "l\(i).png" }
-            m.slides.append(.init(img: "s\(i).jpg", logo: logoName, fx: Double(s.focal.x), fy: Double(s.focal.y), subtitle: s.subtitle))
+            m.slides.append(.init(img: "s\(i).jpg", logo: logoName, fx: Double(s.focal.x), fy: Double(s.focal.y), subtitle: s.subtitle, name: s.name))
         }
         if let d = try? JSONEncoder().encode(m) { try? d.write(to: dir.appendingPathComponent("manifest.json")) }
     }
@@ -164,13 +178,13 @@ struct ProfileBackdrop: View {
         let out = m.slides.compactMap { s -> Slide? in
             guard let img = UIImage(contentsOfFile: dir.appendingPathComponent(s.img).path) else { return nil }
             let logo = s.logo.flatMap { UIImage(contentsOfFile: dir.appendingPathComponent($0).path) }
-            return Slide(image: img, focal: CGPoint(x: s.fx, y: s.fy), logoImage: logo, subtitle: s.subtitle)
+            return Slide(image: img, focal: CGPoint(x: s.fx, y: s.fy), logoImage: logo, subtitle: s.subtitle, name: s.name ?? "")
         }
         return out.isEmpty ? nil : out
     }
 
-    private static func makeSlide(_ id: Int, _ kind: String, lang: String, wide: Bool, year: String, tv: Bool, seriesLabel: String, filmLabel: String) async -> Slide? {
-        guard let d = await Tmdb.get("/\(kind)/\(id)/images", ["include_image_language=\(lang),en,null"]),
+    private static func makeSlide(_ id: Int, name: String, _ kind: String, lang: String, wide: Bool, year: String, tv: Bool, seriesLabel: String, filmLabel: String) async -> Slide? {
+        guard let d = await Tmdb.get("/\(kind)/\(id)/images", ["include_image_language=\(String(lang.prefix(2))),en,null"]),
               let im = try? JSONDecoder().decode(Imgs.self, from: d) else { return nil }
         func best(_ l: [Imgs.L]?, _ code: String??) -> String? {
             (l ?? []).filter { $0.file_path != nil && (code == nil || $0.iso_639_1 == code!) }
@@ -180,14 +194,14 @@ struct ProfileBackdrop: View {
         // textless art first (language == null), otherwise whatever TMDB ranks best
         let poster = best(im.posters, .some(nil)) ?? best(im.posters, nil)
         let back = best(im.backdrops, .some(nil)) ?? best(im.backdrops, nil)
-        let logo = best(im.logos, .some(lang)) ?? best(im.logos, .some("en")) ?? best(im.logos, .some(nil))
+        let logo = best(im.logos, .some(String(lang.prefix(2)))) ?? best(im.logos, .some("en")) ?? best(im.logos, .some(nil))
         let posterURL: String? = poster.map { base + "w780" + $0 }
         let backURL: String? = back.map { base + "w1280" + $0 }
         let pick: String? = wide ? (backURL ?? posterURL) : (posterURL ?? backURL)
         guard let u = pick.flatMap({ URL(string: $0) }), let (img, focal) = await FocusStore.shared.load(u) else { return nil }
         let type = tv ? seriesLabel : filmLabel
         let logoImg: UIImage? = await { () -> UIImage? in guard let l = logo else { return nil }; return await LogoTone.image(base + "w500" + l) }()
-        return Slide(image: img, focal: focal, logoImage: logoImg, subtitle: year.isEmpty ? type : "\(type)  •  \(year)")
+        return Slide(image: img, focal: focal, logoImage: logoImg, subtitle: year.isEmpty ? type : "\(type)  •  \(year)", name: name)
     }
 }
 
