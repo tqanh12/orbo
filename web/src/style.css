@@ -556,3 +556,6 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 body.nohdr .page { padding-top:calc(var(--safe-t) + 14px); }
 @media (display-mode: standalone) { body.nohdr .page { padding-top:calc(var(--safe-t) + 20px); } }
 #plrow .v { white-space:nowrap; }
+
+.rowhead { display:flex; align-items:baseline; justify-content:space-between; padding-right:24px; } .rowhead .rowtitle { flex:1; } .seeall { font-size:14px; color:var(--light); background:none; border:0; padding:6px 0; }
+.seeallbar { display:flex; align-items:center; gap:10px; padding:0 24px 12px; } .back2 { width:36px; height:36px; border-radius:50%; border:0; background:rgba(255,255,255,.1); color:#fff; display:flex; align-items:center; justify-content:center; } .back2 svg { width:18px; height:18px; }
