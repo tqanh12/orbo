@@ -361,3 +361,5 @@ select, select option { background:#1c1c1e; }
 .cw .card-p { display:block; }
 /* ORBO wordmark: own top layer above the frosted ::before, solid colour, no opacity/filter/shadow */
 .bar .brand { position:relative; z-index:2; color:#fff; font-weight:300; opacity:1; filter:none; text-shadow:none; transform:translateZ(0); -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
+/* intro letters: iOS system font at ultraLight (SwiftUI .ultraLight = 100), no synthesised weight */
+#intro .lt { font-family:-apple-system,'SF Pro Display',system-ui,'Helvetica Neue',Arial,sans-serif; font-weight:100; font-synthesis:none; -webkit-font-smoothing:antialiased; }
