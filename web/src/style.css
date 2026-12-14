@@ -639,3 +639,5 @@ html.desk .page:has(.searchbox) .rowhead { padding-right:64px; } html.desk .page
 html.desk .page:has(.searchbox) #res > .sec, html.desk .page:has(.searchbox) #res > .rec, html.desk .page:has(.searchbox) #res > .recl, html.desk .page:has(.searchbox) .recitem, html.desk .page:has(.searchbox) .rec { padding-left:64px; padding-right:64px; }
 html.desk .page:has(.searchbox) .recitem { padding-top:10px; padding-bottom:10px; } html.desk .page:has(.searchbox) .recl { display:flex; flex-direction:column; gap:6px; }
 .gisbox { display:flex; justify-content:center; min-height:44px; margin-top:2px; color-scheme:light; }
+/* desktop header glass = the exact iPhone/iPad web glass (.barglass: rgba(40,40,44,.55), blur 24px, saturate 1.8) */
+html.desk .bar.glassOn { background:rgba(40,40,44,calc(.55 * var(--bo,0))); -webkit-backdrop-filter:blur(calc(24px * var(--bo,0))) saturate(calc(1 + .8 * var(--bo,0))); backdrop-filter:blur(calc(24px * var(--bo,0))) saturate(calc(1 + .8 * var(--bo,0))); box-shadow:none; }
