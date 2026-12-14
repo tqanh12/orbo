@@ -137,7 +137,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     val playVideo: String = if (meta.isSeries) (hist?.videoID ?: firstEpisode()?.id ?: meta.id) else meta.id
     val playTitle: String = if (meta.isSeries) eps.firstOrNull { it.id == playVideo }?.let { "${meta.name} · S${it.season}E${it.episode}" } ?: meta.name else meta.name
     val playLabel = if (hist != null && hist.position > 30 && hist.progress < 0.95) {
-        if (meta.isSeries) { val v = eps.firstOrNull { it.id == hist.videoID }; if (v != null) tr("Tiếp tục S${v.season} E${v.episode} · ${fmtTime(hist.position)}", "Resume S${v.season} E${v.episode} · ${fmtTime(hist.position)}") else tr("Tiếp tục từ ${fmtTime(hist.position)}", "Resume from ${fmtTime(hist.position)}") } else tr("Tiếp tục từ ${fmtTime(hist.position)}", "Resume from ${fmtTime(hist.position)}")
+        if (meta.isSeries) { val v = eps.firstOrNull { it.id == hist.videoID }; if (v != null) tr("Tiếp tục S${v.season} E${v.episode} · ${fmtTime(hist.position)}", "Continue S${v.season} E${v.episode} · ${fmtTime(hist.position)}") else tr("Tiếp tục từ ${fmtTime(hist.position)}", "Continue from ${fmtTime(hist.position)}") } else tr("Tiếp tục từ ${fmtTime(hist.position)}", "Continue from ${fmtTime(hist.position)}")
     } else t("play")
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
@@ -165,7 +165,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     }
                     val desc = if (meta.fromCinesense && !meta.description.isNullOrEmpty()) meta.description!! else (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
                     if (desc.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(desc, color = Theme.text.copy(alpha = 0.9f), fontSize = 15.sp, maxLines = if (descOpen) 100 else 3, overflow = TextOverflow.Ellipsis)
+                        Text(desc, color = Theme.text.copy(alpha = 0.9f), fontSize = 13.5.sp, maxLines = if (descOpen) 100 else 2, overflow = TextOverflow.Ellipsis)
                         if (desc.length > 150) Text(if (descOpen) t("showLess") else t("showMore"), color = Theme.light, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.tap { descOpen = !descOpen })
                     }
                     val cast = (meta.cast ?: info?.cast?.map { it.name } ?: emptyList()).take(6)
@@ -189,7 +189,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     when (cur) {
                         t("episodes") -> {
                             var seasonMenu by remember { mutableStateOf(false) }
-                            Box { Row(Modifier.glass(CircleShape, 0.6f).tap { seasonMenu = true }.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box { Row(Modifier.clip(CircleShape).background(Color(0xFF2C2C2E)).tap { seasonMenu = true }.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (season == 0) t("specials") else t("season") + " " + season, color = Color.White, fontSize = 17.sp); Icon(Icons.Filled.UnfoldMore, null, tint = Color.White, modifier = Modifier.padding(start = 6.dp).size(18.dp)) }
                                 if (seasonMenu) HoldMenu(seasons.map { sn -> MenuItem(if (sn == 0) t("specials") else t("season") + " " + sn) { season = sn } }, { seasonMenu = false }) }
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { eps.filter { it.season == season }.sortedBy { it.episode }.forEach { v ->
@@ -253,7 +253,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 }
             }
         }
-        Box(Modifier.statusBarsPadding().padding(12.dp).size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).tap { back() }, Alignment.Center) { Icon(Icons.Filled.ArrowBack, null, tint = Color.White) }
+        Box(Modifier.statusBarsPadding().padding(start = 16.dp, top = 8.dp).size(36.dp).clip(CircleShape).background(Color(0xFF3A3A3C)).tap { back() }, Alignment.Center) { Icon(Icons.Filled.ChevronLeft, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
         if (resolving) Box(Modifier.align(Alignment.Center).glass(RoundedCornerShape(16.dp), 0.85f).padding(horizontal = 22.dp, vertical = 16.dp)) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(20.dp), Color.White, strokeWidth = 2.dp); Text(t("findingSources"), color = Color.White, fontSize = 14.sp) } }
     }
 
