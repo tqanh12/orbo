@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,11 +39,13 @@ fun MainShell() {
 @Composable
 private fun BoxScope.TabBar(tab: Int, onTab: (Int) -> Unit) {
     val items = listOf(Icons.Filled.Home to "home", Icons.Filled.VideoLibrary to "library", Icons.Filled.Search to "search", Icons.Filled.AccountCircle to "profile")
-    Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Theme.bg.copy(alpha = 0.92f), Theme.bg))).navigationBarsPadding().padding(top = 8.dp, bottom = 4.dp)) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
+    Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth().clip(shape)
+        .background(Color(0xFF23242C).copy(alpha = 0.9f)).border(0.6.dp, Color.White.copy(alpha = 0.16f), shape).padding(5.dp)) {
         items.forEachIndexed { i, (icon, key) ->
-            Column(Modifier.weight(1f).tap { onTab(i) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(icon, null, tint = if (tab == i) Theme.light else Color.White.copy(alpha = 0.5f), modifier = Modifier.size(26.dp))
-                Text(t(key), color = if (tab == i) Theme.light else Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            Column(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).background(if (tab == i) Color.Black.copy(alpha = 0.35f) else Color.Transparent).tap { onTab(i) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(icon, null, tint = if (tab == i) Theme.light else Color.White, modifier = Modifier.size(26.dp))
+                Text(t(key), color = if (tab == i) Theme.light else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
         }
     }

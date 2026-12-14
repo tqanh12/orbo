@@ -144,6 +144,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Box(Modifier.fillMaxWidth().height(360.dp).background(Theme.deep).clipToBounds()) {
+                    OImage(meta.background ?: meta.poster, Modifier.fillMaxSize(), 700)
                     OImage((meta.background ?: meta.poster)?.hiRes(), Modifier.fillMaxSize(), 1500)
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to Theme.bg)))
                     Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp).padding(bottom = 8.dp)) { LogoView(meta, maxWidth = 240.dp, maxHeight = 80.dp) }
@@ -180,7 +181,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     }
                     val tabs = buildList { if (meta.isSeries) add(t("episodes")); add(t("detailsTab")); if (info?.trailers?.isNotEmpty() == true) add(t("trailers")); if (similar.isNotEmpty()) add(t("moreLikeThis")) }
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                        tabs.forEachIndexed { i, x -> Column(Modifier.tap { Haptic.select(); tab = i }) {
+                        tabs.forEachIndexed { i, x -> Column(Modifier.width(IntrinsicSize.Max).tap { Haptic.select(); tab = i }) {
                             Text(x, color = if (tab == i) Color.White else Color.White.copy(alpha = 0.55f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Box(Modifier.padding(top = 6.dp).height(3.dp).fillMaxWidth().clip(RoundedCornerShape(1.5.dp)).background(if (tab == i) Color.White else Color.Transparent)) } }
                     }
