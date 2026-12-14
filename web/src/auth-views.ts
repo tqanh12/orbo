@@ -5,7 +5,7 @@ import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID } from './config';
 import { avatarUrl, askPin, sheet } from './ui';
 import { state, createProfile, select, MAX_PROFILES } from './store';
 import { warmHome, warmProfile } from './views';
-import { LANGS, deviceLang, setLang } from './i18n';
+import { LANGS, deviceLang, setLang, lang } from './i18n';
 
 interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean; kind?: string; year?: string }
 let artCache: Art[] | null = null;
@@ -88,8 +88,9 @@ async function mountGoogle(fallback: HTMLElement, fail: (e?: unknown) => void, o
     const raw = crypto.getRandomValues(new Uint8Array(16)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
     const hashed = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)))].map((b) => b.toString(16).padStart(2, '0')).join('');
     g.initialize({ client_id: GOOGLE_WEB_CLIENT_ID, nonce: hashed, ux_mode: 'popup', callback: async (r: { credential?: string }) => { try { fail(); await sb.googleIdSignIn(r.credential ?? '', raw); ok(); } catch (e) { fail(e); } } });
+    const fw = fallback.getBoundingClientRect().width; // same width as the Sign in button above
     const box = document.createElement('div'); box.className = 'gisbox'; fallback.replaceWith(box);
-    g.renderButton(box, { type: 'standard', theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'left', width: Math.min(400, Math.max(200, Math.round(box.parentElement?.clientWidth || 300))) });
+    g.renderButton(box, { type: 'standard', theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'left', locale: lang(), width: Math.min(400, Math.max(200, Math.round(fw || 300))) });
   } catch { /* script blocked/offline: the redirect button stays */ }
 }
 export function loginView(root: HTMLElement, done: () => void) {
