@@ -309,11 +309,11 @@ export async function searchView(el: HTMLElement) {
     if (my !== seq) return;
     $('#recl', res)!.innerHTML = recs.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(imgUrl(m.background || m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span><i class="rplay">${I.play}</i></a>`).join('');
   };
-  const run = async () => {
+  const wide = () => innerWidth >= 700; // iPad / tablets: live search, three horizontal rows
+  const run = async (live = false) => {
     const term = q.value.trim(); lastQ = term; const my = ++seq;
     if (term.length < 2) { void showHome(); return; }
-    saveRecent(term);
-    res.innerHTML = '<div class="spin"></div>';
+    if (!live) { saveRecent(term); res.innerHTML = '<div class="spin"></div>'; }
     const targets = searchCats(state.current).filter((x) => x.on).map(({ a, c }) => ({ a, c }));
     const out = await Promise.all(targets.map(async ({ a, c }) => ({ a, c, m: await A.catalog(a, c, { search: term }) })));
     if (my !== seq) return;
@@ -335,6 +335,12 @@ export async function searchView(el: HTMLElement) {
     const ranked = inter.map((m, i) => ({ m, s: score(m.name), r: parseFloat(String(m.imdbRating ?? '')) || 0, i })).sort((l, r) => r.s - l.s || r.r - l.r || l.i - r.i).map((x) => x.m);
     let ftype = 'all', showHidden = false;
     const draw = () => {
+      if (wide()) {
+        res.innerHTML = (ranked.length ? rowHTML(tr('Kết quả hàng đầu', 'Top results'), ranked.slice(0, 14)) + rowHTML(t('films'), movies) + rowHTML(t('series'), series) : `<div class="empty">${esc(t('noResults'))}</div>`)
+          + `<button class="hlink" id="hid">${esc(t('searchHiddenAddons'))}</button>${showHidden ? (hidden.length ? `<div class="recl">${hidden.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><span class="rbg"></span><span><b>${esc(m.name)}</b></span></a>`).join('')}</div>` : `<div class="empty">${esc(t('noResults'))}</div>`) : ''}`;
+        $('#hid', res)!.onclick = () => { showHidden = !showHidden; draw(); };
+        return;
+      }
       const list = ranked.filter((m) => ftype === 'all' || m.type === ftype);
       res.innerHTML = `<div class="seg sfilter">${[['all', t('all')], ['movie', t('films')], ['series', t('series')]].map(([k, n]) => `<button class="pill ${k === ftype ? 'on' : ''}" data-f="${k}">${esc(n)}</button>`).join('')}</div>
         ${list.length ? `<div class="grid sgrid">${list.map((m) => posterCard(m, `<span class="tbadge">${esc(m.type === 'series' ? t('series') : t('films'))}</span>`)).join('')}</div>` : `<div class="empty">${esc(t('noResults'))}</div>`}
@@ -357,8 +363,8 @@ export async function searchView(el: HTMLElement) {
       `<button class="recrow" id="all" style="padding:12px 16px;font-weight:600">${I.search}<span>${esc(t('showAll').replace('%@', term))}</span></button>`;
     const all = $('#all', res); if (all) all.onclick = () => { q.blur(); void run(); };
   };
-  q.oninput = () => { clearTimeout(tm); tm = window.setTimeout(suggest, 250); };
-  q.onkeydown = (e) => { if (e.key === 'Enter') { clearTimeout(tm); q.blur(); void run(); } };
+  q.oninput = () => { clearTimeout(tm); tm = window.setTimeout(wide() ? () => void run(true) : suggest, wide() ? 200 : 250); };
+  q.onkeydown = (e) => { if (e.key === 'Enter') { clearTimeout(tm); q.blur(); if (wide() && q.value.trim().length >= 2) saveRecent(q.value.trim()); void run(true); } };
   if (lastQ) run(); else { void showHome(); q.focus(); }
 }
 
