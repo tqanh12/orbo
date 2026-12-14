@@ -153,7 +153,7 @@ struct Top10Row: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .bottom, spacing: w * 0.1) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
-                            MetaLink(m) {
+                            MetaLink(m, noPressFX: true) {
                                 HStack(alignment: .bottom, spacing: -w * (i >= 9 ? 0.52 : 0.27)) {
                                     OutlinedNumber(n: i + 1, size: size).frame(height: w * 1.5, alignment: .bottom).offset(y: showTitles ? 0 : size * 0.17)
                                     PosterCard(meta: m, width: w)
