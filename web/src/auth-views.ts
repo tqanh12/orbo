@@ -6,7 +6,7 @@ import { avatarUrl, askPin, sheet } from './ui';
 import { state, createProfile, select, MAX_PROFILES } from './store';
 import { LANGS, deviceLang, setLang } from './i18n';
 
-interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean }
+interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean; kind?: string; year?: string }
 let artCache: Art[] | null = null;
 /** Key art for the login / profile screens from Cinemeta's public top list (one request, cached for the session). */
 export async function keyArt(): Promise<Art[]> {
@@ -22,14 +22,14 @@ export async function keyArt(): Promise<Art[]> {
         const best = (l: any[] | undefined, nullLang: boolean) => (l ?? []).filter((i) => (nullLang ? !i.iso_639_1 : i.iso_639_1 === 'en')).sort((p, q) => (q.vote_average ?? 0) - (p.vote_average ?? 0))[0];
         const poster = best(im?.posters, true), back = best(im?.backdrops, true) ?? (im?.backdrops ?? [])[0], logo = best(im?.logos, false) ?? (im?.logos ?? [])[0];
         if (!poster && !back) return null;
-        return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo: logo ? 'https://image.tmdb.org/t/p/w500' + logo.file_path : undefined, name: x.title ?? x.name, textless: !!poster };
+        return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo: logo ? 'https://image.tmdb.org/t/p/w500' + logo.file_path : undefined, name: x.title ?? x.name, textless: !!poster, kind: x.media_type === 'tv' ? 'series' : 'movie', year: String(x.release_date ?? x.first_air_date ?? '').slice(0, 4) };
       }))).filter((a): a is Art => !!a);
       if (arts.length) return (artCache = arts);
     } catch { /* fall back to Cinemeta */ }
   }
   const [mv, sr]: any[] = await Promise.all([getJSON(`${CINEMETA}/catalog/movie/top.json`, 6 * 3600_000), getJSON(`${CINEMETA}/catalog/series/top.json`, 6 * 3600_000)]);
   const pick = (d: any) => ((d?.metas ?? []) as any[]).filter((m) => m.background && m.logo).slice(0, 8);
-  artCache = [...pick(mv), ...pick(sr)].map((m) => ({ bg: m.background, poster: m.poster, logo: m.logo, name: m.name }));
+  artCache = [...pick(mv), ...pick(sr)].map((m) => ({ bg: m.background, poster: m.poster, logo: m.logo, name: m.name, kind: m.type, year: String(m.year ?? m.releaseInfo ?? '').slice(0, 4) }));
   return artCache;
 }
 export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void): { el: HTMLElement; stop: () => void } {
@@ -110,14 +110,17 @@ export async function pickerView(root: HTMLElement, done: () => void) {
   const draw = () => {
     wrap.innerHTML = `<div class="top">ORBO</div>
       <div class="hero-art" id="ha"></div>
-      <div><h2>${esc(manage ? t('manage') : t('whoIsWatching'))}</h2>
-      <div class="profiles">${state.profiles.map((p) => `<button class="pf" data-id="${esc(p.id)}"><img class="av" src="${avatarUrl(p.avatar)}" alt=""><span>${esc(p.name)}${p.pin ? ' 🔒' : ''}</span></button>`).join('')}
-        ${state.profiles.length < MAX_PROFILES ? `<button class="pf" id="add"><div class="add">+</div><span>${esc(t('addProfile'))}</span></button>` : ''}</div>
-      <div style="text-align:center;margin-top:14px;display:flex;gap:18px;justify-content:center"><button class="link" id="out">${esc(t('signOut'))}</button></div></div>`;
-    setArt = (a) => { const h = $('#ha', wrap); if (h) h.innerHTML = a.logo ? `<img class="logo" src="${esc(a.logo)}" alt="${esc(a.name)}">` : `<h1 style="margin:0;font-weight:300">${esc(a.name)}</h1>`; };
+      <div class="panel"><h2>${esc(t('chooseProfile'))}</h2>
+      <div class="profiles">${state.profiles.map((p) => `<button class="pf" data-id="${esc(p.id)}"><span class="sq"><img src="${avatarUrl(p.avatar)}" alt="">${manage ? '<i class="bdg">✎</i>' : p.pin ? '<i class="bdg">🔒</i>' : ''}</span><span>${esc(p.name)}</span></button>`).join('')}
+        ${state.profiles.length < MAX_PROFILES ? `<button class="pf" id="add"><span class="sq plus">+</span><span>${esc(t('addProfile'))}</span></button>` : ''}
+        <button class="pf" id="edit"><span class="sq editsq">${manage ? '✓' : '✎'}</span><span>${esc(manage ? t('done') : t('edit'))}</span></button></div>
+      <button class="link so" id="out">${esc(t('signOut'))}</button></div>`;
+    setArt = (a) => { const h = $('#ha', wrap); if (h) h.innerHTML = (a.logo ? `<img class="logo" src="${esc(a.logo)}" alt="${esc(a.name)}">` : `<h1 style="margin:0;font-weight:300">${esc(a.name)}</h1>`) + `<div class="sub">${esc([a.kind ? (a.kind === 'series' ? t('series') : t('films')) : '', a.year].filter(Boolean).join('  ·  '))}</div>`; };
     if (lastArt) setArt(lastArt);
+    $('#edit', wrap)!.onclick = () => { manage = !manage; draw(); };
     wrap.querySelectorAll<HTMLElement>('.pf[data-id]').forEach((b) => (b.onclick = async () => {
       const p = state.profiles.find((x) => x.id === b.dataset.id)!;
+      if (manage) { await select(p.id); s.stop(); done(); location.hash = '#/settings/profile'; return; }
       if (p.pin && !(await askPin(p.pin))) return;
       await select(p.id); s.stop(); done();
     }));
