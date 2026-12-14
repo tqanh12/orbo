@@ -103,6 +103,10 @@ struct SearchView: View {
     private var isQuery: Bool { q.trimmingCharacters(in: .whitespaces).count >= 2 }
     private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
     private var hasCommitted: Bool { committed.count >= 2 }
+    /// iPad live search: the typed term has no results yet (debounce or request in flight) and nothing older to show.
+    private var padWaiting: Bool {
+        (committed != q.trimmingCharacters(in: .whitespaces) || (searching && !done)) && movies.isEmpty && series.isEmpty
+    }
     /// Films and series interleaved, then ranked by how well the title matches the search term.
     private var mergedResults: [Meta] {
         var out: [Meta] = []; var seen = Set<String>()
@@ -140,7 +144,7 @@ struct SearchView: View {
                     TextField("", text: $q, prompt: Text(app.t("searchPlaceholder")).foregroundColor(.white.opacity(0.5)))
                         .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search).foregroundColor(.white)
                         .onSubmit { commit() }
-                    if !q.isEmpty { Button { q = ""; committed = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) } }
+                    if !q.isEmpty { Button { q = ""; committed = ""; focused = true } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) } }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12).background(.ultraThinMaterial, in: Capsule()).padding(.horizontal)
                 if hasCommitted, !(focused && isQuery), !AppState.isPad {
@@ -170,7 +174,7 @@ struct SearchView: View {
                         }
                     }
                     .padding(.horizontal)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(Color.black.opacity(0.001).onTapGesture { focused = false })
                 } else if focused, isQuery, !AppState.isPad {
                     ScrollView {
@@ -205,7 +209,9 @@ struct SearchView: View {
                 } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        if !hasCommitted {
+                        if AppState.isPad && isQuery && padWaiting {
+                            SearchSkeletonRows()   // typing, results not here yet: the three rows already in place, shimmering
+                        } else if !hasCommitted {
                             if false {
                                 EmptyView()
                             } else {
@@ -242,7 +248,7 @@ struct SearchView: View {
                             }.padding(.top, 6)
                             
                         }
-                    }.padding(.horizontal).padding(.bottom, 100)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.bottom, 100)
                 }.scrollDismissesKeyboard(.immediately)
                 .background(Color.black.opacity(0.001).onTapGesture { if focused && q.isEmpty { focused = false } })   // tap on empty space leaves the history view
                 }
@@ -391,5 +397,29 @@ struct SearchResultsList: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(title)
+    }
+}
+
+
+/// Three rows of grey, softly pulsing poster tiles: the layout of the live results before they arrive.
+struct SearchSkeletonRows: View {
+    @EnvironmentObject var app: AppState
+    @State private var dim = false
+    var body: some View {
+        let w = 100 * app.posterScale
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(0..<3, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 8) {
+                    RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.1)).frame(width: 150, height: 18)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(0..<8, id: \.self) { _ in RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08)).frame(width: w, height: w * 1.5) }
+                        }
+                    }.disabled(true)
+                }
+            }
+        }
+        .opacity(dim ? 0.45 : 1)
+        .onAppear { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true } }
     }
 }
