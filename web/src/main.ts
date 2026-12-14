@@ -87,6 +87,12 @@ function setTabTop() {
 }
 setVh(); addEventListener('resize', setVh); addEventListener('orientationchange', setVh); visualViewport?.addEventListener('resize', setVh);
 let lastY = 0;
+/** Glass header + ORBO wordmark exist only on Home (phones/iPad portrait). Other tabs drop it and their page title moves up to the wordmark's spot. Wide layouts (>=900px) keep the bar because it holds the top navigation. */
+const barVisible = () => !(innerWidth < 900 && route().name !== 'home');
+function setBarHidden(h: boolean) {
+  $('#bar')?.classList.toggle('hidden', h); $('#bf')?.classList.toggle('hidden', h); $('#bglass')?.classList.toggle('hidden', h);
+  document.body.classList.toggle('nohdr', !barVisible());
+}
 function setBo(y: number) { document.documentElement.style.setProperty('--bo', String(Math.min(1, Math.max(0, y / 120)))); }
 function syncBar() { const bar = $('#bar'); if (!bar) return; const y = scrollY; bar.classList.toggle('solid', y > 60); bar.classList.toggle('glassOn', y > 2); setBo(y); }
 let curY = 0; // scroll position of the page on screen (saved when leaving it)
@@ -128,7 +134,7 @@ async function render() {
   const dview = $('#dview');
   if (dview && r.name !== 'title' && overlayOpen) {
     dview.innerHTML = ''; dview.classList.remove('on'); overlayOpen = false;
-    if (key === underKey) { curKey = key; $('#bar')!.classList.remove('hidden'); $('#tabs')!.classList.remove('hidden'); syncBar(); return; }
+    if (key === underKey) { curKey = key; setBarHidden(!barVisible()); $('#tabs')!.classList.remove('hidden'); syncBar(); return; }
     kept.clear(); underKey = '';
   }
   if (dview && r.name === 'title' && (overlayOpen || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
@@ -136,7 +142,7 @@ async function render() {
     overlayOpen = true; curKey = key;
     dview.classList.add('on'); dview.scrollTop = 0; dview.innerHTML = '<div id="dcard"></div>';
     // wide screens: the detail page is a centred card over the blurred Home, so the bars stay (blurred) behind it
-    if (innerWidth < 700) { $('#bar')!.classList.add('hidden'); $('#tabs')!.classList.add('hidden'); }
+    if (innerWidth < 700) { setBarHidden(true); $('#tabs')!.classList.add('hidden'); }
     dview.onclick = (e) => { if (e.target === dview && innerWidth >= 700) history.back(); };
     await detailView($('#dcard')!, r.params);
     return;
@@ -150,7 +156,7 @@ async function render() {
   if (back) {
     kept.delete(key); view.innerHTML = ''; view.appendChild(back.f);
     const bar0 = $('#bar')!; bar0.style.transform = ''; bar0.classList.remove('pillsHidden'); bar0.classList.toggle('solid', back.y > 60); setBo(back.y);
-    $('#bar')!.classList.remove('hidden'); $('#tabs')!.classList.remove('hidden');
+    setBarHidden(!barVisible()); $('#tabs')!.classList.remove('hidden');
     document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
     const pills0 = $('#pills')!;
     if (r.name === 'home') { pills0.innerHTML = [['series', t('series')], ['movie', t('films')]].map(([k, n]) => `<button class="pill ${homeFilter.get() === k ? 'on' : ''}" data-f="${k}">${n}</button>`).join(''); pills0.querySelectorAll<HTMLElement>('.pill').forEach((b) => (b.onclick = () => { homeFilter.set(homeFilter.get() === b.dataset.f ? null : b.dataset.f!); render(); })); } else pills0.innerHTML = '';
@@ -161,7 +167,7 @@ async function render() {
   window.scrollTo(0, 0); lastY = 0; curY = 0; setTabTop();
   const bar = $('#bar')!; bar.style.transform = ''; setBo(0); bar.classList.remove('solid', 'pillsHidden');
   const detail = r.name === 'title';
-  bar.classList.toggle('hidden', detail); $('#tabs')!.classList.toggle('hidden', detail); setTabTop();
+  setBarHidden(detail || !barVisible()); $('#tabs')!.classList.toggle('hidden', detail); setTabTop();
   document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
   const pills = $('#pills')!;
   if (r.name === 'home') {
