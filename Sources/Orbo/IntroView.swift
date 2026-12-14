@@ -73,7 +73,7 @@ struct IntroView: View {
                 .coordinateSpace(name: "canvas")
                 .onPreferenceChange(SlotKey.self) { slot = $0 }
                 .frame(width: 600, height: 300)
-                .scaleEffect(min(geo.size.width * 0.96 / 600, geo.size.height / 300))
+                .scaleEffect(min(geo.size.width * 0.96 / 600, geo.size.height / 300, 1.0))
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .opacity(fadeOut ? 0 : 1)
