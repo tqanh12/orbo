@@ -273,6 +273,12 @@ export async function homeView(el: HTMLElement) {
       $('#hl', hero)!.onclick = () => { toggleList('watchlist', m as any); draw(k); haptic(); };
     };
     draw(0);
+    // click/tap on the hero artwork (not on a button/link/arrow) opens the detail page of the title on screen
+    hero.style.cursor = 'pointer';
+    hero.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('a,button')) return;
+      const m = heads[i]; if (m) location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
+    });
     if (heads.length > 1) {
       const go = async (n: number) => { const k = (n + heads.length) % heads.length; await load(k); i = k; draw(i); };
       const arm = () => { clearInterval(heroTimer); heroTimer = window.setInterval(() => go(i + 1), 7000); };
