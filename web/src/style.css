@@ -561,3 +561,9 @@ body.nohdr .page { padding-top:calc(var(--safe-t) + 14px); }
 .seeallbar { display:flex; align-items:center; gap:10px; padding:0 24px 12px; } .back2 { width:36px; height:36px; border-radius:50%; border:0; background:rgba(255,255,255,.1); color:#fff; display:flex; align-items:center; justify-content:center; } .back2 svg { width:18px; height:18px; }
 /* tablets: Search "See all" grid and Library grid use the same poster size as the Home rows (--poster) */
 @media (min-width:700px) { .sgrid, .libgrid { grid-template-columns:repeat(auto-fill, var(--poster)); justify-content:start; gap:18px 14px; padding-left:24px; padding-right:24px; } .sgrid .card-p, .libgrid .card-p { width:var(--poster); } }
+
+.searchbox input::-webkit-search-cancel-button { -webkit-appearance:none; display:none; }
+.searchbox input { padding-right:44px; }
+.qclr { position:absolute; right:8px; top:50%; transform:translateY(-50%); width:30px; height:30px; border-radius:50%; border:0; background:rgba(255,255,255,.18); color:#fff; font-size:13px; line-height:1; display:flex; align-items:center; justify-content:center; } .qclr[hidden] { display:none; }
+.card-p.skel { background:rgba(255,255,255,.07); animation:pulse 1.4s ease-in-out infinite; }
+@media (min-width:700px) { .page:has(.searchbox) #res > .sec, .page:has(.searchbox) #res > .rec, .page:has(.searchbox) #res > .recl, .page:has(.searchbox) .recitem { padding-left:24px; padding-right:24px; } .page:has(.searchbox) .rec { padding-left:24px; } }
