@@ -70,7 +70,7 @@ struct ProfileSettingsView: View {
                     hub(prof)
                 }
             }
-            .navigationTitle(standalone ? prof.name : app.t("settings"))
+            .navigationTitle(standalone ? prof.name : app.t("profile"))
             .sheet(item: $pinMode) { m in PinSetSheet(profileID: profileID, mode: m == .set ? .set : .remove) }
             .onChange(of: prof.kid) { _ in syncKid(prof) }
             .onChange(of: prof.kidMaxAge) { _ in syncKid(prof) }
@@ -84,6 +84,19 @@ struct ProfileSettingsView: View {
 
     private func hub(_ prof: Profile) -> some View {
         List {
+            // Same header as the web Profile page: avatar, name and the switch-profile link.
+            Section {
+                HStack(spacing: 14) {
+                    MascotView(index: prof.avatar, size: 64)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(prof.name).font(.title2.bold())
+                        Button { app.currentID = nil } label: {
+                            Text(app.tr("Chuyển đổi hồ sơ", "Switch profile")).font(.subheadline.weight(.semibold)).underline().foregroundColor(Theme.light)
+                        }.buttonStyle(.plain)
+                    }
+                    Spacer(minLength: 0)
+                }.listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4))
+            }
             Section {
                 NavigationLink { Form { accountSection }.navigationTitle(app.t("account")) } label: {
                     SettingsRow(icon: "person.fill", title: app.t("account"), subtitle: app.email ?? app.t("accountSub"))
