@@ -396,3 +396,7 @@ select, select option { background:#1c1c1e; }
 .ad { font-size:12px; line-height:1.35; color:rgba(223,230,255,.7); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; } .ap { font-size:10px; color:rgba(223,230,255,.4); }
 .aact { display:flex; flex-direction:column; align-items:center; gap:12px; flex:none; } .aact button, .aact a { background:none; border:0; padding:0; color:var(--light); display:flex; } .aic { display:flex; gap:14px; align-items:center; } .adel { color:#ff6b6b !important; }
 .sfoot { font-size:12px; color:rgba(223,230,255,.5); margin:-18px 20px 24px; line-height:1.4; }
+
+/* header glass is a separate fixed layer BELOW the bar (not a pseudo-element inside it), so the wordmark is never rasterised together with a backdrop-filter */
+.bar::before { display:none !important; }
+.barglass { position:fixed; top:0; left:0; right:0; height:var(--bh,96px); z-index:29; pointer-events:none; opacity:var(--bo,0); background:rgba(40,40,44,.55); -webkit-backdrop-filter:blur(24px) saturate(1.8); backdrop-filter:blur(24px) saturate(1.8); transition:transform .28s, height .28s; }

@@ -47,22 +47,25 @@ function route(): Route {
 }
 
 function shell() {
-  app.innerHTML = `<div class="shell"><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main>
+  app.innerHTML = `<div class="shell"><div class="barglass" id="bglass"></div><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main>
     <nav class="tabs" id="tabs">${[['home', I.home, 'home'], ['library', I.lib, 'library'], ['search', I.search, 'search'], ['profile', I.user, 'profile']].map(([k, ic, l]) => `<a class="tab" data-k="${k}" href="#/${k}">${ic}<span>${t(l)}</span></a>`).join('')}</nav></div>`;
   $('#dn')!.innerHTML = ['home', 'library', 'search', 'profile'].map((k) => `<a data-k="${k}" href="#/${k}">${t(k)}</a>`).join('');
 }
 
 let lastY = 0;
-function syncBar() { const bar = $('#bar'); if (!bar) return; const y = scrollY; bar.classList.toggle('solid', y > 60); bar.style.setProperty('--bo', String(Math.min(1, Math.max(0, y / 120)))); }
+function setBo(y: number) { document.documentElement.style.setProperty('--bo', String(Math.min(1, Math.max(0, y / 120)))); }
+function syncBar() { const bar = $('#bar'); if (!bar) return; const y = scrollY; bar.classList.toggle('solid', y > 60); setBo(y); }
 let curY = 0; // scroll position of the page on screen (saved when leaving it)
 function bindScroll() {
-  const bar = $('#bar')!;
+  const bar = $('#bar')!, glass = $('#bglass')!;
+  new ResizeObserver(() => document.documentElement.style.setProperty('--bh', bar.offsetHeight + 'px')).observe(bar);
   addEventListener('scroll', () => {
     const y = scrollY, d = y - lastY; lastY = y; curY = y;
-    bar.classList.toggle('solid', y > 60); bar.style.setProperty('--bo', String(Math.min(1, Math.max(0, y / 120))));
+    bar.classList.toggle('solid', y > 60); setBo(y);
     if (y <= 10 || d < -6) bar.classList.remove('pillsHidden'); else if (d > 6) bar.classList.add('pillsHidden');
     bar.style.transform = d > 6 && y > 120 && route().name !== 'home' ? 'translateY(-110%)' : '';
     if (d < -6 || y <= 120) bar.style.transform = '';
+    glass.style.transform = bar.style.transform;
   }, { passive: true });
 }
 
