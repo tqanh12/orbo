@@ -750,7 +750,7 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     ['h', ic('<path d="M3 12s3.6-6.5 9-6.5S21 12 21 12s-3.6 6.5-9 6.5S3 12 3 12zM4 4l16 16"/>'), t('hideTitle')],
   ];
   const rates: [string, string, string][] = [['1', I.thumbDown, t('dislike')], ['2', I.thumbUp, t('like')], ['3', I.heart, t('love')]];
-  const body = (rows: [string, string, string][]) => rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('');
+  const body = (rows: [string, string, string][]) => rows.map(([k, i, l]) => `<button class="item cmrow${k === 'h' ? ' danger' : ''}" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('');
   const s = sheet(`<div class="cmhead"><h3 id="cmt">${esc(title)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cmb">${body(main)}</div>`);
   s.classList.add('cmscrim');
   s.querySelector<HTMLElement>('.cmx')!.onclick = () => (s as any).close();
