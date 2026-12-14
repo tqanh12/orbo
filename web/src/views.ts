@@ -724,11 +724,38 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const list = await A.streams(state.addons, m.type, streamID);
   // temporary: no subtitle download / auto-pick on play (Cane is testing plain playback in the external players)
   const playable = list.filter((x) => x.playable).sort((a, b) => A.streamScore(b) - A.streamScore(a));
-  const choose = (st: A.Stream) => {
+  const launch = (st: A.Stream, sub?: string) => {
     recordWatch(m, videoID, false);
-    const url = playerURL(getPlayer(), st.url!);
+    const url = playerURL(getPlayer(), st.url!, sub);
     if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url;
   };
+  /** VLC only: the player cannot be given a subtitle after the fact, so the user picks ONE here and it travels in the play link. */
+  const pickSub = async (st: A.Stream) => {
+    const sheetEl = s.querySelector('.sheet') as HTMLElement;
+    sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><div class="spin"></div>`;
+    const prio = subPrio();
+    const addons = await A.subtitles(state.addons, m.type, streamID).catch(() => [] as A.Sub[]);
+    const loose = A.looseSubs(list, st);
+    const byLang = prio.flatMap((c) => addons.filter((x) => A.subMatches(x.lang, c)).slice(0, 8).map((x) => ({ ...x, code: c })));
+    type Opt = { label: string; sub: string; url: string; name: string };
+    const opts: Opt[] = [
+      ...loose.map((x, i) => ({ label: x.name || A.fileOf(x.url), sub: tr('Sub rời · ', 'Loose sub · ') + x.addon, url: x.url, name: `sub_${i + 1}` })),
+      ...byLang.map((x, i) => ({ label: LANGS.find((l) => l.code === x.code)?.name ?? x.code, sub: x.addon + (x.name ? ' · ' + x.name : ''), url: x.url, name: `${x.code.toUpperCase()}_${i + 1}` })),
+    ];
+    if (!opts.length) { launch(st); return; }
+    sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><p class="note">${esc(tr('Chọn 1 sub, sẽ ghép sẵn vào VLC. Sub có sẵn trong phim vẫn hiện bình thường.', 'Pick one; it is attached in VLC. Subtitles built into the video still show.'))}</p>
+      <div class="pickl"><button class="item" data-o="-1"><span>${esc(tr('Không thêm sub', 'No extra subtitle'))}</span></button>${opts.map((o, i) => `<button class="item" data-o="${i}"><span>${esc(o.label)}<small>${esc(o.sub)}</small></span></button>`).join('')}</div>`;
+    sheetEl.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => (b.onclick = async () => {
+      const o = opts[+b.dataset.o!];
+      if (!o) { launch(st); return; }
+      sheetEl.innerHTML = `<h3>${esc(tr('Đang chuẩn bị sub…', 'Preparing subtitle…'))}</h3><div class="spin"></div>`;
+      let link = '';
+      try { const r = await fetch('/s', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ u: o.url, name: o.name }) }); if (r.ok) link = (await r.json()).url; } catch { /* fall through */ }
+      if (!link) { toast(tr('Không tải được sub, phát không kèm sub', 'Could not fetch the subtitle, playing without it')); launch(st); return; }
+      launch(st, link);
+    }));
+  };
+  const choose = (st: A.Stream) => { if (getPlayer() === 'vlc') void pickSub(st); else launch(st); };
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(t('streams'))}</h3>
