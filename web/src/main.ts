@@ -54,6 +54,7 @@ function brandTest(): string {
     ${v('6', 'font-weight:300;transform:translateZ(0)')}${v('7', 'font-weight:300;will-change:transform')}
     <div style="display:flex;align-items:center;gap:14px;margin:0 0 18px"><span style="width:22px;color:#8FA6FF;font-size:13px">8</span>${svg}</div>
     <div style="display:flex;align-items:center;gap:14px;margin:0 0 18px"><span style="width:22px;color:#8FA6FF;font-size:13px">9</span>${path}</div>
+    ${[['A fixed top', 'position:fixed;top:calc(var(--safe-t) + 8px);left:150px'], ['B fixed 100px', 'position:fixed;top:100px;left:150px'], ['C fixed 200px', 'position:fixed;top:200px;left:150px'], ['D absolute top', 'position:absolute;top:calc(var(--safe-t) + 8px);left:290px']].map(([n, st]) => `<div style="${st};z-index:40;display:flex;gap:8px;align-items:center"><span style="color:#8FA6FF;font-size:11px">${n}</span><span style="color:#fff;font-size:22px;letter-spacing:4px;font-weight:300">ORBO</span></div>`).join('')}
     <div style="position:fixed;left:16px;bottom:120px;display:flex;gap:14px;align-items:center"><span style="width:22px;color:#8FA6FF;font-size:13px">10</span><span style="color:#fff;font-size:22px;letter-spacing:.3em;font-weight:300;font-family:-apple-system,system-ui,sans-serif">ORBO</span><span style="color:#8FA6FF;font-size:12px">(fixed)</span></div></div>`;
 }
 
