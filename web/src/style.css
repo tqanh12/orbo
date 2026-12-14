@@ -2,7 +2,7 @@
 :root { --bg:#02030d; --deep:#0b0f35; --surface:#10165a; --accent:#4658f0; --light:#8fa6ff; --text:#dfe6ff; --dim:#8a93b8; --safe-t:env(safe-area-inset-top); --safe-b:env(safe-area-inset-bottom); --poster:128px; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html,body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,sans-serif; -webkit-font-smoothing:antialiased; overscroll-behavior-y:none; }
-body { min-height:100dvh; }
+body { min-height:var(--vh, 100dvh); }
 button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; padding:0; }
 input { font:inherit; color:inherit; }
 img { display:block; }
@@ -34,7 +34,7 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 .show.tint::after { background:radial-gradient(ellipse at center, rgba(2,3,13,.55), rgba(2,3,13,.88)); }
 
 /* login */
-.center { position:relative; z-index:1; min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:calc(var(--safe-t) + 20px) 20px calc(var(--safe-b) + 20px); }
+.center { position:relative; z-index:1; min-height:var(--vh, 100dvh); display:flex; align-items:center; justify-content:center; padding:calc(var(--safe-t) + 20px) 20px calc(var(--safe-b) + 20px); }
 .card { width:min(400px,100%); background:rgba(11,15,53,.72);  border:1px solid rgba(143,166,255,.18); border-radius:22px; padding:28px 24px; display:flex; flex-direction:column; gap:12px; }
 .card h1 { margin:0 0 6px; font-weight:200; letter-spacing:.4em; text-align:center; font-size:26px; padding-left:.4em; }
 .field { width:100%; background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:14px 14px; outline:none; font-size:16px; }
@@ -50,7 +50,7 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 .gbtn { display:flex; align-items:center; justify-content:center; gap:10px; background:#fff; color:#111; border-radius:12px; padding:13px; font-weight:600; width:100%; } .gbtn img { width:20px; height:20px; }
 
 /* profile picker */
-.picker { position:relative; z-index:1; min-height:100dvh; display:flex; flex-direction:column; justify-content:space-between; padding:calc(var(--safe-t) + 18px) 0 calc(var(--safe-b) + 22px); }
+.picker { position:relative; z-index:1; min-height:var(--vh, 100dvh); display:flex; flex-direction:column; justify-content:space-between; padding:calc(var(--safe-t) + 18px) 0 calc(var(--safe-b) + 22px); }
 .picker .top { text-align:center; font-weight:200; letter-spacing:.5em; font-size:20px; padding-left:.5em; }
 .hero-art { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:12px; padding:20px 24px; text-align:center; }
 .hero-art img.logo { max-width:min(300px,70vw); max-height:110px; object-fit:contain; filter:drop-shadow(0 4px 16px rgba(0,0,0,.6)); }
@@ -62,7 +62,7 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 .pf .add { width:86px; height:86px; border-radius:50%; background:rgba(255,255,255,.12); display:flex; align-items:center; justify-content:center; font-size:34px; }
 
 /* shell */
-.shell { position:relative; min-height:100dvh; padding-bottom:calc(var(--safe-b) + 76px); }
+.shell { position:relative; min-height:var(--vh, 100dvh); padding-bottom:calc(var(--safe-b) + 76px); }
 .bar { position:fixed; top:0; left:0; right:0; z-index:30; padding:calc(var(--safe-t) + 8px) 16px 10px; display:flex; flex-direction:column; gap:10px; transition:transform .28s, background .28s, backdrop-filter .28s; }
 .bar.solid { background:linear-gradient(to bottom, rgba(2,3,13,.78) 0%, rgba(2,3,13,.5) 55%, rgba(2,3,13,.18) 100%); }
 .pills { overflow:hidden; max-height:48px; opacity:1; transform:none; transition:max-height .28s ease, opacity .2s ease, transform .28s ease, margin .28s ease; }
@@ -354,7 +354,7 @@ select, select option { background:#1c1c1e; }
 .field { background:rgba(255,255,255,.1); }
 
 /* intro covers the whole screen incl. the home-indicator strip */
-#intro { inset:auto; top:0; left:0; width:100%; height:max(100lvh,100dvh); min-height:100%; }
+#intro { inset:auto; top:0; left:0; width:100%; height:var(--vh, max(100lvh,100dvh)); min-height:100%; }
 .brand { position:relative; z-index:1; }
 
 /* Continue watching: <a> inside a block parent ignored aspect-ratio (inline) -> poster stretched; same size as other rows */
