@@ -19,7 +19,7 @@ function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
           const a = px[i + 3] / 255; if (a <= 0.4) continue;
           const r = px[i] / 255 / a, g = px[i + 1] / 255 / a, b = px[i + 2] / 255 / a; w++;
           const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx > 0 ? (mx - mn) / mx : 0;
-          if (mx > 0.5 || 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 || (sat > 0.45 && mx > 0.3)) vis++;
+          if (mx > 0.5 || 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 || (sat > 0.35 && mx > 0.15)) vis++;
         }
         res({ ok: true, dark: w > 0 && vis / w < 0.2 });
       } catch { res({ ok: true, dark: false }); }
