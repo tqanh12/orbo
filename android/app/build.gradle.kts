@@ -25,7 +25,8 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    buildTypes { release { isMinifyEnabled = false } }
+    signingConfigs { create("fixed") { storeFile = file("orbo-fixed.jks"); storePassword = "orbo-android"; keyAlias = "orbo"; keyPassword = "orbo-android" } }
+    buildTypes { debug { signingConfig = signingConfigs.getByName("fixed") }; release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("fixed") } }
 }
 
 dependencies {
