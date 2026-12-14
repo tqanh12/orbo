@@ -1,6 +1,6 @@
 import { $, esc, getJSON, toast, haptic, clearCache, clearRowCache, idbGet, idbSet, cached } from './util';
 import { t, lang, LANGS } from './i18n';
-import { I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
+import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
 import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
 import * as A from './addons';
 import * as cine from './cinesense';
@@ -426,7 +426,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="item"><span>${esc(t('language'))}</span><select class="field" id="lg">${LANGS.map((l) => `<option value="${l.code}" ${l.code === p.language ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
       </div><div data-g="playback" ${show('playback')}><h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
       <div class="item"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><select class="field" id="pl">${PLAYERS.map(([k, n]) => `<option value="${k}" ${k === getPlayer() ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
-      <h3 class="sec">${esc(t('subPriority'))}</h3><p class="note">${esc(t('subOrderDesc'))}</p><div class="list">${subPrio().map((c, i, all) => `<div class="item"><span>${i + 1}  ${esc(LANGS.find((l) => l.code === c)?.name ?? c)}</span><span class="acts">${i > 0 ? `<button data-su="${i}" class="v">▲</button>` : ''}${i < all.length - 1 ? `<button data-sd="${i}" class="v">▼</button>` : ''}<button data-sx="${i}" class="v">✕</button></span></div>`).join('')}<div class="item"><span>${esc(t('addLanguage'))}</span><select class="field" id="sadd" style="width:50%"><option value=""></option>${LANGS.filter((l) => !subPrio().includes(l.code)).map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('')}</select></div></div>
+      <h3 class="sec">${esc(t('subPriority'))}</h3><p class="note">${esc(t('subOrderDesc'))}</p><div class="list" id="slist">${subPrio().map((c, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${i + 1}  ${esc(LANGS.find((l) => l.code === c)?.name ?? c)}</span><span class="acts"><button data-sx="${i}" class="v">✕</button></span></div>`).join('')}<div class="item"><span>${esc(t('addLanguage'))}</span><select class="field" id="sadd" style="width:50%"><option value=""></option>${LANGS.filter((l) => !subPrio().includes(l.code)).map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('')}</select></div></div>
       <div class="list" style="margin-top:12px"><button class="item" id="sauto"><span>${esc(t('autoSubs'))}<small>${esc(t('autoSubsDesc'))}</small></span>${sw(p.autoSubs !== false)}</button><button class="item" id="sloose"><span>${esc(t('preferLoose'))}<small>${esc(t('preferLooseDesc'))}</small></span>${sw(p.preferLooseSubs !== false)}</button></div>
       <h3 class="sec">${esc(t('streamSelection'))}</h3><div class="list">
         <div class="item"><span>${esc(t('autoSelect'))}</span><select class="field" id="smode">${[['manual', t('modeManual')], ['first', t('modeFirst')], ['highest', t('modeHighest')], ['regex', t('modeRegex')]].map(([k, n]) => `<option value="${k}" ${(p.stream?.mode ?? 'manual') === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
@@ -451,9 +451,9 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
         <button class="item" id="sts"><span>${esc(t('showType'))}</span>${sw(!!p.showTypeSuffix)}</button></div>
       <h3 class="sec">${esc(t('ratingsShown'))}</h3><div class="list"><div class="item"><span>IMDb</span>${sw(true)}</div></div>
       </div><div data-g="catalogs" ${show('catalogs')}>
-      <p class="note">${esc(t('catalogsHeader'))}</p><div class="list" id="rowlist">${syncRows(p).map((r, i, all) => { const c = catalogRows().find((x) => x.key === r.key); const lbl = r.key === 'continue' ? t('history') : r.key === 'topMovies' ? t('top10MoviesToday') : r.key === 'topSeries' ? t('top10SeriesToday') : r.key.startsWith('cat:') ? (c ? catTitle(c.a, c.c) + ' · ' + c.a.name : r.key) : r.key.startsWith('prov:') || r.key.startsWith('netflix') ? '' : r.key; return lbl ? `<div class="item"><span>${esc(lbl)}</span><span class="acts">${r.key.startsWith('cat:') ? `<button data-hero="${esc(r.key)}" class="v" style="color:${(p.heroKeys ?? []).includes(r.key) ? '#ffd60a' : '#888'}">${(p.heroKeys ?? []).includes(r.key) ? '★' : '☆'}</button>` : ''}${i > 0 ? `<button data-ru="${i}" class="v">▲</button>` : ''}${i < all.length - 1 ? `<button data-rd="${i}" class="v">▼</button>` : ''}<button data-ron="${i}">${sw(r.on)}</button></span></div>` : ''; }).join('')}</div>
+      <p class="note">${esc(t('catalogsHeader'))}</p><div class="list" id="rowlist">${syncRows(p).map((r, i, all) => { const c = catalogRows().find((x) => x.key === r.key); const lbl = r.key === 'continue' ? t('history') : r.key === 'topMovies' ? t('top10MoviesToday') : r.key === 'topSeries' ? t('top10SeriesToday') : r.key.startsWith('cat:') ? (c ? catTitle(c.a, c.c) + ' · ' + c.a.name : r.key) : r.key.startsWith('prov:') || r.key.startsWith('netflix') ? '' : r.key; return lbl ? `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(lbl)}</span><span class="acts">${r.key.startsWith('cat:') ? `<button data-hero="${esc(r.key)}" class="v" style="color:${(p.heroKeys ?? []).includes(r.key) ? '#ffd60a' : '#888'}">${(p.heroKeys ?? []).includes(r.key) ? '★' : '☆'}</button>` : ''}<button data-ron="${i}">${sw(r.on)}</button></span></div>` : ''; }).join('')}</div>
       <p class="note">${esc(t('heroNote'))}</p>
-      </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list">${searchCats(p).map((x, i, all) => `<div class="item"><span>${esc(x.a.name)}<small>${esc(x.c.type)} · ${esc(x.c.name ?? x.c.id)}</small></span><span class="acts">${i > 0 ? `<button data-qu="${i}" class="v">▲</button>` : ''}${i < all.length - 1 ? `<button data-qd="${i}" class="v">▼</button>` : ''}<button data-qon="${i}">${sw(x.on)}</button></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
+      </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list" id="qlist">${searchCats(p).map((x, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(x.a.name)}<small>${esc(x.c.type)} · ${esc(x.c.name ?? x.c.id)}</small></span><span class="acts"><button data-qon="${i}">${sw(x.on)}</button></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
       </div><div data-g="tracking" ${show('tracking')}><p class="note">${esc(t('trackingNote'))}</p><div class="list">
       <div class="item"><span>Cinesense</span><span class="v">${esc(p.cinesenseToken ? t('linked') : t('notConnected'))}</span></div>
       ${['trakt', 'simkl'].map((x) => `<div class="item"><span>${x === 'trakt' ? 'Trakt' : 'Simkl'}</span><span class="v">${esc((p.linkedServices ?? []).includes(x) ? t('connected') : t('notConnected'))}</span></div>`).join('')}</div>
@@ -464,13 +464,11 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
     $('#sb', el)!.onclick = () => { location.hash = '#/settings'; };
     const qsave = (f: (l: { key: string; on: boolean }[]) => void) => { edit((x) => { const l = searchCats(x).map((c) => ({ key: c.key, on: c.on })); f(l); x.searchRows = l; }); draw(); };
-    el.querySelectorAll<HTMLElement>('[data-qu]').forEach((b) => (b.onclick = () => qsave((l) => { const i = +b.dataset.qu!; [l[i - 1], l[i]] = [l[i], l[i - 1]]; })));
-    el.querySelectorAll<HTMLElement>('[data-qd]').forEach((b) => (b.onclick = () => qsave((l) => { const i = +b.dataset.qd!; [l[i + 1], l[i]] = [l[i], l[i + 1]]; })));
+    { const ql = $('#qlist', el); if (ql) makeSortable(ql, '.item[data-i]', (order) => qsave((l) => { const n = order.map((i) => l[i]); l.splice(0, l.length, ...n); })); }
     el.querySelectorAll<HTMLElement>('[data-qon]').forEach((b) => (b.onclick = () => qsave((l) => { const i = +b.dataset.qon!; l[i].on = !l[i].on; })));
 
     const subSave = (f: (l: string[]) => void) => { edit((x) => { const l = [...subPrio()]; f(l); x.preferredSubs = l; }); draw(); };
-    el.querySelectorAll<HTMLElement>('[data-su]').forEach((b) => (b.onclick = () => subSave((l) => { const i = +b.dataset.su!; [l[i - 1], l[i]] = [l[i], l[i - 1]]; })));
-    el.querySelectorAll<HTMLElement>('[data-sd]').forEach((b) => (b.onclick = () => subSave((l) => { const i = +b.dataset.sd!; [l[i + 1], l[i]] = [l[i], l[i + 1]]; })));
+    { const sl = $('#slist', el); if (sl) makeSortable(sl, '.item[data-i]', (order) => subSave((l) => { const n = order.map((i) => l[i]); l.splice(0, l.length, ...n); })); }
     el.querySelectorAll<HTMLElement>('[data-sx]').forEach((b) => (b.onclick = () => subSave((l) => { l.splice(+b.dataset.sx!, 1); })));
     const sadd = $('#sadd', el) as HTMLSelectElement | null; if (sadd) sadd.onchange = () => { if (sadd.value) subSave((l) => { l.push(sadd.value); }); };
     const sauto = $('#sauto', el); if (sauto) sauto.onclick = () => { edit((x) => { x.autoSubs = x.autoSubs === false; }); draw(); };
@@ -485,8 +483,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     const sts = $('#sts', el); if (sts) sts.onclick = () => { edit((x) => { x.showTypeSuffix = !x.showTypeSuffix; }); void clearRowCache(); draw(); };
     const so = $('#so', el); if (so) so.onclick = async () => { await sb.signOut(); sessionStorage.clear(); location.hash = '#/'; location.reload(); };
     const moveRow = (i: number, d: number) => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; const [m] = r.splice(i, 1); r.splice(i + d, 0, m); x.homeRows = r; }); void clearRowCache(); draw(); };
-    el.querySelectorAll<HTMLElement>('[data-ru]').forEach((b) => (b.onclick = () => moveRow(+b.dataset.ru!, -1)));
-    el.querySelectorAll<HTMLElement>('[data-rd]').forEach((b) => (b.onclick = () => moveRow(+b.dataset.rd!, 1)));
+    { const rl = $('#rowlist', el); if (rl) makeSortable(rl, '.item[data-i]', (order) => { edit((x) => { const cur = [...(x.homeRows as HomeRow[])]; const slots = [...order].sort((a, b) => a - b); const nr = cur.slice(); slots.forEach((slot, k) => { nr[slot] = cur[order[k]]; }); x.homeRows = nr; }); void clearRowCache(); draw(); }); }
     el.querySelectorAll<HTMLElement>('[data-ron]').forEach((b) => (b.onclick = () => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; r[+b.dataset.ron!] = { ...r[+b.dataset.ron!], on: !r[+b.dataset.ron!].on }; x.homeRows = r; }); void clearRowCache(); draw(); }));
     el.querySelectorAll<HTMLElement>('[data-hero]').forEach((b) => (b.onclick = () => { edit((x) => { const h = new Set<string>(x.heroKeys ?? []); if (!h.delete(b.dataset.hero!)) h.add(b.dataset.hero!); x.heroKeys = [...h]; }); void idbSet(`hero:${p.id}`, null); draw(); }));
 
@@ -521,29 +518,13 @@ export function addonsView(el: HTMLElement) {
   const trash = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
   const draw = () => {
     el.innerHTML = `<div class="page"><div class="sgroup addadd"><input class="field" id="u" placeholder="${esc(t('addAddon'))}" autocapitalize="none" autocorrect="off" spellcheck="false"><button class="btn small" id="add">${esc(t('add'))}</button></div><p class="aerr" id="aerr"></p>
-      <div class="sgroup" id="alist">${p.addons.map((a, i) => { const url = cfg(a); return `<div class="arow" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span>${a.logo ? `<img class="alogo" src="${esc(a.logo)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="alogo aph">${esc(a.name.slice(0, 1))}</span>`}
+      <div class="sgroup" id="alist">${p.addons.map((a, i) => { const url = cfg(a); return `<div class="arow" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span>${a.logo ? `<img class="alogo" src="${esc(a.logo)}" alt="" data-l="${esc(a.name.slice(0, 1))}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'alogo aph',textContent:this.dataset.l}))">` : `<span class="alogo aph">${esc(a.name.slice(0, 1))}</span>`}
         <span class="atx"><b>${esc(a.name)}</b><span class="ad">${esc(a.about || (a.provides ?? []).join(', '))}</span>${a.about ? `<span class="ap">${esc((a.provides ?? []).join(' · '))}</span>` : ''}</span>
         <span class="aact"><button data-t="${i}" aria-label="toggle">${sw(a.disabled !== true)}</button><span class="aic">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener" aria-label="configure">${gear}</a>` : ''}${a.builtin ? '' : `<button data-r="${i}" aria-label="delete" class="adel">${trash}</button>`}</span></span></div>`; }).join('')}</div>
       <p class="sfoot">${esc(t('addonOrderNote'))}</p></div>`;
     el.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => (b.onclick = () => { edit((x) => { const a = x.addons[+b.dataset.t!]; a.disabled = a.disabled === true ? null : true; }); draw(); }));
     el.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { edit((x) => x.addons.splice(+b.dataset.r!, 1)); draw(); }));
-    // drag to reorder with the ≡ handle (rows move live in the DOM, the new order is saved on release)
-    const list = $('#alist', el)!;
-    el.querySelectorAll<HTMLElement>('.ahandle').forEach((h) => {
-      h.onpointerdown = (e) => {
-        e.preventDefault(); const row = h.closest('.arow') as HTMLElement; h.setPointerCapture(e.pointerId); row.classList.add('drag');
-        const mv = (ev: PointerEvent) => {
-          const rows = [...list.querySelectorAll<HTMLElement>('.arow')];
-          for (const r of rows) { if (r === row) continue; const b = r.getBoundingClientRect(); if (ev.clientY > b.top && ev.clientY < b.bottom) { const after = rows.indexOf(r) > rows.indexOf(row); list.insertBefore(row, after ? r.nextSibling : r); break; } }
-        };
-        const up = () => {
-          h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); row.classList.remove('drag');
-          const order = [...list.querySelectorAll<HTMLElement>('.arow')].map((r) => +r.dataset.i!);
-          if (order.some((v, k) => v !== k)) { edit((x) => { x.addons = order.map((k) => x.addons[k]); }); draw(); }
-        };
-        h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
-      };
-    });
+    makeSortable($('#alist', el)!, '.arow', (order) => { edit((x) => { x.addons = order.map((k) => x.addons[k]); }); draw(); });
     $('#add', el)!.onclick = async () => {
       const u = ($('#u', el) as HTMLInputElement).value; if (!u.trim()) return;
       try { const a = await A.loadAddon(u); edit((x) => { x.addons = x.addons.filter((y) => y.base !== a.base); x.addons.push(a); }); toast(t('addonAdded')); draw(); } catch (e) { $('#aerr', el)!.textContent = t('addonFail'); }
