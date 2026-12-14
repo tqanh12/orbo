@@ -521,3 +521,5 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 /* tab bar: own compositing layer, never re-laid out while a page re-renders (iOS home-screen mode sometimes lifted it after a tap in Settings) */
 .tabs { will-change:transform; -webkit-transform-style:flat; }
 html, body { overscroll-behavior-y:none; }
+.me .swlink { color:#8f9cff; text-decoration:underline; text-underline-offset:3px; font-size:16px; margin-top:2px; }
+.page.prof .sgroup { margin-bottom:22px; } .srow.dangerrow .stt, .srow.dangerrow .sic { color:#ff8a8a; } .srow.dangerrow .chev { display:none; }
