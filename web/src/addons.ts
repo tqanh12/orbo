@@ -20,7 +20,7 @@ let cineLang = 'en';
 export const setCineLang = (l: string) => { cineLang = l; };
 const isCine = (u: string) => u.startsWith(CINESENSE);
 const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16));
-const withLang = (u: string) => (isCine(u) ? u + (u.includes('?') ? '&' : '?') + 'lang=' + cineLang : u);
+const withLang = (u: string, lang?: string) => (isCine(u) ? u + (u.includes('?') ? '&' : '?') + 'lang=' + (lang ?? cineLang) : u);
 
 export function normalize(url: string): string {
   let s = url.trim();
@@ -48,13 +48,13 @@ export async function loadAddon(url: string, builtin = false): Promise<Addon> {
 
 const clean = (m: any): Meta | null => (m && m.id ? { ...m, id: String(m.id), type: m.type ?? 'movie', name: m.name ?? '', videos: Array.isArray(m.videos) ? m.videos.map((v: any) => ({ ...v, title: v.title ?? v.name })) : undefined } : null);
 
-export async function catalog(a: Addon, c: CatalogDef, o: { search?: string; skip?: number; genre?: string } = {}): Promise<Meta[]> {
+export async function catalog(a: Addon, c: CatalogDef, o: { search?: string; skip?: number; genre?: string; lang?: string } = {}): Promise<Meta[]> {
   const extra: string[] = [];
   if (o.genre) extra.push('genre=' + enc(o.genre));
   if (o.search) extra.push('search=' + enc(o.search));
   if (o.skip) extra.push('skip=' + o.skip);
   const path = `${a.base}/catalog/${c.type}/${enc(c.id)}${extra.length ? '/' + extra.join('&') : ''}.json`;
-  const d: any = await getJSON(withLang(path), o.search ? 30_000 : 15 * 60_000);
+  const d: any = await getJSON(withLang(path, o.lang), o.search ? 30_000 : 15 * 60_000);
   return (d?.metas ?? []).map(clean).filter(Boolean) as Meta[];
 }
 
