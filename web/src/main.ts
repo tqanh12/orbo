@@ -40,6 +40,9 @@ function intro(): Promise<void> {
   return new Promise((res) => { setTimeout(() => el.classList.add('out'), 4300); setTimeout(() => { el.remove(); res(); }, 4700); });
 }
 
+// we restore scroll ourselves (render()); the browser's own restore on back would paint the detail page at the old Home offset for a frame = the flash
+try { history.scrollRestoration = 'manual'; } catch { /* ignore */ }
+
 type Route = { name: string; params: string[] };
 function route(): Route {
   const h = location.hash.replace(/^#\/?/, '').split('/');
