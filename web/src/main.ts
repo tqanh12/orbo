@@ -118,9 +118,11 @@ async function render() {
   if (dview && r.name === 'title' && (overlayOpen || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
     if (!overlayOpen) underKey = curKey;
     overlayOpen = true; curKey = key;
-    dview.classList.add('on'); dview.scrollTop = 0; dview.innerHTML = '';
-    $('#bar')!.classList.add('hidden'); $('#tabs')!.classList.add('hidden');
-    await detailView(dview, r.params);
+    dview.classList.add('on'); dview.scrollTop = 0; dview.innerHTML = '<div id="dcard"></div>';
+    // wide screens: the detail page is a centred card over the blurred Home, so the bars stay (blurred) behind it
+    if (innerWidth < 700) { $('#bar')!.classList.add('hidden'); $('#tabs')!.classList.add('hidden'); }
+    dview.onclick = (e) => { if (e.target === dview && innerWidth >= 700) history.back(); };
+    await detailView($('#dcard')!, r.params);
     return;
   }
   if (!same && curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length) {
