@@ -63,14 +63,15 @@ export async function ensureLink(p: Profile): Promise<boolean> {
   persist(p); return true;
 }
 
-export async function createProfile(name: string, language: string, opts: { avatar?: number; kid?: boolean; pin?: string } = {}) {
+export async function createProfile(name: string, language: string, opts: { avatar?: number; kid?: boolean; kidMaxAge?: number; pin?: string; subs?: string[] } = {}) {
   if (state.profiles.length >= MAX_PROFILES) return;
   const p: Profile = {
     id: uuid(), name, language, primarySub: language, secondarySub: language === 'en' ? null : 'en',
     preferredSubs: language === 'en' ? ['en'] : [language, 'en'], addons: [OPENSUBTITLES], watchlist: [], favorites: [], history: [], pending: [],
     ratings: {}, avatar: opts.avatar ?? 12 + Math.floor(Math.random() * 16), pin: opts.pin?.length === 4 ? opts.pin : null,
-    kid: !!opts.kid, kidMaxAge: 12, onlyReleased: true, hue: 0.55 + Math.random() * 0.25, homeRowsV: 3,
+    kid: !!opts.kid, kidMaxAge: opts.kidMaxAge ?? 12, onlyReleased: true, hue: 0.55 + Math.random() * 0.25, homeRowsV: 3,
   };
+  if (opts.subs?.length) { p.preferredSubs = opts.subs; p.primarySub = opts.subs[0]; p.secondarySub = opts.subs[1] ?? null; p.onlyPreferredSubs = true; }
   await ensureLink(p);
   if (p.kid && p.cinesenseToken) fetch(`${CINESENSE}/api/${p.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: p.kidMaxAge }) }).catch(() => {});
   state.profiles.push(p);
