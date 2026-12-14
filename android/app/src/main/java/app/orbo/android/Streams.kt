@@ -1,0 +1,80 @@
+package app.orbo.android
+
+import kotlinx.coroutines.*
+import java.util.concurrent.ConcurrentHashMap
+
+data class StreamInfo(val res: Int = 0, val hdr: Boolean = false, val dv: Boolean = false, val codec: String = "", val sizeGB: Double = 0.0, val likelyPlayable: Boolean = true) {
+    val label: String get() {
+        val p = mutableListOf<String>()
+        if (res >= 2160) p += "4K" else if (res > 0) p += "${res}p"
+        if (dv) p += "Dolby Vision" else if (hdr) p += "HDR"
+        if (codec.isNotEmpty()) p += codec
+        if (sizeGB > 0) p += String.format(java.util.Locale.US, "%.1f GB", sizeGB)
+        return p.joinToString(" · ")
+    }
+}
+
+val StreamItem.text get() = "$name $detail"
+val StreamItem.info: StreamInfo get() {
+    val t = text.lowercase()
+    fun has(p: String) = Regex(p).containsMatchIn(t)
+    val res = when { has("2160p|\\b4k\\b|\\buhd\\b") -> 2160; has("1440p") -> 1440; has("1080p|\\bfhd\\b") -> 1080; has("720p") -> 720; has("480p|\\bsd\\b") -> 480; else -> 0 }
+    val codec = when { has("av1") -> "AV1"; has("hevc|x265|h\\.?265") -> "HEVC"; has("x264|h\\.?264|\\bavc\\b") -> "H.264"; else -> "" }
+    val m = Regex("(\\d+(?:[.,]\\d+)?)\\s?(gb|gib|mb|mib)").find(t)
+    val gb = m?.let { val n = it.groupValues[1].replace(",", ".").toDoubleOrNull() ?: 0.0; if (it.groupValues[2].startsWith("m")) n / 1024 else n } ?: 0.0
+    val ext = url?.substringBefore("?")?.substringAfterLast('.', "")?.lowercase() ?: ""
+    return StreamInfo(res, has("hdr"), has("dolby.?vision|\\bdovi\\b|\\bdv\\b"), codec, gb, !(ext in listOf("mkv", "avi", "wmv", "flv", "webm", "ts") || codec == "AV1"))
+}
+val StreamItem.score: Double get() { val i = info; return (if (i.likelyPlayable) 1_000_000 else 0) + i.res * 100.0 + (if (i.dv) 30 else 0) + (if (i.hdr) 20 else 0) + (if (i.codec == "HEVC") 5 else 0) + minOf(i.sizeGB, 99.0) * 0.01 }
+
+object StreamPicker {
+    fun order(all: List<StreamItem>, prefs: StreamPrefs): List<StreamItem> {
+        val direct = all.filter { it.playable }
+        return when (prefs.mode) {
+            "first" -> direct
+            "regex" -> { val rx = runCatching { Regex(prefs.regex, RegexOption.IGNORE_CASE) }.getOrNull(); val m = direct.filter { rx?.containsMatchIn(it.text) == true }; m + direct.filter { it !in m } }
+            else -> direct.sortedByDescending { it.score }
+        }
+    }
+}
+
+object StreamMemo {
+    private val m = ConcurrentHashMap<String, Pair<Long, List<StreamItem>>>()
+    fun get(k: String): List<StreamItem>? = m[k]?.takeIf { System.currentTimeMillis() - it.first < 600_000 && it.second.isNotEmpty() }?.second
+    fun set(k: String, v: List<StreamItem>) { if (v.isNotEmpty()) m[k] = System.currentTimeMillis() to v }
+}
+
+/** Collect streams from the addons; returns after `wait` seconds if at least one is in, else keeps waiting (max 25 s). */
+suspend fun collectStreams(addons: List<Addon>, type: String, id: String, wait: Double): List<StreamItem> = coroutineScope {
+    val list = addons.filter { it.has("stream") }
+    if (list.isEmpty()) return@coroutineScope emptyList()
+    val key = list.joinToString(",") { it.base } + "|$type|$id"
+    StreamMemo.get(key)?.let { return@coroutineScope it }
+    val results = ConcurrentHashMap<Int, List<StreamItem>>()
+    list.forEachIndexed { i, a -> launch(Dispatchers.IO) { results[i] = AddonClient.streams(listOf(a), type, id) } }
+    val start = System.currentTimeMillis()
+    while (true) {
+        delay(150)
+        val items = results.entries.sortedBy { it.key }.flatMap { it.value }
+        val el = (System.currentTimeMillis() - start) / 1000.0
+        if (results.size == list.size || (el >= wait && items.isNotEmpty()) || el > 25) { StreamMemo.set(key, items); coroutineContext.cancelChildren(); return@coroutineScope items }
+    }
+    @Suppress("UNREACHABLE_CODE") emptyList()
+}
+
+// ---- Snapshots (last seen lists saved on disk so Home paints at once)
+object Snap {
+    fun save(key: String, metas: List<Meta>) {
+        if (metas.isEmpty()) return
+        Net.ctx.getSharedPreferences("orbo-snap", 0).edit().putString(key, metas.toJsonArr { it.toJson() }.toString()).apply()
+    }
+    fun load(key: String): List<Meta> = runCatching {
+        Net.ctx.getSharedPreferences("orbo-snap", 0).getString(key, null)?.let { s -> org.json.JSONArray(s).objs().mapNotNull { Meta.parse(it) } }
+    }.getOrNull() ?: emptyList()
+}
+
+val Meta.bgURL: String? get() {
+    if (!background.isNullOrEmpty()) return background.hiRes()
+    if (id.startsWith("tt")) return "https://images.metahub.space/background/medium/$imdbID/img"
+    return poster
+}
