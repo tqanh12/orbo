@@ -280,7 +280,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   document.addEventListener('mousedown', stop, true);
   document.addEventListener('touchstart', stop, { capture: true, passive: false });
   document.addEventListener('click', (e) => {
-    const row = (e.target as HTMLElement).closest?.('.selrow');
+    // Any settings row that holds a select opens it from anywhere on the row (the select itself is a tiny target).
+    const row = (e.target as HTMLElement).closest?.('.item');
     const sel = ((e.target as HTMLElement).closest?.('select') ?? row?.querySelector('select')) as HTMLSelectElement | null; if (!sel) return;
     e.preventDefault(); e.stopPropagation(); sel.blur();
     const opts = [...sel.options].filter((o) => o.value !== '' || o.text !== '');
