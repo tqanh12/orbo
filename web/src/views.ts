@@ -84,8 +84,13 @@ export async function homeView(el: HTMLElement) {
     let heads: A.Meta[] = items;
     if (p.cinesenseToken && p.appKey) { const r = await cine.metas(p.cinesenseToken, p.appKey, items.map((m) => ({ type: m.type, id: m.id })), p.language); if (r?.length) heads = items.map((m) => ({ ...m, ...(r.find((x) => x.id === m.id) ?? {}) })); }
     // Cinemeta heads (logo, background, description) for what Cinesense did not cover
-    heads = await Promise.all(heads.map(async (m, i) => (m.background && m.logo && m.description) || i > 1 ? m : (await A.meta([A.CINEMETA_ADDON], m.type, m.id)) ?? m));
+    heads = await Promise.all(heads.map(async (m, i) => (m.background && m.logo && m.description) ? m : (await A.meta([A.CINEMETA_ADDON], m.type, m.id)) ?? m));
     let i = 0;
+    // backdrop + logo of a slide are fetched and decoded together; a slide is shown only when both are ready (or after a short timeout)
+    const ready = new Map<number, Promise<void>>();
+    const load = (k: number) => { if (!ready.has(k)) { const h = heads[k]; const urls = [imgUrl(h.background || h.poster), h.logo ? imgUrl(h.logo) : ''].filter(Boolean); ready.set(k, Promise.race([Promise.all(urls.map((u) => { const im = new Image(); im.src = u; return im.decode().catch(() => undefined); })).then(() => undefined), new Promise<void>((r) => setTimeout(r, 2500))])); } return ready.get(k)!; };
+    heads.forEach((_, k) => void load(k));
+    await load(0);
     hero.innerHTML = heads.map((h, n) => `<div class="bg ${n === 0 ? 'on' : ''}" style="background-image:url(${esc(imgUrl(h.background || h.poster))})"></div>`).join('') + '<div class="infoBox"></div>';
     const box = $('.infoBox', hero)!;
     const draw = (k: number) => {
@@ -99,7 +104,7 @@ export async function homeView(el: HTMLElement) {
     };
     draw(0);
     if (heads.length > 1) {
-      const go = (n: number) => { i = (n + heads.length) % heads.length; draw(i); };
+      const go = async (n: number) => { const k = (n + heads.length) % heads.length; await load(k); i = k; draw(i); };
       const arm = () => { clearInterval(heroTimer); heroTimer = window.setInterval(() => go(i + 1), 7000); };
       arm();
       // swipe left/right between titles (vertical scroll stays native)
