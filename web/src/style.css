@@ -309,3 +309,10 @@ select, select option { color:var(--text); background:#0b0f35; }
 .bar .acts button { background:none; color:#fff; padding:0; display:flex; } .bar .acts svg { width:22px; height:22px; }
 .seg3 { display:flex; margin:0 16px; background:rgba(255,255,255,.1); border-radius:9px; padding:2px; } .seg3 button { flex:1; padding:7px 0; border-radius:7px; background:none; color:#fff; font-size:14px; } .seg3 button.on { background:rgba(255,255,255,.25); font-weight:600; }
 .note { margin:8px 16px; font-size:12px; color:rgba(223,230,255,.55); }
+
+/* ===== Login card parity with LoginCard (Gate.swift) ===== */
+.center .card { width:min(380px,100%); border-radius:18px; padding:24px; border:0; background:rgba(40,44,100,.5); }
+.center .card h1 { font-size:34px; letter-spacing:6px; padding-left:6px; margin:0 0 6px; }
+.center .field { background:rgba(255,255,255,.1); border:0; border-radius:10px; padding:16px; }
+.center .btn { border-radius:10px; padding:16px; }
+.center .card .link, .center .card a { font-size:13px; color:var(--light); }
