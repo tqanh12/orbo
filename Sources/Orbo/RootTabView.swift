@@ -74,13 +74,19 @@ struct RootTabView: View {
 private struct InDetailSheetKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues { var inDetailSheet: Bool { get { self[InDetailSheetKey.self] } set { self[InDetailSheetKey.self] = newValue } } }
 
+struct NoPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
 /// Opens a title's detail: a push on iPhone, the centred sheet on iPad (inside the sheet itself it pushes).
 struct MetaLink<Label: View>: View {
     @EnvironmentObject var app: AppState
     @Environment(\.inDetailSheet) private var inSheet
     let meta: Meta
+    /// no press-dimming of the whole label (Top 10: only the poster reacts, never the big numeral)
+    var noPressFX = false
     @ViewBuilder let label: () -> Label
-    init(_ meta: Meta, @ViewBuilder label: @escaping () -> Label) { self.meta = meta; self.label = label }
+    init(_ meta: Meta, noPressFX: Bool = false, @ViewBuilder label: @escaping () -> Label) { self.meta = meta; self.noPressFX = noPressFX; self.label = label }
     var body: some View {
         if AppState.isPad && !inSheet {
             // a plain tap recogniser: no press-dimming of the whole card, and it never competes with the scroll view's pan
@@ -92,7 +98,8 @@ struct MetaLink<Label: View>: View {
                 })
                 .accessibilityAddTraits(.isButton)
         } else {
-            NavigationLink(value: meta) { label() }
+            if noPressFX { NavigationLink(value: meta) { label() }.buttonStyle(NoPressStyle()) }
+            else { NavigationLink(value: meta) { label() } }
         }
     }
 }
@@ -193,6 +200,8 @@ struct PosterCard: View {
     let meta: Meta
     var width: CGFloat? = nil
     var hideTitle = false
+    /// false when a parent supplies its own (fuller) long-press menu
+    var menu = true
     var body: some View {
         let w = width ?? 100 * app.posterScale
         VStack(alignment: .leading, spacing: 5) {
@@ -204,11 +213,11 @@ struct PosterCard: View {
             .zoomSource(meta.id, zns)
             if showTitles && !hideTitle { Text(meta.name).font(.footnote).foregroundColor(Theme.text.opacity(0.85)).lineLimit(1).frame(width: w, alignment: .leading) }
         }
-        .contextMenu {
+        .contextMenu(menuItems: { if menu {
             Button { app.toggleWatchlist(meta) } label: { Label(app.inWatchlist(meta) ? app.t("removeFromList") : app.t("addToList"), systemImage: app.inWatchlist(meta) ? "minus.circle" : "plus.circle") }
             if !app.isWatched(meta) { Button { app.markWatched(meta) } label: { Label(app.t("markWatched"), systemImage: "checkmark.circle") } }
             Button(role: .destructive) { app.hide(meta) } label: { Label(app.t("hideTitle"), systemImage: "eye.slash") }
-        }
+        } })
     }
 }
 
