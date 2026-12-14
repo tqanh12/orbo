@@ -502,7 +502,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
   const draw = () => {
     const show = (g: string) => (g === sub ? '' : 'style="display:none"');
     el.innerHTML = `<div class="page"><button class="backlink" id="sb">‹ ${esc(['catalogs', 'searchsrc'].includes(sub) ? t('contentDiscovery') : t('settings'))}</button><div data-g="profile" ${show('profile')}>
-      <div class="avtop"><button id="av" aria-label="${esc(t('chooseAvatar'))}"><img src="${avatarUrl(p.avatar)}" alt=""><i>✎</i></button></div>
+      <div class="avtop"><img src="${avatarUrl(p.avatar)}" alt=""><button class="epedit" id="av">✎ ${esc(t('edit'))}</button></div>
       <div class="list">
       <label class="item namerow"><span>${esc(t('name'))}</span><input id="nm" value="${esc(p.name)}" maxlength="24" placeholder="${esc(t('name'))}"></label>
       <button class="item" id="pin"><span>${esc(p.pin ? t('changePin') : t('setPin'))}</span>${p.pin ? `<span class="v" id="rmpin">${esc(t('removePin'))}</span>` : ''}</button>
