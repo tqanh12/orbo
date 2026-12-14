@@ -88,14 +88,45 @@ const SUBEXT = /\.(srt|ass|ssa|vtt|sub)(\?|#|$)/i;
 export const fileOf = (u: string, fallback = 'subtitle.srt') => { try { return decodeURIComponent(new URL(u).pathname.split('/').pop() || '') || fallback; } catch { return fallback; } };
 const fkey = (f: string) => f.replace(/\.[a-z0-9]{2,4}$/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 /** Loose subtitle files delivered by stream addons, those named like the chosen stream first (same idea as the iOS app). */
+const FILEX = /[^\s/\\:|]+\.(?:mkv|mp4|m4v|avi|mov|ts|srt|ass|ssa|vtt|sub)(?![a-z0-9])/gi;
+/** Every file name a stream entry mentions (its own filename, the URL's, and names written into the description - addons put "File: Name.mkv" there). */
+const filesOf = (x: { filename?: string; url?: string; detail?: string; name?: string }) => [x.filename, x.url ? fileOf(x.url, '') : '', ...((x.detail ?? '') + ' ' + (x.name ?? '')).match(FILEX) ?? []].filter(Boolean) as string[];
+/** An entry that is a subtitle file rather than a video (the stream list hides these; they become the loose-subtitle choices). */
+export const isSubEntry = (x: { filename?: string; url?: string; detail?: string; name?: string }) =>
+  SUBEXT.test(x.url ?? '') || SUBEXT.test(x.filename ?? '') || /subtitle|\[\W*sub\W*\]/i.test(x.name ?? '') || /(^|\s)file:\s*\S+\.(srt|ass|ssa|vtt)\b/i.test(x.detail ?? '');
+const relTokens = (f: string) => {
+  const n = f.toLowerCase();
+  const group = n.replace(/\.[a-z0-9]{2,4}$/, '').match(/-([a-z0-9]+)$/)?.[1] ?? '';
+  return {
+    key: fkey(f), group,
+    res: n.match(/2160p|4k|1080p|720p|480p/)?.[0].replace('4k', '2160p') ?? '',
+    src: /remux/.test(n) ? 'remux' : /blu-?ray|bdrip|brrip/.test(n) ? 'bluray' : /web/.test(n) ? 'web' : /hdtv/.test(n) ? 'hdtv' : '',
+    codec: /x265|h\.?265|hevc/.test(n) ? 'hevc' : /x264|h\.?264|avc/.test(n) ? 'avc' : '',
+    ep: n.match(/s(\d{1,2})\s?[ex](\d{1,3})/)?.slice(1).map(Number).join('x') ?? '',
+  };
+};
+/** Loose subtitle files delivered by stream addons, closest to the chosen stream first: identical base name, then the same release (group, source, resolution, codec; same episode for series). */
 export function looseSubs(all: Stream[], stream?: Stream): Sub[] {
-  // what identifies the chosen stream's file: its filename, the name in its URL, and every line of its description (addons often put the release name there)
-  const keys = [stream?.filename, stream?.url ? fileOf(stream.url, '') : '', ...(stream?.detail ?? '').split('\n')].filter(Boolean).map((f) => fkey(f as string)).filter((k) => k.length > 3);
-  const ep = (f: string) => f.match(/s(\d{1,2})\s?[ex](\d{1,3})/i)?.slice(1).map(Number).join('x');
-  const eps = [stream?.filename, stream?.url ? fileOf(stream.url, '') : '', stream?.detail, stream?.name].map((f) => ep(f ?? '')).filter(Boolean);
-  const subs = all.filter((x) => x.url && (SUBEXT.test(x.url) || SUBEXT.test(x.filename ?? '') || /\[sub(title)?\]/i.test(x.name))).map((x) => ({ url: x.url!, lang: 'und', addon: x.addon, name: x.filename || fileOf(x.url!) }));
-  const score = (f: string) => { const k = fkey(f); if (keys.some((v) => k === v || k.startsWith(v) || v.startsWith(k))) return 2; const e = ep(f); return e && eps.includes(e) ? 1 : 0; };
-  return subs.map((x) => ({ ...x, match: score(x.name ?? '') })).sort((a, b) => b.match - a.match);
+  const want = stream ? filesOf(stream).filter((f) => !SUBEXT.test(f)).map(relTokens) : [];
+  const subs = all.filter((x) => x.url && isSubEntry(x)).map((x) => {
+    const f = filesOf(x).find((y) => SUBEXT.test(y)) ?? fileOf(x.url!);
+    return { url: x.url!, lang: 'und', addon: x.addon, name: f };
+  });
+  const score = (f: string) => {
+    const t = relTokens(f); let best = 0;
+    for (const w of want) {
+      if (w.key.length > 3 && (t.key === w.key || t.key.startsWith(w.key) || w.key.startsWith(t.key))) return 100;
+      let sc = 0;
+      if (w.ep && t.ep) sc += w.ep === t.ep ? 3 : -10;
+      if (w.group && w.group === t.group) sc += 4;
+      if (w.src && w.src === t.src) sc += 2;
+      if (w.res && w.res === t.res) sc += 2;
+      if (w.codec && w.codec === t.codec) sc += 1;
+      best = Math.max(best, sc);
+    }
+    return best;
+  };
+  return subs.map((x) => ({ ...x, match: score(x.name) })).sort((a, b) => b.match - a.match);
 }
 
 export async function streams(addons: Addon[], type: string, id: string): Promise<Stream[]> {
@@ -105,7 +136,7 @@ export async function streams(addons: Addon[], type: string, id: string): Promis
     return ((d?.streams ?? []) as any[]).filter((s) => s && (s.url || s.infoHash)).map((s): Stream => ({
       addon: a.name, name: String(s.name ?? a.name).replace(/\n/g, ' '), detail: String(s.title ?? s.description ?? ''),
       url: s.url, infoHash: s.infoHash, filename: s.behaviorHints?.filename,
-      playable: typeof s.url === 'string' && /^https?:/i.test(s.url) && !/\.(srt|ass|vtt)(\?|$)/i.test(s.url),
+      playable: typeof s.url === 'string' && /^https?:/i.test(s.url) && !isSubEntry({ url: s.url, filename: s.behaviorHints?.filename, name: String(s.name ?? ''), detail: String(s.title ?? s.description ?? '') }),
     }));
   }));
   return res.flat();
