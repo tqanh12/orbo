@@ -363,3 +363,10 @@ select, select option { background:#1c1c1e; }
 .bar .brand { position:relative; z-index:2; color:#fff; font-weight:300; opacity:1; filter:none; text-shadow:none; transform:translateZ(0); -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
 /* intro letters: iOS system font at ultraLight (SwiftUI .ultraLight = 100), no synthesised weight */
 #intro .lt { font-family:-apple-system,'SF Pro Display',system-ui,'Helvetica Neue',Arial,sans-serif; font-weight:100; font-synthesis:none; -webkit-font-smoothing:antialiased; }
+
+/* continue-watching options sheet: app layout (title + round X, icon rows), neutral gray */
+.cmscrim .sheet { background:#14172a; border:0; border-radius:28px 28px 0 0; padding:14px 8px calc(var(--safe-b) + 28px); width:min(640px,100%); }
+.cmhead { display:flex; align-items:center; justify-content:space-between; padding:6px 14px 10px; } .cmhead h3 { margin:0; font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cmx { width:32px; height:32px; border-radius:50%; background:rgba(255,255,255,.15); color:#fff; border:0; display:flex; align-items:center; justify-content:center; flex:none; }
+.cmrow { justify-content:flex-start; display:flex; align-items:center; gap:18px; width:100%; background:none; border:0; padding:15px 14px; font-size:17px; color:#fff; text-align:left; }
+.cmic { width:26px; height:26px; display:flex; align-items:center; justify-content:center; } .cmic svg { width:24px; height:24px; }
