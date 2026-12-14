@@ -218,7 +218,7 @@ struct SearchView: View {
                                 Text(app.t("recommended")).font(.headline).foregroundColor(Theme.text)
                                 ForEach(recommended) { row($0) }
                             }
-                        } else if searching && !done && !(AppState.isPad && !(movies.isEmpty && series.isEmpty)) {
+                        } else if searching && !done && movies.isEmpty && series.isEmpty {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                         } else {
                             let shown = mergedResults
@@ -347,21 +347,37 @@ struct SearchView: View {
         try? await Task.sleep(nanoseconds: (AppState.isPad ? 50_000_000 : 300_000_000))
         if Task.isCancelled { return }
         let cats = app.searchCats.filter { app.searchEnabled($0.key) }
-        var main = cats.filter { $0.addon.base.hasPrefix(Cinesense.base) }
-        if main.isEmpty { main = Addon.cinemeta.catalogs.filter { $0.searchable }.map { (AppState.catKey(Addon.cinemeta, $0), Addon.cinemeta, $0) } }
+        let cine = cats.filter { $0.addon.base.hasPrefix(Cinesense.base) }
+        let main = !cine.isEmpty ? cine : Addon.cinemeta.catalogs.filter { $0.searchable }.map { (AppState.catKey(Addon.cinemeta, $0), Addon.cinemeta, $0) }
         let other = cats.filter { c in !c.addon.base.hasPrefix(Cinesense.base) && !c.addon.builtin }
-        async let s = fetch(main.filter { $0.cat.type == "series" }, term: term, needPoster: true)
-        async let m = fetch(main.filter { $0.cat.type != "series" }, term: term, needPoster: true)
         async let h = fetch(other, term: term, needPoster: false)
-        let ((sr0, sn), (mr0, mn), (hr0, hn)) = await (s, m, h)
-        if Task.isCancelled { return }
-        var sr = sr0, mr = mr0, hr = hr0
-        if let age = app.current.flatMap({ $0.kid ? $0.kidMaxAge : nil }) {
-            sr = await Kids.filter(sr, maxAge: age); mr = await Kids.filter(mr, maxAge: age); hr = await Kids.filter(hr, maxAge: age)
+        // every catalog shows up as soon as it answers (Cinemeta first, Cinesense joining later), kept in catalog order
+        let age = app.current.flatMap { $0.kid ? $0.kidMaxAge : nil }
+        var slots = [[Meta]](repeating: [], count: main.count)
+        var notes = [String](repeating: "?", count: main.count)
+        func merged(_ isSeries: Bool) -> [Meta] {
+            var seen = Set<String>(), out: [Meta] = []
+            for (i, c) in main.enumerated() where (c.cat.type == "series") == isSeries { for m in slots[i] where seen.insert(m.id).inserted { out.append(m) } }
+            return out
         }
-        series = sr; movies = mr; hidden = hr
+        await withTaskGroup(of: (Int, [Meta], String).self) { g in
+            for (i, c) in main.enumerated() {
+                let path = AddonClient.searchPath(c.addon, c.cat, term: term)
+                g.addTask { let r = await AddonClient.searchCatalog(path); return (i, r.metas.filter { !($0.poster ?? "").isEmpty }, "\(c.addon.name) · \(c.cat.type)/\(c.cat.id) → \(r.metas.count) (\(r.note))") }
+            }
+            for await (i, metas, note) in g {
+                if Task.isCancelled { return }
+                slots[i] = age == nil ? metas : await Kids.filter(metas, maxAge: age ?? 0)
+                notes[i] = note
+                series = merged(true); movies = merged(false)
+            }
+        }
+        if Task.isCancelled { return }
+        var (hr, hn) = await h
+        if let age = age { hr = await Kids.filter(hr, maxAge: age) }
+        hidden = hr
         lastKey = key
-        diag = ["lang \(AddonClient.cineLang)"] + sn + mn + hn
+        diag = ["lang \(AddonClient.cineLang)"] + notes + hn
         searching = false; done = true
     }
 }
