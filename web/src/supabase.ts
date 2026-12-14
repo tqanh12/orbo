@@ -77,6 +77,11 @@ export async function resetPassword(emailAddr: string) {
   const { code, data } = await raw('POST', '/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + '/'), { email: emailAddr }, null);
   if (code >= 300) throw failure(code, data);
 }
+/** Google Identity Services credential (an ID token) -> Supabase session. `nonce` is the RAW nonce; Google got its SHA-256. */
+export async function googleIdSignIn(idToken: string, nonce: string) {
+  const { code, data } = await raw('POST', '/auth/v1/token?grant_type=id_token', { provider: 'google', id_token: idToken, nonce }, null);
+  if (code !== 200 || !apply(data)) throw failure(code, data);
+}
 export function googleSignIn() {
   location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(location.origin + '/')}`;
 }
