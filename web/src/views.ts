@@ -407,7 +407,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       [['account', IC.person, t('account'), sb.email() || t('accountSub')], ['profile', IC.card, t('profile'), t('profileSub')], ['switch', IC.two, t('switchProfile'), p.name]],
       [['content', IC.safari, t('contentDiscovery'), tr('Addon, nguồn ngoài, danh mục, tìm kiếm, bộ lọc', 'Addons, external sources, catalogs, search, filters')], ['appearance', IC.palette, tr('Giao diện', 'Appearance'), tr('Cỡ poster, kiểu thẻ, điểm đánh giá', 'Poster size, card style, ratings')], ['playback', IC.play, t('playback'), t('playbackSub')]],
       [['tracking', IC.sync, tr('Theo dõi và đồng bộ', 'Tracking and sync'), t('trackingSub')], ['notifications', IC.bell, t('notifications'), t('notificationsSub')]],
-      [['advanced', IC.down, tr('Tải xuống và bộ nhớ', 'Downloads and storage'), tr('Xoá bộ nhớ đệm, đặt lại trang chủ', 'Clear cache, reset home')], ['about', IC.info, t('about'), '']],
+      [['advanced', IC.down, tr('Bộ nhớ', 'Storage'), tr('Xoá bộ nhớ đệm, đặt lại trang chủ', 'Clear cache, reset home')], ['about', IC.info, t('about'), '']],
     ];
     el.innerHTML = `<div class="page"><div class="sethead"><img src="${avatarUrl(p.avatar)}" alt=""><div><b>${esc(p.name)}</b><small>${esc(LANGS.find((l) => l.code === p.language)?.name ?? '')}${p.kid ? ' · ' + esc(t('kidProfile')) : ''}</small></div></div>
       ${groups.map((g) => `<div class="sgroup">${g.map(([k, i, n, d]) => `<a class="srow" href="#/settings/${k}" data-k="${k}"><span class="sic">${i}</span><span class="stx"><span class="stt">${esc(n)}</span>${d ? `<span class="sst">${esc(d)}</span>` : ''}</span><svg class="chev" viewBox="0 0 8 14" width="8" height="14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`).join('')}</div>`).join('')}</div>`;
@@ -428,11 +428,6 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="item"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><select class="field" id="pl">${PLAYERS.map(([k, n]) => `<option value="${k}" ${k === getPlayer() ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
       <h3 class="sec">${esc(t('subPriority'))}</h3><p class="note">${esc(t('subOrderDesc'))}</p><div class="list" id="slist">${subPrio().map((c, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${i + 1}  ${esc(LANGS.find((l) => l.code === c)?.name ?? c)}</span><span class="acts"><button data-sx="${i}" class="v">✕</button></span></div>`).join('')}<div class="item"><span>${esc(t('addLanguage'))}</span><select class="field" id="sadd" style="width:50%"><option value=""></option>${LANGS.filter((l) => !subPrio().includes(l.code)).map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('')}</select></div></div>
       <div class="list" style="margin-top:12px"><button class="item" id="sauto"><span>${esc(t('autoSubs'))}<small>${esc(t('autoSubsDesc'))}</small></span>${sw(p.autoSubs !== false)}</button><button class="item" id="sloose"><span>${esc(t('preferLoose'))}<small>${esc(t('preferLooseDesc'))}</small></span>${sw(p.preferLooseSubs !== false)}</button></div>
-      <h3 class="sec">${esc(t('streamSelection'))}</h3><div class="list">
-        <div class="item"><span>${esc(t('autoSelect'))}</span><select class="field" id="smode">${[['manual', t('modeManual')], ['first', t('modeFirst')], ['highest', t('modeHighest')], ['regex', t('modeRegex')]].map(([k, n]) => `<option value="${k}" ${(p.stream?.mode ?? 'manual') === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-        ${p.stream?.mode === 'regex' ? `<div class="item"><span>${esc(t('regexPattern'))}</span><input class="field" id="sre" value="${esc(p.stream?.regex ?? '')}" style="width:50%"></div>` : ''}
-        <div class="item"><span>${esc(t('scopeOpt'))}</span><select class="field" id="sscope">${[['all', t('scopeAll')], ['movies', t('scopeMovies')], ['series', t('scopeSeries')]].map(([k, n]) => `<option value="${k}" ${(p.stream?.scope ?? 'all') === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div></div>
-      <div class="list" style="margin-top:12px"><button class="item" id="sdl"><span>${esc(t('autoSubDl'))}<small>${esc(t('autoSubDlDesc'))}</small></span>${sw(localStorage.getItem('orbo.subDl') !== '0')}</button></div>
       </div><div data-g="content" ${show('content')}><div class="list" style="margin-bottom:6px"><a class="item" href="#/addons" style="text-decoration:none;color:inherit"><span>${esc(t('addons'))}</span><span class="v">›</span></a><a class="item" href="#/settings/catalogs" style="text-decoration:none;color:inherit"><span>${esc(t('catalogs'))}</span><span class="v">›</span></a><a class="item" href="#/settings/searchsrc" style="text-decoration:none;color:inherit"><span>${esc(t('searchSources'))}</span><span class="v">›</span></a></div><h3 class="sec">${esc(t('contentFilters'))}</h3><div class="list">
       <button class="item" id="rel"><span>${esc(t('onlyReleased'))}<small>${esc(t('onlyReleasedDesc'))}</small></span>${sw(p.onlyReleased !== false)}</button></div>
       <h3 class="sec">Cinesense</h3><div class="list">
@@ -644,13 +639,23 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     const toggleEp = (v: string) => { recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); };
     void loadRt(season);
     el.querySelectorAll<HTMLElement>('[data-w]').forEach((b) => (b.onclick = () => toggleEp(b.dataset.w!)));
-    // long-press an episode to toggle watched
+    // long-press an episode: options sheet (mark watched / unwatched, see sources)
+    const epMenu = (vid: string) => {
+      const v = vids.find((x) => x.id === vid); if (!v) return;
+      const done = doneIds.has(vid);
+      const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+      const rows: [string, string, string][] = [['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), done ? tr('Bỏ đánh dấu đã xem', 'Mark as unwatched') : t('markWatched')], ['s', ic('<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor"/>'), tr('Xem nguồn phát', 'See sources')]];
+      const sh = sheet(`<div class="cmhead"><h3>${esc(`S${v.season}E${v.episode}${v.title ? ' · ' + v.title : ''}`)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
+      sh.classList.add('cmscrim');
+      sh.querySelector<HTMLElement>('.cmx')!.onclick = () => (sh as any).close();
+      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid); }));
+    };
     el.querySelectorAll<HTMLElement>('.ep[data-v]').forEach((row) => {
       let tm: number | undefined, fired = false;
-      row.addEventListener('touchstart', () => { fired = false; tm = window.setTimeout(() => { fired = true; toggleEp(row.dataset.v!); }, 550); }, { passive: true });
+      row.addEventListener('touchstart', () => { fired = false; tm = window.setTimeout(() => { fired = true; haptic(); epMenu(row.dataset.v!); }, 500); }, { passive: true });
       ['touchend', 'touchmove', 'touchcancel'].forEach((ev) => row.addEventListener(ev, () => clearTimeout(tm), { passive: true }));
       row.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
-      row.addEventListener('contextmenu', (e) => { e.preventDefault(); toggleEp(row.dataset.v!); });
+      row.addEventListener('contextmenu', (e) => { e.preventDefault(); epMenu(row.dataset.v!); });
     });
   };
   draw();
@@ -680,18 +685,13 @@ function playerURL(kind: string, u: string, sub?: string): string {
 
 async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const s = sheet(`<h3>${esc(t('streams'))}</h3><div class="spin"></div>`);
-  const [list, subs] = await Promise.all([A.streams(state.addons, m.type, streamID), A.subtitles(state.addons, m.type, streamID)]);
-  // first subtitle in the profile's preferred-language order (VLC accepts one external subtitle in the link)
-  const prefs: string[] = state.current?.preferredSubs?.length ? state.current.preferredSubs : [state.current?.primarySub ?? 'en'];
-  // one subtitle: a loose file from the stream addon first (named like the stream), else the first subtitle in addon-list order (drag an addon up in Addons to prefer it) whose language is one of the profile's preferred ones
-  const pickSub = (st?: A.Stream): A.Sub | undefined => state.current?.autoSubs === false ? undefined : (state.current?.preferLooseSubs === false ? undefined : A.looseSubs(list, st)[0]) ?? subs.find((x) => prefs.some((c) => A.subMatches(x.lang, c))) ?? subs[0];
+  const list = await A.streams(state.addons, m.type, streamID);
+  // temporary: no subtitle download / auto-pick on play (Cane is testing plain playback in the external players)
   const playable = list.filter((x) => x.playable).sort((a, b) => A.streamScore(b) - A.streamScore(a));
   const choose = (st: A.Stream) => {
     recordWatch(m, videoID, false);
-    const sub = pickSub(st);
-    const url = playerURL(getPlayer(), st.url!, sub?.url);
-    const go = () => { if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url; };
-    if (sub && localStorage.getItem('orbo.subDl') !== '0') void downloadSub(sub).finally(() => setTimeout(go, 350)); else go();
+    const url = playerURL(getPlayer(), st.url!);
+    if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url;
   };
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
@@ -709,16 +709,6 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     });
   };
   draw();
-  // Auto Stream Selection (profile setting, same modes as the app): open the chosen stream straight away
-  const sp = (state.current?.stream ?? {}) as { mode?: string; regex?: string; scope?: string };
-  const mode = sp.mode ?? 'manual', scope = sp.scope ?? 'all';
-  const inScope = scope === 'all' || (scope === 'movies' && m.type !== 'series') || (scope === 'series' && m.type === 'series');
-  if (mode !== 'manual' && inScope && playable.length) {
-    let pick: A.Stream | undefined;
-    if (mode === 'first') pick = list.find((x) => x.playable); else if (mode === 'highest') pick = playable[0];
-    else if (mode === 'regex' && sp.regex) { try { const re = new RegExp(sp.regex, 'i'); pick = playable.find((x) => re.test(`${x.name} ${x.detail}`)); } catch { /* bad pattern: fall back to the list */ } }
-    if (pick) { (s as any).close?.(); choose(pick); }
-  }
 }
 
 /** Long-press (touch) or right-click on a poster: add/remove from list, mark watched, hide - same three actions as the iOS app. */
@@ -741,23 +731,36 @@ export function posterMenu(card: HTMLElement, refresh: () => void) {
   }));
 }
 
-/** Continue-watching "…" menu, same rows as the app (no Download on web). */
+/** Continue-watching options (the "…" button and long-press share it): Details, My List, Mark as watched, Rate (3 choices), Remove from row. */
 export function contMenu(cw: HTMLElement, refresh: () => void) {
-  const a = cw.querySelector<HTMLElement>('.card-p[data-id]'); if (!a) return;
+  const a = cw.matches?.('.card-p[data-id]') ? cw : cw.querySelector<HTMLElement>('.card-p[data-id]'); if (!a) return;
   const m = { id: a.dataset.id!, type: a.dataset.type!, name: a.dataset.name ?? '', poster: a.dataset.poster || undefined };
   const h = (state.current?.history ?? []).find((x) => x.imdb === m.id && !x.completed);
   const se = h && h.videoID.includes(':') ? h.videoID.split(':').slice(1) : [];
   const title = se.length >= 2 ? `${m.name} S${se[0]}E${se[1]}` : m.name;
-  const info = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg>';
-  const xc = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6" stroke-linecap="round"/></svg>';
-  const rows: [string, string, string][] = [['d', info, t('details')], ['1', I.thumbDown, t('dislike')], ['2', I.thumbUp, t('like')], ['3', I.heart, t('love')], ['x', xc, t('removeRow')]];
-  const s = sheet(`<div class="cmhead"><h3>${esc(title)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, ic, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${ic}</span><span>${esc(l)}</span></button>`).join('')}`);
+  const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const inL = inList(state.current?.watchlist, m.id);
+  const main: [string, string, string][] = [
+    ['d', ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2"/>'), t('details')],
+    ['l', ic(inL ? '<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8"/>' : '<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8M12 8v8"/>'), inL ? t('removeFromList') : t('addToList')],
+    ['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), t('markWatched')],
+    ['r', I.star, t('rate')],
+    ['x', ic('<circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/>'), t('removeRow')],
+  ];
+  const rates: [string, string, string][] = [['1', I.thumbDown, t('dislike')], ['2', I.thumbUp, t('like')], ['3', I.heart, t('love')]];
+  const body = (rows: [string, string, string][]) => rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('');
+  const s = sheet(`<div class="cmhead"><h3 id="cmt">${esc(title)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cmb">${body(main)}</div>`);
   s.classList.add('cmscrim');
   s.querySelector<HTMLElement>('.cmx')!.onclick = () => (s as any).close();
-  s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
-    const k = b.dataset.a!; (s as any).close(); haptic();
+  const wire = () => s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.a!;
+    if (k === 'r') { s.querySelector('#cmt')!.textContent = t('rate'); s.querySelector('#cmb')!.innerHTML = body(rates); wire(); return; }
+    (s as any).close(); haptic();
     if (k === 'd') location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
+    else if (k === 'l') { toggleList('watchlist', m as any); refresh(); }
+    else if (k === 'w') { recordWatch(m as any, h?.videoID ?? m.id, true); edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
     else if (k === 'x') { edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
     else { rate(m as any, Number(k)); refresh(); }
   }));
+  wire();
 }

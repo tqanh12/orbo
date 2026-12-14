@@ -428,3 +428,10 @@ select, select option { background:#1c1c1e; }
 .item:has(.ahandle) > span:first-child { flex:none; min-width:0; overflow:visible; }
 .item.drag { background:#2a2a2e; z-index:2; box-shadow:0 6px 18px rgba(0,0,0,.5); }
 .ahandle { padding:8px 4px; }
+/* tab bar sits lower, like the app's (about 20px above the screen bottom on notch phones) */
+.tabs { bottom:max(8px, calc(var(--safe-b) - 14px)); }
+/* detail pages open as an overlay above Home/Search/Library so going back never re-attaches anything */
+#dview { position:fixed; inset:0; z-index:35; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; background:var(--bg); display:none; }
+#dview.on { display:block; }
+
+.cw.land .cwact { display:none; }
