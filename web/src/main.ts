@@ -72,8 +72,17 @@ function shell() {
 }
 
 // iOS home-screen apps report dvh/lvh about one safe-area short (a dark strip under the intro and profile picker): size full-screen screens from the real innerHeight instead
-function setVh() { document.documentElement.style.setProperty('--vh', innerHeight + 'px'); }
-setVh(); addEventListener('resize', setVh); addEventListener('orientationchange', setVh);
+function setVh() { document.documentElement.style.setProperty('--vh', innerHeight + 'px'); setTabTop(); }
+/** The tab bar is positioned from the TOP (innerHeight - its height - gap), not with `bottom`: in iOS home-screen mode the layout viewport's bottom edge
+ *  moves by tens of points when a page changes (short pages), and a bottom-anchored fixed bar jumped with it; the top edge never does. */
+let safeBPx = -1;
+function setTabTop() {
+  const t = document.getElementById('tabs'); if (!t) return;
+  if (safeBPx < 0) { const d = document.createElement('div'); d.style.cssText = 'position:absolute;visibility:hidden;padding-bottom:env(safe-area-inset-bottom)'; document.body.appendChild(d); safeBPx = parseFloat(getComputedStyle(d).paddingBottom) || 0; d.remove(); }
+  const h = t.offsetHeight || 62, gap = Math.max(8, safeBPx - 14);
+  t.style.top = Math.round(innerHeight - h - gap) + 'px'; t.style.bottom = 'auto';
+}
+setVh(); addEventListener('resize', setVh); addEventListener('orientationchange', setVh); visualViewport?.addEventListener('resize', setVh);
 let lastY = 0;
 function setBo(y: number) { document.documentElement.style.setProperty('--bo', String(Math.min(1, Math.max(0, y / 120)))); }
 function syncBar() { const bar = $('#bar'); if (!bar) return; const y = scrollY; bar.classList.toggle('solid', y > 60); bar.classList.toggle('glassOn', y > 2); setBo(y); }
@@ -143,10 +152,10 @@ async function render() {
     requestAnimationFrame(() => { if (Math.abs(scrollY - back.y) > 2) window.scrollTo(0, back.y); syncBar(); });
     return;
   }
-  window.scrollTo(0, 0); lastY = 0; curY = 0;
+  window.scrollTo(0, 0); lastY = 0; curY = 0; setTabTop();
   const bar = $('#bar')!; bar.style.transform = ''; setBo(0); bar.classList.remove('solid', 'pillsHidden');
   const detail = r.name === 'title';
-  bar.classList.toggle('hidden', detail); $('#tabs')!.classList.toggle('hidden', detail);
+  bar.classList.toggle('hidden', detail); $('#tabs')!.classList.toggle('hidden', detail); setTabTop();
   document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
   const pills = $('#pills')!;
   if (r.name === 'home') {
@@ -176,7 +185,7 @@ async function start() {
     if (location.search.includes('demo=login')) { loginView(app, () => {}); return; }
     if (location.search.includes('demo=picker')) { await pickerView(app, () => {}); return; }
     await select('DEMO'); sessionStorage.setItem('orbo.intro', '1');
-    shell(); bindScroll(); if (!location.hash || location.hash === '#/') location.hash = '#/home'; addEventListener('hashchange', render); render(); return;
+    shell(); bindScroll(); setTabTop(); if (!location.hash || location.hash === '#/') location.hash = '#/home'; addEventListener('hashchange', render); render(); return;
   }
   if (!sb.configured()) { app.innerHTML = `<div class="center"><div class="card"><h1>ORBO</h1><p class="err">${t('setupMissing')}</p></div></div>`; return; }
   const linkType = await sb.adoptFromHash();
@@ -194,7 +203,7 @@ async function start() {
     if (cur) { await select(cur.id); enter(); } else await pickerView(app, enter);
   };
   const enter = () => {
-    shell(); bindScroll();
+    shell(); bindScroll(); setTabTop();
     if (pendingTrakt) location.hash = '#/settings/tracking'; else if (!location.hash || location.hash === '#/') location.hash = '#/home';
     addEventListener('hashchange', render); render();
   };
