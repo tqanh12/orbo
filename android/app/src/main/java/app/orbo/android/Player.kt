@@ -3,29 +3,50 @@ package app.orbo.android
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
-import androidx.annotation.OptIn
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.*
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -33,167 +54,477 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.*
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
-private fun subMime(u: String) = when { u.substringBefore("?").endsWith(".vtt") -> MimeTypes.TEXT_VTT; u.substringBefore("?").endsWith(".ass") || u.substringBefore("?").endsWith(".ssa") -> MimeTypes.TEXT_SSA; else -> MimeTypes.APPLICATION_SUBRIP }
-private fun clock(ms: Long): String { val s = (ms / 1000).toInt().coerceAtLeast(0); return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
+// ---------------- subtitle cues (port of SubtitleParser / StyledSub)
+data class Cue(val start: Double, val end: Double, val text: String)
+data class Seg(val kind: String, val start: Double, val end: Double)
+data class AudioTrack(val id: Int, val title: String, val selected: Boolean, val lang: String)
 
-@OptIn(UnstableApi::class)
+object SubParser {
+    private val http = OkHttpClient()
+    fun normalize(raw: String): String {
+        var b = raw
+        for (k in listOf("i", "b", "u")) { b = b.replace(Regex("\\{\\\\${k}1\\}"), "<$k>").replace(Regex("\\{\\\\${k}0\\}"), "</$k>") }
+        b = b.replace(Regex("\\{[^}]*\\}"), "").replace(Regex("\\\\[Nn]"), "\n")
+        return b.replace(Regex("<(?!/?[biu]>)[^>]*>", RegexOption.IGNORE_CASE), "")
+    }
+    private fun time(s: String): Double? {
+        val t = s.trim().split(" ").firstOrNull() ?: return null
+        val p = t.replace(",", ".").split(":"); if (p.size < 2) return null
+        val n = p.mapNotNull { it.toDoubleOrNull() }; if (n.size != p.size) return null
+        return n.fold(0.0) { a, b -> a * 60 + b }
+    }
+    fun parse(raw: String): List<Cue> {
+        val text = raw.replace("\r\n", "\n").replace("\r", "\n").replace(Regex("\n[ \t]+\n"), "\n\n")
+        val out = mutableListOf<Cue>()
+        for (block in text.split("\n\n")) {
+            val lines = block.split("\n").map { it.trim() }
+            val i = lines.indexOfFirst { it.contains("-->") }; if (i < 0) continue
+            val parts = lines[i].split("-->"); if (parts.size != 2) continue
+            val s = time(parts[0]) ?: continue; val e = time(parts[1]) ?: continue
+            val body = normalize(lines.drop(i + 1).joinToString("\n")).trim()
+            if (body.isNotEmpty()) out += Cue(s, e, body)
+        }
+        return out
+    }
+    suspend fun load(url: String, headers: Map<String, String>?): List<Cue> = withContext(Dispatchers.IO) {
+        runCatching {
+            val rq = Request.Builder().url(url).apply { headers?.forEach { (k, v) -> header(k, v) } }.build()
+            val d = http.newCall(rq).execute().use { it.body?.bytes() } ?: return@runCatching emptyList()
+            val s = when {
+                d.size > 1 && ((d[0] == 0xFF.toByte() && d[1] == 0xFE.toByte()) || (d[0] == 0xFE.toByte() && d[1] == 0xFF.toByte())) -> String(d, Charsets.UTF_16)
+                else -> { val u = String(d, Charsets.UTF_8); if (u.contains('�')) String(d, charset("windows-1252")) else u }
+            }.replace("﻿", "")
+            parse(s)
+        }.getOrDefault(emptyList())
+    }
+    fun styled(raw: String, bold: Boolean, italic: Boolean, fill: Boolean): AnnotatedString = buildAnnotatedString {
+        var b = false; var i = false; var u = false
+        var rest = raw
+        val re = Regex("<[/]?[biuBIU]>")
+        fun add(t: String) { if (t.isEmpty()) return
+            withStyle(SpanStyle(fontWeight = if (b || bold) FontWeight.ExtraBold else FontWeight.SemiBold, fontStyle = if (i || italic) FontStyle.Italic else FontStyle.Normal, textDecoration = if (u) TextDecoration.Underline else null)) { append(t) } }
+        while (true) { val m = re.find(rest) ?: break
+            add(rest.substring(0, m.range.first)); val tag = m.value.lowercase(); val on = !tag.startsWith("</")
+            if (tag.contains("b")) b = on else if (tag.contains("i")) i = on else u = on
+            rest = rest.substring(m.range.last + 1) }
+        add(rest)
+    }
+}
+
+fun isUnknownSub(s: SubItem): Boolean = if (s.url.startsWith("embedded:")) s.stream else s.stream || s.lang.length > 8 || s.lang.any { !it.isLetter() && it != '-' && it != '_' }
+
+private fun clock(s: Double): String { val v = s.toInt().coerceAtLeast(0); return if (v >= 3600) "%d:%02d:%02d".format(v / 3600, v / 60 % 60, v % 60) else "%d:%02d".format(v / 60, v % 60) }
+
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
-    val ctx = LocalContext.current; val act = ctx as Activity
-    val scope = rememberCoroutineScope()
-    val p = App.current
+    val ctx = LocalContext.current; val act = ctx as Activity; val scope = rememberCoroutineScope(); val dens = LocalDensity.current
+    val prof = App.current; val prefs = App.prefs
     var cur by remember { mutableStateOf(req) }
-    var streamIdx by remember { mutableIntStateOf(0) }
-    var subs by remember { mutableStateOf<List<SubItem>>(emptyList()) }
-    var controls by remember { mutableStateOf(true) }
-    var playing by remember { mutableStateOf(true) }
-    var pos by remember { mutableLongStateOf(0L) }; var dur by remember { mutableLongStateOf(0L) }
-    var buffering by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var videoID by remember { mutableStateOf(req.videoID) }
+    var sources by remember { mutableStateOf(req.streams) }
+    var showControls by remember { mutableStateOf(true) }
+    var locked by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<String?>(null) }
-    var seeking by remember { mutableStateOf<Float?>(null) }
-    var hint by remember { mutableStateOf<String?>(null) }
-    var fit by remember { mutableStateOf(true) }
-    var speed by remember { mutableFloatStateOf(1f) }
-    var tick by remember { mutableIntStateOf(0) }
+    var ready by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    var paused by remember { mutableStateOf(false) }
+    var time by remember { mutableDoubleStateOf(0.0) }; var duration by remember { mutableDoubleStateOf(0.0) }
+    var scrubbing by remember { mutableStateOf(false) }; var scrubVal by remember { mutableFloatStateOf(0f) }
+    var fill by remember { mutableStateOf(false) }
+    var switching by remember { mutableStateOf(false) }
+    var hideTick by remember { mutableIntStateOf(0) }
+    // subtitles
+    var subs by remember { mutableStateOf<List<SubItem>>(emptyList()) }
+    var primary by remember { mutableStateOf<SubItem?>(null) }; var secondary by remember { mutableStateOf<SubItem?>(null) }
+    var pCues by remember { mutableStateOf<List<Cue>>(emptyList()) }; var sCues by remember { mutableStateOf<List<Cue>>(emptyList()) }
+    var subsOn by remember { mutableStateOf(true) }; var bilingual by remember { mutableStateOf(prefs.getBoolean("bilingual", false)) }
+    var embeddedText by remember { mutableStateOf("") }
+    var userPicked by remember { mutableStateOf(false) }
+    var subOffset by remember { mutableDoubleStateOf(prof?.subOffsets?.get(req.videoID) ?: 0.0) }
+    var subLang by remember { mutableStateOf("") }
+    var subSize by remember { mutableFloatStateOf(prefs.getFloat("subSize", 20f)) }; var subPos by remember { mutableFloatStateOf(prefs.getFloat("subPos", 0.04f)) }
+    var audio by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    var segments by remember { mutableStateOf<List<Seg>>(emptyList()) }
+    var nextCountdown by remember { mutableStateOf<Int?>(null) }; var nextCancelled by remember { mutableStateOf(false) }
+    var hud by remember { mutableStateOf<Pair<String, Float>?>(null) }; var hudTick by remember { mutableIntStateOf(0) }
+    var flash by remember { mutableStateOf<String?>(null) }; var flashTotal by remember { mutableIntStateOf(10) }; var flashTick by remember { mutableIntStateOf(0) }
+    var seekDelta by remember { mutableStateOf<Int?>(null) }; var epSeason by remember { mutableIntStateOf(1) }
+    val errors = remember { mutableStateListOf<String>() }
+    val triedSources = remember { mutableSetOf<String>() }
 
-    // orientation + immersive
     DisposableEffect(Unit) {
         act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val c = WindowInsetsControllerCompat(act.window, act.window.decorView); c.hide(WindowInsetsCompat.Type.systemBars()); c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        onDispose { act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); c.show(WindowInsetsCompat.Type.systemBars()) }
+        val origB = act.window.attributes.screenBrightness
+        onDispose { act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); c.show(WindowInsetsCompat.Type.systemBars())
+            val lp = act.window.attributes; lp.screenBrightness = origB; act.window.attributes = lp }
     }
 
     val player = remember {
-        val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("Orbo/1.0")
-        ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(http)).build().apply { playWhenReady = true }
+        val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("Orbo/1.0").setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
+        ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(http)).build().apply {
+            playWhenReady = true; trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() }
     }
     DisposableEffect(Unit) { onDispose { player.release() } }
 
-    // subtitles: stream's own + subtitle addons, filtered/ordered by the profile's languages
-    LaunchedEffect(cur.videoID) {
-        val prefs = p?.subPriority ?: emptyList()
-        fun rank(l: String) = prefs.indexOfFirst { Langs.matches(l, it) }
-        val net = if (cur.offline) emptyList() else withContext(Dispatchers.IO) { runCatching { AddonClient.subtitles(App.addons, cur.meta.type, cur.videoID) }.getOrDefault(emptyList()) }
-        val all = (cur.extraSubs + net).filter { !it.bitmap }
-        val use = if (p?.onlyPreferredSubs == true || prefs.isNotEmpty()) all.filter { rank(it.lang) >= 0 } else all
-        val best = use.sortedBy { rank(it.lang).let { r -> if (r < 0) 99 else r } }.distinctBy { rank(it.lang) }.take(4)
-        subs = best
+    fun refreshAudio() {
+        val gs = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        audio = gs.mapIndexed { i, g -> val f = g.mediaTrackGroup.getFormat(0)
+            AudioTrack(i, (f.label ?: Langs.name(f.language ?: "").ifEmpty { "#${i + 1}" }) + (f.channelCount.takeIf { it > 0 }?.let { " · ${it}ch" } ?: ""), g.isSelected, f.language ?: "") }
+    }
+    fun selectAudio(t: AudioTrack) {
+        val g = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.getOrNull(t.id) ?: return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build(); refreshAudio()
+    }
+    fun embeddedItems(): List<SubItem> = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.mapIndexed { i, g -> val f = g.mediaTrackGroup.getFormat(0)
+        val lang = (f.language ?: "und"); SubItem((f.label ?: "#${i + 1}"), "embedded:$i", lang, "Built-in", stream = f.language == null || lang == "und", forced = (f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0) }
+
+    suspend fun choose(p: SubItem?, s: SubItem?) {
+        primary = p; secondary = s; embeddedText = ""
+        val emb = p?.url?.startsWith("embedded:") == true
+        if (emb) {
+            val g = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.getOrNull(p!!.url.removePrefix("embedded:").toInt())
+            if (g != null) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build()
+        } else player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        pCues = if (p == null || emb) emptyList() else SubParser.load(p.url, p.headers)
+        sCues = if (s == null || s.url.startsWith("embedded:")) emptyList() else SubParser.load(s.url, s.headers)
+    }
+    fun rank(s: SubItem, prio: List<String>): Int = if (isUnknownSub(s)) prio.indexOf("unknown").let { if (it < 0) 999 else it } else prio.indexOfFirst { Langs.matches(s.lang, it) }.let { if (it < 0) 999 else it }
+
+    suspend fun loadSubs(vid: String, extra: List<SubItem>) {
+        val net = if (cur.offline) emptyList() else withContext(Dispatchers.IO) { runCatching { AddonClient.subtitles(App.addons, cur.meta.type, vid) }.getOrDefault(emptyList()) }
+        val fresh = extra.map { it.copy(stream = true) } + net
+        val seen = mutableSetOf<String>(); val all = mutableListOf<SubItem>()
+        fun weird(x: SubItem) = x.lang.length > 8 || x.lang.any { !it.isLetter() && it != '-' && it != '_' }
+        val named = fresh.filter { it.stream }.map { it.addon }.toSet()
+        for (x in fresh.filter { !(weird(it) && !it.stream && it.addon in named) }) {
+            val file = x.url.substringBefore("?").substringAfterLast('/').lowercase()
+            val k3 = if ((x.stream || isUnknownSub(x)) && file.length > 4) "n|$file" else "u|" + x.url
+            if ("u|" + x.url in seen || k3 in seen) continue
+            seen += "u|" + x.url; seen += k3; all += x
+        }
+        subs = subs.filter { it.url.startsWith("embedded:") } + all
+        val p = prof ?: return
+        if (userPicked) return
+        if (!p.autoSubs) { subsOn = false; choose(null, null); return }
+        var first: SubItem? = subs.firstOrNull { it.matched } ?: (if (p.preferLooseSubs) subs.firstOrNull { !it.url.startsWith("embedded:") && isUnknownSub(it) } else null)
+        for (c in p.subPriority) { if (first != null) break
+            first = if (c == "unknown") subs.firstOrNull { isUnknownSub(it) } else subs.firstOrNull { !isUnknownSub(it) && Langs.matches(it.lang, c) } }
+        subsOn = first != null; choose(first, null)
     }
 
-    fun load(r: PlayRequest, keepPos: Long? = null) {
-        val items = subs.map { s -> MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(s.url)).setMimeType(subMime(s.url)).setLanguage(s.lang).setLabel(Langs.name(s.lang)).build() }
-        val mi = MediaItem.Builder().setUri(r.url).setSubtitleConfigurations(items).build()
-        player.setMediaItem(mi, keepPos ?: (r.start * 1000).toLong()); player.prepare(); player.playWhenReady = true
+    fun load(url: String, seek: Double) {
+        ready = false; failed = null
+        val mi = MediaItem.fromUri(url)
+        player.setMediaItem(mi, (seek * 1000).toLong()); player.prepare(); player.playWhenReady = true
     }
-    var loadedKey by remember { mutableStateOf("") }
-    LaunchedEffect(cur.url, subs.size) {
-        val k = cur.url + "|" + subs.size
-        if (k != loadedKey) { loadedKey = k; load(cur, if (loadedKey.isNotEmpty() && player.currentPosition > 0) player.currentPosition else null) }
+    LaunchedEffect(Unit) { load(req.url, req.start) }
+    LaunchedEffect(Unit) { loadSubs(req.videoID, req.extraSubs) }
+    // fallback sources / extra source list
+    LaunchedEffect(Unit) {
+        if (sources.isEmpty() && !req.offline) { delay(4000)
+            val pf = prof?.stream ?: StreamPrefs()
+            val l = App.addons.filter { pf.allowedAddons.isEmpty() || it.id in pf.allowedAddons }
+            sources = StreamPicker.order(withContext(Dispatchers.IO) { collectStreams(l, req.meta.type, req.videoID, 6.0) }, StreamPrefs()) }
+    }
+    // IntroDB
+    LaunchedEffect(videoID) {
+        segments = emptyList(); val parts = videoID.split(":")
+        if (parts.size == 3 && parts[0].startsWith("tt") && !req.offline) {
+            val j = withContext(Dispatchers.IO) { Net.getJson("https://api.introdb.app/segments?imdb_id=${parts[0]}&season=${parts[1]}&episode=${parts[2]}") } ?: return@LaunchedEffect
+            segments = listOf("recap", "intro", "outro").mapNotNull { k -> j.optJSONObject(k)?.let { o -> val a = o.optDouble("start_sec", -1.0); val b = o.optDouble("end_sec", -1.0); if (b > a && a >= 0) Seg(k, a, b) else null } }
+        }
     }
 
-    // first matching sub on by default
-    LaunchedEffect(subs) {
-        val first = subs.firstOrNull()
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredTextLanguage(first?.lang).setIgnoredTextSelectionFlags(0)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, first == null || p?.autoSubs == false).build()
-    }
+    val nextEp = remember(videoID) { if (!cur.meta.isSeries) null else cur.meta.videos?.sortedWith(compareBy({ if (it.season == 0) 999 else it.season }, { it.episode }))?.let { l -> val i = l.indexOfFirst { it.id == videoID }; if (i >= 0) l.getOrNull(i + 1) else null } }
+    val currentEp = remember(videoID) { cur.meta.videos?.firstOrNull { it.id == videoID } }
+    val episodes = remember(cur.meta) { cur.meta.videos ?: emptyList() }
+
+    fun scheduleHide() { hideTick++ }
+    fun seekTo(s: Double) { player.seekTo((s * 1000).toLong().coerceAtLeast(0)); time = s }
+    fun playEpisode(v: Video) { scope.launch {
+        switching = true; ready = false
+        App.record(cur.meta, videoID, duration, duration)
+        val pf = prof?.stream ?: StreamPrefs()
+        val all = withContext(Dispatchers.IO) { collectStreams(App.addons.filter { pf.allowedAddons.isEmpty() || it.id in pf.allowedAddons }, cur.meta.type, v.id, pf.timeout) }
+        val ranked = StreamPicker.order(all, pf); val f = ranked.firstOrNull()
+        if (f?.url == null) { switching = false; App.showToast(t("noStreams")); return@launch }
+        videoID = v.id; sources = ranked; nextCancelled = false; nextCountdown = null; userPicked = false; subs = emptyList(); primary = null; secondary = null; pCues = emptyList(); sCues = emptyList()
+        cur = PlayRequest(cur.meta, v.id, "${cur.meta.name} S${v.season}E${v.episode}", f.url, 0.0, ranked, pf.fallback, f.subs, f); App.rememberLink(v.id, f.url)
+        load(f.url, 0.0); switching = false; loadSubs(v.id, f.subs)
+    } }
+    fun switchTo(s: StreamItem) { val u = s.url ?: return; val at = time; cur = cur.copy(url = u, extraSubs = s.subs, chosen = s); App.rememberLink(videoID, u); load(u, at) }
 
     DisposableEffect(player) {
         val l = object : Player.Listener {
-            override fun onIsPlayingChanged(b: Boolean) { playing = b }
-            override fun onPlaybackStateChanged(s: Int) { buffering = s == Player.STATE_BUFFERING; if (s == Player.STATE_READY) dur = player.duration.coerceAtLeast(0); if (s == Player.STATE_ENDED) { App.record(cur.meta, cur.videoID, dur / 1000.0, dur / 1000.0); onExit() } }
+            override fun onPlaybackStateChanged(s: Int) { if (s == Player.STATE_READY) { ready = true; duration = player.duration.coerceAtLeast(0) / 1000.0 }
+                if (s == Player.STATE_ENDED) { if (nextEp == null) { App.record(cur.meta, videoID, duration, duration); onExit() } } }
+            override fun onIsPlayingChanged(b: Boolean) { paused = !b && player.playbackState != Player.STATE_BUFFERING }
+            override fun onTracksChanged(tr: Tracks) { refreshAudio()
+                val emb = embeddedItems(); if (emb.isNotEmpty()) { subs = emb + subs.filter { !it.url.startsWith("embedded:") }
+                    val p = prof; if (p != null && !userPicked && p.autoSubs && primary == null) { val prio = p.subPriority; val best = emb.filter { rank(it, prio) < 999 }.minByOrNull { rank(it, prio) }; if (best != null) { subsOn = true; scope.launch { choose(best, null) } } } } }
+            override fun onCues(c: CueGroup) { embeddedText = c.cues.mapNotNull { it.text?.toString() }.joinToString("\n") }
             override fun onPlayerError(e: PlaybackException) {
-                val next = cur.streams.filter { it.playable }.getOrNull(streamIdx + 1)
-                if (cur.fallback && next != null) { streamIdx++; cur = cur.copy(url = next.url!!, extraSubs = next.subs, chosen = next); App.rememberLink(cur.videoID, cur.url); App.showToast(tr("Nguồn lỗi, thử nguồn khác", "Source failed, trying another")) }
-                else error = e.errorCodeName
+                errors += "${e.errorCodeName}: ${e.message}"; triedSources += cur.url
+                val next = sources.filter { it.playable && it.url !in triedSources }.firstOrNull()
+                if (cur.fallback && next != null) { App.showToast(tr("Nguồn lỗi, thử nguồn khác", "Source failed, trying another")); switchTo(next) } else failed = e.errorCodeName
             }
         }
         player.addListener(l); onDispose { player.removeListener(l) }
     }
 
-    // progress ticker + save
-    LaunchedEffect(Unit) {
-        var n = 0
-        while (true) { delay(500); pos = player.currentPosition; if (player.duration > 0) dur = player.duration; tick++
-            if (++n % 20 == 0 && dur > 0 && pos > 5000) App.record(cur.meta, cur.videoID, pos / 1000.0, dur / 1000.0) }
-    }
-    DisposableEffect(Unit) { onDispose { if (dur > 0 && player.currentPosition > 5000) App.record(cur.meta, cur.videoID, player.currentPosition / 1000.0, dur / 1000.0); App.scope.launch(Dispatchers.IO) { runCatching { App.flushHistory() } } } }
-    LaunchedEffect(controls, playing, panel, tick / 6) { if (controls && playing && panel == null) { delay(3500); controls = false } }
-
-    // next episode
-    val nextEp = remember(cur.videoID) { if (!cur.meta.isSeries) null else cur.meta.videos?.sortedWith(compareBy({ if (it.season == 0) 999 else it.season }, { it.episode }))?.let { l -> val i = l.indexOfFirst { it.id == cur.videoID }; if (i >= 0) l.getOrNull(i + 1) else null } }
-    fun playNext(v: Video) { scope.launch {
-        App.record(cur.meta, cur.videoID, dur / 1000.0, dur / 1000.0)
-        val prefs = p?.stream ?: StreamPrefs()
-        val all = withContext(Dispatchers.IO) { collectStreams(App.addons, cur.meta.type, v.id, prefs.timeout) }
-        val ranked = StreamPicker.order(all, prefs); val f = ranked.firstOrNull() ?: return@launch
-        streamIdx = 0; cur = PlayRequest(cur.meta, v.id, "${cur.meta.name} · S${v.season}E${v.episode}", f.url!!, 0.0, ranked, prefs.fallback, f.subs, f); App.rememberLink(v.id, f.url)
+    var lastSave by remember { mutableDoubleStateOf(0.0) }
+    val skipped = remember { mutableSetOf<Double>() }
+    LaunchedEffect(Unit) { while (true) { delay(250)
+        if (ready) { time = player.currentPosition / 1000.0; if (player.duration > 0) duration = player.duration / 1000.0 }
+        if (ready && time - lastSave > 20 && duration > 0) { lastSave = time; App.record(cur.meta, videoID, time, duration) }
+        val seg = segments.firstOrNull { time >= it.start - 1 && time < it.end - 1 }
+        if (ready && prefs.getBoolean("autoSkipIntro", false) && seg != null && seg.kind != "outro" && skipped.add(seg.start)) seekTo(seg.end)
+        if (ready && prefs.getBoolean("autoNext", false) && nextEp != null && duration > 120 && !nextCancelled) { val rem = duration - time
+            if (rem <= 10 && rem > 0.4) nextCountdown = kotlin.math.ceil(rem).toInt() else if (rem <= 0.4) { nextCountdown = null; nextCancelled = true; playEpisode(nextEp) } else nextCountdown = null } else if (nextCountdown != null) nextCountdown = null
     } }
+    LaunchedEffect(subOffset) { val vid = videoID; App.mutate { p -> p.subOffsets = if (subOffset == 0.0) p.subOffsets - vid else p.subOffsets + (vid to subOffset) } }
+    LaunchedEffect(showControls, paused, panel, hideTick) { if (showControls && !paused && panel == null) { delay(4000); showControls = false } }
+    LaunchedEffect(hudTick) { if (hudTick > 0) { delay(900); hud = null } }
+    LaunchedEffect(flashTick) { if (flashTick > 0) { delay(700); flash = null } }
+    DisposableEffect(Unit) { onDispose { if (duration > 0 && player.currentPosition > 5000) App.record(cur.meta, videoID, player.currentPosition / 1000.0, duration); App.scope.launch(Dispatchers.IO) { runCatching { App.flushHistory() } } } }
+    BackHandler { if (panel != null) { panel = null; scheduleHide() } else onExit() }
 
-    fun exit() { onExit() }
-    BackHandler { if (panel != null) panel = null else exit() }
+    val screenW = LocalContext.current.resources.displayMetrics.widthPixels.toFloat(); val screenH = LocalContext.current.resources.displayMetrics.heightPixels.toFloat()
+    val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
 
-    Box(Modifier.fillMaxSize().background(Color.Black)
-        .pointerInput(Unit) { detectTapGestures(onTap = { controls = !controls }, onDoubleTap = { o ->
-            val left = o.x < size.width / 2; player.seekTo((player.currentPosition + if (left) -10_000 else 10_000).coerceAtLeast(0)); hint = if (left) "−10" else "+10"; Haptic.tick() }) }
-        .pointerInput(Unit) { detectVerticalDragGestures { change, dy ->
-            val right = change.position.x > size.width / 2
-            if (right) { val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager; if (kotlin.math.abs(dy) > 8) { am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, if (dy < 0) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, 0); hint = tr("Âm lượng ", "Volume ") + (am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100 / am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)) + "%" } }
-            else { val lp = act.window.attributes; val b = ((if (lp.screenBrightness < 0) 0.5f else lp.screenBrightness) - dy / 1200f).coerceIn(0.02f, 1f); lp.screenBrightness = b; act.window.attributes = lp; hint = tr("Độ sáng ", "Brightness ") + (b * 100).toInt() + "%" }
-        } }) {
-        AndroidView({ c -> PlayerView(c).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-            subtitleView?.setApplyEmbeddedStyles(true); subtitleView?.setFractionalTextSize(0.0533f) } }, Modifier.fillMaxSize(), update = { it.resizeMode = if (fit) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM })
-        if (buffering && error == null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp), Color.White, strokeWidth = 3.dp)
-        hint?.let { h -> Text(h, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(14.dp)); LaunchedEffect(h, tick / 4) { delay(900); hint = null } }
-        error?.let { e -> Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.8f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(tr("Không phát được", "Can't play this") + " ($e)", color = Color.White); Spacer(Modifier.height(10.dp)); Capsule(tr("Đóng", "Close")) { exit() } } }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView({ c -> PlayerView(c).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
+            Modifier.fillMaxSize(), update = { it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT })
 
-        if (controls && error == null) {
-            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f)))
-            Row(Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(28.dp).tap { exit() })
-                Text(cur.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp).weight(1f))
-                Icon(if (fit) Icons.Filled.FitScreen else Icons.Filled.AspectRatio, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { fit = !fit })
-                Spacer(Modifier.width(18.dp))
-                Icon(Icons.Filled.Speed, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { panel = "speed" })
-                Spacer(Modifier.width(18.dp))
-                Icon(Icons.Filled.Subtitles, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { panel = "subs" })
-                Spacer(Modifier.width(18.dp))
-                Icon(Icons.Filled.Audiotrack, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { panel = "audio" })
-            }
-            Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Replay10, null, tint = Color.White, modifier = Modifier.size(44.dp).tap { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)); Haptic.tick() })
-                Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(64.dp).tap { if (player.isPlaying) player.pause() else player.play(); Haptic.tap() })
-                Icon(Icons.Filled.Forward10, null, tint = Color.White, modifier = Modifier.size(44.dp).tap { player.seekTo(player.currentPosition + 10_000); Haptic.tick() })
-            }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(clock(((seeking ?: (if (dur > 0) pos.toFloat() / dur else 0f)) * dur).toLong()), color = Color.White, fontSize = 12.sp)
-                    Slider(seeking ?: (if (dur > 0) pos.toFloat() / dur else 0f), { seeking = it }, Modifier.weight(1f).padding(horizontal = 8.dp), onValueChangeFinished = { seeking?.let { player.seekTo((it * dur).toLong()) }; seeking = null },
-                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
-                    Text("-" + clock((dur - pos).coerceAtLeast(0)), color = Color.White, fontSize = 12.sp)
-                }
-                if (nextEp != null) Row(Modifier.align(Alignment.End).padding(top = 4.dp).background(Color.White.copy(alpha = 0.18f), androidx.compose.foundation.shape.CircleShape).tap { playNext(nextEp) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.SkipNext, null, tint = Color.White, modifier = Modifier.size(20.dp)); Text(" " + t("nextEpisode"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        // subtitles
+        val bottomPad = maxOf(if (showControls && !locked) 130.dp else 0.dp, 12.dp + with(dens) { (subPos * (minOf(screenW, screenH) / dens.density - 120f)).dp })
+        val pText = if (!subsOn) null else if (primary?.url?.startsWith("embedded:") == true) embeddedText.ifEmpty { null } else pCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
+        val sText = if (!subsOn || !bilingual) null else sCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = bottomPad).padding(horizontal = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            pText?.let { StyledCue(it, subSize, false) }
+            sText?.let { StyledCue(it, 16f, true) }
+        }
+
+        // gestures
+        if (panel == null) Box(Modifier.fillMaxSize()
+            .pointerInput(locked) { detectTapGestures(onTap = { showControls = !showControls; if (showControls) scheduleHide() }, onDoubleTap = { o -> if (!locked) {
+                val back = o.x < size.width / 2; seekTo(if (back) maxOf(0.0, time - 10) else minOf(duration, time + 10))
+                val side = if (back) "back" else "fwd"; flashTotal = if (flash == side) flashTotal + 10 else 10; flashTick++; flash = side; Haptic.tick() } }) }
+            .pointerInput(locked) { if (!locked) { var kind: String? = null; var start = 0f; var startX = 0f; var acc = Offset.Zero; var lastMin = 0
+                detectDragGestures(onDragStart = { o -> kind = null; acc = Offset.Zero; startX = o.x }, onDragEnd = { if (kind == "seek") seekDelta?.let { d -> seekTo((start + d).toDouble().coerceIn(0.0, duration)) }; seekDelta = null; kind = null; hudTick++ }, onDragCancel = { seekDelta = null; kind = null }) { change, d ->
+                    change.consume(); acc += d
+                    if (kind == null) { if (kotlin.math.abs(acc.x) < 14 && kotlin.math.abs(acc.y) < 14) return@detectDragGestures
+                        if (kotlin.math.abs(acc.x) > kotlin.math.abs(acc.y)) { kind = "seek"; start = time.toFloat(); lastMin = 0 } else { kind = if (startX < size.width / 2) "brightness" else "volume"
+                            start = if (kind == "brightness") (act.window.attributes.screenBrightness.takeIf { it >= 0 } ?: 0.5f) else am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) } }
+                    if (kind == "seek") { val target = (start + acc.x / size.width * 180f).coerceIn(0f, duration.toFloat()); val dd = (target - start).toInt(); seekDelta = dd
+                        val mk = ((target - start) / 60).toInt(); if (mk != lastMin) { lastMin = mk; Haptic.tick() } }
+                    else { val nv = (start - acc.y / (size.height * 0.6f)).coerceIn(0f, 1f)
+                        if (kind == "brightness") { val lp = act.window.attributes; lp.screenBrightness = nv.coerceAtLeast(0.02f); act.window.attributes = lp } else am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (nv * am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)).toInt(), 0)
+                        hud = (kind ?: "volume") to nv; hudTick++ } } } })
+
+        // HUD
+        hud?.let { (k, v) -> Row(Modifier.fillMaxSize().padding(horizontal = 76.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (k == "volume") Spacer(Modifier.weight(1f))
+            Column(Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(vertical = 14.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(if (k == "brightness") Icons.Filled.WbSunny else if (v <= 0.01f) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, null, tint = Color.White)
+                Box(Modifier.size(6.dp, 150.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)), Alignment.BottomCenter) { Box(Modifier.fillMaxWidth().height((150 * v).dp).background(Color.White)) } }
+            if (k == "brightness") Spacer(Modifier.weight(1f)) } }
+        seekDelta?.let { d -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+            Text((if (d >= 0) "+" else "-") + (if (kotlin.math.abs(d) >= 60) "%d:%02d".format(kotlin.math.abs(d) / 60, kotlin.math.abs(d) % 60) else "${kotlin.math.abs(d)}s"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.offset(y = (-82).dp))
+            Text(clock((time + d).coerceIn(0.0, duration)), color = Color.White.copy(alpha = 0.9f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.offset(y = 74.dp)) } }
+        flash?.let { f -> Box(Modifier.fillMaxSize()) { Column(Modifier.align(if (f == "back") Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 90.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(if (f == "back") Icons.Filled.FastRewind else Icons.Filled.FastForward, null, tint = Color.White, modifier = Modifier.size(34.dp)); Text("$flashTotal s", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) } } }
+
+        // skip overlay
+        val seg = segments.firstOrNull { time >= it.start - 1 && time < it.end - 1 }; val rem = duration - time
+        val nextVisible = nextEp != null && nextCountdown == null && !nextCancelled && duration > 300 && (seg?.kind == "outro" || rem <= 40)
+        if (!locked && panel == null && ready) Box(Modifier.fillMaxSize().padding(end = 40.dp, bottom = if (showControls) 110.dp else 60.dp), Alignment.BottomEnd) {
+            when {
+                nextCountdown != null -> Column(Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(14.dp)).padding(12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${t("nextEpIn")} ${nextCountdown}s", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(t("cancel"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.glass(CircleShape, 0.6f).tap { nextCancelled = true; nextCountdown = null }.padding(horizontal = 14.dp, vertical = 8.dp))
+                        Text(t("playNow"), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).background(Color.White).tap { nextCancelled = true; nextCountdown = null; nextEp?.let { playEpisode(it) } }.padding(horizontal = 14.dp, vertical = 8.dp)) } }
+                nextVisible -> Row(Modifier.clip(CircleShape).background(Color.White).tap { nextCancelled = true; nextEp?.let { playEpisode(it) } }.padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(t("nextEpisode"), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Icon(Icons.Filled.SkipNext, null, tint = Color.Black, modifier = Modifier.padding(start = 6.dp).size(18.dp)) }
+                seg != null && (seg.kind != "outro" || nextEp == null) -> Row(Modifier.glass(CircleShape, 0.6f).border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape).tap { seekTo(seg.end) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(t(if (seg.kind == "intro") "skipIntro" else if (seg.kind == "recap") "skipRecap" else "skipOutro"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Icon(Icons.Filled.FastForward, null, tint = Color.White, modifier = Modifier.padding(start = 6.dp).size(18.dp)) }
             }
         }
-        if (panel != null) {
-            Box(Modifier.matchParentSize().tap { panel = null })
-            Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(280.dp).background(Color(0xE60B0F35)).statusBarsPadding().padding(16.dp)) {
-                val opts: List<Pair<String, () -> Unit>> = when (panel) {
-                    "speed" -> listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).map { s -> (if (s == speed) "✓ " else "") + s + "x" to { speed = s; player.setPlaybackSpeed(s); panel = null } }
-                    "subs" -> listOf(t("off") to { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build(); panel = null }) +
-                        player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.mapIndexed { i, g -> (g.mediaTrackGroup.getFormat(0).let { f -> f.label ?: Langs.name(f.language ?: "") .ifEmpty { "#${i + 1}" } }) to {
-                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build(); panel = null } }
-                    else -> player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.mapIndexed { i, g -> (g.mediaTrackGroup.getFormat(0).let { f -> (f.label ?: Langs.name(f.language ?: "").ifEmpty { "#${i + 1}" }) + (if (g.isSelected) " ✓" else "") }) to {
-                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build(); panel = null } }
+
+        // controls
+        AnimatedVisibility(showControls && !locked && panel == null, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.65f)))))
+                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)) {
+                        PIcon(Icons.Filled.Lock) { Haptic.medium(); locked = true; showControls = true; scheduleHide() }
+                        PIcon(Icons.Filled.ArrowBack) { onExit() }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(cur.meta.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        currentEp?.let { Text("S${it.season} E${it.episode}" + (it.title.takeIf { t -> t.isNotBlank() }?.let { t -> " • $t" } ?: ""), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp) }
+                        Box {
+                            Slider(if (scrubbing) scrubVal else (if (duration > 0) (time / duration).toFloat() else 0f), { scrubbing = true; scrubVal = it; scheduleHide() }, Modifier.fillMaxWidth(),
+                                onValueChangeFinished = { seekTo(scrubVal * duration); scrubbing = false }, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
+                            if (scrubbing) Text(clock(scrubVal * duration), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopCenter).offset(y = (-34).dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            if (nextEp != null) PIcon(Icons.Filled.SkipNext) { nextEp.let { playEpisode(it) } }
+                            PIcon(Icons.Outlined.ClosedCaption) { panel = "subs" }
+                            PIcon(Icons.Outlined.VolumeUp) { refreshAudio(); panel = "audio" }
+                            PIcon(Icons.Outlined.Cloud) { panel = "sources" }
+                            PIcon(if (fill) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen) { fill = !fill; scheduleHide() }
+                            if (episodes.isNotEmpty()) PIcon(Icons.Outlined.Layers) { epSeason = currentEp?.season ?: 1; panel = "episodes" }
+                            Spacer(Modifier.weight(1f))
+                            Text("${clock(time)} / ${clock(duration)}", color = Color.White, fontSize = 16.sp)
+                        }
+                    }
                 }
-                if (opts.isEmpty()) Text(tr("Không có", "None"), color = Color.White.copy(alpha = 0.6f))
-                opts.forEach { (l, a) -> Text(l, color = Color.White, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().tap { Haptic.select(); a() }.padding(vertical = 12.dp)) }
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PIcon(Icons.Filled.Replay10, 34) { seekTo(maxOf(0.0, time - 10)); scheduleHide() }
+                    PIcon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, 48) { if (player.isPlaying) player.pause() else player.play(); scheduleHide() }
+                    PIcon(Icons.Filled.Forward10, 34) { seekTo(minOf(duration, time + 10)); scheduleHide() }
+                }
+            }
+        }
+        if (locked && showControls) Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 14.dp, end = 22.dp), Alignment.TopEnd) { PIcon(Icons.Filled.LockOpen) { Haptic.medium(); locked = false; scheduleHide() } }
+        if (locked) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { showControls = !showControls; if (showControls) scheduleHide() }) })
+
+        // panels
+        if (panel != null) Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (panel == "subs") 0.88f else 0.45f)).tap { panel = null; scheduleHide() })
+            if (panel == "subs") SubsPanel(subs, primary, secondary, subsOn, bilingual, subLang, subOffset, subSize, subPos, prof,
+                onClose = { panel = null; scheduleHide() }, onLang = { subLang = it },
+                onSubsOn = { on -> subsOn = on; userPicked = true; if (!on) scope.launch { choose(null, null) } else (subs.firstOrNull { !isUnknownSub(it) } ?: subs.firstOrNull())?.let { f -> scope.launch { choose(f, null) } } },
+                onPick = { s -> userPicked = true
+                    var np = primary; var ns = secondary
+                    if (!bilingual) { np = if (primary == s) null else s; ns = null } else if (primary == s) { np = secondary; ns = null } else if (secondary == s) ns = null else if (primary == null) np = s else if (secondary == null) ns = s else ns = s
+                    scope.launch { choose(np, ns) } },
+                onBilingual = { on -> bilingual = on; prefs.edit().putBoolean("bilingual", on).apply(); if (!on && secondary != null) { userPicked = true; scope.launch { choose(primary, null) } } },
+                onOffset = { subOffset = it }, onSize = { subSize = it; prefs.edit().putFloat("subSize", it).apply() }, onPos = { subPos = it; prefs.edit().putFloat("subPos", it).apply() })
+            else Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(340.dp).background(Color(0xCC15161C)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(when (panel) { "sources" -> t("streams"); "audio" -> t("audio"); else -> t("episodes") }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                var menu by remember { mutableStateOf(false) }
+                if (panel == "episodes") Box { Text(t("season") + " " + epSeason + " ▾", color = Color.White, modifier = Modifier.tap { menu = true }.padding(vertical = 4.dp))
+                    if (menu) HoldMenu(episodes.map { it.season }.distinct().sorted().map { sn -> MenuItem(t("season") + " " + sn) { epSeason = sn } }, { menu = false }) }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (panel) {
+                        "sources" -> sources.filter { it.playable }.take(60).forEach { s -> val l = s.info.label; PRow(s.addon + " · " + (l.ifEmpty { s.name }), s.detail, s.url == cur.url) { switchTo(s); panel = null; scheduleHide() } }
+                        "audio" -> { if (audio.isEmpty()) Text(t("none"), color = Color.White.copy(alpha = 0.6f)); audio.forEach { a -> PRow(a.title, null, a.selected) { selectAudio(a) } } }
+                        else -> episodes.filter { it.season == epSeason }.sortedBy { it.episode }.forEach { v -> PRow("${v.episode}. ${v.title}", null, v.id == videoID) { panel = null; playEpisode(v) } }
+                    }
+                }
+            }
+        }
+
+        if (switching || (!ready && failed == null)) LoadingView(cur.meta, if (switching) t("findingSources") else t("buildingPlayer"), onExit)
+        failed?.let { f -> Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(12.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(t("playerFailed"), color = Color.White, fontWeight = FontWeight.Bold); Text(errors.takeLast(3).joinToString("\n").ifEmpty { f }, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+            Text(t("back"), color = Theme.light, modifier = Modifier.tap { onExit() }) } }
+    }
+}
+
+@Composable
+private fun PIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, size: Int = 22, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).tap { Haptic.tap(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 1.05f).dp)) }
+}
+
+@Composable
+private fun PRow(title: String, sub: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onClick() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = if (selected) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (sub != null) Text(sub, color = if (selected) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2)
+        }
+        if (selected) Icon(Icons.Filled.Check, null, tint = Color.Black)
+    }
+}
+
+@Composable
+private fun StyledCue(text: String, size: Float, secondary: Boolean) {
+    val color = if (secondary) Color(0xFFFFD60A) else Color.White
+    val a = remember(text, secondary) { SubParser.styled(text, bold = false, italic = secondary, fill = true) }
+    Box(Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) {
+        Text(a, color = Color.Black, fontSize = size.sp, textAlign = TextAlign.Center, style = androidx.compose.ui.text.TextStyle(drawStyle = Stroke(width = 6f, join = androidx.compose.ui.graphics.StrokeJoin.Round)))
+        Text(a, color = color, fontSize = size.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun LoadingView(meta: Meta, status: String, onExit: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        OImage((meta.background ?: meta.poster)?.hiRes(), Modifier.fillMaxSize().alpha(0.35f), 1200)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))))
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp, 10.dp), horizontalArrangement = Arrangement.End) { Box(Modifier.size(44.dp).tap { onExit() }, Alignment.Center) { Icon(Icons.Filled.ArrowBack, null, tint = Color.White) } }
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            LogoView(meta, maxWidth = 320.dp, maxHeight = 130.dp, alignment = Alignment.Center, fontSize = 34)
+            Text(status, color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem?, subsOn: Boolean, bilingual: Boolean, subLangSel: String, offset: Double, size: Float, pos: Float, prof: Prof?,
+    onClose: () -> Unit, onLang: (String) -> Unit, onSubsOn: (Boolean) -> Unit, onPick: (SubItem) -> Unit, onBilingual: (Boolean) -> Unit, onOffset: (Double) -> Unit, onSize: (Float) -> Unit, onPos: (Float) -> Unit) {
+    val prio = prof?.subPriority ?: emptyList()
+    fun langName(s: SubItem) = if (isUnknownSub(s)) t("unknown") else Langs.all.firstOrNull { Langs.matches(s.lang, it.code) }?.name ?: s.lang.uppercase()
+    fun rk(s: SubItem): Int = if (isUnknownSub(s)) prio.indexOf("unknown").let { if (it < 0) 999 else it } else prio.indexOfFirst { Langs.matches(s.lang, it) }.let { if (it < 0) 999 else it }
+    val ordered = subs.filter { !it.bitmap }.sortedWith(compareBy({ rk(it) }, { !it.matched }))
+    val groups = ordered.groupBy { langName(it) }.toList().sortedBy { (_, v) -> rk(v.first()) }
+    val sel = subLangSel.ifEmpty { primary?.let { langName(it) } ?: groups.firstOrNull()?.first ?: "" }
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(t("subtitles"), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Switch(subsOn, onSubsOn, colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent)); Spacer(Modifier.width(14.dp))
+            PIcon(Icons.Filled.Close, 22) { onClose() }
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            if (subsOn) {
+                Column(Modifier.width(210.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(t("languages"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEach { (g, l) -> PRow("$g  (${l.size})", null, sel == g) { onLang(g) } } }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(t("subtitles"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (groups.firstOrNull { it.first == sel }?.second ?: emptyList()).forEach { s ->
+                            val mark = if (primary == s) (if (bilingual) "1" else "✓") else if (secondary == s) "2" else null
+                            val title = if (s.matched) s.addon + " · " + t("subMatched") else s.addon
+                            val sub = if (s.lang == "und") s.id else "${langName(s)} · ${s.id}"
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (mark != null) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onPick(s) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(title, color = if (mark != null) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(sub, color = if (mark != null) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2) }
+                                if (mark == "✓") Icon(Icons.Filled.Check, null, tint = Color.Black) else if (mark != null) Text(mark, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.size(26.dp).background(Color.Black, CircleShape).padding(top = 3.dp))
+                            }
+                        }
+                    }
+                }
+            } else Text(t("subsOffNote"), color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Column(Modifier.width(240.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(t("style"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(t("subDelay"), color = Color.White)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove) { onOffset(Math.round((offset - 0.1) * 10) / 10.0) }; Text("%+.3fs".format(offset), color = Color.White, fontSize = 16.sp, modifier = Modifier.width(90.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onOffset(Math.round((offset + 0.1) * 10) / 10.0) } }
+                Text(t("reset"), color = Color(0xFFFFD60A), modifier = Modifier.tap { onOffset(0.0) })
+                Text(t("subSize"), color = Color.White)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove) { onSize(maxOf(12f, size - 2)) }; Text("${size.toInt()}", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(60.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onSize(minOf(40f, size + 2)) } }
+                Text(t("subPosition"), color = Color.White)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.ArrowDownward) { onPos(maxOf(0f, pos - 0.05f)) }; Text("${(pos * 100).toInt()}%", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(60.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.ArrowUpward) { onPos(minOf(1f, pos + 0.05f)) } }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(t("bilingual"), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f)); Switch(bilingual, onBilingual, colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent)) }
             }
         }
     }
+}
+
+@Composable
+private fun Stepper(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp, 40.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.12f)).tap { Haptic.select(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White) }
 }

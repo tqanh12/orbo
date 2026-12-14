@@ -77,9 +77,9 @@ fun IntroScreen(done: () -> Unit) {
                 drawCircle(Color(0xFFCFE0FF).copy(alpha = 0.6f), 69.dp.toPx(), c, style = Stroke(2.dp.toPx()))
             }
             Row(Modifier.align(Alignment.Center).onGloballyPositioned { c -> rowPos = c.positionInParent() }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                Box(Modifier.size(72.dp).onGloballyPositioned { c -> slotInRow = c.positionInParent().let { p -> Offset(p.x + c.size.width / 2f, p.y + c.size.height / 2f) } })
+                Box(Modifier.size(72.dp).alignBy { it.measuredHeight - with(d) { 2.5.dp.roundToPx() } }.onGloballyPositioned { c -> slotInRow = c.positionInParent().let { p -> Offset(p.x + c.size.width / 2f, p.y + c.size.height / 2f) } })
                 listOf("R", "B", "O").forEachIndexed { i, s ->
-                    androidx.compose.material3.Text(s, color = Theme.text, fontSize = 96.sp, fontWeight = FontWeight.ExtraLight, modifier = Modifier.graphicsLayer { alpha = letters[i].value; translationX = (-14f + 14f * letters[i].value) * density })
+                    androidx.compose.material3.Text(s, color = Theme.text, fontSize = 96.sp, fontWeight = FontWeight.ExtraLight, modifier = Modifier.alignByBaseline().graphicsLayer { alpha = letters[i].value; translationX = (-14f + 14f * letters[i].value) * density })
                 }
             }
         }

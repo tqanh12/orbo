@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.*
 
 @Composable
-private fun Page(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun Page(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.ArrowBack, null, tint = Color.White, modifier = Modifier.size(28.dp).tap { back() })
@@ -57,24 +57,78 @@ private fun Choice(label: String, current: String, options: List<Pair<String, St
 private fun Header(s: String) = Text(s.uppercase(), color = Theme.text.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
 
 @Composable
+private fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF1C1C1E)), content = content)
+}
+
+@Composable
+private fun HubRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String? = null, red: Boolean = false, chevron: Boolean = true, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(Theme.surface.copy(alpha = 0.7f)), Alignment.Center) { Icon(icon, null, tint = Theme.light, modifier = Modifier.size(18.dp)) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = if (red) Color(0xFFFF453A) else Theme.text, fontSize = 17.sp)
+            if (sub != null) Text(sub, color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp)
+        }
+        if (chevron) Icon(Icons.Filled.ChevronRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
 fun ProfileTab() {
     val p = App.current ?: return
-    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            MascotTile(p.avatar, 64.dp)
-            Column { Text(p.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold); Text(App.email ?: "", color = Theme.text.copy(alpha = 0.55f), fontSize = 13.sp) }
+    var confirmOut by remember { mutableStateOf(false) }
+    val linked = p.linkedServices.size
+    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Text(t("profile"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp))
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MascotView(p.avatar, 100.dp)
+            Text(p.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            App.email?.let { Text(it, color = Theme.text.copy(alpha = 0.6f), fontSize = 15.sp) }
+            Text(t("switchProfile"), color = Theme.light, fontSize = 17.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, modifier = Modifier.padding(top = 4.dp).tap { App.currentID = null })
         }
-        Row2(t("profile"), t("profileSub")) { Nav.page("prof") { b -> ProfilePage(p.id, b) } }
-        Row2(t("catalogs"), t("catalogsSub")) { Nav.page("cats") { b -> CatalogsPage(b) } }
-        Row2(t("contentDiscovery"), t("contentSub")) { Nav.page("addons") { b -> AddonsPage(b) } }
-        Row2(t("playback"), t("playbackSub")) { Nav.page("play") { b -> PlaybackPage(b) } }
-        Row2(t("tracking"), t("trackingSub")) { Nav.page("track") { b -> TrackingPage(b) } }
-        Row2(t("hiddenTitles")) { Nav.page("hidden") { b -> HiddenPage(b) } }
-        Row2(t("downloads")) { Nav.page("dl") { b -> Page(t("downloads"), b) { DownloadsContent() } } }
-        Row2(t("advanced"), t("advancedSub")) { Nav.page("adv") { b -> AdvancedPage(b) } }
-        Row2(t("switchProfile")) { App.currentID = null }
-        Row2(t("signOut")) { App.scope.launch { App.signOut() } }
-        Text("Orbo ${BuildConfig.VERSION_NAME} (build ${BuildConfig.BUILD_NUMBER})", color = Theme.text.copy(alpha = 0.4f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
+        Group {
+            HubRow(Icons.Filled.Settings, t("settings"), tr("Hồ sơ, giao diện, phát video, theo dõi", "Profile, appearance, playback, tracking")) { Nav.page("settings") { b -> SettingsHub(b) } }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
+            HubRow(Icons.Filled.GridView, t("addons"), "${p.addons.size} addon · " + tr("nguồn phim, phụ đề, danh mục", "sources, subtitles, catalogs")) { Nav.page("addons") { b -> AddonsPage(b) } }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
+            HubRow(Icons.Filled.Sync, tr("Theo dõi và đồng bộ", "Tracking and sync"), tr("Đã kết nối $linked/3", "Connected $linked/3") + " · Trakt, Simkl, MDBList") { Nav.page("track") { b -> TrackingPage(b) } }
+        }
+        Group {
+            HubRow(Icons.Filled.History, tr("Lịch sử xem", "Watch history"), tr("${p.history.size} mục", "${p.history.size} items")) { Nav.page("hist") { b -> HistoryPage(b) } }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
+            HubRow(Icons.Filled.VisibilityOff, t("hiddenTitles"), "${p.hidden.size}") { Nav.page("hidden") { b -> HiddenPage(b) } }
+        }
+        Group { HubRow(Icons.Filled.Logout, t("signOut"), App.email, red = true, chevron = false) { confirmOut = true } }
+        Text("Orbo ${BuildConfig.VERSION_NAME} (build ${BuildConfig.BUILD_NUMBER})", color = Theme.text.copy(alpha = 0.4f), fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+    if (confirmOut) AlertDialog({ confirmOut = false }, confirmButton = { TextButton({ confirmOut = false; App.scope.launch { App.signOut() } }) { Text(t("signOut"), color = Color(0xFFFF6B6B)) } },
+        dismissButton = { TextButton({ confirmOut = false }) { Text(t("cancel")) } }, title = { Text(t("signOut")) })
+}
+
+@Composable
+private fun SettingsHub(back: () -> Unit) {
+    val p = App.current ?: return
+    Page(t("settings"), back) {
+        Group {
+            HubRow(Icons.Filled.Person, t("profile"), t("profileSub")) { Nav.page("prof") { b -> ProfilePage(p.id, b) } }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
+            HubRow(Icons.Filled.ViewList, t("catalogs"), t("catalogsSub")) { Nav.page("cats") { b -> CatalogsPage(b) } }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
+            HubRow(Icons.Filled.PlayCircle, t("playback"), t("playbackSub")) { Nav.page("play") { b -> PlaybackPage(b) } }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
+            HubRow(Icons.Filled.Download, t("downloads")) { Nav.page("dl") { b -> Page(t("downloads"), b) { DownloadsContent() } } }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
+            HubRow(Icons.Filled.Tune, t("advanced"), t("advancedSub")) { Nav.page("adv") { b -> AdvancedPage(b) } }
+        }
+    }
+}
+
+@Composable
+private fun HistoryPage(back: () -> Unit) {
+    val p = App.current ?: return; App.rev
+    Page(tr("Lịch sử xem", "Watch history"), back) {
+        if (p.history.isEmpty()) Text(t("empty"), color = Theme.text.copy(alpha = 0.6f))
+        p.history.forEach { h -> Row2(h.name, if (h.completed) "✓" else "${(h.progress * 100).toInt()}%") { Nav.open(Meta(h.imdb, h.type, h.name, h.poster)) } }
     }
 }
 
@@ -113,7 +167,7 @@ private fun SubLangs(p: Prof) {
 }
 
 @Composable
-private fun CatalogsPage(back: () -> Unit) {
+fun CatalogsPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     Page(t("catalogs"), back) {
         Header(t("homeRows"))
@@ -132,7 +186,7 @@ private fun CatalogsPage(back: () -> Unit) {
 }
 
 @Composable
-private fun AddonsPage(back: () -> Unit) {
+fun AddonsPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     var url by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf(false) }
     Page(t("addons"), back) {
@@ -152,7 +206,7 @@ private fun AddonsPage(back: () -> Unit) {
 }
 
 @Composable
-private fun PlaybackPage(back: () -> Unit) {
+fun PlaybackPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     val s = p.stream
     fun set(f: (StreamPrefs) -> StreamPrefs) = App.edit(p.id) { it.stream = f(it.stream) }
@@ -177,7 +231,7 @@ private fun PlaybackPage(back: () -> Unit) {
 }
 
 @Composable
-private fun TrackingPage(back: () -> Unit) {
+fun TrackingPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     Page(t("tracking"), back) {
         Text(t("trackingNote"), color = Theme.text.copy(alpha = 0.6f), fontSize = 13.sp)
@@ -188,7 +242,7 @@ private fun TrackingPage(back: () -> Unit) {
 }
 
 @Composable
-private fun HiddenPage(back: () -> Unit) {
+fun HiddenPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     Page(t("hiddenTitles"), back) {
         if (p.hidden.isEmpty()) Text(t("noHidden"), color = Theme.text.copy(alpha = 0.6f))
@@ -197,7 +251,7 @@ private fun HiddenPage(back: () -> Unit) {
 }
 
 @Composable
-private fun AdvancedPage(back: () -> Unit) {
+fun AdvancedPage(back: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Page(t("advanced"), back) {
         Row2(t("clearCache")) { App.scope.launch(Dispatchers.IO) { Net.clearAll(); withContext(Dispatchers.Main) { App.reloadTick++; App.showToast(t("scanDone")) } } }
