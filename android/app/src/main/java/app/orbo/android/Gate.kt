@@ -343,7 +343,7 @@ fun GateScreen(onEdit: (Prof) -> Unit) {
         var sheetH by remember { mutableStateOf(0.dp) }; val dens = androidx.compose.ui.platform.LocalDensity.current
         ProfileBackdrop(sheetTop = sheetH)
         val shape = RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp)
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { sheetH = with(dens) { it.height.toDp() } }.clip(shape).background(Color(0xFF1C1C1E).copy(alpha = 0.55f)).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.55f))))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { sheetH = with(dens) { it.height.toDp() } }.clip(shape).background(Color(0xFF22223A).copy(alpha = 0.9f)).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f))))
             .navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 34.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(t("chooseProfile"), color = Theme.light, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             val tile = if (wide) 74.dp else minOf(90f, (cfg.screenWidthDp - 40 - 36) / 3f).dp - 10.dp
