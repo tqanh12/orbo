@@ -142,7 +142,7 @@ struct SearchView: View {
                     if !q.isEmpty { Button { q = ""; committed = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) } }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12).background(.ultraThinMaterial, in: Capsule()).padding(.horizontal)
-                if hasCommitted, !(focused && isQuery) {
+                if hasCommitted, !(focused && isQuery), !AppState.isPad {
                     HStack(spacing: 8) {
                         filterChip(app.t("all"), "all"); filterChip(app.t("films"), "movie"); filterChip(app.t("series"), "series")
                         Spacer()
@@ -171,7 +171,7 @@ struct SearchView: View {
                     .padding(.horizontal)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .background(Color.black.opacity(0.001).onTapGesture { focused = false })
-                } else if focused, isQuery {
+                } else if focused, isQuery, !AppState.isPad {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(suggestions) { sg in
@@ -211,12 +211,17 @@ struct SearchView: View {
                                 Text(app.t("recommended")).font(.headline).foregroundColor(Theme.text)
                                 ForEach(recommended) { row($0) }
                             }
-                        } else if searching && !done {
+                        } else if searching && !done && !(AppState.isPad && !(movies.isEmpty && series.isEmpty)) {
                             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                         } else {
                             let shown = mergedResults
                             if shown.isEmpty { Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)).padding(.top, 20) }
-                            else {
+                            else if AppState.isPad {
+                                // iPad: results appear while typing, as three swipeable rows
+                                padRow(app.tr("Kết quả hàng đầu", "Top results"), Array(shown.prefix(12)))
+                                padRow(app.t("films"), movies)
+                                padRow(app.t("series"), series)
+                            } else {
                                 let n = UIDevice.current.userInterfaceIdiom == .pad ? 6 : 3
                                 let w = (UIScreen.main.bounds.width - 32 - CGFloat(n - 1) * 10) / CGFloat(n)
                                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: n), spacing: 12) {
@@ -260,6 +265,12 @@ struct SearchView: View {
             .onChange(of: q) { v in if v.trimmingCharacters(in: .whitespaces).count < 2 { committed = "" } }
             .task(id: q) {
                 let t = q.trimmingCharacters(in: .whitespaces)
+                if AppState.isPad {   // no suggestion list: search for what is typed so far
+                    guard t.count >= 2 else { return }
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    if !Task.isCancelled, committed != t { committed = t }
+                    return
+                }
                 guard t.count >= 2, focused else { suggestions = []; return }
                 try? await Task.sleep(nanoseconds: 220_000_000)
                 if Task.isCancelled { return }
@@ -281,6 +292,19 @@ struct SearchView: View {
                     ForEach(items) { m in MetaLink(m) { PosterCard(meta: m) } }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func padRow(_ title: String, _ items: [Meta]) -> some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.title3.bold()).foregroundColor(Theme.text)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 10) {
+                        ForEach(items) { m in MetaLink(m) { PosterCard(meta: m) } }
+                    }
+                }
+            }.padding(.bottom, 8)
         }
     }
 
@@ -306,7 +330,7 @@ struct SearchView: View {
         let key = "\(term)|\(app.currentID?.uuidString ?? "")|\(app.reloadTick)|\(app.lang)"
         if key == lastKey, done { return }
         searching = true; done = false
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        try? await Task.sleep(nanoseconds: (AppState.isPad ? 50_000_000 : 300_000_000))
         if Task.isCancelled { return }
         let cats = app.searchCats.filter { app.searchEnabled($0.key) }
         var main = cats.filter { $0.addon.base.hasPrefix(Cinesense.base) }
