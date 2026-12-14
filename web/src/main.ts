@@ -280,7 +280,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   document.addEventListener('mousedown', stop, true);
   document.addEventListener('touchstart', stop, { capture: true, passive: false });
   document.addEventListener('click', (e) => {
-    const sel = (e.target as HTMLElement).closest?.('select') as HTMLSelectElement | null; if (!sel) return;
+    const row = (e.target as HTMLElement).closest?.('.selrow');
+    const sel = ((e.target as HTMLElement).closest?.('select') ?? row?.querySelector('select')) as HTMLSelectElement | null; if (!sel) return;
     e.preventDefault(); e.stopPropagation(); sel.blur();
     const opts = [...sel.options].filter((o) => o.value !== '' || o.text !== '');
     const s = sheet(`<div class="pickl">${opts.map((o, i) => `<button class="item" data-i="${i}"><span>${esc(o.text)}</span>${o.index === sel.selectedIndex ? '<span class="v">✓</span>' : ''}</button>`).join('')}</div>`);

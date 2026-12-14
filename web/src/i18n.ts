@@ -15,7 +15,7 @@ const WEB: Record<string, Record<string, string>> = {
   openIn: { en: 'Open in…', vi: 'Mở bằng…', de: 'Öffnen mit…' },
   copyLink: { en: 'Copy link', vi: 'Sao chép link', de: 'Link kopieren' },
   copied: { en: 'Copied', vi: 'Đã sao chép', de: 'Kopiert' },
-  externalPlayer: { en: 'Player app', vi: 'App phát', de: 'Player-App' },
+  externalPlayer: { en: 'Player app', vi: 'Trình phát', de: 'Player-App' },
   externalHint: { en: 'Streams open in an app installed on this device.', vi: 'Luồng phát sẽ mở trong app cài trên thiết bị này.', de: 'Streams öffnen in einer App auf diesem Gerät.' },
   browser: { en: 'Browser', vi: 'Trình duyệt', de: 'Browser' },
   noPlayable: { en: 'No direct streams (torrent-only sources can\'t play in the web app).', vi: 'Không có luồng trực tiếp (nguồn torrent không phát được trên bản web).', de: 'Keine direkten Streams (Torrents gehen im Web nicht).' },
