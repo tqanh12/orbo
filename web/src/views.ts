@@ -737,7 +737,8 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
   const m = { id: a.dataset.id!, type: a.dataset.type!, name: a.dataset.name ?? '', poster: a.dataset.poster || undefined };
   const h = (state.current?.history ?? []).find((x) => x.imdb === m.id && !x.completed);
   const se = h && h.videoID.includes(':') ? h.videoID.split(':').slice(1) : [];
-  const title = se.length >= 2 ? `${m.name} S${se[0]}E${se[1]}` : m.name;
+  const base = m.name.replace(/\s+S\d+E\d+$/i, '');
+  const title = se.length >= 2 ? `${base} S${se[0]}E${se[1]}` : base;
   const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const inL = inList(state.current?.watchlist, m.id);
   const main: [string, string, string][] = [
@@ -746,6 +747,7 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     ['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), t('markWatched')],
     ['r', I.star, t('rate')],
     ['x', ic('<circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/>'), t('removeRow')],
+    ['h', ic('<path d="M3 12s3.6-6.5 9-6.5S21 12 21 12s-3.6 6.5-9 6.5S3 12 3 12zM4 4l16 16"/>'), t('hideTitle')],
   ];
   const rates: [string, string, string][] = [['1', I.thumbDown, t('dislike')], ['2', I.thumbUp, t('like')], ['3', I.heart, t('love')]];
   const body = (rows: [string, string, string][]) => rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('');
@@ -759,6 +761,7 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     if (k === 'd') location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
     else if (k === 'l') { toggleList('watchlist', m as any); refresh(); }
     else if (k === 'w') { recordWatch(m as any, h?.videoID ?? m.id, true); edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
+    else if (k === 'h') { hideTitle(m as any); refresh(); }
     else if (k === 'x') { edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
     else { rate(m as any, Number(k)); refresh(); }
   }));
