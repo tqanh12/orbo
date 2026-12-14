@@ -26,12 +26,12 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 @keyframes fadeUp { from { opacity:0; transform:translateY(10px);} to { opacity:1; transform:none;} }
 
 /* poster slideshow backdrop */
-.show { position:fixed; inset:0; z-index:0; overflow:hidden; background:var(--bg); }
-.show .slide { position:absolute; inset:0; background-size:cover; background-position:center 25%; opacity:0; transition:opacity 1.6s; transform:scale(1); }
-.show .slide.on { opacity:1; animation:kb 14s linear forwards; }
+.show:not(#toast) { position:fixed; inset:0; z-index:0; overflow:hidden; background:var(--bg); }
+.show:not(#toast) .slide { position:absolute; inset:0; background-size:cover; background-position:center 25%; opacity:0; transition:opacity 1.6s; transform:scale(1); }
+.show:not(#toast) .slide.on { opacity:1; animation:kb 14s linear forwards; }
 @keyframes kb { to { transform:scale(1.12); } }
-.show::after { content:''; position:absolute; inset:0; background:linear-gradient(to bottom, rgba(2,3,13,.55), rgba(2,3,13,.2) 35%, rgba(2,3,13,.92) 85%, var(--bg)); }
-.show.tint::after { background:radial-gradient(ellipse at center, rgba(2,3,13,.55), rgba(2,3,13,.88)); }
+.show:not(#toast)::after { content:''; position:absolute; inset:0; background:linear-gradient(to bottom, rgba(2,3,13,.55), rgba(2,3,13,.2) 35%, rgba(2,3,13,.92) 85%, var(--bg)); }
+.show:not(#toast).tint::after { background:radial-gradient(ellipse at center, rgba(2,3,13,.55), rgba(2,3,13,.88)); }
 
 /* login */
 .center { position:relative; z-index:1; min-height:var(--vh, 100dvh); display:flex; align-items:center; justify-content:center; padding:calc(var(--safe-t) + 20px) 20px calc(var(--safe-b) + 20px); }
@@ -201,9 +201,9 @@ select, select option { color:var(--text); background:#0b0f35; }
 @media (min-width:900px) { .dhero { height:min(56dvh,520px); } }
 
 /* profile picker backdrop like the app: art in the top ~82%, subject framed around y=34%, slow zoom (max 16%), fading to the base colour */
-.show.pickerbg { background:#0e0b24; } .show.pickerbg .slide { bottom:18%; background-position:50% 34%; transform-origin:50% 34%; }
-.show.pickerbg .slide.on { animation:kbp 10.4s linear forwards; } @keyframes kbp { to { transform:scale(1.16); } }
-.show.pickerbg::after { background:linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 18%, rgba(14,11,36,0) 45%, rgba(14,11,36,.85) 78%, #0e0b24 90%); }
+.show.pickerbg:not(#toast) { background:#0e0b24; } .show.pickerbg:not(#toast) .slide { bottom:18%; background-position:50% 34%; transform-origin:50% 34%; }
+.show.pickerbg:not(#toast) .slide.on { animation:kbp 10.4s linear forwards; } @keyframes kbp { to { transform:scale(1.16); } }
+.show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 18%, rgba(14,11,36,0) 45%, rgba(14,11,36,.85) 78%, #0e0b24 90%); }
 
 /* profile picker like the app: frosted bottom panel, rounded-square avatars, logo + "Series · 2025" above */
 .picker { padding:0; } .picker .top { padding-top:calc(var(--safe-t) + 14px); position:absolute; top:0; left:0; right:0; z-index:2; text-shadow:0 2px 12px rgba(0,0,0,.6); }
@@ -538,8 +538,8 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 .cw.land .cwtxt b{font-size:15px}
 .item select.field,.item .v{font-size:inherit}.namerow input{font-size:inherit;font-family:inherit}
 /* the poster layer behind the picker/login ends at the layout viewport; fill 300px below it in the screen's bottom colour so a short viewport can never leave a strip (poster framing unchanged) */
-.show { overflow:visible; clip-path:inset(0 0 -300px 0); }
-.show::before { content:''; position:absolute; left:0; right:0; top:100%; height:300px; background:#0e0b24; }
+.show:not(#toast) { overflow:visible; clip-path:inset(0 0 -300px 0); }
+.show:not(#toast)::before { content:''; position:absolute; left:0; right:0; top:100%; height:300px; background:#0e0b24; }
 /* sheets: one fixed-width vertical list; long unbreakable file names wrap instead of widening the page (and iOS text autosizing cannot enlarge single rows) */
 .sheet { overflow-x:hidden; -webkit-text-size-adjust:100%; text-size-adjust:100%; touch-action:pan-y; }
 .pickl { overflow-x:hidden; touch-action:pan-y; width:100%; }
