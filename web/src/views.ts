@@ -115,6 +115,46 @@ export function warmProfile(p: { addons: any[]; cinesenseToken?: string; appKey?
     if (i === 0 && p.cinesenseToken && p.appKey) { const hero = ms.filter((m) => m.poster).slice(0, 5); void cine.metas(p.cinesenseToken, p.appKey, hero.map((m) => ({ type: m.type, id: m.id })), p.language); }
   }));
 }
+/** Textless TMDB backdrop (w1280, CORS-enabled so the subject can be located); null without a TMDB key / match. Cached for a day. */
+async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> {
+  if (!TMDB_KEY) return null;
+  const hdr = TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = TMDB_KEY.startsWith('eyJ') ? '' : '&api_key=' + TMDB_KEY;
+  try {
+    const id = imdb.split(':')[0];
+    const f: any = await getJSON(`https://api.themoviedb.org/3/find/${id}?external_source=imdb_id${key}`, 24 * 3600_000, hdr);
+    const hit = type === 'series' ? f?.tv_results?.[0] : f?.movie_results?.[0]; if (!hit) return null;
+    const im: any = await getJSON(`https://api.themoviedb.org/3/${type === 'series' ? 'tv' : 'movie'}/${hit.id}/images?include_image_language=null${key}`, 24 * 3600_000, hdr);
+    const b = ((im?.backdrops ?? []) as any[]).filter((x) => !x.iso_639_1).sort((a, c) => (c.vote_average ?? 0) - (a.vote_average ?? 0))[0] ?? (hit.backdrop_path ? { file_path: hit.backdrop_path } : null);
+    return b?.file_path ? 'https://image.tmdb.org/t/p/w1280' + b.file_path : null;
+  } catch { return null; }
+}
+/** Where the subject of a landscape image is (0..1, 0..1): skin-tone areas and strong local contrast on a small copy; null when the canvas is tainted. */
+function focalPoint(im: HTMLImageElement): { x: number; y: number } | null {
+  try {
+    const W = 64, H = Math.max(8, Math.round((64 * im.naturalHeight) / im.naturalWidth));
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(im, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data;
+    let sx = 0, sy = 0, sw = 0;
+    const lum = (i: number) => d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = (y * W + x) * 4, r = d[i], gg = d[i + 1], b = d[i + 2];
+      const grad = Math.abs(lum(i + 4) - lum(i - 4)) + Math.abs(lum(i + W * 4) - lum(i - W * 4));
+      const skin = r > 95 && gg > 40 && b > 20 && r > gg && r > b && r - Math.min(gg, b) > 15 && Math.abs(r - gg) > 10 ? 1 : 0;
+      const centre = 1 - 0.5 * (Math.abs(x / W - 0.5) * 2) * 0.6; // slight pull to the middle, like attention saliency
+      const w = (grad + skin * 60) * centre;
+      sx += w * (x / W); sy += w * (y / H); sw += w;
+    }
+    return sw > 0 ? { x: sx / sw, y: sy / sw } : null;
+  } catch { return null; }
+}
+/** CSS background-position that puts the focal point at (centre, targetY) of a `cover`-fitted box, without leaving the image. */
+function coverPosition(iw: number, ih: number, bw: number, bh: number, f: { x: number; y: number }, targetY: number): string {
+  const sc = Math.max(bw / iw, bh / ih), sw = iw * sc, sh = ih * sc;
+  const ox = Math.min(0, Math.max(bw - sw, bw / 2 - f.x * sw)), oy = Math.min(0, Math.max(bh - sh, bh * targetY - f.y * sh));
+  const px = sw > bw ? (ox / (bw - sw)) * 100 : 50, py = sh > bh ? (oy / (bh - sh)) * 100 : 50;
+  return `${px.toFixed(1)}% ${py.toFixed(1)}%`;
+}
 let heroTimer: number | undefined;
 export async function homeView(el: HTMLElement) {
   applyPosterScale();
@@ -183,7 +223,23 @@ export async function homeView(el: HTMLElement) {
     let i = 0;
     // backdrop + logo of a slide are fetched and decoded together; a slide is shown only when both are ready (or after a short timeout)
     const ready = new Map<number, Promise<void>>();
-    const load = (k: number) => { if (!ready.has(k)) { const h = heads[k]; const urls = [imgUrl(h.background || h.poster), h.logo ? imgUrl(h.logo) : ''].filter(Boolean); ready.set(k, Promise.race([Promise.all(urls.map((u) => { const im = new Image(); im.src = u; return im.decode().catch(() => undefined); })).then(() => undefined), new Promise<void>((r) => setTimeout(r, 2500))])); } return ready.get(k)!; };
+    const load = (k: number) => {
+      if (!ready.has(k)) {
+        const h = heads[k]; const logoU = h.logo ? imgUrl(h.logo) : '';
+        const bgJob = (async () => {
+          const bgU = (await tmdbBackdrop(h.id, h.type)) ?? imgUrl(h.background || h.poster);
+          const bgEl = hero.querySelectorAll<HTMLElement>('.bg')[k]; if (bgEl && bgU !== imgUrl(h.background || h.poster)) bgEl.style.backgroundImage = `url(${bgU})`;
+          // CORS image so the subject can be located (like FocusImage/Vision in the app); without CORS the image still shows, centred
+          const im = new Image(); im.crossOrigin = 'anonymous'; im.src = bgU;
+          try { await im.decode(); } catch { const im2 = new Image(); im2.src = bgU; await im2.decode().catch(() => undefined); return; }
+          const f = focalPoint(im), box = hero.getBoundingClientRect(), bg = hero.querySelectorAll<HTMLElement>('.bg')[k];
+          if (bg && f) bg.style.backgroundPosition = coverPosition(im.naturalWidth, im.naturalHeight, box.width, box.height, f, 0.38);
+        })();
+        const logoJob = logoU ? (() => { const im = new Image(); im.src = logoU; return im.decode().catch(() => undefined); })() : Promise.resolve();
+        ready.set(k, Promise.race([Promise.all([bgJob, logoJob]).then(() => undefined), new Promise<void>((r) => setTimeout(r, 2500))]));
+      }
+      return ready.get(k)!;
+    };
     heads.forEach((_, k) => void load(k));
     await load(0);
     hero.innerHTML = heads.map((h, n) => `<div class="bg ${n === 0 ? 'on' : ''}" style="background-image:url(${esc(imgUrl(h.background || h.poster))})"></div>`).join('') + '<div class="infoBox"></div>';
