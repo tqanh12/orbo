@@ -35,6 +35,7 @@ struct RootTabView: View {
             // The detail page covers everything, the tab bar included, and runs the full height of the screen.
             if let m = app.padDetail { PadDetailPanel(meta: m).id(m.id) }
         }
+        .ignoresSafeArea(.keyboard, edges: .bottom)   // the whole layer, so the floating bar (aligned to its bottom edge) does not ride up on the keyboard
     }
 
     private func padItem(_ i: Int, _ icon: String, _ title: String) -> some View {
