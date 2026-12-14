@@ -536,7 +536,7 @@ struct ContinueCard: View {
             let ranked = StreamPicker.order(all, prefs)
             if let first = ranked.first, let u = first.url {
                 play = PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs, chosen: first)
-            } else if AppState.isPad { app.padDetail = m } else { goDetail = true }
+            } else if AppState.isPad { app.padDetail = base } else { goDetail = true }
         }
     }
 
