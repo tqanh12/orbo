@@ -455,6 +455,7 @@ final class AppState: ObservableObject {
         let sent = p.pending
         do {
             try await Cinesense.postHistory(token: t, appKey: k, events: sent)
+            await Trackers.scrobble(sent, profile: p)
             mutateCurrent { cur in cur.pending.removeAll { s in sent.contains { $0.imdb == s.imdb && $0.watchedAt == s.watchedAt } } }
         } catch {}
     }
