@@ -17,22 +17,25 @@ struct RootTabView: View {
     /// iPadOS puts a TabView's bar at the top; Orbo wants the same floating bar at the bottom as on iPhone.
     private var padBody: some View {
         ZStack {
-            HomeView().opacity(tab == 0 ? 1 : 0).allowsHitTesting(tab == 0)
-            LibraryView().opacity(tab == 1 ? 1 : 0).allowsHitTesting(tab == 1)
-            SearchView().opacity(tab == 2 ? 1 : 0).allowsHitTesting(tab == 2)
-            profilePage.opacity(tab == 3 ? 1 : 0).allowsHitTesting(tab == 3)
-        }
-        .blur(radius: app.padDetail != nil ? 14 : 0)
-        .animation(.easeInOut(duration: 0.25), value: app.padDetail != nil)
-        .sheet(item: $app.padDetail) { PadDetailSheet(meta: $0) }
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 0) {
-                padItem(0, "house.fill", app.t("home")); padItem(1, "books.vertical.fill", app.t("library"))
-                padItem(2, "magnifyingglass", app.t("search")); padItem(3, "person.crop.circle.fill", app.t("profile"))
+            ZStack {
+                HomeView().opacity(tab == 0 ? 1 : 0).allowsHitTesting(tab == 0)
+                LibraryView().opacity(tab == 1 ? 1 : 0).allowsHitTesting(tab == 1)
+                SearchView().opacity(tab == 2 ? 1 : 0).allowsHitTesting(tab == 2)
+                profilePage.opacity(tab == 3 ? 1 : 0).allowsHitTesting(tab == 3)
             }
-            .padding(4).padBarGlass()
-            .fixedSize().padding(.bottom, 6)
+            .blur(radius: app.padDetail != nil ? 14 : 0)
+            .overlay(alignment: .bottom) {
+                HStack(spacing: 0) {
+                    padItem(0, "house.fill", app.t("home")); padItem(1, "books.vertical.fill", app.t("library"))
+                    padItem(2, "magnifyingglass", app.t("search")); padItem(3, "person.crop.circle.fill", app.t("profile"))
+                }
+                .padding(4).padBarGlass()
+                .fixedSize().padding(.bottom, 6)
+            }
+            // The detail page covers everything, the tab bar included, and runs the full height of the screen.
+            if let m = app.padDetail { PadDetailPanel(meta: m).id(m.id).transition(.opacity) }
         }
+        .animation(.easeInOut(duration: 0.25), value: app.padDetail?.id)
     }
 
     private func padItem(_ i: Int, _ icon: String, _ title: String) -> some View {
@@ -40,6 +43,7 @@ struct RootTabView: View {
             VStack(spacing: 1) { Image(systemName: icon).font(.system(size: 16)); Text(title).font(.system(size: 9.5)) }
                 .foregroundColor(tab == i ? Theme.light : .white.opacity(0.75)).frame(width: 66).padding(.vertical, 5)
                 .background(tab == i ? Color.black.opacity(0.35) : .clear, in: Capsule())
+                .contentShape(Capsule())   // the whole item is tappable, not just the icon and the text
         }.buttonStyle(.plain)
     }
 
@@ -86,40 +90,54 @@ struct MetaLink<Label: View>: View {
     }
 }
 
-private struct DetailSheetModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) { content.presentationSizing(.form).presentationBackground(Theme.bg) }
-        else if #available(iOS 16.4, *) { content.presentationBackground(Theme.bg) }
-        else { content }
+/// iPad: the detail page as a centred panel over the blurred app, as tall as the screen. Tap outside or the X closes it.
+struct PadDetailPanel: View {
+    @EnvironmentObject var app: AppState
+    let meta: Meta
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black.opacity(0.4).ignoresSafeArea().onTapGesture { app.padDetail = nil }
+                NavigationStack {
+                    DetailView(meta: meta)
+                        .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
+                }
+                .frame(width: min(640, geo.size.width - 40), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
+                .background(Theme.bg)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    Button { app.padDetail = nil } label: {
+                        Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                            .frame(width: 34, height: 34).background(.black.opacity(0.55), in: Circle())
+                    }.padding(.top, geo.safeAreaInsets.top + 14).padding(.trailing, 14)
+                }
+                .environment(\.inDetailSheet, true)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .ignoresSafeArea()
     }
 }
 
-struct PadDetailSheet: View {
-    @EnvironmentObject var app: AppState
-    @Environment(\.dismiss) private var dismiss
-    let meta: Meta
-    var body: some View {
-        NavigationStack {
-            DetailView(meta: meta)
-                .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
-        }
-        .overlay(alignment: .topTrailing) {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
-                    .frame(width: 34, height: 34).background(.black.opacity(0.55), in: Circle())
-            }.padding(14)
-        }
-        .environment(\.inDetailSheet, true)
-        .modifier(DetailSheetModifier())
+#if compiler(>=6.2)
+/// System Liquid Glass drawn by UIKit with touches switched off, so the buttons above it get every tap.
+@available(iOS 26.0, *)
+private struct GlassBackdrop: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIVisualEffectView {
+        let v = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+        v.isUserInteractionEnabled = false
+        return v
     }
+    func updateUIView(_ v: UIVisualEffectView, context: Context) {}
 }
+#endif
 
 extension View {
     /// The iPad's floating tab bar uses the same system glass as the iPhone's native tab bar (iOS 26+), a frosted capsule before that.
     @ViewBuilder func padBarGlass() -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.background { Capsule().fill(.clear).glassEffect(.regular, in: Capsule()).allowsHitTesting(false) }
+            self.background { GlassBackdrop().clipShape(Capsule()).allowsHitTesting(false) }
         } else {
             self.background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.12)))
         }
