@@ -132,8 +132,9 @@ enum AddonClient {
         } catch { return ([], "error \((error as NSError).code)") }
     }
 
-    static func searchPath(_ a: Addon, _ c: CatalogDef, term: String) -> String {
-        "\(a.base)/catalog/\(c.type)/\(enc(c.id))/search=\(enc(term)).json"
+    static func searchPath(_ a: Addon, _ c: CatalogDef, term: String, lang: String? = nil) -> String {
+        let path = "\(a.base)/catalog/\(c.type)/\(enc(c.id))/search=\(enc(term)).json"
+        return a.base.hasPrefix(Cinesense.base) ? path + "?lang=" + (lang ?? cineLang) : path
     }
 
     /// Metadata from every addon that offers it, merged in addon order.
