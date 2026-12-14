@@ -17,7 +17,7 @@ function intro(): Promise<void> {
     <div class="wordrow"><span class="slot"></span><span class="lt">R</span><span class="lt">B</span><span class="lt">O</span></div></div>`;
   document.body.appendChild(el);
   const cv = el.querySelector<HTMLElement>('.cv')!;
-  const fit = () => { cv.style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth * 0.96 / 600, innerHeight / 300)})`; };
+  const fit = () => { cv.style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth * 0.96 / 600, innerHeight / 300, 1)})`; };
   fit(); addEventListener('resize', fit);
   const orbw = el.querySelector<HTMLElement>('.orbw')!, ripple = el.querySelector<HTMLElement>('.ripple')!, glow = el.querySelector<HTMLElement>('.glow')!;
   const slot = el.querySelector<HTMLElement>('.slot')!, lts = [...el.querySelectorAll<HTMLElement>('.lt')];
@@ -30,7 +30,7 @@ function intro(): Promise<void> {
   ripple.animate([{ transform: 'scale(1)', opacity: .7 }, { transform: 'scale(2.3)', opacity: 0 }], { delay: 1200, duration: 1000, easing: 'ease-out', ...f });
   // measure the real slot position (viewport rects, after fonts are ready) right before the orb moves, so Safari's own layout decides
   setTimeout(() => {
-    const k = Math.min(innerWidth * 0.96 / 600, innerHeight / 300);
+    const k = Math.min(innerWidth * 0.96 / 600, innerHeight / 300, 1);
     const o = orbw.getBoundingClientRect(), r = slot.getBoundingClientRect(); // orb is at scale 1 here
     const dx = ((r.left + r.width / 2) - (o.left + o.width / 2)) / k, dy = ((r.top + r.height / 2) - (o.top + o.height / 2)) / k;
     orbw.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx}px,${dy}px) scale(.514)` }], { duration: 900, easing: 'cubic-bezier(.6,0,.2,1)', ...f });
