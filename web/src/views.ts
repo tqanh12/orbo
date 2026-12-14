@@ -161,6 +161,19 @@ function coverPosition(iw: number, ih: number, bw: number, bh: number, f: { x: n
   return `${px.toFixed(1)}% ${py.toFixed(1)}%`;
 }
 let heroTimer: number | undefined;
+async function fillContinue(root: HTMLElement, cont: any[]) {
+  for (const h of cont) {
+    if (h.type !== 'series') continue;
+    const card = root.querySelector<HTMLElement>(`.cw.land .lcard[data-id="${CSS.escape(h.imdb)}"]`); if (!card) continue;
+    const parts = String(h.videoID).split(':'); const sn = +parts[parts.length - 2], ep = +parts[parts.length - 1];
+    if (!sn || !ep) continue;
+    const se = card.querySelector('.cwse'); if (se) se.textContent = `S${sn} E${ep}`;
+    const m = await A.meta([A.CINEMETA_ADDON], 'series', h.imdb.split(':')[0]).catch(() => null);
+    const v = m?.videos?.find((x) => x.season === sn && x.episode === ep); if (!v) continue;
+    const epEl = card.querySelector('.cwep'); if (epEl && v.title) epEl.textContent = v.title;
+    const img = card.querySelector('img'); if (img && v.thumbnail) img.src = imgUrl(v.thumbnail);
+  }
+}
 export async function homeView(el: HTMLElement) {
   applyPosterScale();
   clearInterval(heroTimer);
@@ -179,13 +192,13 @@ export async function homeView(el: HTMLElement) {
 
   // same rule as the app: genuinely in-progress titles only (2%..95% watched), newest per title, max 15
   const cont = (() => { const seen = new Set<string>(); return (p.history ?? []).filter((h) => { const pr = h.duration > 0 ? Math.min(1, h.position / h.duration) : 0; return !h.completed && pr > 0.02 && pr < 0.95 && !seen.has(h.imdb) && seen.add(h.imdb); }).slice(0, 15); })();
-  const addCont = () => { if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => `<div class="cw ${p.continuePortrait === false ? 'land' : ''}">${p.continuePortrait === false ? `<a class="card-p lcard" href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" data-id="${esc(h.imdb)}" data-type="${esc(h.type)}" data-name="${esc(h.name)}" data-poster="${esc(h.poster ?? '')}"><img loading="lazy" src="https://images.metahub.space/background/medium/${esc(h.imdb.split(':')[0])}/img" alt="" onerror="this.src='${esc(thumb(h.poster))}'" onload="this.classList.add('ld')"><img class="cwlogo" loading="lazy" src="https://images.metahub.space/logo/medium/${esc(h.imdb.split(':')[0])}/img" alt="" onerror="this.remove()"></a>` : posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })}<i class="cwplay">${I.play}</i><div class="cwbar"><i style="width:${Math.round((h.position / h.duration) * 100)}%"></i></div><div class="cwact"><a href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" aria-label="info"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg></a><b></b><button data-more aria-label="more"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>`).join('')}</div></section>`); };
+  const addCont = () => { if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => `<div class="cw ${p.continuePortrait === false ? 'land' : ''}">${p.continuePortrait === false ? `<a class="card-p lcard" href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" data-id="${esc(h.imdb)}" data-type="${esc(h.type)}" data-name="${esc(h.name)}" data-poster="${esc(h.poster ?? '')}"><img loading="lazy" src="https://images.metahub.space/background/medium/${esc(h.imdb.split(':')[0])}/img" alt="" onerror="this.src='${esc(thumb(h.poster))}'" onload="this.classList.add('ld')"><div class="cwtxt"><small class="cwse"></small><b>${esc(h.name)}</b><span class="cwep"></span></div>${h.type === 'movie' && h.duration > 0 ? `<span class="cwleft">${(() => { const m = Math.max(1, Math.round((h.duration - h.position) / 60)); return `${m >= 60 ? Math.floor(m / 60) + tr('g ', 'h ') : ''}${m % 60}${tr('p còn lại', 'm left')}`; })()}</span>` : ''}</a>` : posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })}<i class="cwplay">${I.play}</i><div class="cwbar"><i style="width:${Math.round((h.position / h.duration) * 100)}%"></i></div><div class="cwact"><a href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" aria-label="info"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg></a><b></b><button data-more aria-label="more"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>`).join('')}</div></section>`); };
   const allRows = syncRows(p);
   const catMap = new Map(catalogRows().map((x) => [x.key, x]));
   const keys = arrangedKeys(p, allRows.filter((r) => r.on).map((r) => r.key));
   let shown = 0;
   for (const k of keys) {
-    if (k === 'continue') { addCont(); if (cont.length && !filter) shown++; }
+    if (k === 'continue') { addCont(); void fillContinue(rows, cont); if (cont.length && !filter) shown++; }
     else if ((k === 'topMovies' || k === 'topSeries') && TMDB_KEY) {
       const kind = k === 'topMovies' ? 'movie' : 'tv';
       if (filter === (kind === 'movie' ? 'series' : 'movie')) continue;
