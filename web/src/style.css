@@ -430,3 +430,6 @@ select, select option { background:#1c1c1e; }
 .ahandle { padding:8px 4px; }
 /* tab bar sits lower, like the app's (about 20px above the screen bottom on notch phones) */
 .tabs { bottom:max(8px, calc(var(--safe-b) - 14px)); }
+/* detail pages open as an overlay above Home/Search/Library so going back never re-attaches anything */
+#dview { position:fixed; inset:0; z-index:35; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; background:var(--bg); display:none; }
+#dview.on { display:block; }
