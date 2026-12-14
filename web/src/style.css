@@ -182,7 +182,7 @@ select, select option { color:var(--text); background:#0b0f35; }
 .st button { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
 
 .hubrow { text-decoration:none; color:inherit; } .hubic { width:36px; height:36px; border-radius:10px; background:rgba(70,88,240,.25); display:inline-flex; align-items:center; justify-content:center; margin-right:14px; flex:none; } .hubic svg { width:20px; height:20px; }
-.backlink { background:none; border:0; color:var(--light); font-size:16px; padding:4px 16px 10px; }
+.backlink { display:block; background:none; border:0; color:var(--light); font-size:16px; padding:4px 16px 10px; }
 
 .ep .thw { position:relative; flex:none; width:128px; } .ep .thw img, .ep .thw .th { width:100%; display:block; }
 .ep .ck { position:absolute; right:5px; top:5px; width:26px; height:26px; border-radius:50%; background:rgba(0,0,0,.55); color:#fff; display:flex; align-items:center; justify-content:center; padding:0; } .ep .ck svg { width:15px; height:15px; opacity:.6; } .ep .ck.on { background:var(--accent); } .ep .ck.on svg { opacity:1; }
@@ -465,3 +465,16 @@ html:has(.picker) { background:#0e0b24; }
 @media (min-width:700px) { .page.prof .list { margin-left:auto; margin-right:auto; max-width:560px; } .page.prof .empty { text-align:center; } }
 /* iPad / wide: the detail body (Play button, text, tabs) spans the full width like the app, not an 860px column */
 @media (min-width:700px) { .dbody { max-width:none; } }
+/* all settings/profile inner pages: one flat neutral style (same as .sgroup), no blue tint/border, and on wide screens one centred column */
+.list { background:#1c1c1e; border:0; margin:0 16px; border-radius:22px; }
+.list .item { padding:12px 16px; min-height:44px; }
+.list .item + .item::before, .list > * + .item::before { content:''; position:absolute; top:0; left:16px; right:16px; height:.5px; background:rgba(255,255,255,.14); }
+h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
+@media (min-width:700px) {
+  .page:not(.lib) > .list, .page:not(.lib) > div > .list, .page:not(.lib) > div > h3.sec, .page:not(.lib) > h3.sec,
+  .page:not(.lib) > div > .note, .page:not(.lib) > .note, .page > .backlink, .page > .sethead, .page > .sgroup, .page > div > .sgroup, .page > .me {
+    width:min(560px, calc(100% - 32px)); margin-left:auto; margin-right:auto; box-sizing:border-box; padding-left:0; padding-right:0; }
+  .page > .list, .page > div > .list { padding-left:0; padding-right:0; }
+  .page > .backlink, .page > .sethead { padding-left:0; padding-right:0; }
+  .page.prof .list { max-width:none; }
+}
