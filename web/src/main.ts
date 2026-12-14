@@ -103,9 +103,12 @@ function bindScroll() {
   addEventListener('scroll', () => {
     const y = scrollY, d = y - lastY; lastY = y; curY = y;
     bar.classList.toggle('solid', y > 60); bar.classList.toggle('glassOn', y > 2); setBo(y);
-    if (y <= 10 || d < -6) bar.classList.remove('pillsHidden'); else if (d > 6) bar.classList.add('pillsHidden');
-    bar.style.transform = d > 6 && y > 120 && route().name !== 'home' ? 'translateY(-110%)' : '';
-    if (d < -6 || y <= 120) bar.style.transform = '';
+    // Search/Library/Profile: the header (and the ORBO wordmark) stays perfectly still. Only Home collapses its pills on scroll.
+    if (route().name !== 'home') { bar.classList.remove('pillsHidden'); bar.style.transform = ''; }
+    else {
+      if (y <= 10 || d < -6) bar.classList.remove('pillsHidden'); else if (d > 6) bar.classList.add('pillsHidden');
+      bar.style.transform = '';
+    }
     glass.style.transform = bar.style.transform; syncBrand();
   }, { passive: true });
 }
