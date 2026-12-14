@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 
 /// Orbo's mascot ("Orbi"): a round little creature. The colour variant (0..<12) makes the different avatars.
 enum Mascot {
@@ -6,7 +7,15 @@ enum Mascot {
     static let photoBase = 12
     static let photoCount = 16
     static let total = photoBase + photoCount
+    /// Admin-only avatar (asset "mascot16"): only offered to the admin account.
+    static let adminAvatar = photoBase + photoCount
+    static let adminHash = "16b5f3a1f6daac1eb30349326f7408807f995c94d3763651055af909d34e0c21"
+    static func isAdmin(_ email: String?) -> Bool {
+        guard let e = email?.lowercased() else { return false }
+        return SHA256.hash(data: Data(("orbo-admin:" + e).utf8)).map { String(format: "%02x", $0) }.joined() == adminHash
+    }
     static let pickerOrder: [Int] = Array(photoBase..<total)
+    static func picker(email: String?) -> [Int] { isAdmin(email) ? pickerOrder + [adminAvatar] : pickerOrder }
     static let hues: [Double] = [0.62, 0.72, 0.80, 0.90, 0.97, 0.05, 0.10, 0.15, 0.33, 0.45, 0.52, 0.58]
     static func body(_ i: Int) -> Color { Color(hue: hues[abs(i) % hues.count], saturation: 0.62, brightness: 0.92) }
     static func shade(_ i: Int) -> Color { Color(hue: hues[abs(i) % hues.count], saturation: 0.8, brightness: 0.45) }
@@ -18,8 +27,8 @@ struct MascotView: View {
 
     var body: some View {
         // the first, drawn mascots are retired: old avatar numbers map onto the illustrated ones
-        let n = index >= Mascot.photoBase ? index - Mascot.photoBase : index % Mascot.photoCount
-        return Image("mascot\(min(n, Mascot.photoCount - 1))").resizable().scaledToFill()
+        let n = index == Mascot.adminAvatar ? Mascot.photoCount : (index >= Mascot.photoBase ? index - Mascot.photoBase : index % Mascot.photoCount)
+        return Image("mascot\(min(n, Mascot.photoCount))").resizable().scaledToFill()
             .frame(width: size, height: size).clipShape(Circle())
             .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
     }

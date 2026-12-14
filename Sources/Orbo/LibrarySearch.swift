@@ -304,21 +304,24 @@ struct SearchView: View {
 
     @ViewBuilder private func padRow(_ title: String, _ items: [Meta], _ f: SearchFolder) -> some View {
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(title).font(.title3.bold()).foregroundColor(Theme.text)
+                    Text(title).font(.title2.bold()).foregroundColor(Theme.text)
                     Spacer()
                     NavigationLink(value: f) {
                         HStack(spacing: 4) { Text(app.tr("Xem tất cả", "See all")); Image(systemName: "chevron.right").font(.footnote.weight(.bold)) }
                             .font(.subheadline.weight(.semibold)).foregroundColor(Theme.light)
                     }.buttonStyle(.plain)
-                }
+                }.padding(.horizontal)
+                // the row scrolls edge to edge, but its first poster starts exactly under the search field's left edge
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 10) {
                         ForEach(items) { m in MetaLink(m) { PosterCard(meta: m) } }
-                    }
+                    }.padding(.horizontal)
                 }
-            }.padding(.bottom, 8)
+            }
+            .padding(.horizontal, -16)   // cancels the page's own side padding (the title and the posters add it back)
+            .padding(.bottom, 26)
         }
     }
 
@@ -347,8 +350,14 @@ struct SearchView: View {
         try? await Task.sleep(nanoseconds: (AppState.isPad ? 50_000_000 : 300_000_000))
         if Task.isCancelled { return }
         let cats = app.searchCats.filter { app.searchEnabled($0.key) }
+        // Plain ASCII (no diacritics, Latin only) -> Cinemeta: fast, and no Cinesense request. Diacritics or another script
+        // (Vietnamese, German, Korean, Japanese …) -> Cinesense, which searches through TMDB and understands those names.
+        // Opening a result always loads the detail through the meta addons, so Cinesense's metadata is merged in then (Meta.merged).
+        let plain = term.unicodeScalars.allSatisfy { $0.isASCII }
         let cine = cats.filter { $0.addon.base.hasPrefix(Cinesense.base) }
-        let main = !cine.isEmpty ? cine : Addon.cinemeta.catalogs.filter { $0.searchable }.map { (AppState.catKey(Addon.cinemeta, $0), Addon.cinemeta, $0) }
+        let main = plain || cine.isEmpty ? Addon.cinemeta.catalogs.filter { $0.searchable }.map { (AppState.catKey(Addon.cinemeta, $0), Addon.cinemeta, $0) } : cine
+        let vi = term.unicodeScalars.contains { (0x1EA0...0x1EF9).contains($0.value) || "đĐơƠưƯăĂ".unicodeScalars.contains($0) }
+        let searchLang: String? = vi ? "vi" : nil   // Vietnamese letters: always ask in Vietnamese, whatever the profile language is
         let other = cats.filter { c in !c.addon.base.hasPrefix(Cinesense.base) && !c.addon.builtin }
         async let h = fetch(other, term: term, needPoster: false)
         // every catalog shows up as soon as it answers (Cinemeta first, Cinesense joining later), kept in catalog order
@@ -362,7 +371,7 @@ struct SearchView: View {
         }
         await withTaskGroup(of: (Int, [Meta], String).self) { g in
             for (i, c) in main.enumerated() {
-                let path = AddonClient.searchPath(c.addon, c.cat, term: term)
+                let path = AddonClient.searchPath(c.addon, c.cat, term: term, lang: searchLang)
                 g.addTask { let r = await AddonClient.searchCatalog(path); return (i, r.metas.filter { !($0.poster ?? "").isEmpty }, "\(c.addon.name) · \(c.cat.type)/\(c.cat.id) → \(r.metas.count) (\(r.note))") }
             }
             for await (i, metas, note) in g {
@@ -423,10 +432,10 @@ struct SearchSkeletonRows: View {
     @State private var dim = false
     var body: some View {
         let w = 100 * app.posterScale
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 34) {
             ForEach(0..<3, id: \.self) { _ in
-                VStack(alignment: .leading, spacing: 8) {
-                    RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.1)).frame(width: 150, height: 18)
+                VStack(alignment: .leading, spacing: 12) {
+                    RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.1)).frame(width: 170, height: 22)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
                             ForEach(0..<8, id: \.self) { _ in RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08)).frame(width: w, height: w * 1.5) }
