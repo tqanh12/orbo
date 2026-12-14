@@ -4,6 +4,7 @@ import { t } from './i18n';
 import { CINEMETA, TMDB_KEY } from './config';
 import { avatarUrl, askPin, sheet } from './ui';
 import { state, createProfile, select, MAX_PROFILES } from './store';
+import { warmHome, warmProfile } from './views';
 import { LANGS, deviceLang, setLang } from './i18n';
 
 interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean; kind?: string; year?: string }
@@ -102,6 +103,7 @@ export function loginView(root: HTMLElement, done: () => void) {
 
 export async function pickerView(root: HTMLElement, done: () => void) {
   root.innerHTML = '';
+  warmHome();
   const arts = await keyArt();
   let setArt = (_a: Art) => {}; let lastArt: Art | undefined;
   const s = slideshow(arts, false, (a) => { lastArt = a; setArt(a); }); s.el.classList.add('pickerbg'); root.appendChild(s.el);
@@ -120,6 +122,7 @@ export async function pickerView(root: HTMLElement, done: () => void) {
     $('#edit', wrap)!.onclick = () => { manage = !manage; draw(); };
     wrap.querySelectorAll<HTMLElement>('.pf[data-id]').forEach((b) => (b.onclick = async () => {
       const p = state.profiles.find((x) => x.id === b.dataset.id)!;
+      warmProfile(p as any);
       if (manage) { await select(p.id); s.stop(); done(); location.hash = '#/settings/profile'; return; }
       if (p.pin && !(await askPin(p.pin))) return;
       await select(p.id); s.stop(); done();
