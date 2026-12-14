@@ -27,7 +27,7 @@ struct RootTabView: View {
                 padItem(0, "house.fill", app.t("home")); padItem(1, "books.vertical.fill", app.t("library"))
                 padItem(2, "magnifyingglass", app.t("search")); padItem(3, "person.crop.circle.fill", app.t("profile"))
             }
-            .padding(4).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.12)))
+            .padding(4).padBarGlass()
             .fixedSize().padding(.bottom, 6)
         }
     }
@@ -61,6 +61,21 @@ struct RootTabView: View {
         }
         .onChange(of: tab) { _ in Haptic.select() }
         .tint(Theme.light)
+    }
+}
+
+extension View {
+    /// The iPad's floating tab bar uses the same system glass as the iPhone's native tab bar (iOS 26+), a frosted capsule before that.
+    @ViewBuilder func padBarGlass() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: Capsule())
+        } else {
+            self.background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.12)))
+        }
+        #else
+        self.background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.12)))
+        #endif
     }
 }
 
