@@ -462,10 +462,23 @@ struct ContinueCard: View {
     @EnvironmentObject var app: AppState
     @AppStorage("showTitles") private var showTitles = false
     let h: HistItem
-    @State private var sheet = false
     @State private var goDetail = false
     @State private var play: PlayRequest?
     @State private var resolving = false
+    @State private var epVideo: Video?
+
+    private static var epCache: [String: Video] = [:]
+    private var isEpisode: Bool { h.type == "series" && h.videoID.split(separator: ":").count >= 3 }
+    private var epLabel: String? {
+        let c = h.videoID.split(separator: ":")
+        guard h.type == "series", c.count >= 3 else { return nil }
+        return "S\(c[1]) E\(c[2])"
+    }
+    private var leftText: String? {
+        guard !isEpisode, h.duration > 0 else { return nil }
+        let secs = Int(max(0, h.duration - h.position)); let hr = secs / 3600, mn = (secs % 3600) / 60
+        return hr > 0 ? "\(hr)h \(mn)m " + app.tr("còn lại", "left") : "\(max(mn, 1))m " + app.tr("còn lại", "left")
+    }
 
     private var bar: some View {
         GeometryReader { g in
@@ -479,7 +492,7 @@ struct ContinueCard: View {
     var body: some View {
         let m = Meta(id: h.imdb, type: h.type, name: h.name, poster: h.poster)
         let portrait = app.current?.continuePortrait ?? true
-        let w: CGFloat = portrait ? 100 * app.posterScale : 200
+        let w: CGFloat = portrait ? 100 * app.posterScale : 270
         VStack(spacing: 0) {
             Button { launch(m) } label: {
                 ZStack(alignment: .bottom) {
@@ -488,30 +501,56 @@ struct ContinueCard: View {
                         // the poster already carries the title logo: nothing is drawn over it
                     } else {
                         Theme.surface
-                        FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.4)
-                        LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                        FocusImage(url: URL(string: epVideo?.thumbnail ?? m.bgURL ?? ""), targetY: 0.4)
+                        LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let e = epLabel { Text(e).font(.system(size: 11, weight: .bold)).foregroundColor(.white.opacity(0.85)) }
+                            Text(h.name).font(.system(size: 17, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                            if let t = epVideo?.title, isEpisode { Text(t).font(.system(size: 12, weight: .medium)).foregroundColor(.white.opacity(0.7)).lineLimit(1) }
+                            bar.frame(width: w * 0.28).padding(.top, 4)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(12)
+                        if let l = leftText {
+                            Text(l).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
+                                .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Color.black.opacity(0.55)))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(8)
+                        }
                     }
-                    Group {
+                    if portrait || resolving { Group {
                         if resolving { ProgressView().tint(.white) }
                         else { Image(systemName: "play.fill").font(.system(size: 20)).foregroundColor(.white) }
                     }
                     .frame(width: 46, height: 46).background(Circle().fill(Color.black.opacity(0.45))).overlay(Circle().stroke(Color.white, lineWidth: 1.5))
                     .frame(maxHeight: .infinity)
+                    } }
                 }
                 .frame(width: w, height: portrait ? w * 1.5 : w * 9 / 16).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
             }.buttonStyle(.plain)
-            bar.frame(width: w)
-            HStack(spacing: 0) {
-                MetaLink(m) { Image(systemName: "info.circle").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
-                Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 20)
-                Button { sheet = true } label: { Image(systemName: "ellipsis").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
-            }.foregroundColor(.white.opacity(0.9)).frame(width: w)
-            .background(Color(hex: 0x1A1D2E).opacity(0.9)).clipShape(RoundedRectangle(cornerRadius: 6))
+            .contextMenu {
+                Button { if AppState.isPad { app.padDetail = m } else { goDetail = true } } label: { Label(app.t("details"), systemImage: "info.circle") }
+                Button { app.toggleWatchlist(m) } label: { Label(app.inWatchlist(m) ? app.t("removeFromList") : app.t("addToList"), systemImage: app.inWatchlist(m) ? "checkmark" : "plus") }
+                Button { app.markWatched(m) } label: { Label(app.t("markWatched"), systemImage: "eye") }
+                Menu {
+                    Button { app.rate(m, 1) } label: { Label(app.t("dislike"), systemImage: "hand.thumbsdown") }
+                    Button { app.rate(m, 2) } label: { Label(app.t("like"), systemImage: "hand.thumbsup") }
+                    Button { app.rate(m, 3) } label: { Label(app.t("love"), systemImage: "heart") }
+                } label: { Label(app.t("rate"), systemImage: "star") }
+                Button { app.removeFromContinue(h.imdb) } label: { Label(app.t("removeRow"), systemImage: "xmark.circle") }
+                Button(role: .destructive) { app.hide(m) } label: { Label(app.t("hideTitle"), systemImage: "eye.slash") }
+            }
+            if portrait { bar.frame(width: w) }
             if showTitles { Text(h.name).font(.footnote).foregroundColor(Theme.text.opacity(0.85)).lineLimit(1).frame(width: w, alignment: .leading).padding(.top, 5) }
         }
         .background(NavigationLink(destination: DetailView(meta: m), isActive: $goDetail) { EmptyView() }.opacity(0))
-        .sheet(isPresented: $sheet) { optionsSheet(m).presentationDetents([.height(400)]) }
         .fullScreenCover(item: $play) { PlayerScreen(request: $0) }
+        .task { await loadEpisode(m) }
+    }
+
+    private func loadEpisode(_ m: Meta) async {
+        guard isEpisode else { return }
+        if let v = Self.epCache[h.videoID] { epVideo = v; return }
+        guard let full = await AddonClient.meta(app.addons, type: "series", id: m.imdbID), let v = full.videos?.first(where: { $0.id == h.videoID }) else { return }
+        Self.epCache[h.videoID] = v; epVideo = v
     }
 
     /// Resume with the link used last time (else rank the addons' streams), keeping the saved position.
@@ -537,30 +576,6 @@ struct ContinueCard: View {
             if let first = ranked.first, let u = first.url {
                 play = PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs, chosen: first)
             } else if AppState.isPad { app.padDetail = base } else { goDetail = true }
-        }
-    }
-
-    private func optionsSheet(_ m: Meta) -> some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(h.name).font(.headline).foregroundColor(.white).lineLimit(1)
-                Spacer()
-                Button { sheet = false } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white).padding(8).background(Circle().fill(Color.white.opacity(0.15))) }
-            }.padding(.horizontal, 20).padding(.vertical, 16)
-            row("info.circle", app.t("details")) { sheet = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if AppState.isPad { app.padDetail = m } else { goDetail = true } } }
-            row("arrow.down.to.line", app.t("download")) { app.pendingDownload = m.id; sheet = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if AppState.isPad { app.padDetail = m } else { goDetail = true } } }
-            row("hand.thumbsdown", app.t("dislike")) { app.rate(m, 1); sheet = false }
-            row("hand.thumbsup", app.t("like")) { app.rate(m, 2); sheet = false }
-            row("heart", app.t("love")) { app.rate(m, 3); sheet = false }
-            row("xmark.circle", app.t("removeRow")) { app.removeFromContinue(h.imdb); sheet = false }
-            Spacer()
-        }.background(Color(hex: 0x14172A).ignoresSafeArea())
-    }
-
-    private func row(_ icon: String, _ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 16) { Image(systemName: icon).frame(width: 26); Text(title); Spacer() }
-                .font(.body).foregroundColor(.white).padding(.horizontal, 22).padding(.vertical, 13)
         }
     }
 }
