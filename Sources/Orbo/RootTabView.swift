@@ -88,7 +88,9 @@ struct MetaLink<Label: View>: View {
 
 private struct DetailSheetModifier: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) { content.presentationSizing(.form) } else { content }
+        if #available(iOS 18.0, *) { content.presentationSizing(.form).presentationBackground(Theme.bg) }
+        else if #available(iOS 16.4, *) { content.presentationBackground(Theme.bg) }
+        else { content }
     }
 }
 
@@ -108,7 +110,6 @@ struct PadDetailSheet: View {
             }.padding(14)
         }
         .environment(\.inDetailSheet, true)
-        .presentationBackground(Theme.bg)
         .modifier(DetailSheetModifier())
     }
 }
