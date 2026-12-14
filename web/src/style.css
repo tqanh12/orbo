@@ -252,3 +252,34 @@ select, select option { color:var(--text); background:#0b0f35; }
 .skel { border-radius:8px; background:rgba(255,255,255,.07); animation:pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity:.5; } }
 @media (min-width:900px) { :root { --poster:170px; } .brand { font-size:32px; letter-spacing:6px; } }
 .hero h2 { text-align:left; font-size:28px; line-height:1.1; }
+
+/* ===== Detail parity with DetailView.swift ===== */
+.dhero { height:360px; position:relative; display:flex; align-items:flex-end; }
+.dhero::after { background:linear-gradient(to bottom, rgba(2,3,13,0) 50%, #02030d 100%); pointer-events:none; }
+.dhero .logo, .dhero h1 { position:relative; z-index:2; margin:0 0 8px 16px; max-width:240px; max-height:80px; object-fit:contain; filter:none; font-size:28px; }
+.dbody { margin-top:14px; padding:0 16px; gap:14px; }
+.dbody .chips { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; font-size:13px; color:rgba(223,230,255,.8); }
+.chips .imdb { display:inline-flex; align-items:center; gap:5px; font-weight:600; color:var(--text); }
+.chips .imdb b { background:#F5C518; color:#000; font-size:11px; font-weight:900; padding:2px 5px; border-radius:4px; }
+.dbody .gen { font-size:13px; color:var(--light); }
+.cbtn.full { width:100%; justify-content:center; }
+.dbody .desc { font-size:15px; color:rgba(223,230,255,.9); }
+.castline { font-size:13px; color:rgba(223,230,255,.6); }
+.vact { display:flex; gap:22px; } .vact button { display:flex; flex-direction:column; align-items:center; gap:4px; background:none; color:#fff; padding:0; font-size:11px; } .vact button svg { width:20px; height:20px; } .vact button.love { color:#ff5fa2; } .vact button.on { color:var(--light); }
+.dtabs { display:flex; gap:22px; overflow-x:auto; padding-top:6px; scrollbar-width:none; } .dtabs button { background:none; color:rgba(255,255,255,.55); font-size:15px; font-weight:600; padding:0; display:flex; flex-direction:column; gap:6px; white-space:nowrap; } .dtabs button i { height:3px; border-radius:1.5px; background:transparent; } .dtabs button.on { color:#fff; } .dtabs button.on i { background:#fff; }
+.seasel { align-self:flex-start; background:rgba(255,255,255,.12); color:#fff; border:0; border-radius:999px; padding:6px 14px; font-size:15px; }
+.ep { background:none; padding:0; border-radius:0; flex-direction:column; align-items:stretch; gap:8px; }
+.ep .epr { display:flex; align-items:center; gap:12px; }
+.ep .thw { width:134px; } .ep .thw img, .ep .thw .th { aspect-ratio:134/76; border-radius:8px; }
+.ep .eplay { position:absolute; left:50%; top:50%; width:30px; height:30px; margin:-15px 0 0 -15px; display:flex; align-items:center; justify-content:center; opacity:.85; font-size:26px; pointer-events:none; }
+.ep .epbar { position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(0,0,0,.55); border-radius:0 0 8px 8px; overflow:hidden; } .ep .epbar i { display:block; height:100%; background:var(--accent); }
+.ep > .epr > span b { font-size:15px; font-weight:600; color:var(--text); }
+.ep > small { font-size:13px; color:rgba(223,230,255,.7); display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+.ep.done { opacity:1; }
+.eps { display:flex; flex-direction:column; gap:14px; }
+.dtl h4 { margin:18px 0 8px; font-size:17px; font-weight:600; } .dtl .tag { font-style:italic; font-size:16px; color:rgba(223,230,255,.8); margin:0; }
+.people { display:flex; gap:14px; overflow-x:auto; scrollbar-width:none; } .people > div { flex:none; width:82px; display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; }
+.people .ph { width:72px; height:72px; border-radius:50%; background:var(--surface); overflow:hidden; display:block; } .people .ph img { width:100%; height:100%; object-fit:cover; }
+.people b { font-size:11px; font-weight:600; color:var(--text); } .people small { font-size:10px; color:rgba(223,230,255,.55); }
+.trl { display:flex; flex-direction:column; gap:12px; } .trl a { display:flex; align-items:center; gap:12px; color:var(--text); text-decoration:none; } .trl .tth { position:relative; width:140px; height:79px; border-radius:8px; overflow:hidden; background:var(--surface); flex:none; } .trl .tth img { width:100%; height:100%; object-fit:cover; } .trl .tth i { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:30px; }
+.grid.sim { grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; padding:0; }

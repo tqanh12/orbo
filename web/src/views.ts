@@ -306,6 +306,39 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const nextUnwatched = vids.find((v) => v.season! > 0 && !doneIds.has(v.id)) ?? vids[0];
   let season = nextUnwatched?.season ?? seasons[0] ?? 1;
   let more = false;
+  let tab = isSeries && seasons.length ? 'episodes' : 'details';
+  let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[] } | null = null;
+  const tabsList = (): [string, string][] => {
+    const o: [string, string][] = [];
+    if (isSeries && seasons.length) o.push(['episodes', t('episodes')]);
+    o.push(['details', t('detailsTab')]);
+    if (info?.trailers.length) o.push(['trailers', t('trailers')]);
+    if (info?.similar.length) o.push(['similar', t('moreLikeThis')]);
+    return o;
+  };
+  // TMDB details (cast, crew, trailers, similar), same fields the app shows
+  const loadInfo = async () => {
+    if (!TMDB_KEY) { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; draw(); return; }
+    const hdr = TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = TMDB_KEY.startsWith('eyJ') ? '' : '&api_key=' + TMDB_KEY;
+    const g = (path: string, q = '') => getJSON(`https://api.themoviedb.org/3${path}?language=${lang()}${q}${key}`, 12 * 3600_000, hdr) as Promise<any>;
+    try {
+      const f: any = await getJSON(`https://api.themoviedb.org/3/find/${m.id.split(':')[0]}?external_source=imdb_id${key}`, 24 * 3600_000, hdr);
+      const hit = isSeries ? f?.tv_results?.[0] : f?.movie_results?.[0]; const kind = isSeries ? 'tv' : 'movie';
+      if (!hit) { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; draw(); return; }
+      const [d, rec] = await Promise.all([g(`/${kind}/${hit.id}`, `&append_to_response=credits,videos&include_video_language=${lang()},en,null`), g(`/${kind}/${hit.id}/recommendations`)]);
+      const img = (x: string | null) => (x ? 'https://image.tmdb.org/t/p/w185' + x : '');
+      const sim = await Promise.all(((rec?.results ?? []) as any[]).slice(0, 18).map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${key.slice(1)}`, 7 * 24 * 3600_000, hdr); return e?.imdb_id && x.poster_path ? { id: e.imdb_id, type: isSeries ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path } : null; }));
+      info = {
+        tagline: d?.tagline ?? '', genres: (d?.genres ?? []).map((x: any) => x.name),
+        cast: (d?.credits?.cast ?? []).slice(0, 15).map((c: any) => ({ name: c.name, role: c.character ?? '', photo: img(c.profile_path) })),
+        crew: (d?.credits?.crew ?? []).filter((c: any) => ['Director', 'Writer', 'Screenplay', 'Creator'].includes(c.job)).slice(0, 8).map((c: any) => ({ name: c.name, role: c.job, photo: img(c.profile_path) })),
+        trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 6).map((v: any) => ({ key: v.key, name: v.name })),
+        similar: sim.filter(Boolean),
+      };
+    } catch { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; }
+    if (!tabsList().some(([k]) => k === tab)) tab = tabsList()[0][0];
+    draw();
+  };
   // episode runtimes: TMDB season data when a key is set, else the show's typical runtime
   const eprt = new Map<string, number>(); const loadedSeasons = new Set<number>();
   const showRt = parseInt(m.runtime ?? '', 10) || 0;
@@ -322,20 +355,24 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const draw = () => {
     const r = p.ratings?.[m.id] ?? 0;
     el.innerHTML = `<button class="back" id="bk">${I.back}</button>
-      <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})"></div>
+      <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})">${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}</div>
       <div class="dbody">
-        ${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}
-        <div class="chips">${[m.year ?? m.releaseInfo, m.runtime, m.imdbRating ? '★ ' + m.imdbRating : ''].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}${(m.genres ?? []).slice(0, 4).map((g) => `<span class="g">${esc(g)}</span>`).join('')}</div>
-        <div class="actions">
-          <button class="cbtn white" id="play">${I.play}${esc(t('play'))}${isSeries && nextUnwatched ? ` S${nextUnwatched.season}E${nextUnwatched.episode}` : ''}</button>
-          <button class="round ${inList(p.watchlist, m.id) ? 'on' : ''}" id="wl" title="${esc(t('myList'))}">${inList(p.watchlist, m.id) ? I.check : I.plus}</button>
-          <button class="round wide ${r > 0 ? 'on' : ''}" id="rate" title="${esc(t('rate'))}">${r === 3 ? I.heart : r === 2 ? I.thumbUp : r === 1 ? I.thumbDown : I.star}<span>${esc(r === 3 ? t('love') : r === 2 ? t('like') : r === 1 ? t('dislike') : t('rate'))}</span></button>
-          ${isSeries ? '' : `<button class="round ${doneIds.has(m.id) ? 'on' : ''}" id="seen" title="${esc(t('markWatched'))}">${I.eye}</button>`}
+        <div class="chips">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>
+        ${(info?.genres ?? m.genres ?? []).length ? `<div class="gen">${esc((info?.genres ?? m.genres ?? []).join(' · '))}</div>` : ''}
+        <button class="cbtn white full" id="play">${I.play}${esc(t('play'))}${isSeries && nextUnwatched ? ` S${nextUnwatched.season}E${nextUnwatched.episode}` : ''}</button>
+        ${m.description ? `<div class="desc ${more ? '' : 'clamp'}" id="desc">${esc(m.description)}</div>${(m.description.length > 150) ? `<button class="link" id="more" style="align-self:flex-start">${esc(more ? t('showLess') : t('showMore'))}</button>` : ''}` : ''}
+        ${m.cast?.length ? `<div class="castline">${esc(t('cast'))}: ${esc(m.cast.slice(0, 6).join(', '))}</div>` : ''}
+        <div class="vact">
+          <button id="wl" class="${inList(p.watchlist, m.id) ? 'on' : ''}">${inList(p.watchlist, m.id) ? I.check : I.plus}<span>${esc(t('myList'))}</span></button>
+          <button id="rate" class="${r === 3 ? 'love' : ''}">${r === 3 ? I.heart : r === 2 ? I.thumbUp : r === 1 ? I.thumbDown : I.thumbUp}<span>${esc(t('rate'))}</span></button>
+          ${isSeries ? '' : `<button id="seen" class="${doneIds.has(m.id) ? 'on' : ''}">${I.eye}<span>${esc(t('markWatched'))}</span></button>`}
         </div>
-        ${m.description ? `<div class="desc ${more ? '' : 'clamp'}" id="desc">${esc(m.description)}</div>${(m.description.length > 220) ? `<button class="link" id="more" style="align-self:flex-start">${esc(more ? t('showLess') : t('showMore'))}</button>` : ''}` : ''}
-        ${m.cast?.length ? `<div class="chips"><b>${esc(t('castTitle'))}:</b> ${esc(m.cast.slice(0, 8).join(', '))}</div>` : ''}
-        ${isSeries && seasons.length ? `<div class="seg" style="padding:6px 0 0">${seasons.map((s) => `<button class="pill ${s === season ? 'on' : ''}" data-s="${s}">${s === 0 ? esc(t('specials')) : esc(t('season')) + ' ' + s}</button>`).join('')}</div>
-          <div class="eps">${vids.filter((v) => v.season === season).map((v) => `<div class="ep ${doneIds.has(v.id) ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="thw">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : '<div class="th"></div>'}<button class="ck ${doneIds.has(v.id) ? 'on' : ''}" data-w="${esc(v.id)}">${I.check}</button></div><span><b>${v.episode}. ${esc(v.title ?? '')}</b>${(eprt.get(`${v.season}:${v.episode}`) ?? showRt) ? `<em class="rt">${eprt.get(`${v.season}:${v.episode}`) ?? showRt} ${esc(t('min'))}</em>` : ''}<br><small>${esc(v.overview ?? v.released?.slice(0, 10) ?? '')}</small></span></div>`).join('')}</div>` : ''}
+        <div class="dtabs">${tabsList().map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${esc(l)}<i></i></button>`).join('')}</div>
+        ${tab === 'episodes' ? `<select class="seasel" id="seasel">${seasons.map((s) => `<option value="${s}" ${s === season ? 'selected' : ''}>${s === 0 ? esc(t('specials')) : esc(t('season')) + ' ' + s}</option>`).join('')}</select>
+          <div class="eps">${vids.filter((v) => v.season === season).map((v) => { const rt = eprt.get(`${v.season}:${v.episode}`) ?? showRt; const hi = (p.history ?? []).find((h) => h.videoID === v.id); const pr = hi && !hi.completed && hi.duration > 0 ? Math.min(1, hi.position / hi.duration) : 0; return `<div class="ep ${doneIds.has(v.id) ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="epr"><div class="thw">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : '<div class="th"></div>'}<i class="eplay">${I.play}</i>${pr > 0.01 ? `<div class="epbar"><i style="width:${pr * 100}%"></i></div>` : ''}<button class="ck ${doneIds.has(v.id) ? 'on' : ''}" data-w="${esc(v.id)}">${I.check}</button></div><span><b>${v.episode}. ${esc(v.title ?? '')}</b>${rt ? `<em class="rt">${rt} ${esc(t('min'))}</em>` : ''}</span></div>${v.overview ? `<small>${esc(v.overview)}</small>` : ''}</div>`; }).join('')}</div>` : ''}
+        ${tab === 'details' ? `<div class="dtl">${info?.tagline ? `<p class="tag">${esc(info.tagline)}</p>` : ''}${info?.cast?.length ? `<h4>${esc(t('castTitle'))}</h4><div class="people">${info.cast.map((c: any) => `<div><span class="ph">${c.photo ? `<img loading="lazy" src="${esc(c.photo)}" alt="">` : ''}</span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></div>`).join('')}</div>` : ''}${info?.crew?.length ? `<h4>${esc(t('crew'))}</h4><div class="people">${info.crew.map((c: any) => `<div><span class="ph">${c.photo ? `<img loading="lazy" src="${esc(c.photo)}" alt="">` : ''}</span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></div>`).join('')}</div>` : ''}${!info ? '<div class="spin"></div>' : ''}</div>` : ''}
+        ${tab === 'trailers' ? `<div class="trl">${(info?.trailers ?? []).map((x: any) => `<a href="https://www.youtube.com/watch?v=${esc(x.key)}" target="_blank" rel="noopener"><span class="tth"><img loading="lazy" src="https://img.youtube.com/vi/${esc(x.key)}/hqdefault.jpg" alt=""><i>${I.play}</i></span><b>${esc(x.name)}</b></a>`).join('')}</div>` : ''}
+        ${tab === 'similar' ? `<div class="grid sim">${(info?.similar ?? []).map((x: any) => posterCard(x)).join('')}</div>` : ''}
         <div style="height:30px"></div>
       </div>`;
     $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
@@ -348,7 +385,8 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     const seen = $('#seen', el); if (seen) seen.onclick = () => { recordWatch(m, m.id, !doneIds.has(m.id)); if (doneIds.has(m.id)) doneIds.delete(m.id); else doneIds.add(m.id); draw(); };
     const mo = $('#more', el); if (mo) mo.onclick = () => { more = !more; draw(); };
     $('#play', el)!.onclick = () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id);
-    el.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => (b.onclick = () => { season = +b.dataset.s!; draw(); }));
+    el.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab!; draw(); }));
+    const ss = $('#seasel', el) as HTMLSelectElement | null; if (ss) ss.onchange = () => { season = +ss.value; draw(); };
     el.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-w]')) return; openStreams(m, b.dataset.v!, b.dataset.v!); }));
     const toggleEp = (v: string) => { recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); };
     void loadRt(season);
@@ -363,6 +401,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     });
   };
   draw();
+  void loadInfo();
 }
 
 /** Saves the subtitle under its original name (browser download), so it can be picked from Files inside the player. */
