@@ -40,10 +40,13 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 export function edit(fn: (p: Profile) => void) { const p = state.current; if (!p) return; fn(p); persist(p); }
 
 export async function select(id: string) {
-  state.currentID = id; sessionStorage.setItem('orbo.cur', id);
+  state.currentID = id; sessionStorage.setItem('orbo.cur', id); localStorage.setItem('orbo.last', id);
   const p = state.current; if (!p) return;
   await setLang(p.language); setCineLang(p.language);
-  if (p.cinesenseToken) { cine.saveFlags(p.cinesenseToken, p.onlyReleased !== false); }
+  if (p.cinesenseToken) { // only tell Cinesense when the flag differs from what it was last sent (saves a request per profile pick)
+    const fk = 'orbo.flag:' + p.cinesenseToken, fv = String(p.onlyReleased !== false);
+    if (localStorage.getItem(fk) !== fv) { cine.saveFlags(p.cinesenseToken, p.onlyReleased !== false); localStorage.setItem(fk, fv); }
+  }
   if (!p.cinesenseToken && !p.cinesenseNote) void ensureLink(p);
 }
 

@@ -1,11 +1,11 @@
 import './style.css';
 import * as sb from './supabase';
-import { $ } from './util';
+import { $, esc, clearCache, haptic } from './util';
 import { boot, state, pull, select } from './store';
 import { t, setLang } from './i18n';
-import { I } from './ui';
-import { loginView, pickerView } from './auth-views';
-import { posterMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
+import { I, sheet } from './ui';
+import { loginView, pickerView, preloadArt } from './auth-views';
+import { warmHome, warmProfile, posterMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
 
 const app = $('#app')!;
 
@@ -41,16 +41,17 @@ function route(): Route {
 }
 
 function shell() {
-  app.innerHTML = `<div class="shell"><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div><div class="acts"></div></div><div class="pills" id="pills"></div></header><main id="view"></main>
+  app.innerHTML = `<div class="shell"><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div><div class="acts"><button id="bell" aria-label="notifications">${I.bell}</button></div></div><div class="pills" id="pills"></div></header><main id="view"></main>
     <nav class="tabs" id="tabs">${[['home', I.home, 'home'], ['library', I.lib, 'library'], ['search', I.search, 'search'], ['profile', I.user, 'profile']].map(([k, ic, l]) => `<a class="tab" data-k="${k}" href="#/${k}">${ic}<span>${t(l)}</span></a>`).join('')}</nav></div>`;
   $('#dn')!.innerHTML = ['home', 'library', 'search', 'profile'].map((k) => `<a data-k="${k}" href="#/${k}">${t(k)}</a>`).join('');
 }
 
 let lastY = 0;
+let curY = 0; // scroll position of the page on screen (saved when leaving it)
 function bindScroll() {
   const bar = $('#bar')!;
   addEventListener('scroll', () => {
-    const y = scrollY, d = y - lastY; lastY = y;
+    const y = scrollY, d = y - lastY; lastY = y; curY = y;
     bar.classList.toggle('solid', y > 60);
     if (y <= 10 || d < -6) bar.classList.remove('pillsHidden'); else if (d > 6) bar.classList.add('pillsHidden');
     bar.style.transform = d > 6 && y > 120 && route().name !== 'home' ? 'translateY(-110%)' : '';
@@ -58,10 +59,31 @@ function bindScroll() {
   }, { passive: true });
 }
 
+// Pages of the tab routes stay alive while a detail page is open, so going back restores the page and scroll position (no reload).
+const kept = new Map<string, { f: DocumentFragment; y: number }>();
+const KEEP = new Set(['home', 'search', 'library']);
+let curKey = '';
 async function render() {
   const r = route(), view = $('#view'); if (!view || !state.current) return;
   document.querySelectorAll('.scrim').forEach((x) => x.remove());
-  window.scrollTo(0, 0); lastY = 0;
+  const key = location.hash || '#/home', same = key === curKey;
+  if (!same && curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length) {
+    const f = document.createDocumentFragment(); while (view.firstChild) f.appendChild(view.firstChild); kept.set(curKey, { f, y: curY });
+  }
+  if (['settings', 'addons', 'profile'].includes(r.name)) kept.clear(); // these change data the kept pages were built from
+  const back = !same && kept.get(key);
+  curKey = key;
+  if (back) {
+    kept.delete(key); view.innerHTML = ''; view.appendChild(back.f);
+    const bar0 = $('#bar')!; bar0.style.transform = ''; bar0.classList.remove('pillsHidden'); bar0.classList.toggle('solid', back.y > 60);
+    $('#bar')!.classList.remove('hidden'); $('#tabs')!.classList.remove('hidden');
+    document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
+    const pills0 = $('#pills')!;
+    if (r.name === 'home') { pills0.innerHTML = [['series', t('series')], ['movie', t('films')]].map(([k, n]) => `<button class="pill ${homeFilter.get() === k ? 'on' : ''}" data-f="${k}">${n}</button>`).join(''); pills0.querySelectorAll<HTMLElement>('.pill').forEach((b) => (b.onclick = () => { homeFilter.set(homeFilter.get() === b.dataset.f ? null : b.dataset.f!); render(); })); } else pills0.innerHTML = '';
+    requestAnimationFrame(() => { window.scrollTo(0, back.y); lastY = back.y; curY = back.y; });
+    return;
+  }
+  window.scrollTo(0, 0); lastY = 0; curY = 0;
   const bar = $('#bar')!; bar.style.transform = ''; bar.classList.remove('solid', 'pillsHidden');
   const detail = r.name === 'title';
   bar.classList.toggle('hidden', detail); $('#tabs')!.classList.toggle('hidden', detail);
@@ -79,6 +101,13 @@ async function render() {
   await (map[r.name] ?? map.home)(view, r.params);
 }
 
+// the moment a finger lands on a poster, its detail data starts loading (cached for 7 days), so the page opens already filled
+const touched = new Set<string>();
+addEventListener('touchstart', (e) => {
+  const c = (e.target as HTMLElement | null)?.closest?.('.card-p') as HTMLElement | null; if (!c || !c.dataset.id || touched.has(c.dataset.id)) return;
+  touched.add(c.dataset.id); void import('./addons').then((A) => A.meta(state.addons, c.dataset.type!, c.dataset.id!));
+}, { passive: true });
+
 async function start() {
   await boot();
   if (import.meta.env.DEV && location.search.includes('demo')) { // dev-only: skip auth, local profile (not shipped in production builds)
@@ -92,9 +121,12 @@ async function start() {
   if (!sb.configured()) { app.innerHTML = `<div class="center"><div class="card"><h1>ORBO</h1><p class="err">${t('setupMissing')}</p></div></div>`; return; }
   const linkType = await sb.adoptFromHash();
   const introDone = intro();
+  // everything that does not depend on the chosen profile loads while the intro plays
+  void preloadArt(); warmHome();
   let ok = sb.signedIn();
   if (ok) ok = (await sb.token()) !== null;
   if (ok) { try { await pull(); } catch { /* offline: pick again later */ } }
+  if (ok) { const last = state.profiles.find((x) => x.id === localStorage.getItem('orbo.last')); if (last) warmProfile(last as any); }
   await introDone;
   const afterLogin = async () => { await pull(); gate(); };
   const gate = async () => {
@@ -121,6 +153,45 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(timer); }, { passive: true });
   addEventListener('touchend', () => clearTimeout(timer), { passive: true });
   addEventListener('touchcancel', () => clearTimeout(timer), { passive: true });
+  addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('#bell')) { sheet(`<h3>${esc(t('notifications'))}</h3><div class="empty" style="padding:24px 0">${esc(t('noNotifications'))}</div>`); return; } const b = (e.target as HTMLElement).closest('[data-more]'); if (!b) return; const c = b.closest('.cw')?.querySelector('.card-p') as HTMLElement | null; if (c) posterMenu(c, refresh); });
   addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) posterMenu(c, refresh); fired = false; });
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
+
+// ---- pull to refresh (HomeView ScrollState / PullIndicator): spokes light up one by one, spin when the pull is enough ----
+(() => {
+  const N = 12, THRESH = 80;
+  const el = document.createElement('div'); el.id = 'ptr';
+  el.innerHTML = Array.from({ length: N }, (_, i) => `<i style="transform:rotate(${i * 30}deg) translateY(-11px)"></i>`).join('');
+  document.body.appendChild(el);
+  let sy = 0, active = false, pull = 0, busy = false, step = 0, timer = 0;
+  const paint = (lit: number, spinning: boolean) => {
+    el.querySelectorAll('i').forEach((sp, i) => {
+      const k = spinning ? ((i - step) % N + N) % N : 0;
+      (sp as HTMLElement).style.opacity = String(spinning ? Math.max(0.2, 1 - (N - 1 - k) * 0.07) : i < lit ? 1 : 0.25);
+    });
+  };
+  const place = (t: number, show: boolean) => { el.style.opacity = show ? String(Math.min(1, pull / 40)) : '0'; el.style.transform = `translateY(${-54 + t * (74 + 54)}px)`; };
+  addEventListener('touchstart', (e) => { const top = (document.scrollingElement?.scrollTop ?? 0) <= 0 && !document.querySelector('.scrim'); active = top && !busy; sy = e.touches[0].clientY; pull = 0; }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (!active) return;
+    const dy = e.touches[0].clientY - sy; if (dy <= 0) { pull = 0; place(0, false); return; }
+    if ((document.scrollingElement?.scrollTop ?? 0) > 0) { active = false; return; }
+    pull = dy * 0.5; const t = Math.min(1, pull / THRESH);
+    place(t, true); paint(Math.floor(t * N), t >= 1);
+    if (t >= 1 && !el.dataset.full) { el.dataset.full = '1'; haptic(); } else if (t < 1) delete el.dataset.full;
+  }, { passive: true });
+  const end = async () => {
+    if (!active) return; active = false; delete el.dataset.full;
+    if (pull >= THRESH && !busy) {
+      busy = true; place(1, true); el.style.opacity = '1';
+      timer = window.setInterval(() => { step = (step + 1) % N; paint(N, true); }, 83);
+      clearCache(); await new Promise((r) => setTimeout(r, 250));
+      kept.clear(); dispatchEvent(new HashChangeEvent('hashchange'));
+      await new Promise((r) => setTimeout(r, 700));
+      clearInterval(timer); busy = false;
+    }
+    pull = 0; place(0, false);
+  };
+  addEventListener('touchend', end, { passive: true }); addEventListener('touchcancel', end, { passive: true });
+})();
