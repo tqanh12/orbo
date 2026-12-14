@@ -43,6 +43,19 @@ function intro(): Promise<void> {
 // we restore scroll ourselves (render()); the browser's own restore on back would paint the detail page at the old Home offset for a frame = the flash
 try { history.scrollRestoration = 'manual'; } catch { /* ignore */ }
 
+/** Diagnostic page (#/brandtest): the ORBO wordmark rendered 9 ways, to find which one is crisp on a real iPhone. */
+function brandTest(): string {
+  const v = (n: string, style: string, extra = '') => `<div style="display:flex;align-items:center;gap:14px;margin:0 0 18px"><span style="width:22px;color:#8FA6FF;font-size:13px">${n}</span><span style="color:#fff;font-size:22px;letter-spacing:.3em;font-family:-apple-system,system-ui,sans-serif;${style}">ORBO</span>${extra}</div>`;
+  const svg = `<svg width="110" height="30" viewBox="0 0 110 30"><text x="0" y="23" fill="#fff" font-size="22" letter-spacing="6.6" font-family="-apple-system,system-ui,sans-serif" font-weight="300">ORBO</text></svg>`;
+  const path = `<svg width="110" height="30" viewBox="0 0 110 30" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="15" r="7.5"/><path d="M30 22V8h6a4.2 4.2 0 0 1 0 8.4H30M36 16.4l5 5.6"/><path d="M52 8v14h7a3.6 3.6 0 0 0 0-7.2H52M52 8h6a3.4 3.4 0 0 1 0 7"/><circle cx="90" cy="15" r="7.5"/></svg>`;
+  return `<div class="page" style="padding-top:96px;background:#02030D"><p style="color:#8FA6FF;font-size:14px;margin:0 0 20px">Take a screenshot and tell me which numbers look sharp.</p>
+    ${v('1', 'font-weight:300')}${v('2', 'font-weight:400')}${v('3', 'font-weight:200')}${v('4', 'font-weight:300;letter-spacing:0')}${v('5', 'font-weight:300;-webkit-font-smoothing:subpixel-antialiased;text-rendering:optimizeLegibility')}
+    ${v('6', 'font-weight:300;transform:translateZ(0)')}${v('7', 'font-weight:300;will-change:transform')}
+    <div style="display:flex;align-items:center;gap:14px;margin:0 0 18px"><span style="width:22px;color:#8FA6FF;font-size:13px">8</span>${svg}</div>
+    <div style="display:flex;align-items:center;gap:14px;margin:0 0 18px"><span style="width:22px;color:#8FA6FF;font-size:13px">9</span>${path}</div>
+    <div style="position:fixed;left:16px;bottom:120px;display:flex;gap:14px;align-items:center"><span style="width:22px;color:#8FA6FF;font-size:13px">10</span><span style="color:#fff;font-size:22px;letter-spacing:.3em;font-weight:300;font-family:-apple-system,system-ui,sans-serif">ORBO</span><span style="color:#8FA6FF;font-size:12px">(fixed)</span></div></div>`;
+}
+
 type Route = { name: string; params: string[] };
 function route(): Route {
   const h = location.hash.replace(/^#\/?/, '').split('/');
@@ -127,7 +140,7 @@ async function render() {
   } else pills.innerHTML = '';
   const map: Record<string, (el: HTMLElement, p: string[]) => unknown> = {
     home: (el) => homeView(el), search: (el) => searchView(el), library: (el) => libraryView(el), profile: (el) => profileView(el),
-    settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p),
+    brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p),
   };
   view.innerHTML = '';
   await (map[r.name] ?? map.home)(view, r.params);
