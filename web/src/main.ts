@@ -72,7 +72,10 @@ function shell() {
 }
 
 // iOS home-screen apps report dvh/lvh about one safe-area short (a dark strip under the intro and profile picker): size full-screen screens from the real innerHeight instead
-function setVh() { document.documentElement.style.setProperty('--vh', innerHeight + 'px'); setTabTop(); }
+/** iOS home-screen app: innerHeight can stop short of the physical screen bottom (a dark band under the picker/intro, seen on device); the full-screen
+ *  screens use the screen's own height there. Other browsers keep innerHeight. */
+const fullH = () => ((navigator as any).standalone === true && innerWidth < 700 ? Math.max(innerHeight, innerHeight > innerWidth ? screen.height : screen.width) : innerHeight);
+function setVh() { document.documentElement.style.setProperty('--vh', fullH() + 'px'); setTabTop(); }
 /** The tab bar is positioned from the TOP (innerHeight - its height - gap), not with `bottom`: in iOS home-screen mode the layout viewport's bottom edge
  *  moves by tens of points when a page changes (short pages), and a bottom-anchored fixed bar jumped with it; the top edge never does. */
 let safeBPx = -1;
