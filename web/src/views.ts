@@ -389,9 +389,29 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
   const sub = params[0] ?? '';
   if (!['account', 'profile', 'content', 'appearance', 'playback', 'tracking', 'notifications', 'advanced', 'about', 'catalogs', 'searchsrc'].includes(sub)) {
-    const rows: [string, string, string, string][] = [['account', I.user, t('account'), sb.email() || t('accountSub')], ['profile', I.user, t('profile'), t('profileSub')], ['content', I.lib, t('contentDiscovery'), t('contentSub')], ['appearance', I.star, tr('Giao diện', 'Appearance'), tr('Cỡ poster, kiểu thẻ, điểm đánh giá', 'Poster size, card style, ratings')], ['playback', I.play, t('playback'), t('playbackSub')], ['tracking', I.eye, tr('Theo dõi và đồng bộ', 'Tracking and sync'), t('trackingSub')], ['notifications', I.bell, t('notifications'), t('notificationsSub')], ['advanced', I.search, tr('Tải xuống và bộ nhớ', 'Downloads and storage'), tr('Xoá bộ nhớ đệm, đặt lại trang chủ', 'Clear cache, reset home')], ['about', I.gear, t('about'), 'Orbo web']];
+    const ic = (d: string, fill = false) => `<svg viewBox="0 0 24 24" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
+    const IC = {
+      person: ic('<circle cx="12" cy="8" r="4" fill="currentColor" stroke="none"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor" stroke="none"/>'),
+      card: ic('<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="10" r="2.6"/><path d="M7 18c.8-2.4 2.6-3.6 5-3.6s4.2 1.2 5 3.6"/>'),
+      two: ic('<circle cx="9" cy="8.5" r="3.3" fill="currentColor" stroke="none"/><circle cx="17" cy="9.5" r="2.6" fill="currentColor" stroke="none"/><path d="M2.5 20c0-3.6 2.8-6 6.5-6s6.5 2.4 6.5 6zM16 14.4c3 0 5.5 1.8 5.5 5.2H17.5" fill="currentColor" stroke="none"/>'),
+      safari: ic('<circle cx="12" cy="12" r="9.5"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z" fill="currentColor"/>'),
+      palette: ic('<path d="M12 3a9 9 0 1 0 0 18c1.3 0 1.8-.9 1.4-1.9-.4-1 .2-2.1 1.4-2.1H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.8" cy="11.5" r="1.1" fill="currentColor"/><circle cx="10.5" cy="7.6" r="1.1" fill="currentColor"/><circle cx="15.2" cy="7.8" r="1.1" fill="currentColor"/>'),
+      play: ic('<path d="M7 4l13 8-13 8z"/>', true),
+      sync: ic('<path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 13a8 8 0 0 0 14 4.5l2-2.5M4 4v5h5M20 20v-5h-5"/>'),
+      bell: ic('<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0" fill="currentColor"/>'),
+      down: ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 7v8m-3.5-3.2L12 15.3l3.5-3.5"/>'),
+      info: ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2"/>'),
+    };
+    type Row = [string, string, string, string];
+    const groups: Row[][] = [
+      [['account', IC.person, t('account'), sb.email() || t('accountSub')], ['profile', IC.card, t('profile'), t('profileSub')], ['switch', IC.two, t('switchProfile'), p.name]],
+      [['content', IC.safari, t('contentDiscovery'), tr('Addon, nguồn ngoài, danh mục, tìm kiếm, bộ lọc', 'Addons, external sources, catalogs, search, filters')], ['appearance', IC.palette, tr('Giao diện', 'Appearance'), tr('Cỡ poster, kiểu thẻ, điểm đánh giá', 'Poster size, card style, ratings')], ['playback', IC.play, t('playback'), t('playbackSub')]],
+      [['tracking', IC.sync, tr('Theo dõi và đồng bộ', 'Tracking and sync'), t('trackingSub')], ['notifications', IC.bell, t('notifications'), t('notificationsSub')]],
+      [['advanced', IC.down, tr('Tải xuống và bộ nhớ', 'Downloads and storage'), tr('Xoá bộ nhớ đệm, đặt lại trang chủ', 'Clear cache, reset home')], ['about', IC.info, t('about'), '']],
+    ];
     el.innerHTML = `<div class="page"><div class="sethead"><img src="${avatarUrl(p.avatar)}" alt=""><div><b>${esc(p.name)}</b><small>${esc(LANGS.find((l) => l.code === p.language)?.name ?? '')}${p.kid ? ' · ' + esc(t('kidProfile')) : ''}</small></div></div>
-      <div class="list">${rows.map(([k, ic, n, d]) => `<a class="item hubrow" href="#/settings/${k}"><span class="hubic">${ic}</span><span style="flex:1">${esc(n)}<small>${esc(d)}</small></span><span class="v">›</span></a>`).join('')}</div></div>`;
+      ${groups.map((g) => `<div class="sgroup">${g.map(([k, i, n, d]) => `<a class="srow" href="#/settings/${k}" data-k="${k}"><span class="sic">${i}</span><span class="stx"><span class="stt">${esc(n)}</span>${d ? `<span class="sst">${esc(d)}</span>` : ''}</span><svg class="chev" viewBox="0 0 8 14" width="8" height="14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`).join('')}</div>`).join('')}</div>`;
+    el.querySelector<HTMLElement>('[data-k="switch"]')!.onclick = (e) => { e.preventDefault(); sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
     return;
   }
   const draw = () => {
