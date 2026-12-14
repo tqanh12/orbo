@@ -441,3 +441,5 @@ html.introOn { background:#050820; }
 .list, .sgroup { border-radius:22px; }
 .field, .btn, .center .field, .center .btn { border-radius:18px; }
 .addadd .field { border-radius:18px; }
+/* no backdrop-filter at all while the page is at the top: even blur(0px) keeps the bar in a filter layer and the ORBO text looked soft on iOS */
+.bar:not(.glassOn) { -webkit-backdrop-filter:none; backdrop-filter:none; background:none; }
