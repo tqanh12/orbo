@@ -85,9 +85,10 @@ export async function deleteProfile(id: string) {
   if (state.currentID === id) { state.currentID = ''; sessionStorage.removeItem('orbo.cur'); }
 }
 
-export async function changeLanguage(code: string) {
+export async function changeLanguage(code: string, onReady?: () => void) {
   const p = state.current; if (!p) return;
   p.language = code; await setLang(code); setCineLang(code);
+  onReady?.(); // redraw with the new texts right away; the network refresh below must not delay it
   if (p.cinesenseToken) await cine.saveLang(p.cinesenseToken, code);
   // the Cinesense manifest follows ?lang=: refresh its catalog names
   const i = p.addons.findIndex((a) => a.base.startsWith(CINESENSE));
