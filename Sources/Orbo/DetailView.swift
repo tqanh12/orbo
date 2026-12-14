@@ -117,7 +117,7 @@ struct DetailView: View {
                         }
                     }
                     if let g = ((meta.fromCinesense ? meta.genres : nil) ?? (info?.genres.isEmpty == false ? info?.genres : nil) ?? meta.genres), !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
-                    VStack(spacing: 8) {
+                    (AppState.isPad ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 8))) {
                     Label(playLabel, systemImage: "play.fill").frame(maxWidth: .infinity).capsuleStyle(filled: true)
                         .contentShape(Capsule())
                         .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
@@ -289,7 +289,7 @@ struct DetailView: View {
         case "episodes": episodesList
         case "similar":
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
-                ForEach(similar) { m in NavigationLink(value: m) { PosterCard(meta: m, width: 100) } }
+                ForEach(similar) { m in MetaLink(m) { PosterCard(meta: m, width: 100) } }
             }
         case "trailers":
             VStack(spacing: 12) {
@@ -653,7 +653,7 @@ struct PersonView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(alignment: .top, spacing: 12) {
                                 ForEach(items.prefix(10)) { k in
-                                    NavigationLink(value: k.meta) {
+                                    MetaLink(k.meta) {
                                         VStack(alignment: .leading, spacing: 3) {
                                             PosterCard(meta: k.meta, width: 130)
                                             Text(k.meta.name).font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(1)
@@ -670,7 +670,7 @@ struct PersonView: View {
                         if items.count > 10 {
                             Text(app.t("allTitles")).font(.title3.bold()).foregroundColor(Theme.text).padding(.top, 6)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 12) {
-                                ForEach(items.dropFirst(10)) { k in NavigationLink(value: k.meta) { PosterCard(meta: k.meta, width: 100) } }
+                                ForEach(items.dropFirst(10)) { k in MetaLink(k.meta) { PosterCard(meta: k.meta, width: 100) } }
                             }
                         }
                     }

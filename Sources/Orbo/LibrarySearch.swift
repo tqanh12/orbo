@@ -47,7 +47,7 @@ struct LibraryView: View {
                     ScrollView {
                         RefreshGap(scroll: scroll, height: 50)
                         LazyVGrid(columns: cols, spacing: 12) {
-                            ForEach(items) { m in NavigationLink(value: m) { PosterCard(meta: m, width: 105) } }
+                            ForEach(items) { m in MetaLink(m) { PosterCard(meta: m, width: 105) } }
                         }.padding(.horizontal).padding(.bottom, 100)
                         .background(ScrollObserver { y, t in scroll.update(y, t) })
                     }
@@ -177,7 +177,7 @@ struct SearchView: View {
                             ForEach(suggestions) { sg in
                                 Button {
                                     focused = false; suggestions = []
-                                    Task { if let m = await Tmdb.meta(for: sg) { openMeta = m; showOpen = true } else { q = sg.title } }
+                                    Task { if let m = await Tmdb.meta(for: sg) { if AppState.isPad { app.padDetail = m } else { openMeta = m; showOpen = true } } else { q = sg.title } }
                                 } label: {
                                     HStack(spacing: 12) {
                                         AsyncImage(url: URL(string: sg.poster ?? "")) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.08) }
@@ -221,7 +221,7 @@ struct SearchView: View {
                                 let w = (UIScreen.main.bounds.width - 32 - CGFloat(n - 1) * 10) / CGFloat(n)
                                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: n), spacing: 12) {
                                     ForEach(shown) { m in
-                                        NavigationLink(value: m) {
+                                        MetaLink(m) {
                                             PosterCard(meta: m, width: w)
                                                 .overlay(alignment: .topLeading) {
                                                     Text(m.type == "series" ? app.t("series") : app.t("films")).font(.system(size: 10, weight: .semibold)).foregroundColor(.white)
@@ -278,7 +278,7 @@ struct SearchView: View {
             }.buttonStyle(.plain)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
-                    ForEach(items) { m in NavigationLink(value: m) { PosterCard(meta: m) } }
+                    ForEach(items) { m in MetaLink(m) { PosterCard(meta: m) } }
                 }
             }
         }
@@ -331,7 +331,7 @@ struct SearchView: View {
 struct SearchRow: View {
     let meta: Meta
     var body: some View {
-        NavigationLink(value: meta) {
+        MetaLink(meta) {
             HStack(spacing: 12) {
                 FocusImage(url: URL(string: meta.bgURL ?? ""), targetY: 0.4).background(Theme.surface)
                     .frame(width: 138, height: 78).clipShape(RoundedRectangle(cornerRadius: 6))
