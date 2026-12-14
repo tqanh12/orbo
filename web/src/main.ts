@@ -316,6 +316,12 @@ function rowArrows() {
     const upd = () => { l.classList.toggle('off', strip.scrollLeft < 8); r.classList.toggle('off', strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 8); };
     const go = (dir: number) => strip.scrollBy({ left: dir * Math.max(300, strip.clientWidth * 0.85), behavior: 'smooth' });
     l.onclick = () => go(-1); r.onclick = () => go(1);
+    // click-and-drag with the mouse (touch keeps its native swipe)
+    let down = false, moved = false, sx = 0, sl = 0;
+    strip.addEventListener('mousedown', (e) => { if (e.button !== 0) return; down = true; moved = false; sx = e.clientX; sl = strip.scrollLeft; });
+    addEventListener('mousemove', (e) => { if (!down) return; const dx = e.clientX - sx; if (!moved && Math.abs(dx) > 5) { moved = true; strip.classList.add('dragging'); } if (moved) { strip.scrollLeft = sl - dx; e.preventDefault(); } });
+    addEventListener('mouseup', () => { if (!down) return; down = false; if (moved) { strip.classList.remove('dragging'); const stop = (ev: Event) => { ev.preventDefault(); ev.stopPropagation(); }; strip.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => strip.removeEventListener('click', stop, true), 0); } });
+    strip.addEventListener('dragstart', (e) => e.preventDefault());
     strip.addEventListener('scroll', upd, { passive: true }); new ResizeObserver(upd).observe(strip); upd();
   });
 }
