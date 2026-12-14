@@ -325,3 +325,8 @@ body.stitles .cw .card-p::after { display:none; } body.stitles .cw::after { cont
 /* profile picker values from Gate.swift: padding 34/20/24, wide tiles 74 */
 .picker .panel { padding:34px 20px calc(var(--safe-b) + 24px); gap:16px; }
 @media (min-width:700px) { .pf, .pf .sq { width:74px; } .pf .sq { height:74px; } }
+
+/* top bar like HomeTopBar: transparent at the top, regularMaterial-like frosted glass (blur + tint) fading in over the first 120px of scroll */
+.bar.solid { background:none; }
+.bar::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; opacity:var(--bo,0); background:rgba(28,30,52,.55); -webkit-backdrop-filter:blur(24px) saturate(1.8); backdrop-filter:blur(24px) saturate(1.8); }
+.hero .bg { background-position:50% 38%; }
