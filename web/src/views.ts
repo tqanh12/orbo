@@ -277,6 +277,10 @@ export async function homeView(el: HTMLElement) {
       const go = async (n: number) => { const k = (n + heads.length) % heads.length; await load(k); i = k; draw(i); };
       const arm = () => { clearInterval(heroTimer); heroTimer = window.setInterval(() => go(i + 1), 7000); };
       arm();
+      // desktop (mouse): arrows on both sides of the hero
+      hero.insertAdjacentHTML('beforeend', '<button class="harrow l" aria-label="Previous">‹</button><button class="harrow r" aria-label="Next">›</button>');
+      hero.querySelector<HTMLElement>('.harrow.l')!.onclick = () => { void go(i - 1); arm(); };
+      hero.querySelector<HTMLElement>('.harrow.r')!.onclick = () => { void go(i + 1); arm(); };
       // swipe left/right between titles (vertical scroll stays native)
       let sx = 0, sy = 0, tracking = false;
       hero.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true; }, { passive: true });
