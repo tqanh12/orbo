@@ -434,8 +434,11 @@ final class PlayerModel: ObservableObject {
         var seen = Set<String>(), all: [SubItem] = []
         for x in fresh + subs.filter({ !$0.url.hasPrefix("embedded:") }) {
             let k1 = "u|" + x.url, k2 = x.id.count > 8 ? "i|" + x.id : k1
-            if seen.contains(k1) || seen.contains(k2) { continue }
-            seen.insert(k1); seen.insert(k2); all.append(x)
+            // loose files the stream addon lists twice (again inside the stream, other URL): same file name = same subtitle
+            let file = (x.url.split(separator: "?").first.map(String.init) ?? x.url).split(separator: "/").last.map { String($0).removingPercentEncoding ?? String($0) }?.lowercased() ?? ""
+            let k3 = (x.stream || Self.isUnknown(x)) && file.count > 4 ? "n|" + file : k1
+            if seen.contains(k1) || seen.contains(k2) || seen.contains(k3) { continue }
+            seen.insert(k1); seen.insert(k2); seen.insert(k3); all.append(x)
         }
         subs = subs.filter { $0.url.hasPrefix("embedded:") } + all
         currentProfile = profile
