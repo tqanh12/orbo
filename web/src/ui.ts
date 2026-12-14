@@ -26,7 +26,14 @@ export const I = {
 
 export const imgUrl = (u?: string | null) => (u ? u.replace(/^http:/, 'https:') : '');
 export const thumb = (u?: string | null) => imgUrl(u).replace(/\/poster\/(big|large|medium)\//, '/poster/small/');
-export const avatarUrl = (i: number) => `/mascots/m${(((i - 12) % 16) + 16) % 16}.jpg`;
+export const ADMIN_AVATAR = 28; // admin-only picture (m16.jpg), offered only to the admin account
+const ADMIN_HASH = '9ba09a036cafbb9ea3bf52e21ae2f70087344249a94b33419ebc72e15bb1d825';
+export async function isAdmin(email: string): Promise<boolean> {
+  if (!email || !crypto?.subtle) return false;
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('orbo-admin:' + email.toLowerCase()));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('') === ADMIN_HASH;
+}
+export const avatarUrl = (i: number) => (i === ADMIN_AVATAR ? '/mascots/m16.jpg' : `/mascots/m${(((i - 12) % 16) + 16) % 16}.jpg`);
 
 export function posterCard(m: { id: string; type: string; name: string; poster?: string | null }, extra = '', rank?: number): string {
   const href = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
