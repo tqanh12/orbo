@@ -64,7 +64,7 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 /* shell */
 .shell { position:relative; min-height:100dvh; padding-bottom:calc(var(--safe-b) + 76px); }
 .bar { position:fixed; top:0; left:0; right:0; z-index:30; padding:calc(var(--safe-t) + 8px) 16px 10px; display:flex; flex-direction:column; gap:10px; transition:transform .28s, background .28s, backdrop-filter .28s; }
-.bar.solid { background:rgba(2,3,13,.92);  }
+.bar.solid { background:linear-gradient(to bottom, rgba(2,3,13,.78) 0%, rgba(2,3,13,.5) 55%, rgba(2,3,13,.18) 100%); }
 .bar.pillsHidden .pills { display:none; }
 .bar .row1 { display:flex; align-items:center; justify-content:space-between; }
 .brand { font-weight:200; letter-spacing:.3em; font-size:22px; }
