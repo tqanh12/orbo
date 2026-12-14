@@ -359,3 +359,5 @@ select, select option { background:#1c1c1e; }
 
 /* Continue watching: <a> inside a block parent ignored aspect-ratio (inline) -> poster stretched; same size as other rows */
 .cw .card-p { display:block; }
+/* ORBO wordmark: own top layer above the frosted ::before, solid colour, no opacity/filter/shadow */
+.bar .brand { position:relative; z-index:2; color:#fff; font-weight:300; opacity:1; filter:none; text-shadow:none; transform:translateZ(0); -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
