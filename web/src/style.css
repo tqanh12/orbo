@@ -333,3 +333,9 @@ body.stitles .cw .card-p::after { display:none; } body.stitles .cw::after { cont
 /* rows scroll sideways only: a vertical swipe on a row must scroll the page (rank numerals / cards used to make the strip itself scrollable vertically) */
 .strip { overflow-y:hidden; overscroll-behavior-x:contain; touch-action:pan-x pan-y; }
 .strip:has(.tk) { padding-bottom:30px; margin-bottom:-26px; }
+/* Rate: floating frosted menu at the button (SwiftUI Menu look) */
+.ratepop { position:fixed; inset:0; z-index:200; } .rpscrim { position:absolute; inset:0; }
+.rpmenu { position:absolute; min-width:250px; padding:8px 0; border-radius:28px; background:rgba(36,38,56,.82); -webkit-backdrop-filter:blur(30px) saturate(1.6); backdrop-filter:blur(30px) saturate(1.6); box-shadow:0 12px 40px rgba(0,0,0,.5); animation:rpin .16s ease-out; }
+@keyframes rpin { from { opacity:0; transform:scale(.85); } }
+.rpmenu button { display:flex; align-items:center; gap:14px; width:100%; padding:14px 22px; background:none; color:#fff; font-size:19px; text-align:left; }
+.rpmenu .rpi { color:var(--light); display:flex; } .rpmenu .rpi svg { width:26px; height:26px; }
