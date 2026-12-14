@@ -666,3 +666,5 @@ html.desk section > .strip { cursor:grab; } html.desk section > .strip.dragging 
 .npseg { display:flex; padding:3px; border-radius:9px; background:rgba(255,255,255,.1); } .npseg button { flex:1; padding:7px 4px; border-radius:7px; font-size:12px; text-align:center; } .npseg button.on { background:rgba(255,255,255,.25); font-weight:600; }
 .npwide { padding:12px; border-radius:10px; background:rgba(255,255,255,.1); text-align:center; } .npchg { padding:6px 14px; border-radius:8px; background:rgba(255,255,255,.14); font-size:14px; }
 .npcreate { padding:15px; border-radius:999px; background:#fff; color:#000; font-weight:600; font-size:17px; } .npcreate:disabled { opacity:.4; }
+.epav, .avtop { flex-direction:column; align-items:center; gap:12px; } .epav { display:flex; } .epav img, .avtop img { width:116px; height:116px; border-radius:50%; object-fit:cover; }
+.epedit { padding:11px 30px; border-radius:999px; background:rgba(255,255,255,.12); color:#fff; font-size:17px; font-weight:600; }
