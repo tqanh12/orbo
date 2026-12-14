@@ -708,7 +708,7 @@ export function posterMenu(card: HTMLElement, refresh: () => void) {
   const inL = inList(state.current?.watchlist, m.id), watched = isWatched(m.id);
   const s = sheet(`<h3>${esc(m.name)}</h3>
     <button class="item" data-a="list" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px"><span>${esc(inL ? t('removeFromList') : t('addToList'))}</span></button>
-    ${m.type === 'movie' && !watched ? `<button class="item" data-a="seen" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px"><span>${esc(t('markWatched'))}</span></button>` : ''}
+    ${!watched ? `<button class="item" data-a="seen" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px"><span>${esc(t('markWatched'))}</span></button>` : ''}
     <button class="item danger" data-a="hide" style="border-radius:12px;background:rgba(255,255,255,.06)"><span>${esc(t('hideTitle'))}</span></button>`);
   s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
     const a = b.dataset.a;
