@@ -1,5 +1,6 @@
 declare const __BUILD__: string;
 const BUILD_ID = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
+import { filterReleased } from './released';
 import { $, esc, getJSON, toast, haptic, clearCache, clearRowCache, idbGet, idbSet, cached } from './util';
 import { t, lang, LANGS } from './i18n';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
@@ -188,11 +189,11 @@ export async function homeView(el: HTMLElement) {
       const kind = k === 'topMovies' ? 'movie' : 'tv';
       if (filter === (kind === 'movie' ? 'series' : 'movie')) continue;
       const title = t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday');
-      addRow(title, async () => rowHTML(title, (await top10Metas(kind)) as A.Meta[], { rank: true })); shown++;
+      addRow(title, async () => rowHTML(title, await filterReleased((await top10Metas(kind)) as A.Meta[]), { rank: true })); shown++;
     } else if (k.startsWith('cat:')) {
       const x = catMap.get(k); if (!x || (filter && x.c.type !== filter)) continue;
       const { a, c } = x;
-      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); const metas = (await A.catalog(a, c)).filter((m) => !hid.has(m.id)); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)) : ''; }); shown++;
+      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); const metas = await filterReleased((await A.catalog(a, c)).filter((m) => !hid.has(m.id))); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)) : ''; }); shown++;
     }
   }
   if (!shown) rows.insertAdjacentHTML('beforeend', `<div class="empty">${esc(t('empty'))}</div>`);
@@ -203,7 +204,7 @@ export async function homeView(el: HTMLElement) {
     if (!chosen.length) { const on = new Set(allRows.filter((r) => r.on).map((r) => r.key)); chosen = [...catMap.values()].filter((x) => on.has(x.key)).slice(0, 2); }
     if (!chosen.length) chosen = [...catMap.values()].slice(0, 2);
     const hid = hiddenIds(); const seenH = new Set<string>();
-    const pool = (await Promise.all(chosen.map(({ a, c }) => A.catalog(a, c)))).flatMap((l) => l.slice(0, 10)).filter((m) => m.poster && !hid.has(m.id) && !seenH.has(m.id) && seenH.add(m.id));
+    const pool = (await filterReleased((await Promise.all(chosen.map(({ a, c }) => A.catalog(a, c)))).flatMap((l) => l.slice(0, 10)))).filter((m) => m.poster && !hid.has(m.id) && !seenH.has(m.id) && seenH.add(m.id));
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     if (pool.length) void drawHero(pool.slice(0, 8));
   })();
@@ -420,9 +421,9 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
   const draw = () => {
     const show = (g: string) => (g === sub ? '' : 'style="display:none"');
     el.innerHTML = `<div class="page"><button class="backlink" id="sb">‹ ${esc(t('settings'))}</button><div data-g="profile" ${show('profile')}>
-      <h3 class="sec">${esc(t('profile'))}</h3><div class="list">
-      <div class="item"><span>${esc(t('name'))}</span><input class="field" id="nm" value="${esc(p.name)}" maxlength="24" style="width:50%"></div>
-      <button class="item" id="av"><span>${esc(t('chooseAvatar'))}</span><img src="${avatarUrl(p.avatar)}" alt="" style="width:40px;height:40px;border-radius:50%"></button>
+      <div class="avtop"><button id="av" aria-label="${esc(t('chooseAvatar'))}"><img src="${avatarUrl(p.avatar)}" alt=""><i>✎</i></button></div>
+      <div class="list">
+      <label class="item namerow"><span>${esc(t('name'))}</span><input id="nm" value="${esc(p.name)}" maxlength="24" placeholder="${esc(t('name'))}"></label>
       <button class="item" id="pin"><span>${esc(p.pin ? t('changePin') : t('setPin'))}</span>${p.pin ? `<span class="v" id="rmpin">${esc(t('removePin'))}</span>` : ''}</button>
       <button class="item" id="kid"><span>${esc(t('kidProfile'))}</span>${sw(!!p.kid)}</button></div>
       <h3 class="sec">${esc(t('language'))}</h3><div class="list">
@@ -497,7 +498,6 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     if (sub === 'tracking') void bindTracking(el, draw);
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { await changeLanguage((e.target as HTMLSelectElement).value); clearCache(); toast(t('done')); draw(); };
     ($('#pl', el) as HTMLSelectElement).onchange = (e) => localStorage.setItem('orbo.player', (e.target as HTMLSelectElement).value);
-    $('#sdl', el)!.onclick = () => { localStorage.setItem('orbo.subDl', localStorage.getItem('orbo.subDl') === '0' ? '1' : '0'); draw(); };
     $('#rel', el)!.onclick = () => { edit((x) => { x.onlyReleased = x.onlyReleased === false; if (x.cinesenseToken) cine.saveFlags(x.cinesenseToken, x.onlyReleased); }); draw(); };
     const rl = $('#relink', el); if (rl) rl.onclick = async () => { await ensureLink(p); draw(); };
     $('#cc', el)!.onclick = () => { clearCache(); toast(t('done')); };

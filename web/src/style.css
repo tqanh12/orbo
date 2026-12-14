@@ -493,3 +493,15 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
   #dcard .back::after { content:'✕'; font-size:15px; color:#fff; }
 }
 .trk { background:#1c1c1e; border-radius:22px; margin:0 0 14px; padding:16px; } .trk b { font-size:19px; } .trk small { display:block; color:var(--dim); margin-top:2px; } .trk p { margin:10px 0; color:rgba(235,235,245,.7); font-size:14px; line-height:1.4; } .trkb { display:flex; gap:14px; align-items:center; } .trkb .btn { flex:1; }
+/* profile settings: big avatar on top with an edit badge (like the app), thin Name row with a plain editable value (no box) */
+.avtop { display:flex; justify-content:center; padding:6px 0 18px; } .avtop button { position:relative; background:none; border:0; padding:0; } .avtop img { width:104px; height:104px; border-radius:50%; object-fit:cover; display:block; }
+.avtop i { position:absolute; right:-2px; bottom:-2px; width:32px; height:32px; border-radius:50%; background:#2c2c2e; border:2px solid #000; color:#fff; font-style:normal; font-size:14px; display:flex; align-items:center; justify-content:center; }
+.list .item.namerow { min-height:40px; padding-top:8px; padding-bottom:8px; cursor:text; } .namerow input { background:none; border:0; outline:0; color:var(--text); font-size:16px; text-align:right; flex:1; min-width:0; padding:0; }
+/* back link stays left in the column */
+.backlink { text-align:left; }
+/* sheets on wide screens: floating, fully rounded modal (no half-cut bottom sheet), above the detail card */
+@media (min-width:700px) { .scrim { align-items:center; z-index:70; } .scrim .sheet { border-radius:22px; width:min(520px,92vw); max-height:80dvh; } }
+/* iPad detail card: full height of the screen, top to bottom */
+@media (min-width:700px) { #dview.on { align-items:stretch; padding:0; } #dcard { max-height:none; height:100dvh; height:var(--vh, 100dvh); border-radius:0; } }
+/* iPad: Search is one centred column (field and results same width) */
+@media (min-width:700px) { .page:has(.searchbox) > .sbig, .page:has(.searchbox) > .searchbox, .page:has(.searchbox) > #res { width:min(720px, calc(100% - 48px)); max-width:none; margin-left:auto; margin-right:auto; box-sizing:border-box; padding-left:0; padding-right:0; } .page:has(.searchbox) > .searchbox { margin-bottom:18px; } }
