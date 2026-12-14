@@ -278,7 +278,7 @@ export async function homeView(el: HTMLElement) {
       const arm = () => { clearInterval(heroTimer); heroTimer = window.setInterval(() => go(i + 1), 7000); };
       arm();
       // desktop (mouse): arrows on both sides of the hero
-      hero.insertAdjacentHTML('beforeend', '<button class="harrow l" aria-label="Previous"><svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6 5 24l12 18" stroke="rgba(0,0,0,.45)" stroke-width="3.6"/><path d="M17 6 5 24l12 18"/></svg></button><button class="harrow r" aria-label="Next"><svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l12 18L7 42" stroke="rgba(0,0,0,.45)" stroke-width="3.6"/><path d="M7 6l12 18L7 42"/></svg></button>');
+      hero.insertAdjacentHTML('beforeend', '<button class="harrow l" aria-label="Previous"><svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6 5 24l12 18"/></svg></button><button class="harrow r" aria-label="Next"><svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l12 18L7 42"/></svg></button>');
       hero.querySelector<HTMLElement>('.harrow.l')!.onclick = () => { void go(i - 1); arm(); };
       hero.querySelector<HTMLElement>('.harrow.r')!.onclick = () => { void go(i + 1); arm(); };
       // swipe left/right between titles (vertical scroll stays native)
