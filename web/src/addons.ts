@@ -5,7 +5,7 @@ export interface CatalogDef { type: string; id: string; name?: string; searchabl
 export interface Addon { id: string; name: string; base: string; catalogs: CatalogDef[]; provides: string[]; builtin?: boolean; disabled?: boolean | null; about?: string; logo?: string }
 export interface Meta { id: string; type: string; name: string; poster?: string; background?: string; logo?: string; description?: string; releaseInfo?: string; imdbRating?: string; runtime?: string; year?: string; genres?: string[]; cast?: string[]; videos?: Video[]; fromCinesense?: boolean }
 export interface Video { id: string; season?: number; episode?: number; title?: string; released?: string; thumbnail?: string; overview?: string }
-export interface Stream { addon: string; name: string; detail: string; url?: string; infoHash?: string; filename?: string; playable: boolean }
+export interface Stream { addon: string; name: string; detail: string; url?: string; infoHash?: string; filename?: string; playable: boolean; lines?: string[]; urlName?: string }
 
 export const OPENSUBTITLES: Addon = { id: 'org.stremio.opensubtitlesv3', name: 'OpenSubtitles', base: 'https://opensubtitles-v3.strem.io', catalogs: [], provides: ['subtitles'], builtin: true };
 export const CINEMETA_ADDON: Addon = {
@@ -87,46 +87,43 @@ export async function meta(addons: Addon[], type: string, id: string): Promise<M
 const SUBEXT = /\.(srt|ass|ssa|vtt|sub)(\?|#|$)/i;
 export const fileOf = (u: string, fallback = 'subtitle.srt') => { try { return decodeURIComponent(new URL(u).pathname.split('/').pop() || '') || fallback; } catch { return fallback; } };
 const fkey = (f: string) => f.replace(/\.[a-z0-9]{2,4}$/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-/** Loose subtitle files delivered by stream addons, those named like the chosen stream first (same idea as the iOS app). */
-const FILEX = /[^\s/\\:|]+\.(?:mkv|mp4|m4v|avi|mov|ts|srt|ass|ssa|vtt|sub)(?![a-z0-9])/gi;
-/** Every file name a stream entry mentions (its own filename, the URL's, and names written into the description - addons put "File: Name.mkv" there). */
-const filesOf = (x: { filename?: string; url?: string; detail?: string; name?: string }) => [x.filename, x.url ? fileOf(x.url, '') : '', ...((x.detail ?? '') + ' ' + (x.name ?? '')).match(FILEX) ?? []].filter(Boolean) as string[];
-/** An entry that is a subtitle file rather than a video (the stream list hides these; they become the loose-subtitle choices). */
-export const isSubEntry = (x: { filename?: string; url?: string; detail?: string; name?: string }) =>
-  SUBEXT.test(x.url ?? '') || SUBEXT.test(x.filename ?? '') || /subtitle|\[\W*sub\W*\]/i.test(x.name ?? '') || /(^|\s)file:\s*\S+\.(srt|ass|ssa|vtt)\b/i.test(x.detail ?? '');
-const relTokens = (f: string) => {
-  const n = f.toLowerCase();
-  const group = n.replace(/\.[a-z0-9]{2,4}$/, '').match(/-([a-z0-9]+)$/)?.[1] ?? '';
-  return {
-    key: fkey(f), group,
-    res: n.match(/2160p|4k|1080p|720p|480p/)?.[0].replace('4k', '2160p') ?? '',
-    src: /remux/.test(n) ? 'remux' : /blu-?ray|bdrip|brrip/.test(n) ? 'bluray' : /web/.test(n) ? 'web' : /hdtv/.test(n) ? 'hdtv' : '',
-    codec: /x265|h\.?265|hevc/.test(n) ? 'hevc' : /x264|h\.?264|avc/.test(n) ? 'avc' : '',
-    ep: n.match(/s(\d{1,2})\s?[ex](\d{1,3})/)?.slice(1).map(Number).join('x') ?? '',
-  };
+// ---- Port of the iOS app's logic (AddonClient.swift: isSubtitleStream / streamFile / subFile / fileKey), kept identical on purpose ----
+const VIDEXT = ['mkv', 'mp4', 'm4v', 'avi', 'mov', 'ts', 'webm', 'm3u8'], SUBXT = ['srt', 'ass', 'ssa', 'vtt', 'sub'];
+const extOf = (s: string) => (s.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? '');
+const urlNameOf = (u?: string) => { try { return decodeURIComponent(new URL(u ?? '').pathname.split('/').pop() ?? ''); } catch { return ''; } };
+type Raw = { name?: string; title?: string; description?: string; filename?: string; url?: string };
+const linesOf = (s: Raw) => [s.name, s.title, s.description].filter(Boolean).flatMap((x) => String(x).split('\n')).map((x) => x.trim());
+const isSubtitleStream = (s: Raw) => {
+  if (SUBXT.includes(extOf(urlNameOf(s.url))) || SUBXT.includes(extOf(s.filename ?? ''))) return true;
+  const t = [s.name, s.title, s.description].filter(Boolean).join(' ').toLowerCase();
+  return t.includes('[subtitle') || t.includes('[sub]');
 };
-/** Loose subtitle files delivered by stream addons, closest to the chosen stream first: identical base name, then the same release (group, source, resolution, codec; same episode for series). */
+const streamFile = (s: Raw) => {
+  if (s.filename) return s.filename;
+  const l = linesOf(s).find((x) => VIDEXT.includes(extOf(x.replace('...', ''))));
+  if (l) return l;
+  const u = urlNameOf(s.url); return VIDEXT.includes(extOf(u)) ? u : '';
+};
+const subFile = (s: Raw) => {
+  if (s.filename) return s.filename;
+  const l = linesOf(s).find((x) => SUBXT.includes(extOf(x))); if (l) return l;
+  const u = urlNameOf(s.url); if (SUBXT.includes(extOf(u))) return u;
+  return linesOf(s).map((x) => x.replace(/\[subtitle\]/gi, '').trim()).find((x) => x) ?? u;
+};
+const fileKey = (f: string) => {
+  let n = f.replace(/\[subtitle\]/gi, '').replace('...', '').replace(/^[^\p{L}\p{N}]*file\s*:\s*/iu, ''); // ("File: " label written into descriptions)
+  const e = extOf(n); if (VIDEXT.includes(e) || SUBXT.includes(e)) n = n.replace(/\.[^.]+$/, '');
+  return n.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+};
+/** Loose subtitle files delivered by the SAME addon as the chosen stream, those matching the stream's file first (match = 1). */
 export function looseSubs(all: Stream[], stream?: Stream): Sub[] {
-  const want = stream ? filesOf(stream).filter((f) => !SUBEXT.test(f)).map(relTokens) : [];
-  const subs = all.filter((x) => x.url && isSubEntry(x)).map((x) => {
-    const f = filesOf(x).find((y) => SUBEXT.test(y)) ?? fileOf(x.url!);
-    return { url: x.url!, lang: 'und', addon: x.addon, name: f };
+  const vkey = stream ? fileKey(streamFile({ filename: stream.filename, url: stream.url, name: stream.lines?.join('\n') })) : '';
+  const subs = all.filter((x) => x.url && isSubtitleStream({ name: x.lines?.join('\n') ?? x.name, filename: x.filename, url: x.url }) && (!stream || x.addon === stream.addon)).map((x) => {
+    const f = subFile({ name: x.lines?.join('\n') ?? x.name, filename: x.filename, url: x.url });
+    const k = fileKey(f);
+    return { url: x.url!, lang: 'und', addon: x.addon, name: f, match: vkey && k && (k === vkey || k.startsWith(vkey) || vkey.startsWith(k)) ? 1 : 0 };
   });
-  const score = (f: string) => {
-    const t = relTokens(f); let best = 0;
-    for (const w of want) {
-      if (w.key.length > 3 && (t.key === w.key || t.key.startsWith(w.key) || w.key.startsWith(t.key))) return 100;
-      let sc = 0;
-      if (w.ep && t.ep) sc += w.ep === t.ep ? 3 : -10;
-      if (w.group && w.group === t.group) sc += 4;
-      if (w.src && w.src === t.src) sc += 2;
-      if (w.res && w.res === t.res) sc += 2;
-      if (w.codec && w.codec === t.codec) sc += 1;
-      best = Math.max(best, sc);
-    }
-    return best;
-  };
-  return subs.map((x) => ({ ...x, match: score(x.name) })).sort((a, b) => b.match - a.match);
+  return subs.sort((a, b) => b.match - a.match);
 }
 
 export async function streams(addons: Addon[], type: string, id: string): Promise<Stream[]> {
@@ -136,7 +133,8 @@ export async function streams(addons: Addon[], type: string, id: string): Promis
     return ((d?.streams ?? []) as any[]).filter((s) => s && (s.url || s.infoHash)).map((s): Stream => ({
       addon: a.name, name: String(s.name ?? a.name).replace(/\n/g, ' '), detail: String(s.title ?? s.description ?? ''),
       url: s.url, infoHash: s.infoHash, filename: s.behaviorHints?.filename,
-      playable: typeof s.url === 'string' && /^https?:/i.test(s.url) && !isSubEntry({ url: s.url, filename: s.behaviorHints?.filename, name: String(s.name ?? ''), detail: String(s.title ?? s.description ?? '') }),
+      lines: [s.name, s.title, s.description].filter(Boolean).flatMap((x: string) => String(x).split('\n')).map((x: string) => x.trim()),
+      playable: typeof s.url === 'string' && /^https?:/i.test(s.url) && !isSubtitleStream({ name: s.name, title: s.title, description: s.description, filename: s.behaviorHints?.filename, url: s.url }),
     }));
   }));
   return res.flat();
