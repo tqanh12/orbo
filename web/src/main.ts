@@ -86,7 +86,7 @@ async function render() {
   curKey = key;
   if (back) {
     kept.delete(key); view.innerHTML = ''; view.appendChild(back.f);
-    const bar0 = $('#bar')!; bar0.style.transform = ''; bar0.classList.remove('pillsHidden'); bar0.classList.toggle('solid', back.y > 60); bar0.style.setProperty('--bo', String(Math.min(1, Math.max(0, back.y / 120))));
+    const bar0 = $('#bar')!; bar0.style.transform = ''; bar0.classList.remove('pillsHidden'); bar0.classList.toggle('solid', back.y > 60); setBo(back.y);
     $('#bar')!.classList.remove('hidden'); $('#tabs')!.classList.remove('hidden');
     document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
     const pills0 = $('#pills')!;
@@ -96,7 +96,7 @@ async function render() {
     return;
   }
   window.scrollTo(0, 0); lastY = 0; curY = 0;
-  const bar = $('#bar')!; bar.style.transform = ''; bar.style.setProperty('--bo', '0'); bar.classList.remove('solid', 'pillsHidden');
+  const bar = $('#bar')!; bar.style.transform = ''; setBo(0); bar.classList.remove('solid', 'pillsHidden');
   const detail = r.name === 'title';
   bar.classList.toggle('hidden', detail); $('#tabs')!.classList.toggle('hidden', detail);
   document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
