@@ -279,9 +279,9 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   document.addEventListener('click', (e) => {
     const sel = (e.target as HTMLElement).closest?.('select') as HTMLSelectElement | null; if (!sel) return;
     e.preventDefault(); e.stopPropagation(); sel.blur();
-    const opts = [...sel.options];
-    const s = sheet(`<div class="pickl">${opts.map((o, i) => `<button class="item" data-i="${i}"><span>${esc(o.text)}</span>${i === sel.selectedIndex ? '<span class="v">✓</span>' : ''}</button>`).join('')}</div>`);
-    s.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => b.onclick = () => { sel.selectedIndex = +b.dataset.i!; sel.dispatchEvent(new Event('change', { bubbles: true })); (s as any).close(); });
+    const opts = [...sel.options].filter((o) => o.value !== '' || o.text !== '');
+    const s = sheet(`<div class="pickl">${opts.map((o, i) => `<button class="item" data-i="${i}"><span>${esc(o.text)}</span>${o.index === sel.selectedIndex ? '<span class="v">✓</span>' : ''}</button>`).join('')}</div>`);
+    s.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => b.onclick = () => { sel.selectedIndex = opts[+b.dataset.i!].index; sel.dispatchEvent(new Event('change', { bubbles: true })); (s as any).close(); });
   }, true);
 }
 
