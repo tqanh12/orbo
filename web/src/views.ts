@@ -2,6 +2,7 @@ declare const __BUILD__: string;
 const BUILD_ID = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
 import { $, esc, getJSON, toast, haptic, clearCache, clearRowCache, idbGet, idbSet, cached } from './util';
 import { t, lang, LANGS } from './i18n';
+import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
 import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
 import * as A from './addons';
@@ -451,11 +452,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <p class="note">${esc(t('catalogsHeader'))}</p><div class="list" id="rowlist">${syncRows(p).map((r, i, all) => { const c = catalogRows().find((x) => x.key === r.key); const lbl = r.key === 'continue' ? t('history') : r.key === 'topMovies' ? t('top10MoviesToday') : r.key === 'topSeries' ? t('top10SeriesToday') : r.key.startsWith('cat:') ? (c ? catTitle(c.a, c.c) + ' · ' + c.a.name : r.key) : r.key.startsWith('prov:') || r.key.startsWith('netflix') ? '' : r.key; return lbl ? `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(lbl)}</span><span class="acts">${r.key.startsWith('cat:') ? `<button data-hero="${esc(r.key)}" class="v" style="color:${(p.heroKeys ?? []).includes(r.key) ? '#ffd60a' : '#888'}">${(p.heroKeys ?? []).includes(r.key) ? '★' : '☆'}</button>` : ''}<button data-ron="${i}">${sw(r.on)}</button></span></div>` : ''; }).join('')}</div>
       <p class="note">${esc(t('heroNote'))}</p>
       </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list" id="qlist">${searchCats(p).map((x, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(x.a.name)}<small>${esc(x.c.type)} · ${esc(x.c.name ?? x.c.id)}</small></span><span class="acts"><button data-qon="${i}">${sw(x.on)}</button></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
-      </div><div data-g="tracking" ${show('tracking')}><p class="note">${esc(t('trackingNote'))}</p><div class="list">
-      <div class="item"><span>Cinesense</span><span class="v">${esc(p.cinesenseToken ? t('linked') : t('notConnected'))}</span></div>
-      ${['trakt', 'simkl'].map((x) => `<div class="item"><span>${x === 'trakt' ? 'Trakt' : 'Simkl'}</span><span class="v">${esc((p.linkedServices ?? []).includes(x) ? t('connected') : t('notConnected'))}</span></div>`).join('')}</div>
-      <p class="note">${esc(tr('Liên kết Trakt/Simkl thực hiện trong app iOS; web chỉ hiển thị trạng thái.', 'Linking Trakt/Simkl is done in the iOS app; the web only shows the status.'))}</p>
-      </div><div data-g="notifications" ${show('notifications')}><div class="empty" style="padding:30px 16px">${esc(tr('Thông báo đẩy chưa có trên bản web.', 'Push notifications are not available on the web version.'))}</div>
+      </div><div data-g="tracking" ${show('tracking')}>${trackingHtml()}</div><div data-g="notifications" ${show('notifications')}><div class="empty" style="padding:30px 16px">${esc(tr('Thông báo đẩy chưa có trên bản web.', 'Push notifications are not available on the web version.'))}</div>
       </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo web</span><span class="v">${esc(String((import.meta as any).env?.MODE ?? ''))}</span></div></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
@@ -497,6 +494,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     };
     $('#kid', el)!.onclick = () => { edit((x) => { x.kid = !x.kid; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: x.kid ? x.kidMaxAge : null }) }).catch(() => {}); }); clearCache(); draw(); };
     el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); void clearRowCache(); draw(); }));
+    if (sub === 'tracking') void bindTracking(el, draw);
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { await changeLanguage((e.target as HTMLSelectElement).value); clearCache(); toast(t('done')); draw(); };
     ($('#pl', el) as HTMLSelectElement).onchange = (e) => localStorage.setItem('orbo.player', (e.target as HTMLSelectElement).value);
     $('#sdl', el)!.onclick = () => { localStorage.setItem('orbo.subDl', localStorage.getItem('orbo.subDl') === '0' ? '1' : '0'); draw(); };
@@ -510,16 +508,18 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
 
 export function addonsView(el: HTMLElement) {
   const p = state.current!;
-  const cfg = (a: A.Addon) => a.base.startsWith(CINESENSE) ? (p.cinesenseToken ? `${CINESENSE}/${p.cinesenseToken}/configure?lang=${p.language}` : '') : `${a.base}/configure`;
+  const isCs = (a: A.Addon) => a.base.startsWith(CINESENSE);
+  const cfg = (a: A.Addon) => isCs(a) ? (p.cinesenseToken ? '#fav' : '') : `${a.base}/configure`;
   const gear = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
   const trash = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
   const draw = () => {
     el.innerHTML = `<div class="page"><div class="sgroup addadd"><input class="field" id="u" placeholder="${esc(t('addAddon'))}" autocapitalize="none" autocorrect="off" spellcheck="false"><button class="btn small" id="add">${esc(t('add'))}</button></div><p class="aerr" id="aerr"></p>
       <div class="sgroup" id="alist">${p.addons.map((a, i) => { const url = cfg(a); return `<div class="arow" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span>${a.logo ? `<img class="alogo" src="${esc(a.logo)}" alt="" data-l="${esc(a.name.slice(0, 1))}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'alogo aph',textContent:this.dataset.l}))">` : `<span class="alogo aph">${esc(a.name.slice(0, 1))}</span>`}
         <span class="atx"><b>${esc(a.name)}</b><span class="ad">${esc(a.about || (a.provides ?? []).join(', '))}</span>${a.about ? `<span class="ap">${esc((a.provides ?? []).join(' · '))}</span>` : ''}</span>
-        <span class="aact"><button data-t="${i}" aria-label="toggle">${sw(a.disabled !== true)}</button><span class="aic">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener" aria-label="configure">${gear}</a>` : ''}${a.builtin ? '' : `<button data-r="${i}" aria-label="delete" class="adel">${trash}</button>`}</span></span></div>`; }).join('')}</div>
+        <span class="aact"><button data-t="${i}" aria-label="toggle">${sw(a.disabled !== true)}</button><span class="aic">${url === '#fav' ? `<button data-fav="1" aria-label="configure">${gear}</button>` : url ? `<a href="${esc(url)}" target="_blank" rel="noopener" aria-label="configure">${gear}</a>` : ''}${a.builtin ? '' : `<button data-r="${i}" aria-label="delete" class="adel">${trash}</button>`}</span></span></div>`; }).join('')}</div>
       <p class="sfoot">${esc(t('addonOrderNote'))}</p></div>`;
     el.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => (b.onclick = () => { edit((x) => { const a = x.addons[+b.dataset.t!]; a.disabled = a.disabled === true ? null : true; }); draw(); }));
+    el.querySelectorAll<HTMLElement>('[data-fav]').forEach((b) => (b.onclick = () => void openFavorites()));
     el.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { edit((x) => x.addons.splice(+b.dataset.r!, 1)); draw(); }));
     makeSortable($('#alist', el)!, '.arow', (order) => { edit((x) => { x.addons = order.map((k) => x.addons[k]); }); draw(); });
     $('#add', el)!.onclick = async () => {

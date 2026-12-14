@@ -492,3 +492,4 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
   #dcard .back svg { display:none; }
   #dcard .back::after { content:'✕'; font-size:15px; color:#fff; }
 }
+.trk { background:#1c1c1e; border-radius:22px; margin:0 0 14px; padding:16px; } .trk b { font-size:19px; } .trk small { display:block; color:var(--dim); margin-top:2px; } .trk p { margin:10px 0; color:rgba(235,235,245,.7); font-size:14px; line-height:1.4; } .trkb { display:flex; gap:14px; align-items:center; } .trkb .btn { flex:1; }

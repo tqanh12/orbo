@@ -1,3 +1,4 @@
+import { scrobble } from './tracking';
 import * as sb from './supabase';
 import * as cine from './cinesense';
 import { Addon, OPENSUBTITLES, CINEMETA_ADDON, loadAddon, setCineLang } from './addons';
@@ -113,6 +114,7 @@ export function recordWatch(m: { id: string; type: string; name: string; poster?
     const ev: cine.HistEvent = { imdb: h.imdb, type: h.type, watchedAt: h.watchedAt, progress: 1, completed: true };
     const parts = videoID.split(':'); if (h.type === 'series' && parts.length >= 3) { ev.season = +parts[parts.length - 2]; ev.episode = +parts[parts.length - 1]; }
     if (p.cinesenseToken && p.appKey) void cine.postHistory(p.cinesenseToken, p.appKey, [ev]);
+    void scrobble(h.imdb, h.type, ev.season, ev.episode, h.watchedAt);
   }
   persist(p);
 }
@@ -130,6 +132,7 @@ export function rate(m: { id: string; type: string; name?: string; poster?: stri
       if (r === 3) ev.favorite = true; else if (r === 0) ev.favorite = false;
       void cine.postHistory(p.cinesenseToken, p.appKey, [ev]);
     }
+    if (watched) void scrobble(m.id.split(':')[0], m.type);
   });
 }
 
