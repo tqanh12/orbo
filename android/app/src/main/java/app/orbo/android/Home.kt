@@ -17,6 +17,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -122,7 +124,7 @@ fun HomeScreen() {
     // scroll tracking: y, header pills (hide on scroll down, show on scroll up)
     var last by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(list) {
-        snapshotFlow { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 100000f }.collect { y ->
+        snapshotFlow { if (list.firstVisibleItemIndex <= 1) list.firstVisibleItemScrollOffset.toFloat() + (if (list.firstVisibleItemIndex == 1) 0f else 0f) else 100000f }.collect { y ->
             ps.y = y
             if (y <= 10) ps.showPills = true else { val d = y - last; if (d > 6) ps.showPills = false else if (d < -6) ps.showPills = true }
             last = y
@@ -194,7 +196,7 @@ private fun HomeTopBar(ps: PullState, filter: String?, onFilter: (String) -> Uni
     val a = (ps.y / 120f).coerceIn(0f, 1f)
     val updateBuild = App.prefs.getInt("updateBuild", 0)
     val wide = LocalConfiguration.current.screenWidthDp > 700
-    Column(Modifier.fillMaxWidth().drawBehind { drawRect(Color(0xFF14172B).copy(alpha = 0.92f * a)) }.statusBarsPadding().padding(top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().drawBehind { drawRect(Color(0xFF22242E).copy(alpha = 0.62f * a)); drawRect(Theme.bg.copy(alpha = 0.35f * a)) }.statusBarsPadding().padding(top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("ORBO", color = Theme.text, fontSize = if (wide) 32.sp else 22.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = if (wide) 6.sp else 4.sp, modifier = Modifier.weight(1f))
             Icon(Icons.Outlined.FileDownload, null, tint = Color.White, modifier = Modifier.size(24.dp).tap { Haptic.tap(); onDownloads() })
@@ -241,8 +243,10 @@ fun RowTitle(s: String) = Text(s, color = Theme.text, fontSize = 17.sp, fontWeig
 
 @Composable
 fun CatalogRow(addon: Addon, cat: CatalogDef) {
-    var items by remember(addon.id, cat.id, App.lang) { mutableStateOf<List<Meta>>(emptyList()) }
-    var loaded by remember(addon.id, cat.id, App.lang) { mutableStateOf(false) }
+    val memoKey = "${App.currentID}|${addon.id}|${cat.type}|${cat.id}|${App.lang}"
+    var items by remember(memoKey) { mutableStateOf<List<Meta>>(RowMemo.get(memoKey) ?: if (App.current?.kid == true) emptyList() else App.unhidden(AddonClient.cachedCatalog(addon, cat))) }
+    var loaded by remember(memoKey) { mutableStateOf(items.isNotEmpty()) }
+    LaunchedEffect(items) { if (items.isNotEmpty()) RowMemo.put(memoKey, items) }
     var rawCount by remember { mutableIntStateOf(0) }; var pages by remember { mutableIntStateOf(1) }; var exhausted by remember { mutableStateOf(false) }
     val p = App.current ?: return
     var loadingMore by remember { mutableStateOf(false) }
@@ -283,10 +287,14 @@ fun CatalogRow(addon: Addon, cat: CatalogDef) {
     }
 }
 
+object RowMemo { private val m = java.util.concurrent.ConcurrentHashMap<String, List<Meta>>(); fun get(k: String) = m[k]; fun put(k: String, v: List<Meta>) { m[k] = v } }
+
 // ---------------- Top 10
 @Composable
 fun Top10Row(title: String, id: String, load: suspend () -> List<Meta>) {
-    var items by remember(id, App.lang) { mutableStateOf<List<Meta>>(emptyList()) }; var loaded by remember(id, App.lang) { mutableStateOf(false) }
+    val memoKey = "top|${App.currentID}|$id|${App.lang}"
+    var items by remember(memoKey) { mutableStateOf<List<Meta>>(RowMemo.get(memoKey) ?: if (App.current?.kid == true) emptyList() else Snap.load("top-${App.currentID}-${App.lang}-$title")) }; var loaded by remember(memoKey) { mutableStateOf(items.isNotEmpty()) }
+    LaunchedEffect(items) { if (items.isNotEmpty()) RowMemo.put(memoKey, items) }
     val p = App.current ?: return
     val w = (100 * App.posterScale).dp
     LaunchedEffect(id, p.onlyReleased, App.reloadTick, App.lang, p.id) {
@@ -306,8 +314,7 @@ fun Top10Row(title: String, id: String, load: suspend () -> List<Meta>) {
             itemsIndexed(items, key = { _, m -> m.id }) { i, m ->
                 val size = w.value * 1.45f
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.height(w * 1.5f).layout { me, c -> val pl = me.measure(c.copy(maxWidth = androidx.compose.ui.unit.Constraints.Infinity)); val ov = (w.toPx() * (if (i >= 9) 0.52f else 0.27f)).toInt(); layout(maxOf(0, pl.width - ov), pl.height) { pl.place(0, 0) } }
-                        .offset(y = if (showTitles) 0.dp else (size * 0.17f).dp), contentAlignment = Alignment.BottomStart) { OutlinedNumber(i + 1, size) }
+                    RankNumber(i + 1, size, w * 1.5f, w * (if (i >= 9) 0.52f else 0.27f))
                     PosterCard(m, w) { Nav.open(it) }
                 }
             }
@@ -315,13 +322,19 @@ fun Top10Row(title: String, id: String, load: suspend () -> List<Meta>) {
     }
 }
 
+/** Rank numeral: glyph baseline sits exactly on the poster's bottom edge (font metrics never shift it), tucked `overlap` under the poster. */
 @Composable
-fun OutlinedNumber(n: Int, size: Float) {
+fun RankNumber(n: Int, size: Float, height: androidx.compose.ui.unit.Dp, overlap: androidx.compose.ui.unit.Dp) {
+    val tm = androidx.compose.ui.text.rememberTextMeasurer()
+    val dens = LocalDensity.current
     val ls = if (n >= 10) (-size * 0.09f).sp else 0.sp
     val base = TextStyle(fontFamily = RankFont, fontSize = size.sp, fontWeight = FontWeight.Bold, letterSpacing = ls)
-    Box {
-        Text("$n", style = base.copy(color = Color.White, drawStyle = Stroke(width = with(LocalDensity.current) { 4.dp.toPx() }, join = StrokeJoin.Round)), softWrap = false, maxLines = 1)
-        Text("$n", style = base.copy(color = Theme.bg), softWrap = false, maxLines = 1)
+    val lay = remember(n, size) { tm.measure(androidx.compose.ui.text.AnnotatedString("$n"), base) }
+    val wDp = with(dens) { (lay.size.width - overlap.toPx()).coerceAtLeast(0f).toDp() }
+    androidx.compose.foundation.Canvas(Modifier.size(wDp, height).layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }) {
+        val y = this.size.height - lay.firstBaseline
+        drawText(lay, color = Color.White, topLeft = Offset(0f, y), drawStyle = Stroke(width = 4.dp.toPx(), join = StrokeJoin.Round))
+        drawText(lay, color = Theme.bg, topLeft = Offset(0f, y))
     }
 }
 

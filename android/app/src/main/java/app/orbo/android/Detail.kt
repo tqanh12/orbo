@@ -1,6 +1,7 @@
 package app.orbo.android
 
 import androidx.compose.foundation.*
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -51,6 +52,7 @@ fun startPlay(req: PlayRequest) {
 
 private fun fmtTime(sec: Double): String { val s = sec.toInt(); return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -138,69 +140,79 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         if (meta.isSeries) { val v = eps.firstOrNull { it.id == hist.videoID }; if (v != null) tr("Tiếp tục S${v.season} E${v.episode} · ${fmtTime(hist.position)}", "Resume S${v.season} E${v.episode} · ${fmtTime(hist.position)}") else tr("Tiếp tục từ ${fmtTime(hist.position)}", "Resume from ${fmtTime(hist.position)}") } else tr("Tiếp tục từ ${fmtTime(hist.position)}", "Resume from ${fmtTime(hist.position)}")
     } else t("play")
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Theme.bg)) {
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                Box(Modifier.fillMaxWidth().height(if (wide) 420.dp else 460.dp)) {
-                    FocusImage(meta.bgURL ?: meta.poster, Modifier.fillMaxSize(), targetY = 0.35f)
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent, Color.Black.copy(alpha = 0.55f), Color.Black))))
-                    Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp).padding(bottom = 6.dp)) {
-                        LogoView(meta, maxWidth = 280.dp, maxHeight = 96.dp)
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            meta.imdbRating?.let { IMDbBadge(it) }
-                            meta.yearText?.let { Text(it, color = Theme.text.copy(alpha = 0.8f), fontSize = 13.sp) }
-                            meta.runtime?.let { Text(it, color = Theme.text.copy(alpha = 0.8f), fontSize = 13.sp) }
-                        }
-                        val gs = (meta.genres ?: info?.genres ?: emptyList()).take(3)
-                        if (gs.isNotEmpty()) Text(gs.joinToString(" • "), color = Theme.text.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                    }
+                Box(Modifier.fillMaxWidth().height(360.dp).background(Theme.deep).clipToBounds()) {
+                    OImage((meta.background ?: meta.poster)?.hiRes(), Modifier.fillMaxSize(), 1500)
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to Theme.bg)))
+                    Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp).padding(bottom = 8.dp)) { LogoView(meta, maxWidth = 240.dp, maxHeight = 80.dp) }
                 }
             }
             item {
-                Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.weight(1f)) {
-                            Capsule(if (resolving) t("findingSources") else playLabel, Icons.Filled.PlayArrow, true, Modifier.fillMaxWidth(), onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
-                        }
-                        Box(Modifier.size(46.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).tap { startPick(playVideo, playTitle, false, true) }, Alignment.Center) { Icon(Icons.Filled.Download, null, tint = Color.White) }
+                Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        meta.yearText?.let { Text(it, color = Theme.text.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
+                        meta.runtime?.let { Text(it, color = Theme.text.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
+                        meta.imdbRating?.let { IMDbBadge(it) }
                     }
-                    val desc = (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
-                    if (desc.isNotEmpty()) Text(desc, color = Theme.text.copy(alpha = 0.88f), fontSize = 15.sp, maxLines = if (descOpen) 100 else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.tap { descOpen = !descOpen })
-                    val cast = (info?.cast?.map { it.name } ?: meta.cast ?: emptyList()).take(5)
+                    val gs = (if (meta.fromCinesense) meta.genres else null) ?: info?.genres?.ifEmpty { null } ?: meta.genres ?: emptyList()
+                    if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Theme.light, fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Capsule(if (resolving) t("findingSources") else playLabel, Icons.Filled.PlayArrow, true, Modifier.weight(1f), onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
+                        if (!meta.isSeries) Capsule(t("download"), Icons.Filled.Download, false, Modifier.weight(1f)) { startPick(meta.id, meta.name, false, true) }
+                    }
+                    val desc = if (meta.fromCinesense && !meta.description.isNullOrEmpty()) meta.description!! else (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
+                    if (desc.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(desc, color = Theme.text.copy(alpha = 0.9f), fontSize = 15.sp, maxLines = if (descOpen) 100 else 3, overflow = TextOverflow.Ellipsis)
+                        if (desc.length > 150) Text(if (descOpen) t("showLess") else t("showMore"), color = Theme.light, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.tap { descOpen = !descOpen })
+                    }
+                    val cast = (meta.cast ?: info?.cast?.map { it.name } ?: emptyList()).take(6)
                     if (cast.isNotEmpty()) Text(t("cast") + ": " + cast.joinToString(", "), color = Theme.text.copy(alpha = 0.6f), fontSize = 13.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                         val inList = App.inWatchlist(meta)
                         ActionIcon(if (inList) Icons.Filled.Check else Icons.Filled.Add, t("myList")) { App.toggleWatchlist(meta) }
                         val r = App.rating(meta)
                         Box {
-                            ActionIcon(when (r) { 1 -> Icons.Filled.ThumbDown; 3 -> Icons.Filled.Favorite; 2 -> Icons.Filled.ThumbUp; else -> Icons.Outlined.ThumbUp }, t("rate")) { rate = true }
+                            ActionIcon(when (r) { 1 -> Icons.Filled.ThumbDown; 3 -> Icons.Filled.Favorite; 2 -> Icons.Filled.ThumbUp; else -> Icons.Outlined.ThumbUp }, t("rate"), if (r == 3) Color(0xFFFF2D93) else Color.White) { rate = true }
                             if (rate) HoldMenu(listOf(MenuItem(t("dislike")) { App.rate(meta, 1) }, MenuItem(t("like")) { App.rate(meta, 2) }, MenuItem(t("love")) { App.rate(meta, 3) }), { rate = false })
                         }
-                        ActionIcon(if (App.isWatched(meta)) Icons.Filled.Visibility else Icons.Outlined.VisibilityOff, t("markWatched")) { App.markWatched(meta); App.showToast(t("markWatched")) }
                     }
                     val tabs = buildList { if (meta.isSeries) add(t("episodes")); add(t("detailsTab")); if (info?.trailers?.isNotEmpty() == true) add(t("trailers")); if (similar.isNotEmpty()) add(t("moreLikeThis")) }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(tabs.size) { i -> Pill(tabs[i], tab == i) { tab = i } } }
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                        tabs.forEachIndexed { i, x -> Column(Modifier.tap { Haptic.select(); tab = i }) {
+                            Text(x, color = if (tab == i) Color.White else Color.White.copy(alpha = 0.55f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Box(Modifier.padding(top = 6.dp).height(3.dp).fillMaxWidth().clip(RoundedCornerShape(1.5.dp)).background(if (tab == i) Color.White else Color.Transparent)) } }
+                    }
                     val cur = tabs.getOrNull(tab) ?: tabs.first()
                     when (cur) {
                         t("episodes") -> {
-                            if (seasons.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(seasons) { s -> Pill(if (s == 0) t("specials") else t("season") + " " + s, season == s) { season = s } } }
-                            eps.filter { it.season == season }.sortedBy { it.episode }.forEach { v ->
+                            var seasonMenu by remember { mutableStateOf(false) }
+                            Box { Row(Modifier.glass(CircleShape, 0.6f).tap { seasonMenu = true }.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (season == 0) t("specials") else t("season") + " " + season, color = Color.White, fontSize = 17.sp); Icon(Icons.Filled.UnfoldMore, null, tint = Color.White, modifier = Modifier.padding(start = 6.dp).size(18.dp)) }
+                                if (seasonMenu) HoldMenu(seasons.map { sn -> MenuItem(if (sn == 0) t("specials") else t("season") + " " + sn) { season = sn } }, { seasonMenu = false }) }
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { eps.filter { it.season == season }.sortedBy { it.episode }.forEach { v ->
                                 val h = p?.history?.firstOrNull { it.videoID == v.id }
-                                Row(Modifier.fillMaxWidth().tapOrHold({ startPick(v.id, "${meta.name} · S${v.season}E${v.episode}", true, false) }) { startPick(v.id, "${meta.name} · S${v.season}E${v.episode}", false, false) }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.width(140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Theme.surface)) {
-                                        OImage(v.thumbnail ?: info?.episodeStills?.get(v.season)?.get(v.episode)?.still, Modifier.fillMaxSize(), 400)
-                                        Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(26.dp))
-                                        if (h?.completed == true) Icon(Icons.Filled.CheckCircle, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp))
-                                        if (h != null && !h.completed) ProgressBar(h.progress, Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+                                val ex = info?.episodeStills?.get(v.season)?.get(v.episode)
+                                val txt = ex?.overview?.ifBlank { null } ?: v.overview ?: ""
+                                val ept = "${meta.name} S${v.season}E${v.episode}"
+                                Column(Modifier.fillMaxWidth().tapOrHold({ startPick(v.id, ept, true, false) }) { startPick(v.id, ept, false, false) }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(134.dp, 76.dp).clip(RoundedCornerShape(8.dp)).background(Theme.surface)) {
+                                            OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
+                                            Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
+                                            if (h != null && !h.completed && h.progress > 0.01) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.55f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(h.progress.toFloat()).background(Theme.accent)) }
+                                            if (h?.completed == true) Icon(Icons.Filled.CheckCircle, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(Theme.accent, CircleShape))
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            ex?.runtime?.let { Text("$it ${t("min")}", color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp) }
+                                        }
+                                        Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { startPick(v.id, ept, false, true) })
                                     }
-                                    Column(Modifier.weight(1f)) {
-                                        Text("${v.episode}. ${v.title.ifBlank { tr("Tập", "Episode") + " " + v.episode }}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        (v.overview ?: info?.episodeStills?.get(v.season)?.get(v.episode)?.overview)?.let { Text(it, color = Theme.text.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
-                                    }
-                                    Icon(Icons.Filled.Download, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(22.dp).tap { startPick(v.id, "${meta.name} · S${v.season}E${v.episode}", false, true) })
+                                    if (txt.isNotEmpty()) Text(txt, color = Theme.text.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                                 }
-                            }
+                            } }
                         }
                         t("detailsTab") -> {
                             info?.tagline?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Theme.text.copy(alpha = 0.7f), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
@@ -256,9 +268,9 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
 }
 
 @Composable
-private fun ActionIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun ActionIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
     Column(Modifier.tap { Haptic.tap(); onClick() }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp)); Text(label, color = Theme.text.copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+        Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp)); Text(label, color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
