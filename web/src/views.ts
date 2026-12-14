@@ -420,7 +420,7 @@ export function profileView(el: HTMLElement, params: string[] = []) {
     <div class="sgroup">${row(IC.clock, tr('Lịch sử xem', 'Watch history'), tr(`${(p.history ?? []).length} mục`, `${(p.history ?? []).length} items`), 'href="#/profile/history"')}
       ${row(IC.eyeoff, t('hiddenTitles'), `${(p.hidden ?? []).length}`, 'href="#/profile/hidden"')}</div>
     <div class="sgroup">${row(IC.out, t('signOut'), sb.email() || '', 'href="#/" id="out"', 'dangerrow')}</div>
-    <p class="empty" style="font-size:12px">${esc(t('installHint'))}</p><p class="empty" style="font-size:11px;opacity:.6;margin-top:0">Web build ${BUILD_ID}</p></div>`;
+    <p class="empty" style="font-size:12px;padding:18px 20px 6px">${esc(t('installHint'))}</p><p style="text-align:right;font-size:10px;opacity:.45;margin:0;padding:0 6px 4px">v${BUILD_ID}</p></div>`;
   $('#sw', el)!.onclick = (e) => { e.preventDefault(); sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
   $('#out', el)!.onclick = async (e) => { e.preventDefault(); await sb.signOut(); sessionStorage.clear(); location.hash = '#/'; location.reload(); };
 }
