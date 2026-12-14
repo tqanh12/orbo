@@ -238,7 +238,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
     });
   };
   const place = (t: number, show: boolean) => { el.style.opacity = show ? String(Math.min(1, pull / 40)) : '0'; el.style.transform = `translateY(${-54 + t * (74 + 54)}px)`; };
-  addEventListener('touchstart', (e) => { const top = (document.scrollingElement?.scrollTop ?? 0) <= 0 && !document.querySelector('.scrim') && !document.querySelector('#dview.on') && /^#\/(home|library)?(\/|$)/.test(location.hash || '#/home'); active = top && !busy; sy = e.touches[0].clientY; pull = 0; }, { passive: true });
+  addEventListener('touchstart', (e) => { const top = (document.scrollingElement?.scrollTop ?? 0) <= 0 && !document.querySelector('.scrim') && !document.querySelector('#dview.on') && !!document.querySelector('.shell') && !document.querySelector('.picker') && /^#\/(home|library)?(\/|$)/.test(location.hash || '#/home'); active = top && !busy; sy = e.touches[0].clientY; pull = 0; }, { passive: true });
   addEventListener('touchmove', (e) => {
     if (!active) return;
     const dy = e.touches[0].clientY - sy; if (dy <= 0) { pull = 0; place(0, false); return; }
