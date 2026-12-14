@@ -432,7 +432,10 @@ final class PlayerModel: ObservableObject {
         let fresh = extraSubs.map { var x = $0; x.stream = true; return x } + net
         // union with what is already listed (a narrower re-query by file name must not shrink the list), then drop duplicates
         var seen = Set<String>(), all: [SubItem] = []
-        for x in fresh + subs.filter({ !$0.url.hasPrefix("embedded:") }) {
+        // an addon that lists its loose files by name also repeats them as id-only entries whose "language" is a release label: keep the named ones
+        func weirdLang(_ x: SubItem) -> Bool { x.lang.count > 8 || x.lang.contains { !$0.isLetter && $0 != "-" && $0 != "_" } }
+        let namedAddons = Set((fresh + subs).filter { $0.stream }.map { $0.addon })
+        for x in (fresh + subs.filter({ !$0.url.hasPrefix("embedded:") })).filter({ !(weirdLang($0) && !$0.stream && namedAddons.contains($0.addon)) }) {
             let k1 = "u|" + x.url, k2 = x.id.count > 8 ? "i|" + x.id : k1
             // loose files the stream addon lists twice (again inside the stream, other URL): same file name = same subtitle
             let file = (x.url.split(separator: "?").first.map(String.init) ?? x.url).split(separator: "/").last.map { String($0).removingPercentEncoding ?? String($0) }?.lowercased() ?? ""
