@@ -15,3 +15,8 @@ Each row: iOS source -> Android file, and whether values were ported 1:1.
 | App icon | AppIcon.appiconset | mipmap-anydpi-v26 | iOS orb icon |
 
 Open (not yet ported): parents guide, MDBList extra ratings, Trakt/Simkl linking, notifications scan, Jellyfin/Emby, audio language preference, subtitle auto-sync, SDH strip, subtitle style page.
+
+## Trạng thái 2026-12-14 (tạm dừng, chờ lệnh Cane)
+Đã merge: #136-#146 (tab bar zIndex, Search OOM, detail/Home/Profile tweaks, density scaling, switch xanh). Nhánh có thêm: LogoTone ngưỡng spec.
+Còn lại: player (parental guide, safe margin ~8.6%, thanh seek mảnh thumb oval, nút cast, panel phụ đề 3 cột + toggle Bilingual cuộn được + lọc orderedSubs + mặc định Built-in), bilingual position đo từ đáy video (size 17, trắng/vàng nghiêng), Profile tab spacing, Search placeholder, blur thật, MDBList/Trakt/Simkl, notifications, Android TV.
+Build: gradle compileDebugKotlin với ANDROID_HOME=/home/user/asdk --max-workers=2; keystore cố định android/app/orbo-fixed.jks.
