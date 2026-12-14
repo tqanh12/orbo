@@ -6,7 +6,7 @@ import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { pendingTrakt } from './tracking';
 import { loginView, pickerView, preloadArt } from './auth-views';
-import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
+import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, setMenuAt, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
 
 const app = $('#app')!;
 
@@ -240,12 +240,12 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   let timer: number | undefined, fired = false, sx = 0, sy = 0;
   const card = (e: Event) => (e.target as HTMLElement).closest?.('.card-p[data-id]') as HTMLElement | null;
   const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
-  addEventListener('touchstart', (e) => { const c = card(e); if (!c) return; fired = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY; timer = window.setTimeout(() => { fired = true; try { navigator.vibrate?.(10); } catch { /* ignore */ } if (c.closest('.cw')) contMenu(c, refresh); else posterMenu(c, refresh); }, 500); }, { passive: true });
+  addEventListener('touchstart', (e) => { const c = card(e); if (!c) return; fired = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY; timer = window.setTimeout(() => { fired = true; setMenuAt(sx, sy); try { navigator.vibrate?.(10); } catch { /* ignore */ } if (c.closest('.cw')) contMenu(c, refresh); else posterMenu(c, refresh); }, 500); }, { passive: true });
   addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(timer); }, { passive: true });
   addEventListener('touchend', () => clearTimeout(timer), { passive: true });
   addEventListener('touchcancel', () => clearTimeout(timer), { passive: true });
   addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest?.('.cwact [data-more]'); if (!b) return; e.preventDefault(); contMenu(b.closest('.cw') as HTMLElement, refresh); });
-  addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) { if (c.closest('.cw')) contMenu(c, refresh); else posterMenu(c, refresh); } fired = false; });
+  addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) { setMenuAt((e as MouseEvent).clientX, (e as MouseEvent).clientY); if (c.closest('.cw')) contMenu(c, refresh); else posterMenu(c, refresh); } fired = false; });
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
 
