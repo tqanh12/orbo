@@ -7,6 +7,8 @@ final class AppState: ObservableObject {
     @Published var currentID: UUID?
     /// iPad: the title shown in the centred detail sheet (nil = closed).
     @Published var padDetail: Meta?
+    /// Where the tapped poster was (screen coordinates), so the iPad detail panel can fly out of it and shrink back into it.
+    var padDetailFrom: CGRect = .zero
     static let isPad = UIDevice.current.userInterfaceIdiom == .pad
     /// Poster scale as drawn: on iPad every size is one step larger (so M is the bigger size).
     var posterScale: Double { (current?.posterScale ?? 1.2) + (Self.isPad ? 0.2 : 0) }
@@ -455,6 +457,7 @@ final class AppState: ObservableObject {
         let sent = p.pending
         do {
             try await Cinesense.postHistory(token: t, appKey: k, events: sent)
+            await Trackers.scrobble(sent, profile: p)
             mutateCurrent { cur in cur.pending.removeAll { s in sent.contains { $0.imdb == s.imdb && $0.watchedAt == s.watchedAt } } }
         } catch {}
     }
