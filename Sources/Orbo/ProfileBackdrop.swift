@@ -194,8 +194,8 @@ struct MascotTile: View {
     let index: Int
     var size: CGFloat = 96
     var body: some View {
-        let n = index >= Mascot.photoBase ? index - Mascot.photoBase : index % Mascot.photoCount
-        Image("mascot\(min(n, Mascot.photoCount - 1))").resizable().scaledToFill()
+        let n = index == Mascot.adminAvatar ? Mascot.photoCount : (index >= Mascot.photoBase ? index - Mascot.photoBase : index % Mascot.photoCount)   // same mapping as MascotView
+        Image("mascot\(min(n, Mascot.photoCount))").resizable().scaledToFill()
             .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).stroke(Color.white.opacity(0.2), lineWidth: 1))
     }
