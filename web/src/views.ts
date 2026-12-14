@@ -25,6 +25,31 @@ function lazyRows(host: HTMLElement, jobs: { el: HTMLElement; run: () => Promise
 let filter: string | null = null;
 /** newest entry per title (a series watched over several episodes appears once) */
 const uniqHist = <T extends { imdb: string }>(h: T[]): T[] => { const seen = new Set<string>(); return h.filter((x) => !seen.has(x.imdb) && seen.add(x.imdb)); };
+/** TMDB trending (movies / series) resolved to IMDb ids; cached, so it can be warmed while the profile picker is showing. */
+async function top10Metas(kind: 'movie' | 'tv'): Promise<A.Meta[]> {
+      const d: any = await getJSON(`https://api.themoviedb.org/3/trending/${kind}/day?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY + '&'}language=${lang()}`, 3 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined);
+      const items = ((d?.results ?? []) as any[]).filter((x) => x.poster_path).slice(0, 10);
+      const ids = await Promise.all(items.map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY}`, 24 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined); return e?.imdb_id as string | undefined; }));
+      const metas = items.map((x, i) => ({ id: ids[i]!, type: kind === 'tv' ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path })).filter((m) => m.id);
+  return metas as A.Meta[];
+}
+/** Prefetch (cache fill) everything that does not depend on the chosen profile: TMDB Top 10, Cinemeta catalogs, first hero art. */
+export function warmHome() {
+  if (TMDB_KEY) { void top10Metas('movie'); void top10Metas('tv'); }
+  const cats = A.CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 3);
+  cats.forEach((c, i) => void A.catalog(A.CINEMETA_ADDON, c).then(async (ms) => {
+    if (i !== 0) return;
+    for (const m of ms.filter((x) => x.poster).slice(0, 3)) { const h = await A.meta([A.CINEMETA_ADDON], m.type, m.id); [h?.background, h?.logo].forEach((u) => { if (u) new Image().src = imgUrl(u); }); }
+  }));
+}
+/** The tapped profile's own catalogs + Cinesense hero data start loading at once (before PIN / navigation finish). */
+export function warmProfile(p: { addons: any[]; cinesenseToken?: string; appKey?: string; language: string }) {
+  const cats = (p.addons ?? []).filter((a: any) => a.disabled !== true).flatMap((a: any) => (a.catalogs ?? []).filter((c: any) => !c.searchOnly && !c.requiresExtra).map((c: any) => ({ a, c }))).slice(0, 4);
+  cats.forEach(({ a, c }: any, i: number) => void A.catalog(a, c).then((ms) => {
+    ms.slice(0, 8).forEach((m) => { if (m.poster) new Image().src = thumb(m.poster); });
+    if (i === 0 && p.cinesenseToken && p.appKey) { const hero = ms.filter((m) => m.poster).slice(0, 5); void cine.metas(p.cinesenseToken, p.appKey, hero.map((m) => ({ type: m.type, id: m.id })), p.language); }
+  }));
+}
 let heroTimer: number | undefined;
 export async function homeView(el: HTMLElement) {
   clearInterval(heroTimer);
@@ -38,10 +63,7 @@ export async function homeView(el: HTMLElement) {
   if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })).join('')}</div></section>`);
   if (TMDB_KEY && !filter) {
     for (const kind of ['movie', 'tv'] as const) addRow(t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday'), async () => {
-      const d: any = await getJSON(`https://api.themoviedb.org/3/trending/${kind}/day?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY + '&'}language=${lang()}`, 3 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined);
-      const items = ((d?.results ?? []) as any[]).filter((x) => x.poster_path).slice(0, 10);
-      const ids = await Promise.all(items.map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY}`, 24 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined); return e?.imdb_id as string | undefined; }));
-      const metas = items.map((x, i) => ({ id: ids[i]!, type: kind === 'tv' ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path })).filter((m) => m.id);
+      const metas = await top10Metas(kind);
       return rowHTML(t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday'), metas as A.Meta[], { rank: true });
     });
   }
