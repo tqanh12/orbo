@@ -101,13 +101,29 @@ function lazyRows(host: HTMLElement, jobs: { el: HTMLElement; run: () => Promise
 let filter: string | null = null;
 /** newest entry per title (a series watched over several episodes appears once) */
 const uniqHist = <T extends { imdb: string }>(h: T[]): T[] => { const seen = new Set<string>(); return h.filter((x) => !seen.has(x.imdb) && seen.add(x.imdb)); };
-/** TMDB trending (movies / series) resolved to IMDb ids; cached, so it can be warmed while the profile picker is showing. */
+/** Exact port of the app's Tmdb.trendingKind / kidsTop + Tmdb.resolve (Sources/Orbo/Tmdb.swift): daily worldwide trending, pages 1 and 2, the first 24 titles
+ *  that have a poster are resolved to IMDb ids (external_ids), the first 20 that have one are kept - spare titles so 10 remain after the release/hidden filters.
+ *  Cache TTLs as in the app (trending/discover 6 h, external_ids 30 days). */
+async function tmdbGet(path: string, query: string[], ttl: number): Promise<any> {
+  const eyJ = TMDB_KEY.startsWith('eyJ');
+  return getJSON(`https://api.themoviedb.org/3${path}?${[...query, ...(eyJ ? [] : ['api_key=' + TMDB_KEY])].join('&')}`, ttl, eyJ ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined);
+}
+async function tmdbResolve(results: any[], kind: 'movie' | 'tv'): Promise<A.Meta[]> {
+  const items = results.filter((x) => x.poster_path && (x.media_type ?? kind) !== 'person').slice(0, 24);
+  const ids = await Promise.all(items.map(async (x) => ((await tmdbGet(`/${x.media_type ?? kind}/${x.id}/external_ids`, [], 30 * 86400_000))?.imdb_id as string | undefined)));
+  const metas = items.map((x, i) => ({ id: ids[i]!, type: (x.media_type ?? kind) === 'tv' ? 'series' : 'movie', name: x.title ?? x.name ?? '', poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path })).filter((m) => m.id);
+  return metas.slice(0, 20) as A.Meta[];
+}
 async function top10Metas(kind: 'movie' | 'tv'): Promise<A.Meta[]> {
-      const d: any = await getJSON(`https://api.themoviedb.org/3/trending/${kind}/day?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY + '&'}language=${lang()}`, 3 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined);
-      const items = ((d?.results ?? []) as any[]).filter((x) => x.poster_path).slice(0, 14); // spare titles: some have no IMDb id or are not released yet, and the row must still reach 10
-      const ids = await Promise.all(items.map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY}`, 24 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined); return e?.imdb_id as string | undefined; }));
-      const metas = items.map((x, i) => ({ id: ids[i]!, type: kind === 'tv' ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path })).filter((m) => m.id);
-  return metas as A.Meta[];
+  const pages = await Promise.all([1, 2].map((page) => tmdbGet(`/trending/${kind}/day`, [`language=${lang()}`, `page=${page}`], 6 * 3600_000)));
+  return tmdbResolve(pages.flatMap((d) => d?.results ?? []), kind);
+}
+/** Kid profiles: most popular animation / family titles within the age limit (app: Tmdb.kidsTop). */
+async function kidsTop(kind: 'movie' | 'tv', maxAge: number): Promise<A.Meta[]> {
+  const q = [`language=${lang()}`, 'sort_by=popularity.desc', 'include_adult=false', 'vote_count.gte=50'];
+  if (kind === 'movie') q.push('with_genres=16%7C10751', 'certification_country=US', `certification.lte=${maxAge <= 7 ? 'G' : maxAge <= 12 ? 'PG' : 'PG-13'}`); else q.push('with_genres=16%7C10751%7C10762');
+  const d = await tmdbGet(`/discover/${kind}`, q, 6 * 3600_000);
+  return tmdbResolve(d?.results ?? [], kind);
 }
 /** Prefetch (cache fill) everything that does not depend on the chosen profile: TMDB Top 10, Cinemeta catalogs, first hero art. */
 export function warmHome() {
@@ -189,7 +205,7 @@ export async function homeView(el: HTMLElement) {
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
-  const rkey = (title: string) => `row2:${p.id}:${p.language}:${p.onlyReleased !== false}:${sig}:${filter ?? ''}:${title}`;
+  const rkey = (title: string) => `row3:${p.id}:${p.language}:${p.onlyReleased !== false}:${sig}:${filter ?? ''}:${title}`;
   const hk = `hero:${p.id}:${p.language}:${sig}:${filter ?? ''}`;
   let heroShown = false;
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
@@ -208,8 +224,10 @@ export async function homeView(el: HTMLElement) {
     else if ((k === 'topMovies' || k === 'topSeries') && TMDB_KEY) {
       const kind = k === 'topMovies' ? 'movie' : 'tv';
       if (filter === (kind === 'movie' ? 'series' : 'movie')) continue;
-      const title = t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday');
-      addRow(title, async () => rowHTML(title, (await filterReleased((await top10Metas(kind)) as A.Meta[])).slice(0, 10), { rank: true })); shown++;
+      const kid = !!p.kid; // kid profiles: only the kids Top 10, never the general trending (as in the app)
+      const title = kid ? tr(kind === 'movie' ? 'Top 10 phim cho bé' : 'Top 10 series cho bé', kind === 'movie' ? 'Top 10 movies for kids' : 'Top 10 series for kids') : t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday');
+      // same order as the app (Top10Row): load -> released filter -> hidden filter -> first 10
+      addRow(title, async () => { const hid = hiddenIds(); const all = kid ? await kidsTop(kind, p.kidMaxAge ?? 12) : await top10Metas(kind); const metas = (p.onlyReleased !== false ? await filterReleased(all) : all).filter((m) => !hid.has(m.id)).slice(0, 10); return rowHTML(title, metas, { rank: true }); }); shown++;
     } else if (k.startsWith('cat:')) {
       const x = catMap.get(k); if (!x || (filter && x.c.type !== filter)) continue;
       const { a, c } = x;
