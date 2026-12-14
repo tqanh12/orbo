@@ -2,6 +2,22 @@ export const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode 
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Tiny IndexedDB key-value store (survives reloads; used for Home rows, hero data and long-lived metadata). */
+let dbp: Promise<IDBDatabase> | null = null;
+const db = (): Promise<IDBDatabase> => (dbp ??= new Promise((res, rej) => { const r = indexedDB.open('orbo', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+export async function idbGet<T = any>(k: string): Promise<{ t: number; v: T } | null> {
+  try { const d = await db(); return await new Promise((res) => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result ?? null); q.onerror = () => res(null); }); } catch { return null; }
+}
+export async function idbSet(k: string, v: unknown): Promise<void> {
+  try { const d = await db(); await new Promise<void>((res) => { const tx = d.transaction('kv', 'readwrite'); tx.objectStore('kv').put({ t: Date.now(), v }, k); tx.oncomplete = () => res(); tx.onerror = () => res(); }); } catch { /* ignore */ }
+}
+/** Show the stored value at once; refresh in the background only when older than `fresh` ms; nothing stored yet: wait for `produce`. */
+export async function cached<T>(k: string, fresh: number, produce: () => Promise<T>): Promise<T> {
+  const o = await idbGet<T>(k);
+  if (o) { if (Date.now() - o.t > fresh) void produce().then((v) => { if (v != null) void idbSet(k, v); }).catch(() => undefined); return o.v; }
+  const v = await produce(); if (v != null) void idbSet(k, v); return v;
+}
+
 /** Small stale-while-valid JSON cache: memory + sessionStorage, concurrent identical requests share one fetch. */
 const mem = new Map<string, { t: number; v: unknown }>();
 const inflight = new Map<string, Promise<unknown>>();
@@ -13,6 +29,7 @@ export async function getJSON<T = any>(url: string, ttl = 15 * 60_000, init?: Re
     const s = sessionStorage.getItem('c:' + url);
     if (s) { const o = JSON.parse(s); if (now - o.t < ttl) { mem.set(url, o); return o.v as T; } }
   } catch { /* ignore */ }
+  if (ttl >= 3 * 3600_000) { const o = await idbGet<T>('j:' + url); if (o && now - o.t < ttl) { mem.set(url, o); return o.v; } }
   let p = inflight.get(url) as Promise<T | null> | undefined;
   if (!p) {
     p = (async () => {
@@ -23,6 +40,7 @@ export async function getJSON<T = any>(url: string, ttl = 15 * 60_000, init?: Re
         const v = await r.json();
         const o = { t: Date.now(), v }; mem.set(url, o);
         try { sessionStorage.setItem('c:' + url, JSON.stringify(o)); } catch { /* quota */ }
+        if (ttl >= 3 * 3600_000) void idbSet('j:' + url, v);
         return v as T;
       } catch { return m ? (m.v as T) : null; }
       finally { inflight.delete(url); }
@@ -31,7 +49,11 @@ export async function getJSON<T = any>(url: string, ttl = 15 * 60_000, init?: Re
   }
   return p;
 }
-export function clearCache() { mem.clear(); inflight.clear(); for (const k of Object.keys(sessionStorage)) if (k.startsWith('c:')) sessionStorage.removeItem(k); }
+/** Forget stored Home rows / hero data (after hiding a title, changing language, clearing cache …). */
+export async function clearRowCache(all = false): Promise<void> {
+  try { const d = await db(); await new Promise<void>((res) => { const tx = d.transaction('kv', 'readwrite'); const st = tx.objectStore('kv'); const q = st.openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return; if (all || String(c.key).startsWith('row:') || String(c.key).startsWith('hero:')) c.delete(); c.continue(); }; tx.oncomplete = () => res(); tx.onerror = () => res(); }); } catch { /* ignore */ }
+}
+export function clearCache() { void clearRowCache(true); mem.clear(); inflight.clear(); for (const k of Object.keys(sessionStorage)) if (k.startsWith('c:')) sessionStorage.removeItem(k); }
 
 let toastTimer: number | undefined;
 export function toast(msg: string) {

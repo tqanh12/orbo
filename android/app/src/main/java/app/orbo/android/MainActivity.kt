@@ -150,7 +150,7 @@ fun ProfilesScreen(profiles: List<JSONObject>, onPick: (JSONObject) -> Unit, onS
 fun HomeScreen(profile: JSONObject, onOpen: (Item) -> Unit) {
     val lang = profile.optString("language", "en")
     val hidden = remember(profile) { val h = profile.optJSONArray("hidden"); (0 until (h?.length() ?: 0)).map { h!!.getJSONObject(it).optString("id") }.toSet() }
-    val rows = remember(profile) { Addons.fromProfile(profile).flatMap { a -> a.catalogs.filter { !it.searchOnly && !it.requiresExtra }.map { a to it } } }
+    val rows = remember(profile) { Addons.fromProfile(profile).flatMap { a -> a.catalogs.filter { !it.searchOnly && !it.requiresExtra && !Addons.isCineRank(a, it) }.map { a to it } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 36.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item { Text("ORBO", fontSize = 22.sp, letterSpacing = 6.sp, color = Txt, modifier = Modifier.padding(horizontal = 16.dp)) }
         val cont = continueWatching(profile)
