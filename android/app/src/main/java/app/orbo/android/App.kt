@@ -1,0 +1,313 @@
+package app.orbo.android
+
+import android.content.Context
+import androidx.compose.runtime.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Global app state (port of AppState.swift). Profile data is JSON-backed; `rev` bumps on every change so Compose recomposes. */
+object App {
+    lateinit var prefs: android.content.SharedPreferences
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    var rev by mutableIntStateOf(0); private set
+    var email by mutableStateOf<String?>(null)
+    var profiles by mutableStateOf<List<Prof>>(emptyList())
+    var currentID by mutableStateOf<String?>(null)
+    var booting by mutableStateOf(true)
+    var reloadTick by mutableIntStateOf(0)
+    var toast by mutableStateOf<String?>(null)
+    var switchingLanguage by mutableStateOf(false)
+    var langError by mutableStateOf<String?>(null)
+    var recoveryToken by mutableStateOf<String?>(null)
+    var lastLang by mutableStateOf("en")
+    var pendingDownload by mutableStateOf<String?>(null)
+    const val maxProfiles = 5
+
+    fun init(c: Context) {
+        prefs = c.getSharedPreferences("orbo", 0)
+        lastLang = prefs.getString("lastLang", null) ?: Langs.deviceDefault()
+        AddonClient.cineLang = lastLang
+        I18n.set(lastLang)
+        prefs.getString("profiles", null)?.let { s -> runCatching { profiles = JSONArray(s).objs().map { Prof(it) } } }
+        email = prefs.getString("email", null)?.takeIf { Backend.secureGet("sb.refresh") != null }
+        AddonClient.hideSubStreams = prefs.getBoolean("hideSubStreams", true)
+    }
+
+    val current: Prof? get() { rev; return profiles.firstOrNull { it.id == currentID } }
+    val lang: String get() = current?.language ?: lastLang
+    val addons: List<Addon> get() = ((current?.addons ?: listOf(Addon.openSubtitles)).filter { !it.disabled }) + Addon.cinemeta
+    val posterScale: Double get() = (current?.posterScale ?: 1.2)
+    fun bump() { rev++ }
+
+    private var toastJob: Job? = null
+    fun showToast(s: String) { toast = s; Haptic.success(); toastJob?.cancel(); toastJob = scope.launch { delay(2200); toast = null } }
+
+    // ---- session
+    suspend fun boot() {
+        if (Backend.configured) {
+            val e = Backend.restore()
+            if (e != null) { email = e; pull() } else if (Backend.secureGet("sb.refresh") == null) email = null
+        }
+        booting = false
+    }
+    suspend fun signIn(e: String, pw: String) { email = Backend.signIn(e, pw); prefs.edit().putString("email", email).apply(); pull() }
+    suspend fun signUp(e: String, pw: String): Boolean { val ok = Backend.signUp(e, pw); if (ok) { email = Backend.email; prefs.edit().putString("email", email).apply(); pull() }; return ok }
+    suspend fun google(idToken: String) { email = Backend.signInWithIdToken(idToken); prefs.edit().putString("email", email).apply(); pull() }
+    suspend fun updatePassword(pw: String) {
+        val tk = recoveryToken ?: return
+        Backend.updatePassword(tk, pw); email = Backend.adoptTokens(tk, null); recoveryToken = null; pull()
+    }
+    fun handleAuthUri(u: android.net.Uri) {
+        val frag = u.fragment ?: return
+        val p = frag.split("&").mapNotNull { kv -> kv.split("=", limit = 2).takeIf { it.size == 2 }?.let { it[0] to android.net.Uri.decode(it[1]) } }.toMap()
+        val a = p["access_token"] ?: return
+        if (p["type"] == "recovery") { recoveryToken = a; return }
+        scope.launch { val e = Backend.adoptTokens(a, p["refresh_token"]); if (e != null) { email = e; pull() } }
+    }
+    fun authMessage(e: Throwable): String = when ((e as? AuthException)?.kind) {
+        AuthFail.Invalid -> t("errInvalid"); AuthFail.NotConfirmed -> t("errNotConfirmed"); AuthFail.Exists -> t("errExists"); AuthFail.Weak -> t("errWeak")
+        AuthFail.Rate -> t("errRate"); AuthFail.Network -> t("errNetwork"); AuthFail.Unavailable -> t("errUnavailable"); AuthFail.Other -> t("errGeneric") + " (" + e.msg + ")"; null -> t("errGeneric")
+    }
+    suspend fun signOut() { flushSaves(); Backend.signOut(); email = null; currentID = null; prefs.edit().remove("email").remove("profiles").apply(); profiles = emptyList() }
+    suspend fun refreshFromAccount() { if (saveJobs.isEmpty()) pull() }
+
+    private suspend fun pull() {
+        val remote = Backend.loadProfiles() ?: return
+        profiles = remote.map { Prof(it) }
+        persistLocal()
+        prefs.getString("lastProfileID", null)?.let { id -> profiles.firstOrNull { it.id.equals(id, true) }?.let { lastLang = it.language } }
+        bump()
+    }
+
+    // ---- profiles
+    private fun persistLocal() { prefs.edit().putString("profiles", JSONArray().also { a -> profiles.forEach { a.put(it.j) } }.toString()).putString("lastLang", lastLang).apply() }
+    fun update(p: Prof) {
+        profiles = if (profiles.any { it.id == p.id }) profiles.map { if (it.id == p.id) p else it } else profiles + p
+        persistLocal(); bump(); scheduleSave(p.id)
+    }
+    private val saveJobs = mutableMapOf<String, Job>()
+    private fun scheduleSave(id: String) {
+        saveJobs[id]?.cancel()
+        saveJobs[id] = scope.launch { delay(4000); flushSave(id) }
+    }
+    private suspend fun flushSave(id: String) { saveJobs.remove(id); profiles.firstOrNull { it.id == id }?.let { if (Backend.configured) Backend.save(it) } }
+    suspend fun flushSaves() { for (id in saveJobs.keys.toList()) { saveJobs[id]?.cancel(); flushSave(id) } }
+    fun mutate(f: (Prof) -> Unit) { val p = current ?: return; f(p); update(p) }
+    fun edit(id: String, f: (Prof) -> Unit) { val p = profiles.firstOrNull { it.id == id } ?: return; f(p); update(p) }
+
+    fun select(id: String) {
+        currentID = id; prefs.edit().putString("lastProfileID", id).apply()
+        current?.let { lastLang = it.language; AddonClient.cineLang = it.language; I18n.set(it.language) }
+        scope.launch(Dispatchers.IO) {
+            refreshAddons(); syncCatalogRows(); flushHistory()
+            current?.let { p -> p.cinesenseToken?.let { Cine.saveFlags(it, p.onlyReleased); Cine.saveMaxAge(it, if (p.kid) p.kidMaxAge else null) } }
+        }
+    }
+
+    fun deleteProfile(id: String) {
+        profiles.firstOrNull { it.id == id }?.cinesenseToken?.let { t -> Backend.access?.let { b -> scope.launch(Dispatchers.IO) { Cine.deleteProfile(t, b) } } }
+        saveJobs.remove(id)?.cancel()
+        profiles = profiles.filter { it.id != id }; persistLocal(); bump()
+        scope.launch(Dispatchers.IO) { Backend.remove(id) }
+    }
+
+    suspend fun createProfile(name: String, language: String, kid: Boolean = false, kidMaxAge: Int = 12, avatar: Int? = null, pin: String? = null, subs: List<String>? = null) {
+        if (profiles.size >= maxProfiles) return
+        val p = Prof.create(name, language)
+        p.kid = kid; p.kidMaxAge = kidMaxAge
+        avatar?.let { p.avatar = it }
+        if (pin?.length == 4) p.pin = pin
+        if (!subs.isNullOrEmpty()) { p.preferredSubs = subs; p.primarySub = subs[0]; p.secondarySub = subs.getOrNull(1); p.onlyPreferredSubs = true }
+        link(p)
+        if (p.kid) p.cinesenseToken?.let { Cine.saveMaxAge(it, p.kidMaxAge) }
+        update(p)
+    }
+
+    suspend fun link(p: Prof) {
+        if (p.cinesenseToken != null) return
+        val b0 = Backend.access
+        if (b0 == null) { p.cinesenseNote = "no_account"; return }
+        var res = Cine.createProfile(p.name, p.language, b0)
+        if (res == null) { Backend.restore(); Backend.access?.let { res = Cine.createProfile(p.name, p.language, it) } }
+        val r = res
+        if (r == null) { p.cinesenseNote = "failed"; return }
+        p.cinesenseToken = r.first; p.appKey = r.second; p.cinesenseNote = null
+        AddonClient.loadAddon("$CINESENSE/${r.first}", true)?.let { a -> p.addons = listOf(a) + p.addons.filter { !it.isCinesense } }
+    }
+    suspend fun retryLink() { val p = current ?: return; link(p); update(p) }
+
+    fun changeLanguage(id: String, code: String) {
+        edit(id) { it.language = code }
+        if (id == currentID) { lastLang = code; AddonClient.cineLang = code; I18n.set(code) }
+        val p = profiles.firstOrNull { it.id == id } ?: return
+        langError = null; switchingLanguage = true
+        scope.launch {
+            p.cinesenseToken?.let { tok ->
+                var ok = withContext(Dispatchers.IO) { Cine.saveLang(tok, code) }
+                if (!ok) { delay(1000); ok = withContext(Dispatchers.IO) { Cine.saveLang(tok, code) } }
+                if (!ok) langError = t("langSyncFailed")
+            }
+            withContext(Dispatchers.IO) { Net.clearAll() }
+            if (id == currentID) withContext(Dispatchers.IO) { refreshAddons() }
+            reloadTick++
+            delay(if (langError == null) 900 else 2500)
+            switchingLanguage = false
+        }
+    }
+
+    suspend fun refreshAddons() {
+        val p = current ?: return
+        var changed = false
+        val list = p.addons.toMutableList()
+        for ((i, a) in list.withIndex()) if (!a.builtin || a.isCinesense) {
+            val n = AddonClient.loadAddon(a.base, a.builtin)?.copy(disabled = a.disabled) ?: continue
+            if (n != a) { list[i] = n; changed = true }
+        }
+        if (changed) withContext(Dispatchers.Main) { p.addons = list; update(p) }
+    }
+
+    suspend fun addAddon(url: String): Boolean {
+        val a = AddonClient.loadAddon(url) ?: return false
+        withContext(Dispatchers.Main) { mutate { p -> p.addons = p.addons.filter { it.base != a.base } + a } }
+        return true
+    }
+
+    // ---- library / history
+    fun toggleWatchlist(m: Meta) {
+        Haptic.tap()
+        mutate { p -> val l = p.watchlist; p.watchlist = if (l.any { it.id == m.id }) l.filter { it.id != m.id } else listOf(Saved(m.id, m.type, m.name, m.poster)) + l }
+    }
+    fun inWatchlist(m: Meta) = current?.watchlist?.any { it.id == m.id } ?: false
+    fun isFavorite(m: Meta) = current?.favorites?.any { it.id == m.id } ?: false
+    private fun ev(m: Meta, fav: Boolean? = null, rating: Int? = null) = HistItem(m.imdbID, m.imdbID, if (m.type == "series") "series" else "movie", m.name, m.poster, System.currentTimeMillis().toDouble(), 0.0, 0.0, false, fav, rating)
+
+    fun toggleFavorite(m: Meta) {
+        Haptic.tap()
+        val on = !isFavorite(m); val e = ev(m, fav = on)
+        mutate { p ->
+            p.favorites = if (on) listOf(Saved(m.id, m.type, m.name, m.poster)) + p.favorites else p.favorites.filter { it.id != m.id }
+            p.pending = p.pending.filter { !(it.imdb == e.imdb && it.favorite != null) } + e
+        }
+        scope.launch(Dispatchers.IO) { flushHistory() }
+    }
+    fun rating(m: Meta) = current?.ratings?.get(m.id) ?: 0
+    fun rate(m: Meta, v: Int) {
+        Haptic.tap()
+        val new = if (rating(m) == v) 0 else v
+        mutate { p -> p.ratings = if (new == 0) p.ratings - m.id else p.ratings + (m.id to new) }
+        if ((new == 3) != isFavorite(m)) toggleFavorite(m)
+        val e = ev(m, rating = new)
+        mutate { p -> p.pending = p.pending.filter { !(it.imdb == e.imdb && it.rating != null) } + e }
+        scope.launch(Dispatchers.IO) { flushHistory() }
+    }
+    fun rememberLink(videoID: String, url: String) {
+        if (!url.startsWith("http")) return
+        mutate { p -> var m = p.lastLinks + (videoID to url); if (m.size > 60) m = m - m.keys.first(); p.lastLinks = m }
+    }
+    fun removeFromContinue(imdb: String) { mutate { p -> p.history = p.history.map { if (it.imdb == imdb) it.copy(completed = true) else it } } }
+    fun hide(m: Meta) { mutate { p -> if (p.hidden.none { it.id == m.id }) p.hidden = listOf(Saved(m.id, m.type, m.name, m.poster)) + p.hidden }; reloadTick++ }
+    fun unhide(id: String) { mutate { p -> p.hidden = p.hidden.filter { it.id != id } }; reloadTick++ }
+    fun unhidden(l: List<Meta>): List<Meta> { val h = current?.hidden ?: return l; if (h.isEmpty()) return l; val ids = h.map { it.id }.toSet(); return l.filter { it.id !in ids } }
+    fun isWatched(m: Meta) = current?.history?.any { it.imdb == m.imdbID && it.completed } ?: false
+    fun markWatched(m: Meta) = record(m, m.id, 1.0, 1.0)
+
+    fun record(meta: Meta, videoID: String, position: Double, duration: Double) {
+        if (duration <= 0) return
+        val done = position / duration >= 0.9
+        val it = HistItem(videoID, meta.imdbID, if (meta.type == "series") "series" else "movie", meta.name, meta.poster, System.currentTimeMillis().toDouble(), position, duration, done)
+        mutate { p ->
+            p.history = (listOf(it) + p.history.filter { h -> h.videoID != videoID }).take(200)
+            p.pending = p.pending.filter { x -> !(x.imdb == it.imdb && x.favorite == null && x.rating == null) } + it
+        }
+    }
+
+    private val flushLock = kotlinx.coroutines.sync.Mutex()
+    suspend fun flushHistory() {
+        val p = current ?: return; val t = p.cinesenseToken ?: return; val k = p.appKey ?: return
+        val sent = p.pending; if (sent.isEmpty()) return
+        flushLock.withLock {
+            if (Cine.postHistory(t, k, sent)) {
+                runCatching { Trackers.scrobble(sent, p) }
+                withContext(Dispatchers.Main) { mutate { cur -> cur.pending = cur.pending.filter { x -> sent.none { it.imdb == x.imdb && it.watchedAt == x.watchedAt } } } }
+            }
+        }
+    }
+    suspend fun resyncHistory() { mutate { p -> p.pending = p.pending + p.history.filter { h -> h.imdb.isNotEmpty() && p.pending.none { it.imdb == h.imdb && it.watchedAt == h.watchedAt } } }; flushHistory() }
+
+    // ---- catalog rows
+    fun catKey(a: Addon, c: CatalogDef) = "cat:${a.id}|${c.type}|${c.id}"
+    fun isCineRank(c: CatalogDef): Boolean { val id = c.id.lowercase(); return listOf("top10", "rank", "netflix").any { it in id } }
+    data class CatRow(val key: String, val addon: Addon, val cat: CatalogDef)
+
+    val catalogRows: List<CatRow> get() {
+        val all = addons.filter { it.has("catalog") }
+        val hasCine = all.any { !it.builtin || it.isCinesense }
+        val out = mutableListOf<CatRow>()
+        for (a in all) {
+            if (a.base == CINEMETA && hasCine) continue
+            for (c in a.catalogs) if (!c.searchOnly && !c.requiresExtra) {
+                if (a.isCinesense && isCineRank(c)) continue
+                out += CatRow(catKey(a, c), a, c)
+            }
+        }
+        return out
+    }
+    val searchCats: List<CatRow> get() {
+        val out = mutableListOf<CatRow>()
+        val hasCine = addons.any { !it.builtin || it.isCinesense }
+        for (a in addons) {
+            if (a.base == CINEMETA && hasCine) continue
+            val seen = mutableSetOf<String>()
+            for (c in a.catalogs) if (c.searchable && seen.add("${c.type}|${c.name ?: c.id}")) out += CatRow(catKey(a, c), a, c)
+        }
+        val rank = (current?.searchRows ?: emptyList()).withIndex().associate { it.value.key to it.index }
+        return out.withIndex().sortedBy { rank[it.value.key] ?: (1000 + it.index) }.map { it.value }
+    }
+    fun searchEnabled(key: String) = current?.searchRows?.firstOrNull { it.key == key }?.on ?: true
+    fun catalogLabel(c: CatalogDef, suffix: Boolean): String { val n = c.name ?: c.id; return if (suffix) n + " – " + t(if (c.type == "series") "series" else "films") else n }
+
+    fun arrangedKeys(p: Prof, keysIn: List<String>): List<String> {
+        val keys = keysIn.toMutableList()
+        val types = catalogRows.associate { it.key to it.cat.type }
+        val slots = keys.indices.filter { keys[it].startsWith("cat:") }
+        val tlist = slots.map { types[keys[it]] ?: "" }
+        val switches = tlist.zipWithNext().count { it.first != it.second }
+        if (tlist.toSet().size > 1 && switches == 1) {
+            val q = linkedMapOf<String, ArrayDeque<String>>()
+            for (i in slots) q.getOrPut(types[keys[i]] ?: "") { ArrayDeque() }.addLast(keys[i])
+            val lists = q.values.sortedByDescending { it.size }
+            val merged = mutableListOf<String>()
+            while (lists.any { it.isNotEmpty() }) for (l in lists) if (l.isNotEmpty()) merged += l.removeFirst()
+            slots.forEachIndexed { n, i -> keys[i] = merged[n] }
+        }
+        val a = keys.indexOf("topMovies"); val b = keys.indexOf("topSeries")
+        if (a >= 0 && b >= 0 && kotlin.math.abs(a - b) == 1) {
+            val recent = p.history.take(60)
+            val seriesFirst = recent.count { it.type == "series" } > recent.count { it.type != "series" }
+            keys.removeAll { it == "topMovies" || it == "topSeries" }
+            val (first, second) = if (seriesFirst) "topSeries" to "topMovies" else "topMovies" to "topSeries"
+            val lead = if (keys.firstOrNull() == "continue") 1 else 0
+            keys.add(minOf(keys.size, lead + 3), first)
+            keys.add(minOf(keys.size, lead + 10), second)
+        }
+        return keys
+    }
+
+    suspend fun syncCatalogRows() = withContext(Dispatchers.Main) {
+        val p = current ?: return@withContext
+        val cats = catalogRows; val keys = cats.map { it.key }.toSet()
+        var rows = p.homeRows.filter { !it.key.startsWith("cat:") || it.key in keys }.toMutableList()
+        for (c in cats) if (rows.none { it.key == c.key }) rows += HomeRow(c.key, true)
+        val arrKey = "rowsArranged1-${p.id}-${cats.size}"
+        if (!prefs.getBoolean(arrKey, false) && cats.isNotEmpty()) {
+            val tmp = Prof(JSONObject(p.j.toString())); tmp.homeRows = rows
+            val on = arrangedKeys(tmp, rows.filter { it.on }.map { it.key })
+            rows = (on.mapNotNull { k -> rows.firstOrNull { it.key == k } } + rows.filter { !it.on }).toMutableList()
+            prefs.edit().putBoolean(arrKey, true).apply()
+        }
+        if (rows != p.homeRows) mutate { it.homeRows = rows }
+    }
+}
