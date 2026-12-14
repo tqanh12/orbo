@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.vector.path
 
 @Composable
 fun MainShell() {
@@ -41,15 +42,25 @@ fun MainShell() {
 
 @Composable
 private fun BoxScope.TabBar(tab: Int, onTab: (Int) -> Unit) {
-    val items = listOf(Icons.Filled.Home to "home", Icons.Filled.VideoLibrary to "library", Icons.Filled.Search to "search", Icons.Filled.AccountCircle to "profile")
+    val items = listOf(Icons.Filled.Home to "home", BooksIcon to "library", Icons.Filled.Search to "search", Icons.Filled.AccountCircle to "profile")
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
-    Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth().clip(shape)
+    Row(Modifier.align(Alignment.BottomCenter).zIndex(5f).navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 4.dp).fillMaxWidth().clip(shape)
         .background(Color(0xFF1B1C24).copy(alpha = 0.97f)).border(0.6.dp, Color.White.copy(alpha = 0.16f), shape).padding(5.dp)) {
         items.forEachIndexed { i, (icon, key) ->
-            Column(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).background(if (tab == i) Color.Black.copy(alpha = 0.35f) else Color.Transparent).tap { onTab(i) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).padding(horizontal = 2.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).background(if (tab == i) Theme.light.copy(alpha = 0.22f) else Color.Transparent).tap { onTab(i) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(icon, null, tint = if (tab == i) Theme.light else Color.White, modifier = Modifier.size(26.dp))
                 Text(t(key), color = if (tab == i) Theme.light else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
+}
+
+val BooksIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder("books", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = androidx.compose.ui.graphics.SolidColor(Color.White)) {
+            moveTo(3.5f, 4f); lineTo(8f, 4f); lineTo(8f, 20f); lineTo(3.5f, 20f); close()
+            moveTo(9.5f, 4f); lineTo(14f, 4f); lineTo(14f, 20f); lineTo(9.5f, 20f); close()
+            moveTo(15.2f, 5.2f); lineTo(19.4f, 4.1f); lineTo(23f, 18.6f); lineTo(18.8f, 19.7f); close()
+        }
+    }.build()
 }

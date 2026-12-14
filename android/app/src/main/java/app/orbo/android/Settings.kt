@@ -44,7 +44,7 @@ private fun Row2(label: String, sub: String? = null, trailing: (@Composable () -
 
 @Composable
 private fun Toggle(label: String, sub: String? = null, value: Boolean, onChange: (Boolean) -> Unit) =
-    Row2(label, sub, { Switch(value, { Haptic.select(); onChange(it) }, colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent)) })
+    Row2(label, sub, { Switch(value, { Haptic.select(); onChange(it) }, colors = IosSwitch) })
 
 @Composable
 private fun Choice(label: String, current: String, options: List<Pair<String, String>>, onPick: (String) -> Unit) {
@@ -67,7 +67,7 @@ private fun HubRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
         Box(Modifier.size(34.dp).clip(CircleShape).background(Theme.surface.copy(alpha = 0.7f)), Alignment.Center) { Icon(icon, null, tint = Theme.light, modifier = Modifier.size(18.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = if (red) Color(0xFFFF453A) else Theme.text, fontSize = 17.sp)
-            if (sub != null) Text(sub, color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp)
+            if (sub != null) Text(sub, color = Theme.text.copy(alpha = 0.55f), fontSize = 11.sp)
         }
         if (chevron) Icon(Icons.Filled.ChevronRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp))
     }
@@ -78,8 +78,10 @@ fun ProfileTab() {
     val p = App.current ?: return
     var confirmOut by remember { mutableStateOf(false) }
     val linked = p.linkedServices.size
-    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Text(t("profile"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp))
+    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().padding(bottom = 0.dp)) {
+        Text(t("profile"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp, bottom = 12.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(30.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             MascotView(p.avatar, 100.dp)
             Text(p.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
@@ -100,6 +102,7 @@ fun ProfileTab() {
         }
         Group { HubRow(Icons.Filled.Logout, t("signOut"), App.email, red = true, chevron = false) { confirmOut = true } }
         Text("Orbo ${BuildConfig.VERSION_NAME} (build ${BuildConfig.BUILD_NUMBER})", color = Theme.text.copy(alpha = 0.4f), fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
     }
     if (confirmOut) AlertDialog({ confirmOut = false }, confirmButton = { TextButton({ confirmOut = false; App.scope.launch { App.signOut() } }) { Text(t("signOut"), color = Color(0xFFFF6B6B)) } },
         dismissButton = { TextButton({ confirmOut = false }) { Text(t("cancel")) } }, title = { Text(t("signOut")) })
@@ -193,7 +196,7 @@ fun AddonsPage(back: () -> Unit) {
         p.addons.forEach { a ->
             Row2(a.name, if (a.isCinesense) tr("Cinesense — mặc định", "Cinesense — default") else a.base, {
                 if (!a.builtin || a.isCinesense.not() && a.id != "org.stremio.opensubtitlesv3") Icon(Icons.Filled.Delete, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.tap { App.mutate { x -> x.addons = x.addons.filter { it.base != a.base } } })
-                Spacer(Modifier.width(10.dp)); Switch(!a.disabled, { v -> App.mutate { x -> x.addons = x.addons.map { if (it.base == a.base) it.copy(disabled = !v) else it } } }, colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent))
+                Spacer(Modifier.width(10.dp)); Switch(!a.disabled, { v -> App.mutate { x -> x.addons = x.addons.map { if (it.base == a.base) it.copy(disabled = !v) else it } } }, colors = IosSwitch)
             })
         }
         Header(t("addAddon"))
@@ -258,3 +261,6 @@ fun AdvancedPage(back: () -> Unit) {
         Row2(t("about"), "Orbo ${BuildConfig.VERSION_NAME} · build ${BuildConfig.BUILD_NUMBER}")
     }
 }
+
+
+val IosSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = androidx.compose.ui.graphics.Color(0xFF34C759), checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = androidx.compose.ui.graphics.Color(0xFF34C759))
