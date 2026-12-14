@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -64,7 +65,7 @@ fun HeroView(meta: Meta?, height: Dp) {
                     meta.imdbRating?.let { IMDbBadge(it) }
                 }
                 meta.genres?.takeIf { it.isNotEmpty() }?.let { Text(it.take(3).joinToString(" · "), color = Theme.light, fontSize = 13.sp) }
-                meta.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 520.dp)) }
+                meta.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 520.dp)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Capsule(t("play"), Icons.Filled.PlayArrow) { Nav.open(meta) }
                     val inList = App.inWatchlist(meta)
@@ -181,7 +182,7 @@ private fun HeroPager(heroes: List<Meta>, height: Dp) {
     val pager = rememberPagerState(initialPage = if (n > 1) 5000 - 5000 % n else 0) { if (n > 1) 10000 else 1 }
     LaunchedEffect(n) { if (n > 1) while (true) { delay(7000); pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(400)) } }
     Box(Modifier.fillMaxWidth().height(height)) {
-        HorizontalPager(pager, Modifier.fillMaxSize()) { i -> HeroView(heroes[i % n], height) }
+        HorizontalPager(pager, Modifier.fillMaxSize().clipToBounds(), pageSpacing = 0.dp, beyondViewportPageCount = 1) { i -> HeroView(heroes[i % n], height) }
         if (n > 1) {
             val cur = pager.currentPage % n
             Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -196,7 +197,7 @@ private fun HomeTopBar(ps: PullState, filter: String?, onFilter: (String) -> Uni
     val a = (ps.y / 120f).coerceIn(0f, 1f)
     val updateBuild = App.prefs.getInt("updateBuild", 0)
     val wide = LocalConfiguration.current.screenWidthDp > 700
-    Column(Modifier.fillMaxWidth().drawBehind { drawRect(Color(0xFF22242E).copy(alpha = 0.62f * a)); drawRect(Theme.bg.copy(alpha = 0.35f * a)) }.statusBarsPadding().padding(top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().drawBehind { drawRect(Color(0xFF2A2A2E).copy(alpha = 0.88f * a)) }.statusBarsPadding().padding(top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("ORBO", color = Theme.text, fontSize = if (wide) 32.sp else 22.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = if (wide) 6.sp else 4.sp, modifier = Modifier.weight(1f))
             Icon(Icons.Outlined.FileDownload, null, tint = Color.White, modifier = Modifier.size(24.dp).tap { Haptic.tap(); onDownloads() })
