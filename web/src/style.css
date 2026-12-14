@@ -418,3 +418,13 @@ select, select option { background:#1c1c1e; }
 .cmrow + .cmrow::before { right:16px; }
 /* glass: no opacity on the backdrop-filter layer (Safari softens content above it); fade via background alpha + blur radius. Height follows the bar every frame (no extra transition -> collapses in sync with the pills) */
 .barglass { opacity:1; transition:none; background:rgba(40,40,44,calc(.55 * var(--bo,0))); -webkit-backdrop-filter:blur(calc(24px * var(--bo,0))) saturate(calc(1 + .8 * var(--bo,0))); backdrop-filter:blur(calc(24px * var(--bo,0))) saturate(calc(1 + .8 * var(--bo,0))); }
+/* header glass on the bar element itself (like the tab bar, whose labels are crisp): text inside the backdrop-filter element, no separate layer; height can never be out of sync */
+.barglass { display:none !important; }
+.bar { background:rgba(40,40,44,calc(.55 * var(--bo,0))); -webkit-backdrop-filter:blur(calc(24px * var(--bo,0))) saturate(calc(1 + .8 * var(--bo,0))); backdrop-filter:blur(calc(24px * var(--bo,0))) saturate(calc(1 + .8 * var(--bo,0))); transition:transform .28s; }
+.bar.solid { background:rgba(40,40,44,calc(.55 * var(--bo,0))); }
+
+/* reorderable settings rows: ≡ handle at the left, label shrinks */
+.item:has(.ahandle) { padding-left:8px; gap:8px; } .item .lbl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .item .lbl small { white-space:normal; }
+.item:has(.ahandle) > span:first-child { flex:none; min-width:0; overflow:visible; }
+.item.drag { background:#2a2a2e; z-index:2; box-shadow:0 6px 18px rgba(0,0,0,.5); }
+.ahandle { padding:8px 4px; }

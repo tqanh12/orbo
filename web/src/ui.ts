@@ -58,3 +58,32 @@ export function askPin(expected: string): Promise<boolean> {
     });
   });
 }
+
+/** Drag-to-reorder with a ≡ handle (.ahandle). Rows need data-i; window-level pointer listeners so moving the row in the DOM never drops the drag (iOS Safari). done() gets the data-i values in their new order. */
+export function makeSortable(list: HTMLElement, rowSel: string, done: (order: number[]) => void) {
+  list.querySelectorAll<HTMLElement>('.ahandle').forEach((h) => {
+    h.style.touchAction = 'none';
+    h.addEventListener('pointerdown', (e: PointerEvent) => {
+      e.preventDefault();
+      const row = h.closest(rowSel) as HTMLElement; if (!row) return;
+      const before = [...list.querySelectorAll<HTMLElement>(rowSel)].map((r) => +r.dataset.i!);
+      row.classList.add('drag');
+      const mv = (ev: PointerEvent) => {
+        ev.preventDefault();
+        const rows = [...list.querySelectorAll<HTMLElement>(rowSel)];
+        for (const r of rows) {
+          if (r === row) continue;
+          const b = r.getBoundingClientRect();
+          if (ev.clientY > b.top && ev.clientY < b.bottom) { const after = rows.indexOf(r) > rows.indexOf(row); list.insertBefore(row, after ? r.nextSibling : r); break; }
+        }
+      };
+      const up = () => {
+        removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+        row.classList.remove('drag');
+        const order = [...list.querySelectorAll<HTMLElement>(rowSel)].map((r) => +r.dataset.i!);
+        if (order.some((v, k) => v !== before[k])) done(order);
+      };
+      addEventListener('pointermove', mv, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    });
+  });
+}
