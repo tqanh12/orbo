@@ -159,7 +159,7 @@ select, select option { color:var(--text); background:#0b0f35; }
 .hero .logo { filter:none; }
 
 .tk { flex:none; display:flex; align-items:flex-end; margin-right:calc(var(--poster) * .1); scroll-snap-align:start; }
-.tk .rank { position:relative; z-index:0; font-family:-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif; font-weight:700; font-size:calc(var(--poster) * 1.45); line-height:1; display:block; margin-right:calc(var(--poster) * -.27); color:var(--bg); -webkit-text-stroke:4px #fff; paint-order:stroke fill; transform:translateY(calc(var(--poster) * 1.45 * .143)); }
+.tk .rank { position:relative; z-index:0; font-family:-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif; font-weight:700; font-size:calc(var(--poster) * 1.45); line-height:1; display:block; margin-right:calc(var(--poster) * -.27); color:var(--bg); -webkit-text-stroke:4px #fff; paint-order:stroke fill; transform:translateY(calc(var(--poster) * 1.45 * .09)); }
 .tk.two .rank { letter-spacing:calc(var(--poster) * -.13); margin-right:calc(var(--poster) * -.52); }
 .tk .card-p { position:relative; z-index:1; }
 
