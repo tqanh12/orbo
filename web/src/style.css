@@ -413,3 +413,6 @@ select, select option { background:#1c1c1e; }
 .list .item + .item::before { content:''; position:absolute; top:0; left:16px; right:16px; height:.5px; background:rgba(255,255,255,.14); }
 .srow + .srow::before { right:16px; }
 .arow + .arow::before { right:16px; }
+.sheet .item { border-bottom:0; position:relative; }
+.sheet .item + .item::before { content:''; position:absolute; top:0; left:16px; right:16px; height:.5px; background:rgba(255,255,255,.14); }
+.cmrow + .cmrow::before { right:16px; }
