@@ -94,11 +94,23 @@ export async function homeView(el: HTMLElement) {
       box.innerHTML = `<div class="info">${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
         <div class="meta">${esc([(m.year ?? m.releaseInfo), m.runtime, m.imdbRating ? '★ ' + m.imdbRating : '', (m.genres ?? []).slice(0, 3).join(' · ')].filter(Boolean).join('  ·  '))}</div>
         <div class="desc">${esc(m.description ?? '')}</div>
-        <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>`;
+        <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>${heads.length > 1 ? `<div class="dots">${heads.map((_, n) => `<i class="${n === k ? 'on' : ''}"></i>`).join('')}</div>` : ''}`;
       $('#hl', hero)!.onclick = () => { toggleList('watchlist', m as any); draw(k); haptic(); };
     };
     draw(0);
-    if (heads.length > 1) heroTimer = window.setInterval(() => { i = (i + 1) % heads.length; draw(i); }, 7000);
+    if (heads.length > 1) {
+      const go = (n: number) => { i = (n + heads.length) % heads.length; draw(i); };
+      const arm = () => { clearInterval(heroTimer); heroTimer = window.setInterval(() => go(i + 1), 7000); };
+      arm();
+      // swipe left/right between titles (vertical scroll stays native)
+      let sx = 0, sy = 0, tracking = false;
+      hero.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true; }, { passive: true });
+      hero.addEventListener('touchend', (e) => {
+        if (!tracking) return; tracking = false;
+        const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) { go(i + (dx < 0 ? 1 : -1)); arm(); haptic(); }
+      }, { passive: true });
+    }
   }
 }
 export const homeFilter = { get: () => filter, set: (v: string | null) => { filter = v; } };
