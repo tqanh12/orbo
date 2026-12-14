@@ -11,6 +11,55 @@ type Params = string[];
 /** Cinesense's own rank / chart catalogs are never shown or requested: Orbo draws its own Top 10 rows (rule for every Orbo platform). */
 export const isCineRank = (a: { base: string }, c: { id: string }) => a.base.startsWith(CINESENSE) && ['top10', 'rank', 'netflix'].some((w) => c.id.toLowerCase().includes(w));
 const enabledCatalogs = (type?: string) => state.addons.flatMap((a) => a.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra && !isCineRank(a, c) && (!type || c.type === type)).map((c) => ({ a, c })));
+
+export type HomeRow = { key: string; on: boolean };
+const DEFAULT_ROWS: HomeRow[] = [{ key: 'continue', on: true }, { key: 'topMovies', on: true }, { key: 'topSeries', on: true }];
+export const catKey = (a: A.Addon, c: A.CatalogDef) => `cat:${a.id}|${c.type}|${c.id}`;
+/** Catalogs of the enabled addons that can be Home rows (AppState.catalogRows): built-in Cinemeta hides once own addons exist; Cinesense rank catalogs never. */
+export function catalogRows(): { key: string; a: A.Addon; c: A.CatalogDef }[] {
+  const all = state.addons.filter((a) => a.catalogs?.length);
+  const hasCine = all.some((a) => !a.builtin || a.base.startsWith(CINESENSE));
+  const out: { key: string; a: A.Addon; c: A.CatalogDef }[] = [];
+  for (const a of all) {
+    if (a.id === A.CINEMETA_ADDON.id && hasCine) continue;
+    for (const c of a.catalogs) if (!c.searchOnly && !c.requiresExtra && !isCineRank(a, c)) out.push({ key: catKey(a, c), a, c });
+  }
+  return out;
+}
+/** syncCatalogRows: drop rows of removed catalogs, append new ones (on) and the default rows; saved only when something changed. */
+export function syncRows(p: any): HomeRow[] {
+  const cats = catalogRows(), keys = new Set(cats.map((x) => x.key));
+  let rows: HomeRow[] = ((p.homeRows as HomeRow[] | undefined) ?? []).filter((r) => !r.key.startsWith('cat:') || keys.has(r.key)).map((r) => ({ key: r.key, on: r.on }));
+  for (const d of DEFAULT_ROWS) if (!rows.some((r) => r.key === d.key)) rows.push({ ...d });
+  for (const c of cats) if (!rows.some((r) => r.key === c.key)) rows.push({ key: c.key, on: true });
+  if (JSON.stringify(rows) !== JSON.stringify(p.homeRows ?? null)) edit((x) => { x.homeRows = rows; });
+  return rows;
+}
+/** AppState.arrangedKeys: catalogs grouped by type are interleaved; the two Top 10 rows are split (the one matching what the profile watches most goes to ~4th, the other to ~10th). */
+function arrangedKeys(p: any, keys: string[]): string[] {
+  keys = [...keys];
+  const types = new Map(catalogRows().map((x) => [x.key, x.c.type]));
+  const slots = keys.map((k, i) => (k.startsWith('cat:') ? i : -1)).filter((i) => i >= 0);
+  const tl = slots.map((i) => types.get(keys[i]) ?? '');
+  const switches = tl.slice(1).filter((x, i) => x !== tl[i]).length;
+  if (new Set(tl).size > 1 && switches === 1) {
+    const q = new Map<string, string[]>(); slots.forEach((i) => { const ty = types.get(keys[i]) ?? ''; q.set(ty, [...(q.get(ty) ?? []), keys[i]]); });
+    const lists = [...q.values()].sort((a, b) => b.length - a.length), merged: string[] = [];
+    while (lists.some((l) => l.length)) for (const l of lists) if (l.length) merged.push(l.shift()!);
+    slots.forEach((i, n) => { keys[i] = merged[n]; });
+  }
+  const a = keys.indexOf('topMovies'), b = keys.indexOf('topSeries');
+  if (a >= 0 && b >= 0 && Math.abs(a - b) === 1) {
+    const recent = ((p.history ?? []) as any[]).slice(0, 60);
+    const seriesFirst = recent.filter((h) => h.type === 'series').length > recent.filter((h) => h.type !== 'series').length;
+    keys = keys.filter((k) => k !== 'topMovies' && k !== 'topSeries');
+    const [f, sn] = seriesFirst ? ['topSeries', 'topMovies'] : ['topMovies', 'topSeries'];
+    const lead = keys[0] === 'continue' ? 1 : 0;
+    keys.splice(Math.min(keys.length, lead + 3), 0, f);
+    keys.splice(Math.min(keys.length, lead + 10), 0, sn);
+  }
+  return keys;
+}
 const catTitle = (a: A.Addon, c: A.CatalogDef) => c.name || `${a.name} ${c.type}`;
 
 /** Fills lazy rows only when they come near the viewport, so a Home with many catalogs costs few requests. */
@@ -70,21 +119,36 @@ export async function homeView(el: HTMLElement) {
 
   // same rule as the app: genuinely in-progress titles only (2%..95% watched), newest per title, max 15
   const cont = (() => { const seen = new Set<string>(); return (p.history ?? []).filter((h) => { const pr = h.duration > 0 ? Math.min(1, h.position / h.duration) : 0; return !h.completed && pr > 0.02 && pr < 0.95 && !seen.has(h.imdb) && seen.add(h.imdb); }).slice(0, 15); })();
-  if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => `<div class="cw">${posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })}<i class="cwplay">${I.play}</i><div class="cwbar"><i style="width:${Math.round((h.position / h.duration) * 100)}%"></i></div><div class="cwact"><a href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" aria-label="info"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg></a><b></b><button data-more aria-label="more"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>`).join('')}</div></section>`);
-  if (TMDB_KEY && !filter) {
-    for (const kind of ['movie', 'tv'] as const) addRow(t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday'), async () => {
-      const metas = await top10Metas(kind);
-      return rowHTML(t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday'), metas as A.Meta[], { rank: true });
-    });
+  const addCont = () => { if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => `<div class="cw">${posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })}<i class="cwplay">${I.play}</i><div class="cwbar"><i style="width:${Math.round((h.position / h.duration) * 100)}%"></i></div><div class="cwact"><a href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" aria-label="info"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg></a><b></b><button data-more aria-label="more"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>`).join('')}</div></section>`); };
+  const allRows = syncRows(p);
+  const catMap = new Map(catalogRows().map((x) => [x.key, x]));
+  const keys = arrangedKeys(p, allRows.filter((r) => r.on).map((r) => r.key));
+  let shown = 0;
+  for (const k of keys) {
+    if (k === 'continue') { addCont(); if (cont.length && !filter) shown++; }
+    else if ((k === 'topMovies' || k === 'topSeries') && TMDB_KEY) {
+      const kind = k === 'topMovies' ? 'movie' : 'tv';
+      if (filter === (kind === 'movie' ? 'series' : 'movie')) continue;
+      const title = t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday');
+      addRow(title, async () => rowHTML(title, (await top10Metas(kind)) as A.Meta[], { rank: true })); shown++;
+    } else if (k.startsWith('cat:')) {
+      const x = catMap.get(k); if (!x || (filter && x.c.type !== filter)) continue;
+      const { a, c } = x;
+      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); const metas = (await A.catalog(a, c)).filter((m) => !hid.has(m.id)); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)) : ''; }); shown++;
+    }
   }
-  let heroItems: A.Meta[] = [];
-  const cats = enabledCatalogs(filter ?? undefined);
-  cats.forEach(({ a, c }, i) => addRow(catTitle(a, c), async () => {
-    const hid = hiddenIds(); const metas = (await A.catalog(a, c)).filter((x) => !hid.has(x.id));
-    if (i === 0) { heroItems = metas.filter((m) => m.poster).slice(0, 5); void drawHero(heroItems); }
-    return rowHTML(catTitle(a, c), metas.slice(0, 30));
-  }));
-  if (!cats.length) rows.insertAdjacentHTML('beforeend', `<div class="empty">${esc(t('empty'))}</div>`);
+  if (!shown) rows.insertAdjacentHTML('beforeend', `<div class="empty">${esc(t('empty'))}</div>`);
+  // hero pool like the app: the ★ catalogs (Settings > Catalogs), else the first two enabled catalogs; 10 from each, 8 random unique picks
+  void (async () => {
+    const hk2: string[] = (p.heroKeys as string[] | undefined) ?? [];
+    let chosen = [...catMap.values()].filter((x) => hk2.includes(x.key));
+    if (!chosen.length) { const on = new Set(allRows.filter((r) => r.on).map((r) => r.key)); chosen = [...catMap.values()].filter((x) => on.has(x.key)).slice(0, 2); }
+    if (!chosen.length) chosen = [...catMap.values()].slice(0, 2);
+    const hid = hiddenIds(); const seenH = new Set<string>();
+    const pool = (await Promise.all(chosen.map(({ a, c }) => A.catalog(a, c)))).flatMap((l) => l.slice(0, 10)).filter((m) => m.poster && !hid.has(m.id) && !seenH.has(m.id) && seenH.add(m.id));
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    if (pool.length) void drawHero(pool.slice(0, 8));
+  })();
   lazyRows(el, jobs);
   // the first catalog loads immediately for the hero
   if (jobs[0]) { const first = jobs[0]; const html = await first.run(); if (html) first.el.outerHTML = html; else first.el.remove(); jobs.shift(); }
