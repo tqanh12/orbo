@@ -30,6 +30,7 @@ struct RootTabView: View {
                 }
                 .padding(4).padBarGlass()
                 .fixedSize().padding(.bottom, 6)
+                .ignoresSafeArea(.keyboard, edges: .bottom)   // the bar stays put when the keyboard opens
             }
             // The detail page covers everything, the tab bar included, and runs the full height of the screen.
             if let m = app.padDetail { PadDetailPanel(meta: m).id(m.id) }
