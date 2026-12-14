@@ -750,21 +750,30 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     const addons = await A.subtitles(state.addons, m.type, streamID, { filename: A.fileNameOf(st), videoSize: st.videoSize ? String(st.videoSize) : '', videoHash: st.videoHash ?? '' }).catch(() => [] as A.Sub[]);
     const isDual = (x: A.Sub) => /dual/i.test(x.addon);
     // iOS rule: when the addon already lists named loose subs, its id-only copies (release name as "language") are dropped
-    let pool = loose.length ? addons.filter((x) => !(x.addon === st.addon && A.isUnknownLang(x.lang))) : addons;
-    const dual = pool.filter(isDual);
-    pool = pool.filter((x) => !isDual(x));
-    const unknown = pool.filter((x) => A.isUnknownLang(x.lang) || !prio.some((c) => A.subMatches(x.lang, c)) && x.lang.length > 3 && !LANGS.some((l) => A.subMatches(x.lang, l.code)));
-    const byLang = prio.flatMap((c) => pool.filter((x) => !unknown.includes(x) && A.subMatches(x.lang, c)).slice(0, 8).map((x) => ({ ...x, code: c })));
+    const pool = loose.length ? addons.filter((x) => !(x.addon === st.addon && A.isUnknownLang(x.lang))) : addons;
     const langName = (l: string) => LANGS.find((y) => A.subMatches(l, y.code))?.name ?? l;
-    const opts: Opt[] = [
-      ...loose.map((x, i) => ({ label: x.name || A.fileOf(x.url), sub: tr('Sub rời · ', 'Loose sub · ') + x.addon, url: x.url, name: `sub_${i + 1}` })),
-      ...dual.slice(0, 6).map((x, i) => ({ label: x.addon, sub: langName(x.lang), url: x.url, name: `dual_${i + 1}` })),
-      ...unknown.slice(0, 12).map((x, i) => ({ label: x.lang.length > 28 ? x.lang.slice(0, 28) + '…' : x.lang, sub: x.addon, url: x.url, name: `${x.addon.replace(/\W+/g, '').slice(0, 10)}_${i + 1}` })),
-      ...byLang.map((x, i) => ({ label: langName(x.code), sub: x.addon + (x.name ? ' · ' + x.name : ''), url: x.url, name: `${x.code.toUpperCase()}_${i + 1}` })),
-    ];
+    const codeOf = (x: A.Sub) => prio.find((c) => A.subMatches(x.lang, c)) ?? LANGS.find((l) => A.subMatches(x.lang, l.code))?.code ?? '';
+    type Group = { title: string; items: Opt[] };
+    const groups: Group[] = [{ title: tr('Sub rời', 'Loose subtitles'), items: loose.map((x, i) => ({ label: x.name || A.fileOf(x.url), sub: x.addon, url: x.url, name: `sub_${i + 1}` })) }];
+    const byCode = new Map<string, Group>();
+    const grp = (code: string) => { let g = byCode.get(code); if (!g) { g = { title: code ? langName(code) : tr('Khác', 'Other'), items: [] }; byCode.set(code, g); } return g; };
+    prio.forEach((c) => grp(c));
+    // dual-subtitle addons first inside their language, then the rest of that language
+    [...pool.filter(isDual), ...pool.filter((x) => !isDual(x))].forEach((x, n) => {
+      const code = A.isUnknownLang(x.lang) && !isDual(x) ? '' : codeOf(x), g = grp(code);
+      if (g.items.length >= 14) return;
+      g.items.push(isDual(x)
+        ? { label: x.addon, sub: langName(x.lang), url: x.url, name: `dual_${g.items.length + 1}` }
+        : { label: code ? x.addon : (x.lang.length > 28 ? x.lang.slice(0, 28) + '…' : x.lang), sub: code ? langName(x.lang) : x.addon, url: x.url, name: `${(code || 'sub').toUpperCase()}_${n + 1}` });
+    });
+    groups.push(...byCode.values());
+    const shown = groups.filter((g) => g.items.length);
+    const opts: Opt[] = shown.flatMap((g) => g.items);
     if (!opts.length) { launch(st); return; }
+    let k = 0;
     sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><p class="note">${esc(tr('Chọn 1 sub, sẽ ghép sẵn vào VLC. Sub có sẵn trong phim vẫn hiện bình thường.', 'Pick one; it is attached in VLC. Subtitles built into the video still show.'))}</p>${A.subStatus.length ? `<p class="note" style="margin-top:-6px">${A.subStatus.map((x) => `${esc(x.addon)}: ${x.ok ? x.n : esc(tr('không tải được', 'failed'))}`).join(' · ')}</p>` : ''}
-      <div class="pickl"><button class="item" data-o="-1"><span>${esc(tr('Không thêm sub', 'No extra subtitle'))}</span></button>${opts.map((o, i) => `<button class="item" data-o="${i}"><span>${esc(o.label)}<small>${esc(o.sub)}</small></span></button>`).join('')}</div>`;
+      <div class="pickl"><button class="item" data-o="-1"><span>${esc(tr('Không thêm sub', 'No extra subtitle'))}</span></button>${shown.map((g) => `<button class="item gh" data-gh><span>${esc(g.title)} (${g.items.length})</span><span class="v gch">›</span></button><div class="gl" hidden>${g.items.map((o) => `<button class="item" data-o="${k++}"><span>${esc(o.label)}<small>${esc(o.sub)}</small></span></button>`).join('')}</div>`).join('')}</div>`;
+    sheetEl.querySelectorAll<HTMLElement>('[data-gh]').forEach((h) => (h.onclick = () => { const l = h.nextElementSibling as HTMLElement; l.hidden = !l.hidden; h.classList.toggle('open', !l.hidden); }));
     sheetEl.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => (b.onclick = async () => {
       const o = opts[+b.dataset.o!];
       if (!o) { launch(st); return; }
