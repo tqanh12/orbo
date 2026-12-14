@@ -23,8 +23,6 @@ struct RootTabView: View {
                 SearchView().opacity(tab == 2 ? 1 : 0).allowsHitTesting(tab == 2)
                 profilePage.opacity(tab == 3 ? 1 : 0).allowsHitTesting(tab == 3)
             }
-            .blur(radius: app.padDetail != nil ? 14 : 0)
-            .animation(.easeInOut(duration: 0.3), value: app.padDetail != nil)
             .overlay(alignment: .bottom) {
                 HStack(spacing: 0) {
                     padItem(0, "house.fill", app.t("home")); padItem(1, "books.vertical.fill", app.t("library"))
@@ -116,7 +114,9 @@ struct PadDetailPanel: View {
             let startScale: CGFloat = from == .zero ? 0.92 : max(0.1, from.width / w)
             let startOffset = from == .zero ? CGSize.zero : CGSize(width: from.midX - g.midX, height: from.midY - g.midY)
             ZStack {
-                Color.black.opacity(shown ? 0.4 : 0).ignoresSafeArea().onTapGesture { close() }
+                // the system's own backdrop blur fading in: far cheaper per frame than blurring the whole app view tree
+                ZStack { Rectangle().fill(.ultraThinMaterial); Color.black.opacity(0.3) }
+                    .opacity(shown ? 1 : 0).ignoresSafeArea().onTapGesture { close() }
                 NavigationStack {
                     DetailView(meta: meta)
                         .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
@@ -138,7 +138,8 @@ struct PadDetailPanel: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .ignoresSafeArea()
-        .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { shown = true } }
+        // let the detail page do its first layout before the animation starts, so those frames are not stolen from it
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) { shown = true } } }
     }
 }
 
