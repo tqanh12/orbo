@@ -24,6 +24,7 @@ struct RootTabView: View {
                 profilePage.opacity(tab == 3 ? 1 : 0).allowsHitTesting(tab == 3)
             }
             .blur(radius: app.padDetail != nil ? 14 : 0)
+            .animation(.easeInOut(duration: 0.3), value: app.padDetail != nil)
             .overlay(alignment: .bottom) {
                 HStack(spacing: 0) {
                     padItem(0, "house.fill", app.t("home")); padItem(1, "books.vertical.fill", app.t("library"))
@@ -33,9 +34,8 @@ struct RootTabView: View {
                 .fixedSize().padding(.bottom, 6)
             }
             // The detail page covers everything, the tab bar included, and runs the full height of the screen.
-            if let m = app.padDetail { PadDetailPanel(meta: m).id(m.id).transition(.opacity) }
+            if let m = app.padDetail { PadDetailPanel(meta: m).id(m.id) }
         }
-        .animation(.easeInOut(duration: 0.25), value: app.padDetail?.id)
     }
 
     private func padItem(_ i: Int, _ icon: String, _ title: String) -> some View {
@@ -80,10 +80,16 @@ struct MetaLink<Label: View>: View {
     @Environment(\.inDetailSheet) private var inSheet
     let meta: Meta
     @ViewBuilder let label: () -> Label
+    @State private var touch: CGPoint = .zero
     init(_ meta: Meta, @ViewBuilder label: @escaping () -> Label) { self.meta = meta; self.label = label }
     var body: some View {
         if AppState.isPad && !inSheet {
-            Button { Haptic.select(); app.padDetail = meta } label: { label() }.buttonStyle(.plain)
+            Button {
+                Haptic.select()
+                app.padDetailFrom = CGRect(x: touch.x - 55, y: touch.y - 82, width: 110, height: 165)
+                app.padDetail = meta
+            } label: { label() }.buttonStyle(.plain)
+            .simultaneousGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global).onChanged { if touch != $0.startLocation { touch = $0.startLocation } })
         } else {
             NavigationLink(value: meta) { label() }
         }
@@ -94,28 +100,44 @@ struct MetaLink<Label: View>: View {
 struct PadDetailPanel: View {
     @EnvironmentObject var app: AppState
     let meta: Meta
+    @State private var shown = false
+
+    private func close() {
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { shown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { app.padDetail = nil }
+    }
+
     var body: some View {
         GeometryReader { geo in
+            let w = min(640, geo.size.width - 40)
+            let g = geo.frame(in: .global)
+            let from = app.padDetailFrom
+            let startScale: CGFloat = from == .zero ? 0.92 : max(0.1, from.width / w)
+            let startOffset = from == .zero ? CGSize.zero : CGSize(width: from.midX - g.midX, height: from.midY - g.midY)
             ZStack {
-                Color.black.opacity(0.4).ignoresSafeArea().onTapGesture { app.padDetail = nil }
+                Color.black.opacity(shown ? 0.4 : 0).ignoresSafeArea().onTapGesture { close() }
                 NavigationStack {
                     DetailView(meta: meta)
                         .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
                 }
-                .frame(width: min(640, geo.size.width - 40), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
+                .frame(width: w, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                 .background(Theme.bg)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: shown ? 22 : 12, style: .continuous))
                 .overlay(alignment: .topTrailing) {
-                    Button { app.padDetail = nil } label: {
+                    Button { close() } label: {
                         Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
                             .frame(width: 34, height: 34).background(.black.opacity(0.55), in: Circle())
                     }.padding(.top, geo.safeAreaInsets.top + 14).padding(.trailing, 14)
                 }
                 .environment(\.inDetailSheet, true)
+                .scaleEffect(shown ? 1 : startScale)
+                .offset(shown ? .zero : startOffset)
+                .opacity(shown ? 1 : 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .ignoresSafeArea()
+        .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { shown = true } }
     }
 }
 
