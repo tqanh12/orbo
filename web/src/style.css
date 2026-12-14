@@ -520,7 +520,7 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 .sethead .swlink { color:#8f9cff; text-decoration:underline; text-underline-offset:3px; font-size:16px; display:block; margin-top:4px; }
 /* tab bar: own compositing layer, never re-laid out while a page re-renders (iOS home-screen mode sometimes lifted it after a tap in Settings) */
 .tabs { will-change:transform; -webkit-transform-style:flat; }
-html, body { overscroll-behavior-y:none; }
+/* (overscroll-behavior-y:none removed: it was added with the tab-bar jump mitigation and the dark bottom strip came back after it) */
 .me .swlink { color:#8f9cff; text-decoration:underline; text-underline-offset:3px; font-size:16px; margin-top:2px; }
 .page.prof .sgroup { margin-bottom:22px; } .srow.dangerrow .stt, .srow.dangerrow .sic { color:#ff8a8a; } .srow.dangerrow .chev { display:none; }
 
@@ -537,3 +537,6 @@ html, body { overscroll-behavior-y:none; }
 @media (min-width:700px){.cw.land{--cwl:340px}}
 .cw.land .cwtxt b{font-size:15px}
 .item select.field,.item .v{font-size:inherit}.namerow input{font-size:inherit;font-family:inherit}
+/* the poster layer behind the picker/login ends at the layout viewport; fill 300px below it in the screen's bottom colour so a short viewport can never leave a strip (poster framing unchanged) */
+.show { overflow:visible; clip-path:inset(0 0 -300px 0); }
+.show::after { content:''; position:absolute; left:0; right:0; top:100%; height:300px; background:#0e0b24; }
