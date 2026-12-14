@@ -620,8 +620,9 @@ html.desk #dcard .dbody { padding:0 40px 40px; }
 html.desk #dcard .back { top:18px; right:18px; }
 /* hero arrows: only for mouse devices */
 .harrow { display:none; }
-html.desk .harrow { display:flex; align-items:center; justify-content:center; position:absolute; top:42%; z-index:6; width:48px; height:72px; border:0; border-radius:12px; background:rgba(0,0,0,.35); color:#fff; font-size:38px; line-height:1; cursor:pointer; opacity:0; transition:opacity .2s, background .2s; }
-html.desk .hero:hover .harrow { opacity:1; } html.desk .harrow:hover { background:rgba(0,0,0,.6); }
+html.desk .harrow { display:flex; align-items:center; justify-content:center; position:absolute; top:calc(50% - 70px); z-index:6; width:56px; height:140px; padding:0; border:0; border-radius:999px; background:transparent; color:#fff; cursor:pointer; opacity:0; transition:opacity .2s, background .2s; filter:drop-shadow(0 1px 6px rgba(0,0,0,.6)); }
+html.desk .harrow svg { width:30px; height:60px; }
+html.desk .hero:hover .harrow { opacity:.85; } html.desk .harrow:hover { opacity:1; background:rgba(255,255,255,.12); }
 html.desk .harrow.l { left:12px; } html.desk .harrow.r { right:12px; }
 /* desktop: no text cursor / text selection on UI text (inputs and long text still selectable) */
 html.desk body { -webkit-user-select:none; user-select:none; cursor:default; }
