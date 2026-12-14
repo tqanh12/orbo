@@ -22,6 +22,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -284,7 +285,7 @@ fun FocusCanvas(img: ImageBitmap, fx: Float, fy: Float, targetY: Float, zoom: Fl
 }
 
 @Composable
-fun ProfileBackdrop(modifier: Modifier = Modifier) {
+fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui.unit.Dp = 0.dp) {
     val cfg = LocalConfiguration.current; val wide = cfg.screenWidthDp > 700
     var slides by remember { mutableStateOf<List<Slide>>(emptyList()) }
     val lang = App.lastLang
@@ -316,7 +317,7 @@ fun ProfileBackdrop(modifier: Modifier = Modifier) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.78f to Color(0xFF0E0B24).copy(alpha = 0.85f), 0.9f to Color(0xFF0E0B24))))
             Box(Modifier.fillMaxWidth().height(maxHeight * 0.18f).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
             Crossfade(cur, animationSpec = tween(600), label = "logo") { s ->
-                Column(Modifier.fillMaxSize().padding(bottom = maxHeight * 0.30f), Arrangement.Bottom, Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxSize().padding(bottom = maxOf(maxHeight * 0.30f, sheetTop + 18.dp)), Arrangement.Bottom, Alignment.CenterHorizontally) {
                     if (s.logo != null) OImage(s.logo, Modifier.size(260.dp, 84.dp), maxPx = 500, scale = ContentScale.Fit) else Text("", Modifier.height(84.dp))
                     Text(s.subtitle, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 }
@@ -339,9 +340,10 @@ fun GateScreen(onEdit: (Prof) -> Unit) {
         return
     }
     Box(Modifier.fillMaxSize()) {
-        ProfileBackdrop()
+        var sheetH by remember { mutableStateOf(0.dp) }; val dens = androidx.compose.ui.platform.LocalDensity.current
+        ProfileBackdrop(sheetTop = sheetH)
         val shape = RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp)
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF14172B).copy(alpha = 0.7f), Color.Black.copy(alpha = 0.78f))))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { sheetH = with(dens) { it.height.toDp() } }.clip(shape).background(Color(0xFF1C1C1E).copy(alpha = 0.55f)).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.55f))))
             .navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 34.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(t("chooseProfile"), color = Theme.light, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             val tile = if (wide) 74.dp else minOf(90f, (cfg.screenWidthDp - 40 - 36) / 3f).dp - 10.dp
