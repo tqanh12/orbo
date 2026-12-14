@@ -356,3 +356,6 @@ select, select option { background:#1c1c1e; }
 /* intro covers the whole screen incl. the home-indicator strip */
 #intro { inset:auto; top:0; left:0; width:100%; height:max(100lvh,100dvh); min-height:100%; }
 .brand { position:relative; z-index:1; }
+
+/* Continue watching: <a> inside a block parent ignored aspect-ratio (inline) -> poster stretched; same size as other rows */
+.cw .card-p { display:block; }
