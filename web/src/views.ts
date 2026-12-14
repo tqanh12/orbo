@@ -366,7 +366,7 @@ export function libraryView(el: HTMLElement) {
 // ---------------- Profile / Settings / Addons ----------------
 export function profileView(el: HTMLElement) {
   const p = state.current!;
-  el.innerHTML = `<div class="page"><div class="me"><img src="${avatarUrl(p.avatar)}" alt=""><b>${esc(p.name)}</b><small>${esc(sb.email())}</small></div>
+  el.innerHTML = `<div class="page prof"><div class="me"><img src="${avatarUrl(p.avatar)}" alt=""><b>${esc(p.name)}</b><small>${esc(sb.email())}</small></div>
     <div class="list">
       <a class="item" href="#/settings"><span>${esc(t('settings'))}</span><span class="v">›</span></a>
       <a class="item" href="#/addons"><span>${esc(t('addons'))}</span><span class="v">${state.addons.length - 1}</span></a>
