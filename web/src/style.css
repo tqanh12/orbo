@@ -317,7 +317,7 @@ select, select option { color:var(--text); background:#0b0f35; }
 .center .btn { border-radius:10px; padding:16px; }
 .center .card .link, .center .card a { font-size:13px; color:var(--light); }
 /* landscape Continue Watching card (portrait=false) and titles under posters */
-.cw.land { width:200px; } .cw.land .lcard { width:200px; aspect-ratio:16/9; } .cw.land .cwplay { top:calc(200px * 9 / 32); }
+.cw.land { --cwl:270px; width:var(--cwl); } .cw.land .lcard { width:var(--cwl); aspect-ratio:16/9; } .cw.land .cwplay { top:calc(var(--cwl) * 9 / 32); }
 body.stitles .card-p { overflow:visible; border-radius:8px; } body.stitles .card-p > img { border-radius:8px; }
 body.stitles .card-p::after { content:attr(data-name); position:absolute; left:0; right:0; top:calc(100% + 5px); font-size:13px; color:rgba(223,230,255,.85); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 body.stitles .strip, body.stitles .grid { padding-bottom:26px; }
@@ -533,4 +533,6 @@ html, body { overscroll-behavior-y:none; }
 .cw.land .cwtxt small{font-size:11px;font-weight:700;color:#fff}.cw.land .cwtxt small:empty,.cw.land .cwep:empty{display:none}
 .cw.land .cwep{font-size:11px;color:rgba(255,255,255,.75);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cw.land .cwleft{position:absolute;top:8px;right:8px;z-index:2;font-size:11px;font-weight:600;padding:3px 7px;border-radius:7px;background:rgba(0,0,0,.6)}
-.cw.land .cwbar{position:absolute;left:10px;right:10px;top:calc(200px * 9 / 16 - 9px);height:2px;border-radius:2px;z-index:3}
+.cw.land .cwbar{position:absolute;left:10px;right:10px;top:calc(var(--cwl) * 9 / 16 - 9px);height:2px;border-radius:2px;z-index:3}
+@media (min-width:700px){.cw.land{--cwl:340px}}
+.cw.land .cwtxt b{font-size:15px}
