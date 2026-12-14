@@ -223,15 +223,15 @@ fun NewPasswordSheet(onDone: () -> Unit) {
 }
 
 // ---------------- profile backdrop (Netflix-style key art)
-class Slide(val url: String, val logo: String?, val subtitle: String, var focalX: Float = 0.5f, var focalY: Float = 0.4f, var bmp: ImageBitmap? = null)
+class Slide(val url: String, val logo: String?, val subtitle: String, val name: String = "", var focalX: Float = 0.5f, var focalY: Float = 0.4f, var bmp: ImageBitmap? = null)
 
 object Backdrop {
     private val file get() = File(Net.ctx.filesDir, "orbo-backdrop.json")
     fun load(lang: String, wide: Boolean): List<Slide>? = runCatching {
         val o = JSONObject(file.readText()); if (o.optString("lang") != lang || o.optBoolean("wide") != wide) return null
-        o.optJSONArray("slides").objs().map { Slide(it.optString("url"), it.str("logo"), it.optString("sub"), it.optDouble("fx", .5).toFloat(), it.optDouble("fy", .4).toFloat()) }.takeIf { it.isNotEmpty() }
+        o.optJSONArray("slides").objs().map { Slide(it.optString("url"), it.str("logo"), it.optString("sub"), it.optString("name"), it.optDouble("fx", .5).toFloat(), it.optDouble("fy", .4).toFloat()) }.takeIf { it.isNotEmpty() }
     }.getOrNull()
-    fun save(lang: String, wide: Boolean, s: List<Slide>) { runCatching { file.writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()) }).toString()) } }
+    fun save(lang: String, wide: Boolean, s: List<Slide>) { runCatching { file.writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()) }).toString()) } }
 
     /** Faces first (platform FaceDetector), else the default (0.5, 0.4). */
     fun focal(b: Bitmap): Pair<Float, Float> {
@@ -262,7 +262,7 @@ object Backdrop {
             val logos = im.optJSONArray("logos").objs()
             val logo = (logos.firstOrNull { x -> x.optString("iso_639_1") == lang } ?: logos.firstOrNull { x -> x.optString("iso_639_1") == "en" } ?: logos.firstOrNull { x -> x.isNull("iso_639_1") })?.str("file_path")
             val year = (it.str("release_date") ?: it.str("first_air_date") ?: "").take(4)
-            val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $year")
+            val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $year", it.str("title") ?: it.str("name") ?: "")
             val bmp = loadBitmap(s.url, 780) ?: return@pmap null
             val (fx, fy) = focal(bmp); s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap(); s
         }.filterNotNull()
@@ -318,7 +318,7 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
             Box(Modifier.fillMaxWidth().height(maxHeight * 0.18f).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
             Crossfade(cur, animationSpec = tween(600), label = "logo") { s ->
                 Column(Modifier.fillMaxSize().padding(bottom = maxOf(maxHeight * 0.30f, sheetTop + 18.dp)), Arrangement.Bottom, Alignment.CenterHorizontally) {
-                    if (s.logo != null) OImage(s.logo, Modifier.size(260.dp, 84.dp), maxPx = 500, scale = ContentScale.Fit) else Text("", Modifier.height(84.dp))
+                    if (s.logo != null) OImage(s.logo, Modifier.size(260.dp, 84.dp), maxPx = 500, scale = ContentScale.Fit) else Text(s.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 30.dp))
                     Text(s.subtitle, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             }

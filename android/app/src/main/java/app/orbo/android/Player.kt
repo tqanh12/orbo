@@ -480,7 +480,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
     val ordered = subs.filter { !it.bitmap }.sortedWith(compareBy({ rk(it) }, { !it.matched }))
     val groups = ordered.groupBy { langName(it) }.toList().sortedBy { (_, v) -> rk(v.first()) }
     val sel = subLangSel.ifEmpty { primary?.let { langName(it) } ?: groups.firstOrNull()?.first ?: "" }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("subtitles"), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Switch(subsOn, onSubsOn, colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent)); Spacer(Modifier.width(14.dp))
@@ -495,10 +495,10 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t("subtitles"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (groups.firstOrNull { it.first == sel }?.second ?: emptyList()).forEach { s ->
+                        (groups.firstOrNull { it.first == sel }?.second ?: emptyList()).forEachIndexed { idx, s ->
                             val mark = if (primary == s) (if (bilingual) "1" else "✓") else if (secondary == s) "2" else null
-                            val title = if (s.matched) s.addon + " · " + t("subMatched") else s.addon
-                            val sub = if (s.lang == "und") s.id else "${langName(s)} · ${s.id}"
+                            val title = (if (s.matched) s.addon + " · " + t("subMatched") else s.addon) + "  #${idx + 1}"
+                            val sub = (if (s.lang == "und") s.id else "${langName(s)} · ${s.id}").let { if (it.length > 44) it.take(20) + "…" + it.takeLast(18) else it }
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (mark != null) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onPick(s) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(title, color = if (mark != null) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
