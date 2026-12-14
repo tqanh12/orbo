@@ -11,6 +11,8 @@ import * as A from './addons';
 import * as cine from './cinesense';
 import * as sb from './supabase';
 import { CINESENSE, TMDB_KEY } from './config';
+import { kidFilter, minAge, kidTopLike } from './kids';
+const kidAge = (p: any): number | null => (p?.kid ? (p.kidMaxAge ?? 12) : null);
 
 type Params = string[];
 /** Cinesense's own rank / chart catalogs are never shown or requested: Orbo draws its own Top 10 rows (rule for every Orbo platform). */
@@ -205,11 +207,11 @@ export async function homeView(el: HTMLElement) {
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
-  const rkey = (title: string) => `row3:${p.id}:${p.language}:${p.onlyReleased !== false}:${sig}:${filter ?? ''}:${title}`;
-  const hk = `hero:${p.id}:${p.language}:${sig}:${filter ?? ''}`;
+  const rkey = (title: string) => `row4:${p.id}:${p.language}:${p.onlyReleased !== false}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
+  const hk = `hero${p.kid ? 'K' : ''}:${p.id}:${p.language}:${sig}:${filter ?? ''}`;
   let heroShown = false;
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
-  const storedHero = await idbGet<A.Meta[]>(hk);
+  const storedHero = p.kid ? undefined : await idbGet<A.Meta[]>(hk);
   if (storedHero?.v?.length) { heroShown = true; void renderHero(storedHero.v); }
 
   // same rule as the app: genuinely in-progress titles only (2%..95% watched), newest per title, max 15
@@ -227,11 +229,12 @@ export async function homeView(el: HTMLElement) {
       const kid = !!p.kid; // kid profiles: only the kids Top 10, never the general trending (as in the app)
       const title = kid ? tr(kind === 'movie' ? 'Top 10 phim cho bé' : 'Top 10 series cho bé', kind === 'movie' ? 'Top 10 movies for kids' : 'Top 10 series for kids') : t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday');
       // same order as the app (Top10Row): load -> released filter -> hidden filter -> first 10
-      addRow(title, async () => { const hid = hiddenIds(); const all = kid ? await kidsTop(kind, p.kidMaxAge ?? 12) : await top10Metas(kind); const metas = (p.onlyReleased !== false ? await filterReleased(all) : all).filter((m) => !hid.has(m.id)).slice(0, 10); return rowHTML(title, metas, { rank: true }); }); shown++;
+      addRow(title, async () => { const hid = hiddenIds(); const all0 = kid ? await kidsTop(kind, p.kidMaxAge ?? 12) : await top10Metas(kind); const all = kid ? await kidFilter(all0, p.kidMaxAge ?? 12) : all0; const metas = (p.onlyReleased !== false ? await filterReleased(all) : all).filter((m) => !hid.has(m.id)).slice(0, 10); return rowHTML(title, metas, { rank: true }); }); shown++;
     } else if (k.startsWith('cat:')) {
       const x = catMap.get(k); if (!x || (filter && x.c.type !== filter)) continue;
       const { a, c } = x;
-      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); const metas = await filterReleased((await A.catalog(a, c)).filter((m) => !hid.has(m.id))); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)) : ''; }); shown++;
+      if (p.kid && (kidTopLike(catTitle(a, c)) || kidTopLike(c.id))) continue; // kid profiles: no ranking / trending rows
+      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); let cl = await A.catalog(a, c); if (p.kid) cl = await kidFilter(cl, p.kidMaxAge ?? 12); const metas = await filterReleased(cl.filter((m) => !hid.has(m.id))); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)) : ''; }); shown++;
     }
   }
   if (!shown) rows.insertAdjacentHTML('beforeend', `<div class="empty">${esc(t('empty'))}</div>`);
@@ -242,7 +245,8 @@ export async function homeView(el: HTMLElement) {
     if (!chosen.length) { const on = new Set(allRows.filter((r) => r.on).map((r) => r.key)); chosen = [...catMap.values()].filter((x) => on.has(x.key)).slice(0, 2); }
     if (!chosen.length) chosen = [...catMap.values()].slice(0, 2);
     const hid = hiddenIds(); const seenH = new Set<string>();
-    const pool = (await filterReleased((await Promise.all(chosen.map(({ a, c }) => A.catalog(a, c)))).flatMap((l) => l.slice(0, 10)))).filter((m) => m.poster && !hid.has(m.id) && !seenH.has(m.id) && seenH.add(m.id));
+    let raw = (await Promise.all(chosen.map(({ a, c }) => A.catalog(a, c)))).flatMap((l) => l.slice(0, 10)); if (p.kid) raw = await kidFilter(raw, p.kidMaxAge ?? 12);
+    const pool = (await filterReleased(raw)).filter((m) => m.poster && !hid.has(m.id) && !seenH.has(m.id) && seenH.add(m.id));
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     if (pool.length) void drawHero(pool.slice(0, 8));
   })();
@@ -256,7 +260,7 @@ export async function homeView(el: HTMLElement) {
     if (p.cinesenseToken && p.appKey) { const r = await cine.metas(p.cinesenseToken, p.appKey, items.map((m) => ({ type: m.type, id: m.id })), p.language); if (r?.length) heads = items.map((m) => ({ ...m, ...(r.find((x) => x.id === m.id) ?? {}) })); }
     // Cinemeta heads (logo, background, description) for what Cinesense did not cover
     heads = await Promise.all(heads.map(async (m, i) => (m.background && m.logo && m.description) ? m : (await A.meta([A.CINEMETA_ADDON], m.type, m.id)) ?? m));
-    void idbSet(hk, heads);
+    if (!p.kid) void idbSet(hk, heads);
     if (heroShown) return; heroShown = true;
     await renderHero(heads);
   }
@@ -398,7 +402,8 @@ export async function searchView(el: HTMLElement) {
 
     draw();
     };
-    await Promise.all(targets.map(({ a, c }) => A.catalog(a, c, { search: term, lang: searchLang(term) }).catch(() => [] as A.Meta[]).then((m) => {
+    await Promise.all(targets.map(({ a, c }) => A.catalog(a, c, { search: term, lang: searchLang(term) }).catch(() => [] as A.Meta[]).then(async (m0) => {
+      const m = state.current?.kid ? await kidFilter(m0, state.current.kidMaxAge ?? 12) : m0;
       pending--; if (my !== seq) return;
       out.push({ a, c, m });
       if (!wide() && pending && !out.some((x) => x.m.length)) return; // phones keep the spinner until something arrives
@@ -414,7 +419,7 @@ export async function searchView(el: HTMLElement) {
     const out = (await Promise.all(cats.map((c) => A.catalog(src, c, { search: term, lang: searchLang(term) }).catch(() => [] as A.Meta[])))).flatMap((x) => x.slice(0, 4));
     if (my !== seq) return;
     const hid = hiddenIds(); const seen = new Set<string>();
-    const list = out.filter((m) => !hid.has(m.id) && !seen.has(m.id) && seen.add(m.id));
+    const list = (state.current?.kid ? await kidFilter(out, state.current.kidMaxAge ?? 12) : out).filter((m) => !hid.has(m.id) && !seen.has(m.id) && seen.add(m.id));
     res.innerHTML = list.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(imgUrl(m.background || m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span><i class="rplay">${I.play}</i></a>`).join('') +
       `<button class="recrow" id="all" style="padding:12px 16px;font-weight:600">${I.search}<span>${esc(t('showAll').replace('%@', term))}</span></button>`;
     const all = $('#all', res); if (all) all.onclick = () => { q.blur(); void run(); };
@@ -465,6 +470,7 @@ const IC = {
 
 export function profileView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
+  if (p.kid) { el.innerHTML = `<div class="page prof"><div class="me"><img src="${avatarUrl(p.avatar)}" alt=""><b>${esc(p.name)}</b><small>${esc(t('kidProfile'))}</small><a class="swlink" id="sw" href="#/">${esc(t('switchProfile'))}</a></div></div>`; return; }
   if (params[0] === 'history' || params[0] === 'hidden') {
     const hist = params[0] === 'history';
     const items: any[] = hist ? (p.history ?? []) : (p.hidden ?? []);
@@ -501,6 +507,7 @@ const subPrio = (): string[] => { const p = state.current!; const l = p.preferre
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export function settingsView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
+  if (p.kid) { location.hash = '#/profile'; return; }
   const sub = params[0] ?? '';
   if (!['account', 'profile', 'content', 'appearance', 'playback', 'tracking', 'notifications', 'advanced', 'about', 'catalogs', 'searchsrc'].includes(sub)) {
     type Row = [string, string, string, string];
@@ -522,7 +529,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="list">
       <label class="item namerow"><span>${esc(t('name'))}</span><input id="nm" value="${esc(p.name)}" maxlength="24" placeholder="${esc(t('name'))}"></label>
       <button class="item" id="pin"><span>${esc(p.pin ? t('changePin') : t('setPin'))}</span>${p.pin ? `<span class="v" id="rmpin">${esc(t('removePin'))}</span>` : ''}</button>
-      <button class="item" id="kid"><span>${esc(t('kidProfile'))}</span>${sw(!!p.kid)}</button></div>
+      <button class="item" id="kid"><span>${esc(t('kidProfile'))}</span>${sw(!!p.kid)}</button>${p.kid ? `<div class="item"><span>${esc(t('kidAge'))}</span><select class="field" id="kage">${[[7, 'age7'], [12, 'age12'], [16, 'age16']].map(([n, k]) => `<option value="${n}" ${(p.kidMaxAge ?? 12) === n ? 'selected' : ''}>${esc(t(k as string))}</option>`).join('')}</select></div>` : ''}</div>
       <h3 class="sec">${esc(t('language'))}</h3><div class="list">
       <div class="item"><span>${esc(t('language'))}</span><select class="field" id="lg">${LANGS.map((l) => `<option value="${l.code}" ${l.code === p.language ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
       </div><div data-g="playback" ${show('playback')}><h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
@@ -596,6 +603,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     $('#kid', el)!.onclick = () => { edit((x) => { x.kid = !x.kid; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: x.kid ? x.kidMaxAge : null }) }).catch(() => {}); }); clearCache(); draw(); };
     el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); void clearRowCache(); draw(); }));
     if (sub === 'tracking') void bindTracking(el, draw);
+    const kage = $('#kage', el) as HTMLSelectElement | null; if (kage) kage.onchange = () => { const v = +kage.value; edit((x) => { x.kidMaxAge = v; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: v }) }).catch(() => {}); }); clearCache(); void clearRowCache(); draw(); };
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { const c = (e.target as HTMLSelectElement).value; await changeLanguage(c, () => { clearCache(); draw(); }); toast(t('done')); };
     $('#plrow', el)!.onclick = () => {
       const s = sheet(`<div class="pickl">${PLAYERS.map(([k, n]) => `<button class="item" data-pk="${k}"><span>${esc(n)}</span>${k === getPlayer() ? '<span class="v">✓</span>' : ''}</button>`).join('')}</div>`);
@@ -613,6 +621,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
 }
 
 export function addonsView(el: HTMLElement) {
+  if (state.current?.kid) { location.hash = "#/profile"; return; }
   const p = state.current!;
   const isCs = (a: A.Addon) => a.base.startsWith(CINESENSE);
   const cfg = (a: A.Addon) => isCs(a) ? (p.cinesenseToken ? '#fav' : '') : `${a.base}/configure`;
@@ -644,6 +653,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
   const m = await A.meta(state.addons, type, id);
   if (!m) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('empty'))}</div>`; $('#bk', el)!.onclick = () => history.back(); return; }
+  if (p.kid) { const a = await minAge(m.id, m.type); if (a === null || a > (p.kidMaxAge ?? 12)) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('blockedKid'))}</div>`; $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home')); return; } }
   const isSeries = m.type === 'series';
   const vids = (m.videos ?? []).filter((v) => v.season != null && v.episode != null).sort((a, b) => a.season! - b.season! || a.episode! - b.episode!);
   const seasons = [...new Set(vids.map((v) => v.season!))].filter((s) => s > 0).concat(vids.some((v) => v.season === 0) ? [0] : []);
@@ -678,7 +688,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
         cast: (d?.credits?.cast ?? []).slice(0, 15).map((c: any) => ({ name: c.name, role: c.character ?? '', photo: img(c.profile_path) })),
         crew: (d?.credits?.crew ?? []).filter((c: any) => ['Director', 'Writer', 'Screenplay', 'Creator'].includes(c.job)).slice(0, 8).map((c: any) => ({ name: c.name, role: c.job, photo: img(c.profile_path) })),
         trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 6).map((v: any) => ({ key: v.key, name: v.name })),
-        similar: sim.filter(Boolean),
+        similar: p.kid ? await kidFilter(sim.filter(Boolean) as any, p.kidMaxAge ?? 12) : sim.filter(Boolean),
       };
     } catch { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; }
     if (!tabsList().some(([k]) => k === tab)) tab = tabsList()[0][0];
