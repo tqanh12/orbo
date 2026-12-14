@@ -402,3 +402,9 @@ select, select option { background:#1c1c1e; }
 .barglass { position:fixed; top:0; left:0; right:0; height:var(--bh,96px); z-index:29; pointer-events:none; opacity:var(--bo,0); background:rgba(40,40,44,.55); -webkit-backdrop-filter:blur(24px) saturate(1.8); backdrop-filter:blur(24px) saturate(1.8); transition:transform .28s, height .28s; }
 
 .cmrow.danger { color:#ff8a8a; } .cmrow { border-bottom:0 !important; } .cmrow + .cmrow { position:relative; } .cmrow + .cmrow::before { content:''; position:absolute; top:0; left:58px; right:14px; height:.5px; background:rgba(255,255,255,.14); }
+/* settings rows with ▲▼ / toggle: always one line, label shrinks with ellipsis (no wrapped action rows) */
+.item:has(.acts) { flex-wrap:nowrap; }
+.item:has(.acts) > span:first-child { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.item:has(.acts) > span:first-child small { white-space:normal; }
+.item .acts { gap:12px; flex-wrap:nowrap; flex:none; } .item .acts .v { padding:4px 2px; }
+.note { padding:0 20px; }
