@@ -274,3 +274,5 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
     s.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => b.onclick = () => { sel.selectedIndex = +b.dataset.i!; sel.dispatchEvent(new Event('change', { bubbles: true })); (s as any).close(); });
   }, true);
 }
+
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && innerWidth >= 700 && document.querySelector('#dview.on') && !document.querySelector('.scrim')) history.back(); });
