@@ -11,17 +11,17 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 .hidden { display:none !important; }
 
 /* intro (port of the app intro: 600x300 canvas) */
-#intro { position:fixed; inset:0; z-index:100; background:radial-gradient(circle at center, var(--deep), var(--bg) 70%); transition:opacity .4s ease-in; overflow:hidden; }
+#intro { position:fixed; inset:0; z-index:100; background:radial-gradient(circle max(70vw,70vh) at center, var(--deep), var(--bg)); transition:opacity .4s ease-in; overflow:hidden; }
 #intro.out { opacity:0; pointer-events:none; }
 #intro .cv { position:absolute; left:50%; top:50%; width:600px; height:300px; transform-origin:center; }
 #intro .ripple { position:absolute; left:230px; top:80px; width:140px; height:140px; border-radius:50%; border:3px solid var(--light); opacity:0; }
 #intro .orbw { position:absolute; left:170px; top:20px; width:260px; height:260px; display:flex; align-items:center; justify-content:center; }
-#intro .glow { position:absolute; inset:0; border-radius:50%; background:radial-gradient(circle, rgba(106,123,255,.7), rgba(106,123,255,0) 70%); }
-#intro .ball { position:absolute; width:140px; height:140px; border-radius:50%; background:radial-gradient(circle, #05061a 0%, #10165a 55%, #4658f0 86%, #cfe0ff 100%); }
+#intro .glow { position:absolute; inset:0; border-radius:50%; background:radial-gradient(circle closest-side, rgba(106,123,255,.7), rgba(106,123,255,0)); }
+#intro .ball { position:absolute; width:140px; height:140px; border-radius:50%; background:radial-gradient(circle closest-side, #05061a 0%, #10165a 55%, #4658f0 86%, #cfe0ff 100%); }
 #intro .rim { position:absolute; width:138px; height:138px; border-radius:50%; border:2px solid rgba(207,224,255,.6); box-sizing:border-box; }
-#intro .wordrow { position:absolute; left:0; right:0; top:0; height:300px; display:flex; align-items:center; justify-content:center; gap:8px; }
-#intro .slot { display:inline-block; width:72px; height:72px; position:relative; top:6px; }
-#intro .lt { font-size:96px; font-weight:100; color:var(--text); line-height:1; }
+#intro .wordrow { position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); display:flex; align-items:baseline; justify-content:center; gap:8px; }
+#intro .slot { display:inline-block; width:72px; height:72px; position:relative; top:2.5px; }
+#intro .lt { font-family:'SF Pro Display',-apple-system,system-ui,'Helvetica Neue',Arial,sans-serif; font-size:96px; font-weight:100; color:var(--text); line-height:1.19; text-rendering:geometricPrecision; }
 .word { display:none; }
 @keyframes fadeUp { from { opacity:0; transform:translateY(10px);} to { opacity:1; transform:none;} }
 
@@ -198,3 +198,8 @@ select, select option { color:var(--text); background:#0b0f35; }
 .dbody { margin-top:-96px; }
 .dbody .logo { max-width:min(240px,64vw); max-height:80px; }
 @media (min-width:900px) { .dhero { height:min(56dvh,520px); } }
+
+/* profile picker backdrop like the app: art in the top ~82%, subject framed around y=34%, slow zoom (max 16%), fading to the base colour */
+.show.pickerbg { background:#0e0b24; } .show.pickerbg .slide { bottom:18%; background-position:50% 34%; transform-origin:50% 34%; }
+.show.pickerbg .slide.on { animation:kbp 10.4s linear forwards; } @keyframes kbp { to { transform:scale(1.16); } }
+.show.pickerbg::after { background:linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 18%, rgba(14,11,36,0) 45%, rgba(14,11,36,.85) 78%, #0e0b24 90%); }
