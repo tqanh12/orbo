@@ -372,7 +372,8 @@ export function profileView(el: HTMLElement) {
       <a class="item" href="#/addons"><span>${esc(t('addons'))}</span><span class="v">${state.addons.length - 1}</span></a>
       <button class="item" id="sw"><span>${esc(t('switchProfile'))}</span></button>
       <button class="item danger" id="out"><span>${esc(t('signOut'))}</span></button>
-    </div><p class="empty" style="font-size:12px">${esc(t('installHint'))}</p><p class="empty" style="font-size:11px;opacity:.6;margin-top:0">Web build ${BUILD_ID}</p></div>`;
+    </div><p class="empty" style="font-size:12px">${esc(t('installHint'))}</p><p class="empty" style="font-size:11px;opacity:.6;margin-top:0">Web build ${BUILD_ID}</p><p class="empty" id="dbg" style="font-size:11px;opacity:.6;margin-top:0"></p><p class="empty" style="margin-top:0"><a href="#/brandtest" style="font-size:12px;color:#8FA6FF">ORBO test</a></p></div>`;
+    { const d = $('#dbg', el); if (d) d.textContent = `inner ${innerWidth}x${innerHeight} · screen ${screen.width}x${screen.height} · vv ${Math.round(visualViewport?.height ?? 0)} · standalone ${(navigator as any).standalone ? 'yes' : 'no'} · dpr ${devicePixelRatio}`; }
   $('#sw', el)!.onclick = () => { sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
   $('#out', el)!.onclick = async () => { await sb.signOut(); sessionStorage.clear(); location.hash = '#/'; location.reload(); };
 }
