@@ -670,3 +670,6 @@ html.desk section > .strip { cursor:grab; } html.desk section > .strip.dragging 
 .epedit { padding:11px 30px; border-radius:999px; background:rgba(255,255,255,.12); color:#fff; font-size:17px; font-weight:600; }
 /* a logo that is dark (unreadable on the dark fade) is drawn white, like the app's template rendering */
 .hero .logo.dark, .dhero .logo.dark, .dbody .logo.dark { filter:brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
+.picker .hero-art .logo.dark { filter:brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
+/* Recent searches: the whole row (edge to edge) is the tap target */
+.rec { overflow:hidden; } .recrow { position:relative; } .recrow::before { content:''; position:absolute; top:0; bottom:0; left:-24px; right:-24px; }

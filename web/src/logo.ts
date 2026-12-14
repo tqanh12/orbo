@@ -7,7 +7,7 @@ import type { Meta } from './addons';
 
 const toneCache = new Map<string, Promise<{ ok: boolean; dark: boolean }>>();
 /** loads a logo; dark = fewer than 20% of the visible pixels are bright or clearly coloured. dark=false when the pixels cannot be read (no CORS). */
-function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
+export function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
   if (!toneCache.has(url)) toneCache.set(url, new Promise((res) => {
     const im = new Image(); im.crossOrigin = 'anonymous';
     im.onload = () => {
