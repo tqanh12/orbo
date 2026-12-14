@@ -203,3 +203,14 @@ select, select option { color:var(--text); background:#0b0f35; }
 .show.pickerbg { background:#0e0b24; } .show.pickerbg .slide { bottom:18%; background-position:50% 34%; transform-origin:50% 34%; }
 .show.pickerbg .slide.on { animation:kbp 10.4s linear forwards; } @keyframes kbp { to { transform:scale(1.16); } }
 .show.pickerbg::after { background:linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 18%, rgba(14,11,36,0) 45%, rgba(14,11,36,.85) 78%, #0e0b24 90%); }
+
+/* profile picker like the app: frosted bottom panel, rounded-square avatars, logo + "Series · 2025" above */
+.picker { padding:0; } .picker .top { padding-top:calc(var(--safe-t) + 14px); position:absolute; top:0; left:0; right:0; z-index:2; text-shadow:0 2px 12px rgba(0,0,0,.6); }
+.picker .hero-art { flex:1; justify-content:flex-end; padding-bottom:12%; gap:10px; } .picker .hero-art .logo { max-width:260px; max-height:84px; } .picker .hero-art .sub { font-size:15px; color:rgba(255,255,255,.9); text-shadow:0 1px 8px rgba(0,0,0,.7); }
+.picker .panel { border-radius:44px 44px 0 0; padding:30px 20px calc(var(--safe-b) + 22px); background:linear-gradient(to bottom, rgba(0,0,0,.15), rgba(0,0,0,.55)), rgba(40,40,60,.35); backdrop-filter:blur(24px) saturate(1.2); -webkit-backdrop-filter:blur(24px) saturate(1.2); display:flex; flex-direction:column; align-items:center; gap:14px; }
+.picker .panel h2 { margin:0; font-size:17px; font-weight:600; color:var(--light); }
+.picker .profiles { display:grid; grid-template-columns:repeat(3, 80px); gap:18px; justify-content:center; padding:0; overflow:visible; }
+@media (min-width:700px) { .picker .profiles { display:flex; flex-wrap:wrap; gap:22px; } }
+.pf { width:80px; } .pf .sq { display:flex; position:relative; width:80px; height:80px; border-radius:16px; overflow:visible; align-items:center; justify-content:center; background:rgba(255,255,255,.12); font-size:26px; margin:0; opacity:1; } .pf .sq img { width:100%; height:100%; border-radius:16px; object-fit:cover; border:1px solid rgba(255,255,255,.2); }
+.pf .sq.editsq { background:#3a3a66; } .pf .bdg { position:absolute; right:-4px; bottom:-4px; font-style:normal; font-size:13px; background:var(--bg); border-radius:50%; width:22px; height:22px; display:flex; align-items:center; justify-content:center; }
+.pf > span:last-child { margin-top:6px; font-size:13px; } .picker .so { color:rgba(255,255,255,.6); font-size:13px; }
