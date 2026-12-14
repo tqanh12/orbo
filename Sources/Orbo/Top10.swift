@@ -40,7 +40,7 @@ enum Top10 {
 
     /// Top 10 for movies or series, resolved to Cinemeta metas (clean posters), in rank order.
     static func load(series: Bool) async -> [Meta] {
-        let top = await raw().filter { $0.series == series }.sorted { $0.views > $1.views }.prefix(10)
+        let top = await raw().filter { $0.series == series }.sorted { $0.views > $1.views }.prefix(14)   // spare titles: the row cuts back to 10 after filtering
         let type = series ? "series" : "movie"
         let cat = series ? Addon.cinemeta.catalogs[1] : Addon.cinemeta.catalogs[0]
         return await withTaskGroup(of: (Int, Meta?).self) { g in
