@@ -5,7 +5,7 @@ import { $, esc, getJSON, toast, haptic, clearCache, clearRowCache, idbGet, idbS
 import { t, lang, LANGS } from './i18n';
 import { isLinked } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
-import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
+import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
 import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
 import * as A from './addons';
 import * as cine from './cinesense';
@@ -563,8 +563,10 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     el.querySelectorAll<HTMLElement>('[data-hero]').forEach((b) => (b.onclick = () => { edit((x) => { const h = new Set<string>(x.heroKeys ?? []); if (!h.delete(b.dataset.hero!)) h.add(b.dataset.hero!); x.heroKeys = [...h]; }); void idbSet(`hero:${p.id}`, null); draw(); }));
 
     ($('#nm', el) as HTMLInputElement).onchange = (e) => edit((x) => { x.name = (e.target as HTMLInputElement).value.trim() || x.name; });
-    $('#av', el)!.onclick = () => {
-      const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${Array.from({ length: 16 }, (_, k) => `<button data-a="${12 + k}"><img src="${avatarUrl(12 + k)}" alt="" style="width:100%;border-radius:50%;border:3px solid ${p.avatar === 12 + k ? '#fff' : 'transparent'}"></button>`).join('')}</div>`);
+    $('#av', el)!.onclick = async () => {
+      const ids = Array.from({ length: 16 }, (_, k) => 12 + k);
+      if (await isAdmin(sb.email())) ids.push(ADMIN_AVATAR);
+      const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${ids.map((id) => `<button data-a="${id}"><img src="${avatarUrl(id)}" alt="" style="width:100%;border-radius:50%;border:3px solid ${p.avatar === id ? '#fff' : 'transparent'}"></button>`).join('')}</div>`);
       sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { edit((x) => { x.avatar = +b.dataset.a!; }); (sh as any).close(); draw(); }));
     };
     $('#pin', el)!.onclick = (e) => {
