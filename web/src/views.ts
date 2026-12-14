@@ -742,7 +742,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     const prepare = async (o: Opt) => {
       sheetEl.innerHTML = `<h3>${esc(tr('Đang chuẩn bị sub…', 'Preparing subtitle…'))}</h3><div class="spin"></div>`;
       let link = '';
-      try { const r = await fetch('/s', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ u: o.url, name: o.name }) }); if (r.ok) link = (await r.json()).url; } catch { /* fall through */ }
+      try { const r = await fetch('/s', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ u: o.url, name: o.name, raw: getPlayer() !== 'vlc' }) }); if (r.ok) link = (await r.json()).url; } catch { /* fall through */ }
       if (!link) { toast(tr('Không tải được sub, phát không kèm sub', 'Could not fetch the subtitle, playing without it')); launch(st); return; }
       if (getPlayer() === 'vlc') { launch(st, link); return; }
       // Outplayer / Infuse cannot take a subtitle link: hand the (cleaned) file to iOS first, then open the player right away
