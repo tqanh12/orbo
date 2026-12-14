@@ -87,8 +87,8 @@ function setTabTop() {
 }
 setVh(); addEventListener('resize', setVh); addEventListener('orientationchange', setVh); visualViewport?.addEventListener('resize', setVh);
 let lastY = 0;
-/** Glass header + ORBO wordmark exist only on Home (phones/iPad portrait). Other tabs drop it and their page title moves up to the wordmark's spot. Wide layouts (>=900px) keep the bar because it holds the top navigation. */
-const barVisible = () => !(innerWidth < 900 && route().name !== 'home');
+/** Glass header + ORBO wordmark exist only on Home (phones/iPad portrait). Other tabs drop it and their page title moves up to the wordmark's spot. Applies at every width (from 700px the tabs are the floating capsule, the bar holds no navigation). */
+const barVisible = () => route().name === 'home';
 function setBarHidden(h: boolean) {
   $('#bar')?.classList.toggle('hidden', h); $('#bf')?.classList.toggle('hidden', h); $('#bglass')?.classList.toggle('hidden', h);
   document.body.classList.toggle('nohdr', !barVisible());
