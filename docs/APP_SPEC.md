@@ -254,6 +254,7 @@ Loại hàng:
 - Task reload khi đổi: addon/type/id, onlyReleased, profile, reloadTick, ngôn ngữ.
 
 ### 4.8 Top 10 (`Top10Row`) – Orbo tự vẽ số hạng
+- (14/12) Mọi hàng Top 10 lấy **dư titles dự phòng** rồi lọc (kid/đã ra mắt/đã ẩn) và **cắt về đúng 10**: TMDB trending/kids/topOn lấy 20 sau `external_ids`, Netflix TSV lấy 14; để không bao giờ hiện thiếu 10 sau khi lọc. Cinesense rank/Top10 catalogs không bao giờ được hiện hay yêu cầu.
 - Số xếp hạng khổng lồ cạnh poster: cỡ chữ = `rộng poster × 1.45`; font **SFProDisplay-Bold** (cùng bộ chữ với `cinesence.otf` trong Resources cho số hạng; Android dùng đúng file `cinesence.otf`), **viền trắng** (vẽ 8 bản chữ trắng lệch ±2/±1.5 rồi chữ màu `bg` đè lên → số rỗng viền trắng). Số 10 chữ ép (tracking -0.09×size). Số **chui dưới poster** 27% bề rộng poster (số 10: 52%); chiều cao chữ ≈66% poster; khoảng cách giữa các cụm = 10% rộng poster; số hạ xuống `size×0.17` để căn đáy (khi không hiện tên phim thì lệch xuống). Tối đa **10** title. Snapshot lưu theo `top-<profile>-<lang>-<title>`; hiện ngay bản cũ rồi cập nhật.
 ## 5. Trang chi tiết, Người/Công ty, Chọn stream
 
@@ -345,6 +346,7 @@ Nền đen + backdrop (opacity 35%) + gradient đen 70% xuống đáy; ở giữ
 
 ### 6.6 Phụ đề – nạp, chọn tự động, vẽ
 - **Nguồn phụ đề** (hợp nhất, loại trùng theo URL / id dài / tên file): (a) phụ đề kèm stream (`stream=true`, "Unknown"), (b) mọi addon `subtitles` (OpenSubtitles… timeout 20 s), (c) track nhúng trong file (mpv): `embedded:<id>`, tên "Built-in", đánh dấu bitmap (PGS)/forced.
+- **Danh sách phụ đề rời (14/12)**: gộp trùng theo URL, `id` dài, và **tên file ở cuối URL** (không dấu hỏi, không phân biệt hoa thường) với sub rời/không rõ ngôn ngữ; nếu một addon đã liệt kê sub rời **có tên file**, bỏ các mục id-only của chính addon đó có "ngôn ngữ" là nhãn release (dài >8 ký tự hoặc chứa ký tự không phải chữ cái, ví dụ `[V1E] WEBRip SRT · <id>`) vì không đọc được. Không có mục có tên nào thì giữ nguyên.
 - **Tự chọn** (khi `autoSubs` bật & người dùng chưa chọn tay): ưu tiên (1) sub `matched` (trùng tên file), (2) nếu `preferLooseSubs`: sub "loose" của addon stream, (3) lần lượt từng ngôn ngữ trong `subPriority` (mục "unknown" nghĩa là sub nhãn lạ), không bao giờ tự bật song ngữ. Track nhúng sẽ thay sub addon nếu xếp hạng **bằng hoặc tốt hơn** (trừ khi sub addon đã `matched`/loose được ưu tiên). **Chế độ forced** (`sub_forced`, chỉ mpv): nếu âm thanh đang phát bằng ngôn ngữ chính của profile → chỉ bật track *forced* ngôn ngữ đó, không có thì tắt hẳn.
 - **Khớp bản phát hành** (`matchRelease`): chờ player ready + 2 s, tính **OpenSubtitles hash** (size + checksum 64 KiB đầu/cuối bằng 2 Range request; hoặc `videoHash/videoSize` từ stream), gọi lại addon phụ đề với `videoHash`, `videoSize`, `filename` (như Stremio) rồi **hợp** với danh sách cũ (không thu hẹp).
 - **Độ trễ**: `subOffsets[videoID]` lưu theo từng tập/phim trong profile (xóa khi = 0); áp vào cue (`t - offset`) và `sub-delay` của mpv cho track nhúng.
@@ -386,6 +388,8 @@ Hộp đen 80% bo 12: "Không phát được" + chi tiết (host · đuôi file,
 - **Xếp hạng** (chạy trên máy): xen kẽ phim/phim bộ rồi sắp theo `Relevance.score` của tên (cả `originalName`): bằng nhau 100, tiền tố 80, đủ mọi từ 60, chứa chuỗi 40, mọi từ là tiền tố 30, có ≥1 từ 15 (so khớp bỏ dấu/hoa thường, `đ`→`d`); cùng điểm → **IMDb rating cao hơn** → thứ tự addon.
 - Không chạy lại nếu cùng `(term, profile, reloadTick, lang)` khi quay lại tab (giữ kết quả + vị trí cuộn).
 - Bàn phím: kéo cuộn ẩn bàn phím ngay ở kết quả; không ẩn ở danh sách gợi ý.
+- **Kết quả hiện dần (14/12, mọi nền tảng)**: mỗi catalog trả về là hiện ngay (gộp theo thứ tự catalog, bỏ trùng id); spinner/ô xám chỉ khi chưa có kết quả nào. Gõ tiếp thì request cũ bị hủy, kết quả từ khoá cũ không đè lên từ khoá mới.
+- **iPad / màn rộng – tìm trực tiếp (14/12)**: không có danh sách gợi ý; gõ ≥2 ký tự, debounce **250 ms**, tìm ngay theo từng chữ (không cần Enter; Enter chỉ thêm vào "Tìm gần đây"). Kết quả = **3 hàng ngang** vuốt được: **Kết quả hàng đầu** (12 mục xếp hạng đầu của danh sách trộn), **Phim**, **Phim bộ**; mỗi hàng có tiêu đề cỡ title2 bold, nút **Xem tất cả ›** (mở danh sách dọc toàn màn hình, như `SearchResultsList`), poster cỡ bằng Home (`100×posterScale`) + công tắc "hiện tên phim" theo `showTitles`; poster đầu hàng thẳng với mép trái ô tìm, hàng vuốt tràn mép; khoảng cách giữa các hàng ~26 pt. Đang chờ kết quả (chưa có gì) → **3 hàng ô xám nhấp nháy** cùng bố cục. Nút ✕ trong ô tìm xóa chữ **và giữ bàn phím**. "Tìm gần đây" và "Đề xuất" căn **lề trái**. Thanh tab nổi không dịch lên khi bàn phím mở.
 
 ### 7.3 SourcesView
 Sheet cấu hình các nguồn ngoài Stremio (xem file `MediaSources.swift` – mục 9.9).
