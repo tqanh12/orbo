@@ -5,7 +5,7 @@ export interface CatalogDef { type: string; id: string; name?: string; searchabl
 export interface Addon { id: string; name: string; base: string; catalogs: CatalogDef[]; provides: string[]; builtin?: boolean; disabled?: boolean | null; about?: string; logo?: string }
 export interface Meta { id: string; type: string; name: string; poster?: string; background?: string; logo?: string; description?: string; releaseInfo?: string; imdbRating?: string; runtime?: string; year?: string; genres?: string[]; cast?: string[]; videos?: Video[]; fromCinesense?: boolean }
 export interface Video { id: string; season?: number; episode?: number; title?: string; released?: string; thumbnail?: string; overview?: string }
-export interface Stream { addon: string; name: string; detail: string; url?: string; infoHash?: string; filename?: string; playable: boolean; lines?: string[]; urlName?: string }
+export interface Stream { addon: string; name: string; detail: string; url?: string; infoHash?: string; filename?: string; playable: boolean; lines?: string[]; urlName?: string; videoSize?: number; videoHash?: string }
 
 export const OPENSUBTITLES: Addon = { id: 'org.stremio.opensubtitlesv3', name: 'OpenSubtitles', base: 'https://opensubtitles-v3.strem.io', catalogs: [], provides: ['subtitles'], builtin: true };
 export const CINEMETA_ADDON: Addon = {
@@ -115,6 +115,7 @@ const fileKey = (f: string) => {
   const e = extOf(n); if (VIDEXT.includes(e) || SUBXT.includes(e)) n = n.replace(/\.[^.]+$/, '');
   return n.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 };
+export const fileNameOf = (st: Stream) => streamFile({ filename: st.filename, url: st.url, name: st.lines?.join('\n') });
 /** Loose subtitle files delivered by the SAME addon as the chosen stream, those matching the stream's file first (match = 1). */
 export function looseSubs(all: Stream[], stream?: Stream): Sub[] {
   const vkey = stream ? fileKey(streamFile({ filename: stream.filename, url: stream.url, name: stream.lines?.join('\n') })) : '';
@@ -133,6 +134,7 @@ export async function streams(addons: Addon[], type: string, id: string): Promis
     return ((d?.streams ?? []) as any[]).filter((s) => s && (s.url || s.infoHash)).map((s): Stream => ({
       addon: a.name, name: String(s.name ?? a.name).replace(/\n/g, ' '), detail: String(s.title ?? s.description ?? ''),
       url: s.url, infoHash: s.infoHash, filename: s.behaviorHints?.filename,
+      videoSize: s.behaviorHints?.videoSize, videoHash: s.behaviorHints?.videoHash,
       lines: [s.name, s.title, s.description].filter(Boolean).flatMap((x: string) => String(x).split('\n')).map((x: string) => x.trim()),
       playable: typeof s.url === 'string' && /^https?:/i.test(s.url) && !isSubtitleStream({ name: s.name, title: s.title, description: s.description, filename: s.behaviorHints?.filename, url: s.url }),
     }));
@@ -154,11 +156,15 @@ export function qualityLabel(s: Stream): string {
 
 export interface Sub { url: string; lang: string; addon: string; name?: string; match?: number }
 const ISO3: Record<string, string[]> = { en: ['eng'], vi: ['vie'], de: ['ger', 'deu'], fr: ['fre', 'fra'], es: ['spa'], it: ['ita'], pt: ['por', 'pob'], nl: ['dut', 'nld'], pl: ['pol'], tr: ['tur'], ru: ['rus'], ja: ['jpn'], ko: ['kor'], zh: ['chi', 'zho', 'zht'], th: ['tha'], id: ['ind'], ar: ['ara'], hi: ['hin'] };
+/** iOS rule: a "language" that is not a plain language tag (release name, "dual"...) marks a subtitle of unknown language. */
+export const isUnknownLang = (l: string) => l.length > 8 || /[^a-zA-Z_-]/.test(l);
 export const subMatches = (tag: string, code: string) => { const t = tag.toLowerCase(); return t === code || t.startsWith(code + '-') || (ISO3[code] ?? []).includes(t); };
 /** Subtitle files from every addon that offers them (one request per addon). */
-export async function subtitles(addons: Addon[], type: string, id: string): Promise<Sub[]> {
+export async function subtitles(addons: Addon[], type: string, id: string, extra: Record<string, string> = {}): Promise<Sub[]> {
+  // like the iOS app: the stream's file name (and size/hash) go along, some addons (e.g. dual subtitles) build the subtitle for that exact file
+  const ex = Object.entries(extra).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   const res = await Promise.all(addons.filter((a) => a.provides.includes('subtitles')).map(async (a) => {
-    const d: any = await getJSON(`${a.base}/subtitles/${type}/${enc(id)}.json`, 30 * 60_000);
+    const d: any = await getJSON(`${a.base}/subtitles/${type}/${enc(id)}${ex ? '/' + ex : ''}.json`, 30 * 60_000);
     return ((d?.subtitles ?? []) as any[]).filter((x) => x?.url && x?.lang).map((x): Sub => ({ url: x.url, lang: String(x.lang), addon: a.name }));
   }));
   return res.flat();
