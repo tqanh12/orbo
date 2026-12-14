@@ -73,11 +73,65 @@ private struct OutlinedNumber: View {
     }
 }
 
+/// Shared Top 10 snapshot built once a day by Cinesense (GET /api/app/top10), so every device shows the same list.
+/// Client keeps the server order, then filters locally: not yet released out, kid age limit, first 10 (the row also drops hidden titles).
+enum SharedTop10 {
+    struct Item: Decodable {
+        var imdb: String?
+        var type: String?
+        var title: String?
+        var poster: String?
+        var date: String?
+        var age: Int?
+        var adult: Bool?
+    }
+    struct KidSets: Decodable { var movieG: [Item]?; var moviePG: [Item]?; var moviePG13: [Item]?; var tv: [Item]? }
+    struct Snapshot: Decodable { var generatedAt: Double?; var movie: [Item]?; var tv: [Item]?; var kids: KidSets? }
+
+    /// Cached per language; refetched after ~6 h, the cached copy is used when the network fails.
+    private static func snapshot(lang: String, bearer: String?) async -> Snapshot? {
+        let key = "top10shared-" + lang
+        let tsKey = "top10sharedAt-" + lang
+        var cached: Snapshot?
+        if let d = await ResponseCache.shared.stale("snap:" + key) { cached = try? JSONDecoder().decode(Snapshot.self, from: d) }
+        let age = Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: tsKey)
+        if let cached, age < 6 * 3600 { return cached }
+        guard let bearer else { return cached }
+        let url = Cinesense.base + "/api/app/top10?lang=" + lang
+        let d = await Inflight.shared.data(url) { try? await Net.data(url, headers: ["Authorization": "Bearer " + bearer], timeout: 25, fresh: true) }
+        guard let d, let s = try? JSONDecoder().decode(Snapshot.self, from: d), s.movie != nil || s.tv != nil else { return cached }
+        await ResponseCache.shared.set("snap:" + key, d)
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: tsKey)
+        return s
+    }
+
+    /// kidMaxAge != nil -> kid profile: kids.* lists (movies G / PG / PG-13 by age limit, series kids.tv) and the age filter.
+    static func load(series: Bool, kidMaxAge: Int?, lang: String, bearer: String?) async -> [Meta] {
+        guard let s = await snapshot(lang: lang, bearer: bearer) else { return [] }
+        var items: [Item]
+        if let a = kidMaxAge {
+            let pick: [Item]? = series ? s.kids?.tv : (a <= 7 ? s.kids?.movieG : (a <= 12 ? s.kids?.moviePG : s.kids?.moviePG13))
+            items = pick ?? []
+        } else {
+            items = (series ? s.tv : s.movie) ?? []
+        }
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        let today = f.string(from: Date())
+        return items.compactMap { it in
+            guard let imdb = it.imdb, !imdb.isEmpty, let poster = it.poster, let date = it.date, !date.isEmpty, date <= today else { return nil }
+            if let a = kidMaxAge, it.adult == true || it.age == nil || it.age! > a { return nil }
+            return Meta(id: imdb, type: series ? "series" : "movie", name: it.title ?? "", poster: "https://image.tmdb.org/t/p/w342" + poster)
+        }
+    }
+}
+
 struct Top10Row: View {
     @EnvironmentObject var app: AppState
     @AppStorage("showTitles") private var showTitles = false
     let title: String
     let load: () async -> [Meta]
+    /// Rows from the shared snapshot are already filtered (released, kid age), so no per-title lookups here.
+    var shared = false
     @State private var items: [Meta] = []
     @State private var loaded = false
     @State private var rowLang = ""
@@ -85,7 +139,7 @@ struct Top10Row: View {
     init(series: Bool) {
         self.init(title: Strings.t(series ? "top10Series" : "top10Movies", UserDefaults.standard.string(forKey: "lastLang") ?? Langs.deviceDefault())) { await Top10.load(series: series) }
     }
-    init(title: String, load: @escaping () async -> [Meta]) { self.title = title; self.load = load }
+    init(title: String, shared: Bool = false, load: @escaping () async -> [Meta]) { self.title = title; self.shared = shared; self.load = load }
 
     var body: some View {
         // Netflix proportions: numeral height ~66% of the poster, tucked ~12% of the poster width under it,
@@ -113,13 +167,13 @@ struct Top10Row: View {
         .padding(.bottom, items.isEmpty && loaded ? 0 : 22)
         .task(id: title + "\(app.current?.onlyReleased ?? true)\(app.reloadTick)\(app.lang)") {
             if rowLang != app.lang { if !rowLang.isEmpty { items = []; loaded = false }; rowLang = app.lang }
-            let snapKey = "top-\(app.current?.id.uuidString ?? "")-\(app.lang)-\(title)"
+            let snapKey = "top2-\(app.current?.id.uuidString ?? "")-\(app.lang)-\(title)"
             if items.isEmpty, app.current?.kid != true {
                 let old = await Snap.load(snapKey)
                 if !old.isEmpty { items = old; loaded = true }
             }
             var r = await load()
-            if let p = app.current {
+            if let p = app.current, !shared {
                 if p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
                 if p.onlyReleased { r = await Released.filter(r) }
             }
