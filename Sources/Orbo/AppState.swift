@@ -307,6 +307,12 @@ final class AppState: ObservableObject {
     // MARK: catalog rows
     static func catKey(_ a: Addon, _ c: CatalogDef) -> String { "cat:\(a.id)|\(c.type)|\(c.id)" }
 
+    /// Cinesense's rank/chart catalogs (ids t_top10_*, Netflix charts). Matched by id only, so "Today's top picks" stays.
+    static func isCineRank(_ c: CatalogDef) -> Bool {
+        let id = c.id.lowercased()
+        return ["top10", "rank", "netflix"].contains { id.contains($0) }
+    }
+
     /// Catalogs of the enabled addons that can be shown as home rows.
     var catalogRows: [(key: String, addon: Addon, cat: CatalogDef)] {
         let all = addons.filter { $0.has("catalog") }
@@ -315,10 +321,7 @@ final class AppState: ObservableObject {
         for a in all {
             if a.base == Addon.cinemeta.base && hasCine { continue }
             for c in a.catalogs where !c.searchOnly && !c.requiresExtra {
-                if a.base.hasPrefix(Cinesense.base) {
-                    let n = ((c.name ?? "") + " " + c.id).lowercased()
-                    if ["top", "rank", "hạng", "netflix", "10"].contains(where: { n.contains($0) }) { continue }
-                }
+                if a.base.hasPrefix(Cinesense.base), Self.isCineRank(c) { continue }   // Orbo draws its own rank rows; never request these
                 out.append((Self.catKey(a, c), a, c))
             }
         }
@@ -385,9 +388,7 @@ final class AppState: ObservableObject {
         // Cinesense's own rank catalogs (Top 10, Netflix charts …) are hidden by default; Orbo draws its own Top 10 rows.
         // Each key is auto-hidden once (remembered), so turning one back on in Settings sticks.
         func isCineTop(_ c: (key: String, addon: Addon, cat: CatalogDef)) -> Bool {
-            guard c.addon.base.hasPrefix(Cinesense.base) else { return false }
-            let n = ((c.cat.name ?? "") + " " + c.cat.id).lowercased()
-            return ["top", "rank", "hạng", "netflix", "10"].contains { n.contains($0) }
+            c.addon.base.hasPrefix(Cinesense.base) && Self.isCineRank(c.cat)
         }
         let hiddenKey = "cineAutoHidden-\(p.id)"
         var autoHidden = Set(d.stringArray(forKey: hiddenKey) ?? [])
