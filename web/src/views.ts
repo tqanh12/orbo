@@ -420,7 +420,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
   }
   const draw = () => {
     const show = (g: string) => (g === sub ? '' : 'style="display:none"');
-    el.innerHTML = `<div class="page"><button class="backlink" id="sb">‹ ${esc(t('settings'))}</button><div data-g="profile" ${show('profile')}>
+    el.innerHTML = `<div class="page"><button class="backlink" id="sb">‹ ${esc(['catalogs', 'searchsrc'].includes(sub) ? t('contentDiscovery') : t('settings'))}</button><div data-g="profile" ${show('profile')}>
       <div class="avtop"><button id="av" aria-label="${esc(t('chooseAvatar'))}"><img src="${avatarUrl(p.avatar)}" alt=""><i>✎</i></button></div>
       <div class="list">
       <label class="item namerow"><span>${esc(t('name'))}</span><input id="nm" value="${esc(p.name)}" maxlength="24" placeholder="${esc(t('name'))}"></label>
@@ -457,7 +457,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo web</span><span class="v">${esc(String((import.meta as any).env?.MODE ?? ''))}</span></div></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
-    $('#sb', el)!.onclick = () => { location.hash = '#/settings'; };
+    $('#sb', el)!.onclick = () => { location.hash = ['catalogs', 'searchsrc'].includes(sub) ? '#/settings/content' : '#/settings'; };
     const qsave = (f: (l: { key: string; on: boolean }[]) => void) => { edit((x) => { const l = searchCats(x).map((c) => ({ key: c.key, on: c.on })); f(l); x.searchRows = l; }); draw(); };
     { const ql = $('#qlist', el); if (ql) makeSortable(ql, '.item[data-i]', (order) => qsave((l) => { const n = order.map((i) => l[i]); l.splice(0, l.length, ...n); })); }
     el.querySelectorAll<HTMLElement>('[data-qon]').forEach((b) => (b.onclick = () => qsave((l) => { const i = +b.dataset.qon!; l[i].on = !l[i].on; })));
@@ -513,12 +513,13 @@ export function addonsView(el: HTMLElement) {
   const gear = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
   const trash = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
   const draw = () => {
-    el.innerHTML = `<div class="page"><div class="sgroup addadd"><input class="field" id="u" placeholder="${esc(t('addAddon'))}" autocapitalize="none" autocorrect="off" spellcheck="false"><button class="btn small" id="add">${esc(t('add'))}</button></div><p class="aerr" id="aerr"></p>
+    el.innerHTML = `<div class="page"><button class="backlink" id="ab">‹ ${esc(t('contentDiscovery'))}</button><div class="sgroup addadd"><input class="field" id="u" placeholder="${esc(t('addAddon'))}" autocapitalize="none" autocorrect="off" spellcheck="false"><button class="btn small" id="add">${esc(t('add'))}</button></div><p class="aerr" id="aerr"></p>
       <div class="sgroup" id="alist">${p.addons.map((a, i) => { const url = cfg(a); return `<div class="arow" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span>${a.logo ? `<img class="alogo" src="${esc(a.logo)}" alt="" data-l="${esc(a.name.slice(0, 1))}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'alogo aph',textContent:this.dataset.l}))">` : `<span class="alogo aph">${esc(a.name.slice(0, 1))}</span>`}
         <span class="atx"><b>${esc(a.name)}</b><span class="ad">${esc(a.about || (a.provides ?? []).join(', '))}</span>${a.about ? `<span class="ap">${esc((a.provides ?? []).join(' · '))}</span>` : ''}</span>
         <span class="aact"><button data-t="${i}" aria-label="toggle">${sw(a.disabled !== true)}</button><span class="aic">${url === '#fav' ? `<button data-fav="1" aria-label="configure">${gear}</button>` : url ? `<a href="${esc(url)}" target="_blank" rel="noopener" aria-label="configure">${gear}</a>` : ''}${a.builtin ? '' : `<button data-r="${i}" aria-label="delete" class="adel">${trash}</button>`}</span></span></div>`; }).join('')}</div>
       <p class="sfoot">${esc(t('addonOrderNote'))}</p></div>`;
     el.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => (b.onclick = () => { edit((x) => { const a = x.addons[+b.dataset.t!]; a.disabled = a.disabled === true ? null : true; }); draw(); }));
+    $('#ab', el)!.onclick = () => { location.hash = '#/settings/content'; };
     el.querySelectorAll<HTMLElement>('[data-fav]').forEach((b) => (b.onclick = () => void openFavorites()));
     el.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { edit((x) => x.addons.splice(+b.dataset.r!, 1)); draw(); }));
     makeSortable($('#alist', el)!, '.arow', (order) => { edit((x) => { x.addons = order.map((k) => x.addons[k]); }); draw(); });
