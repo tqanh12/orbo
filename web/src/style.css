@@ -480,3 +480,5 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 }
 .pickl { max-height:62dvh; overflow-y:auto; }
 @media (min-width:700px) { .scrim:has(.pickl) { align-items:center; } .scrim:has(.pickl) .sheet { border-radius:22px; } }
+/* iPad / wide: film title logo sits low, just above the profile panel (padding % is relative to width, which is huge on iPad) */
+@media (min-width:700px) { .picker .hero-art { padding-bottom:28px; } .picker .hero-art .logo { max-width:300px; max-height:96px; } }
