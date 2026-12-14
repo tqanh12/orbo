@@ -536,3 +536,4 @@ html, body { overscroll-behavior-y:none; }
 .cw.land .cwbar{position:absolute;left:10px;right:10px;top:calc(var(--cwl) * 9 / 16 - 9px);height:2px;border-radius:2px;z-index:3}
 @media (min-width:700px){.cw.land{--cwl:340px}}
 .cw.land .cwtxt b{font-size:15px}
+.item select.field,.item .v{font-size:inherit}.namerow input{font-size:inherit;font-family:inherit}
