@@ -22,7 +22,7 @@ function intro(): Promise<void> {
   const orbw = el.querySelector<HTMLElement>('.orbw')!, ripple = el.querySelector<HTMLElement>('.ripple')!, glow = el.querySelector<HTMLElement>('.glow')!;
   const slot = el.querySelector<HTMLElement>('.slot')!, lts = [...el.querySelectorAll<HTMLElement>('.lt')];
   const row = el.querySelector<HTMLElement>('.wordrow')!;
-  const sx = row.offsetLeft + slot.offsetLeft + slot.offsetWidth / 2, sy = row.offsetTop + slot.offsetTop + slot.offsetHeight / 2;
+  const sx = row.offsetLeft + slot.offsetLeft + slot.offsetWidth / 2, sy = row.offsetTop - row.offsetHeight / 2 + slot.offsetTop + slot.offsetHeight / 2; // the row is centred with translateY(-50%), which offsetTop does not include
   const f = { fill: 'forwards' as const };
   orbw.animate([{ transform: 'scale(.03)' }, { transform: 'scale(1)' }], { delay: 300, duration: 1000, easing: 'cubic-bezier(.2,.8,.2,1)', ...f });
   orbw.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 300, duration: 150, easing: 'ease-out', ...f });
