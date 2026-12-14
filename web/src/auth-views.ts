@@ -5,6 +5,7 @@ import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID, CINESENSE } from './config';
 import { avatarUrl, askPin, sheet, sw, isAdmin, ADMIN_AVATAR } from './ui';
 import { state, createProfile, select, MAX_PROFILES, edit, changeLanguage, deleteProfile } from './store';
 import { warmHome, warmProfile } from './views';
+import { tone } from './logo';
 import { LANGS, deviceLang, setLang, lang } from './i18n';
 
 interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean; kind?: string; year?: string }
@@ -13,7 +14,7 @@ let artCache: Art[] | null = null;
 /** Key art set, stored for 12 h (instant on later visits; refreshed in the background when older). */
 export async function keyArt(): Promise<Art[]> {
   if (artCache) return artCache;
-  artCache = await cached('art:v1', 12 * 3600_000, buildArt);
+  artCache = await cached('art:v2:' + lang().slice(0, 2), 12 * 3600_000, buildArt);
   return artCache ?? [];
 }
 /** Fetch the first pictures and logos ahead of time (during the intro) so the next screen shows them at once. */
@@ -26,13 +27,16 @@ async function buildArt(): Promise<Art[]> {
   // like the app: trending titles with TEXTLESS art (portrait poster on phones, backdrop on wide screens) + the title logo
   if (TMDB_KEY) {
     try {
+      const L = lang().slice(0, 2);
       const bearer = TMDB_KEY.startsWith('eyJ'), key = bearer ? '' : 'api_key=' + TMDB_KEY, hdr = bearer ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined;
       const tr: any = await getJSON(`https://api.themoviedb.org/3/trending/all/day?${key}`, 6 * 3600_000, hdr);
       const items = ((tr?.results ?? []) as any[]).filter((x) => x.media_type === 'movie' || x.media_type === 'tv').slice(0, 10);
       const arts = (await Promise.all(items.map(async (x): Promise<Art | null> => {
-        const im: any = await getJSON(`https://api.themoviedb.org/3/${x.media_type}/${x.id}/images?include_image_language=en,null&${key}`, 12 * 3600_000, hdr);
+        const im: any = await getJSON(`https://api.themoviedb.org/3/${x.media_type}/${x.id}/images?include_image_language=${L},en,null&${key}`, 12 * 3600_000, hdr);
         const best = (l: any[] | undefined, nullLang: boolean) => (l ?? []).filter((i) => (nullLang ? !i.iso_639_1 : i.iso_639_1 === 'en')).sort((p, q) => (q.vote_average ?? 0) - (p.vote_average ?? 0))[0];
-        const poster = best(im?.posters, true), back = best(im?.backdrops, true) ?? (im?.backdrops ?? [])[0], logo = best(im?.logos, false) ?? (im?.logos ?? [])[0];
+        // logo: profile language (2-letter code) first, then en, then none (app: Tmdb logos); no logo at all -> the title as bold text
+        const bestLogo = (l: any[] | undefined) => { const by = (c: string | null) => (l ?? []).filter((i) => (i.iso_639_1 ?? null) === c).sort((p, q) => (q.vote_average ?? 0) - (p.vote_average ?? 0))[0]; return by(L) ?? by('en') ?? by(null); };
+        const poster = best(im?.posters, true), back = best(im?.backdrops, true) ?? (im?.backdrops ?? [])[0], logo = bestLogo(im?.logos);
         if (!poster && !back) return null;
         return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo: logo ? 'https://image.tmdb.org/t/p/w500' + logo.file_path : undefined, name: x.title ?? x.name, textless: !!poster, kind: x.media_type === 'tv' ? 'series' : 'movie', year: String(x.release_date ?? x.first_air_date ?? '').slice(0, 4) };
       }))).filter((a): a is Art => !!a);
@@ -144,7 +148,7 @@ export async function pickerView(root: HTMLElement, done: () => void) {
         ${state.profiles.length < MAX_PROFILES ? `<button class="pf" id="add"><span class="sq plus">+</span><span>${esc(t('addProfile'))}</span></button>` : ''}
         <button class="pf" id="edit"><span class="sq editsq">${manage ? '✓' : '✎'}</span><span>${esc(manage ? t('done') : t('edit'))}</span></button></div>
       <button class="link so" id="out">${esc(t('signOut'))}</button></div>`;
-    setArt = (a) => { const h = $('#ha', wrap); if (h) h.innerHTML = (a.logo ? `<img class="logo" src="${esc(a.logo)}" alt="${esc(a.name)}">` : `<h1 style="margin:0;font-weight:300">${esc(a.name)}</h1>`) + `<div class="sub">${esc([a.kind ? (a.kind === 'series' ? t('series') : t('films')) : '', a.year].filter(Boolean).join('  ·  '))}</div>`; };
+    setArt = (a) => { const h = $('#ha', wrap); if (h) h.innerHTML = (a.logo ? `<img class="logo" src="${esc(a.logo)}" alt="${esc(a.name)}">` : `<h1 style="margin:0;font-weight:700;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.6)">${esc(a.name)}</h1>`) + `<div class="sub">${esc([a.kind ? (a.kind === 'series' ? t('series') : t('films')) : '', a.year].filter(Boolean).join('  ·  '))}</div>`; if (h && a.logo) { const img = h.querySelector('img.logo'); void tone(a.logo).then((r) => { if (r.dark && img) img.classList.add('dark'); }); } };
     if (lastArt) setArt(lastArt);
     $('#edit', wrap)!.onclick = () => { manage = !manage; draw(); };
     wrap.querySelectorAll<HTMLElement>('.pf[data-id]').forEach((b) => (b.onclick = async () => {
