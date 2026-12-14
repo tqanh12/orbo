@@ -27,7 +27,7 @@ export const I = {
 export const imgUrl = (u?: string | null) => (u ? u.replace(/^http:/, 'https:') : '');
 export const thumb = (u?: string | null) => imgUrl(u).replace(/\/poster\/(big|large|medium)\//, '/poster/small/');
 export const ADMIN_AVATAR = 28; // admin-only picture (m16.jpg), offered only to the admin account
-const ADMIN_HASH = '9ba09a036cafbb9ea3bf52e21ae2f70087344249a94b33419ebc72e15bb1d825';
+const ADMIN_HASH = '16b5f3a1f6daac1eb30349326f7408807f995c94d3763651055af909d34e0c21';
 export async function isAdmin(email: string): Promise<boolean> {
   if (!email || !crypto?.subtle) return false;
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('orbo-admin:' + email.toLowerCase()));

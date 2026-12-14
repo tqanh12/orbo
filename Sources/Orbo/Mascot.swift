@@ -9,7 +9,7 @@ enum Mascot {
     static let total = photoBase + photoCount
     /// Admin-only avatar (asset "mascot16"): only offered to the admin account.
     static let adminAvatar = photoBase + photoCount
-    static let adminHash = "9ba09a036cafbb9ea3bf52e21ae2f70087344249a94b33419ebc72e15bb1d825"
+    static let adminHash = "16b5f3a1f6daac1eb30349326f7408807f995c94d3763651055af909d34e0c21"
     static func isAdmin(_ email: String?) -> Bool {
         guard let e = email?.lowercased() else { return false }
         return SHA256.hash(data: Data(("orbo-admin:" + e).utf8)).map { String(format: "%02x", $0) }.joined() == adminHash
