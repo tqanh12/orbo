@@ -505,3 +505,15 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 @media (min-width:700px) { #dview.on { align-items:stretch; padding:0; } #dcard { max-height:none; height:100dvh; height:var(--vh, 100dvh); border-radius:0; } }
 /* iPad: Search is one centred column (field and results same width) */
 @media (min-width:700px) { .page:has(.searchbox) > .sbig, .page:has(.searchbox) > .searchbox, .page:has(.searchbox) > #res { width:min(720px, calc(100% - 48px)); max-width:none; margin-left:auto; margin-right:auto; box-sizing:border-box; padding-left:0; padding-right:0; } .page:has(.searchbox) > .searchbox { margin-bottom:18px; } }
+/* detail card: back to a card with the blurred Home visible above and below it */
+@media (min-width:700px) { #dview.on { align-items:center; padding:0; } #dcard { height:auto; max-height:min(84dvh,860px); border-radius:22px; } }
+/* every control inside a settings sub-page lives in the same centred column */
+@media (min-width:700px) {
+  .page > div[data-g] > *, .page > .sgroup, .page > .backlink, .page > .note { width:min(560px, calc(100% - 32px)); margin-left:auto; margin-right:auto; box-sizing:border-box; }
+  .page > div[data-g] > .seg, .page > div[data-g] > .segs { width:min(560px, calc(100% - 32px)); }
+  .page > div[data-g] .list { width:100%; margin-left:0; margin-right:0; }
+  .page > div[data-g] > .list { width:min(560px, calc(100% - 32px)); margin-left:auto; margin-right:auto; }
+}
+/* language / player pickers: plain value on the right, no box */
+.item select.field { background:none; border:0; color:var(--light); text-align:right; text-align-last:right; padding:4px 0; width:auto; }
+.trk .btn { padding:11px 16px; }
