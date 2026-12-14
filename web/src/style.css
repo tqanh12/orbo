@@ -303,3 +303,7 @@ select, select option { color:var(--text); background:#0b0f35; }
 .recitem .rplay { margin-left:auto; font-size:26px; color:rgba(255,255,255,.85); display:flex; } .recitem { gap:12px; }
 #res h3.sec { font-size:17px; text-transform:none; letter-spacing:0; color:var(--text); font-weight:600; margin:10px 0 8px; }
 .rechead b { font-size:17px; font-weight:600; color:var(--text); }
+/* pull-to-refresh spinner (SpokeSpinner: 12 spokes 2.6x8) */
+#ptr { position:fixed; left:50%; top:0; width:44px; height:44px; margin-left:-22px; z-index:90; pointer-events:none; opacity:0; transform:translateY(-54px); }
+#ptr i { position:absolute; left:50%; top:50%; width:2.6px; height:8px; margin:-4px 0 0 -1.3px; border-radius:2px; background:#fff; opacity:.25; }
+.bar .acts button { background:none; color:#fff; padding:0; display:flex; } .bar .acts svg { width:22px; height:22px; }
