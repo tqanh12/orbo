@@ -525,3 +525,12 @@ html, body { overscroll-behavior-y:none; }
 .page.prof .sgroup { margin-bottom:22px; } .srow.dangerrow .stt, .srow.dangerrow .sic { color:#ff8a8a; } .srow.dangerrow .chev { display:none; }
 
 .cw.land .lcard{position:relative;overflow:hidden}.cw.land .lcard::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.65),transparent 55%);pointer-events:none}.cw.land .cwlogo{position:absolute;left:10px;bottom:12px;max-width:55%;max-height:34%;width:auto;height:auto;object-fit:contain;z-index:2;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}
+
+.cw.land .cwlogo{display:none}.cw.land .cwplay{display:none}
+.cw.land .lcard::after{background:linear-gradient(to top,rgba(0,0,0,.8),transparent 65%)}
+.cw.land .cwtxt{position:absolute;left:10px;right:10px;bottom:16px;z-index:2;display:flex;flex-direction:column;gap:1px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.cw.land .cwtxt b{font-size:14px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw.land .cwtxt small{font-size:11px;font-weight:700;color:#fff}.cw.land .cwtxt small:empty,.cw.land .cwep:empty{display:none}
+.cw.land .cwep{font-size:11px;color:rgba(255,255,255,.75);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw.land .cwleft{position:absolute;top:8px;right:8px;z-index:2;font-size:11px;font-weight:600;padding:3px 7px;border-radius:7px;background:rgba(0,0,0,.6)}
+.cw.land .cwbar{position:absolute;left:10px;right:10px;top:calc(200px * 9 / 16 - 9px);height:2px;border-radius:2px;z-index:3}
