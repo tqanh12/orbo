@@ -5,7 +5,7 @@ import { boot, state, pull, select } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { loginView, pickerView, preloadArt } from './auth-views';
-import { warmHome, warmProfile, posterMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
+import { applyPosterScale, warmHome, warmProfile, posterMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
 
 const app = $('#app')!;
 
@@ -24,14 +24,15 @@ function intro(): Promise<void> {
   const row = el.querySelector<HTMLElement>('.wordrow')!;
   const sx = row.offsetLeft + slot.offsetLeft + slot.offsetWidth / 2, sy = row.offsetTop + slot.offsetTop + slot.offsetHeight / 2;
   const f = { fill: 'forwards' as const };
-  orbw.animate([{ transform: 'scale(.03)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { delay: 300, duration: 1000, easing: 'cubic-bezier(.2,.8,.2,1)', ...f });
+  orbw.animate([{ transform: 'scale(.03)' }, { transform: 'scale(1)' }], { delay: 300, duration: 1000, easing: 'cubic-bezier(.2,.8,.2,1)', ...f });
+  orbw.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 300, duration: 150, easing: 'ease-out', ...f });
   orbw.style.opacity = '0';
   glow.animate([{ opacity: 1 }, { opacity: .55 }], { delay: 1600, duration: 1300, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' });
   ripple.animate([{ transform: 'scale(1)', opacity: .7 }, { transform: 'scale(2.3)', opacity: 0 }], { delay: 1200, duration: 1000, easing: 'ease-out', ...f });
   orbw.animate([{ transform: 'scale(1) translate(0,0)' }, { transform: `translate(${sx - 300}px,${sy - 150}px) scale(.514)` }], { delay: 2000, duration: 900, easing: 'cubic-bezier(.6,0,.2,1)', ...f });
   lts.forEach((l, i) => l.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { delay: 2500 + i * 180, duration: 550, easing: 'ease-out', ...f }));
   lts.forEach((l) => (l.style.opacity = '0'));
-  return new Promise((res) => setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); res(); }, 4300));
+  return new Promise((res) => { setTimeout(() => el.classList.add('out'), 4300); setTimeout(() => { el.remove(); res(); }, 4700); });
 }
 
 type Route = { name: string; params: string[] };
@@ -64,6 +65,7 @@ const kept = new Map<string, { f: DocumentFragment; y: number }>();
 const KEEP = new Set(['home', 'search', 'library']);
 let curKey = '';
 async function render() {
+  if (state.current) applyPosterScale();
   const r = route(), view = $('#view'); if (!view || !state.current) return;
   document.querySelectorAll('.scrim').forEach((x) => x.remove());
   const key = location.hash || '#/home', same = key === curKey;
