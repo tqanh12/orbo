@@ -517,3 +517,4 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 /* language / player pickers: plain value on the right, no box */
 .item select.field { background:none; border:0; color:var(--light); text-align:right; text-align-last:right; padding:4px 0; width:auto; }
 .trk .btn { padding:11px 16px; }
+.sethead .swlink { color:#8f9cff; text-decoration:underline; text-underline-offset:3px; font-size:16px; display:block; margin-top:4px; }
