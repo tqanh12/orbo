@@ -366,17 +366,33 @@ export function libraryView(el: HTMLElement) {
 }
 
 // ---------------- Profile / Settings / Addons ----------------
+const ic = (d: string, fill = false) => `<svg viewBox="0 0 24 24" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
+const IC = {
+  person: ic('<circle cx="12" cy="8" r="4" fill="currentColor" stroke="none"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor" stroke="none"/>'),
+  card: ic('<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="10" r="2.6"/><path d="M7 18c.8-2.4 2.6-3.6 5-3.6s4.2 1.2 5 3.6"/>'),
+  two: ic('<circle cx="9" cy="8.5" r="3.3" fill="currentColor" stroke="none"/><circle cx="17" cy="9.5" r="2.6" fill="currentColor" stroke="none"/><path d="M2.5 20c0-3.6 2.8-6 6.5-6s6.5 2.4 6.5 6zM16 14.4c3 0 5.5 1.8 5.5 5.2H17.5" fill="currentColor" stroke="none"/>'),
+  safari: ic('<circle cx="12" cy="12" r="9.5"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z" fill="currentColor"/>'),
+  palette: ic('<path d="M12 3a9 9 0 1 0 0 18c1.3 0 1.8-.9 1.4-1.9-.4-1 .2-2.1 1.4-2.1H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.8" cy="11.5" r="1.1" fill="currentColor"/><circle cx="10.5" cy="7.6" r="1.1" fill="currentColor"/><circle cx="15.2" cy="7.8" r="1.1" fill="currentColor"/>'),
+  play: ic('<path d="M7 4l13 8-13 8z"/>', true),
+  sync: ic('<path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 13a8 8 0 0 0 14 4.5l2-2.5M4 4v5h5M20 20v-5h-5"/>'),
+  bell: ic('<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0" fill="currentColor"/>'),
+  gear: ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  puzzle: ic('<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>'),
+  out: ic('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h11"/>'),
+  down: ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 7v8m-3.5-3.2L12 15.3l3.5-3.5"/>'),
+  info: ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2"/>'),
+};
+
 export function profileView(el: HTMLElement) {
   const p = state.current!;
-  el.innerHTML = `<div class="page prof"><div class="me"><img src="${avatarUrl(p.avatar)}" alt=""><b>${esc(p.name)}</b><small>${esc(sb.email())}</small></div>
-    <div class="list">
-      <a class="item" href="#/settings"><span>${esc(t('settings'))}</span><span class="v">›</span></a>
-      <a class="item" href="#/addons"><span>${esc(t('addons'))}</span><span class="v">${state.addons.length - 1}</span></a>
-      <button class="item" id="sw"><span>${esc(t('switchProfile'))}</span></button>
-      <button class="item danger" id="out"><span>${esc(t('signOut'))}</span></button>
-    </div><p class="empty" style="font-size:12px">${esc(t('installHint'))}</p><p class="empty" style="font-size:11px;opacity:.6;margin-top:0">Web build ${BUILD_ID}</p></div>`;
-  $('#sw', el)!.onclick = () => { sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
-  $('#out', el)!.onclick = async () => { await sb.signOut(); sessionStorage.clear(); location.hash = '#/'; location.reload(); };
+  const row = (ico: string, title: string, sub: string, attrs: string, cls = '') => `<a class="srow ${cls}" ${attrs}><span class="sic">${ico}</span><span class="stx"><span class="stt">${esc(title)}</span><span class="sst">${esc(sub)}</span></span><svg class="chev" viewBox="0 0 8 14" width="8" height="14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`;
+  el.innerHTML = `<div class="page prof"><div class="me"><img src="${avatarUrl(p.avatar)}" alt=""><b>${esc(p.name)}</b><small>${esc(sb.email())}</small><a class="swlink" id="sw" href="#/">${esc(t('switchProfile'))}</a></div>
+    <div class="sgroup">${row(IC.gear, t('settings'), tr('Hồ sơ, giao diện, phát video, theo dõi', 'Profile, appearance, playback, tracking'), 'href="#/settings"')}
+      ${row(IC.puzzle, t('addons'), tr(`${state.addons.length - 1} addon · nguồn phim, phụ đề, danh mục`, `${state.addons.length - 1} addon${state.addons.length - 1 === 1 ? "" : "s"} · sources, subtitles, catalogs`), 'href="#/addons"')}</div>
+    <div class="sgroup">${row(IC.out, t('signOut'), sb.email() || '', 'href="#/" id="out"', 'dangerrow')}</div>
+    <p class="empty" style="font-size:12px">${esc(t('installHint'))}</p><p class="empty" style="font-size:11px;opacity:.6;margin-top:0">Web build ${BUILD_ID}</p></div>`;
+  $('#sw', el)!.onclick = (e) => { e.preventDefault(); sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
+  $('#out', el)!.onclick = async (e) => { e.preventDefault(); await sb.signOut(); sessionStorage.clear(); location.hash = '#/'; location.reload(); };
 }
 
 const ANDROID = /android/i.test(navigator.userAgent);
@@ -393,19 +409,6 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
   const sub = params[0] ?? '';
   if (!['account', 'profile', 'content', 'appearance', 'playback', 'tracking', 'notifications', 'advanced', 'about', 'catalogs', 'searchsrc'].includes(sub)) {
-    const ic = (d: string, fill = false) => `<svg viewBox="0 0 24 24" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
-    const IC = {
-      person: ic('<circle cx="12" cy="8" r="4" fill="currentColor" stroke="none"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor" stroke="none"/>'),
-      card: ic('<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="10" r="2.6"/><path d="M7 18c.8-2.4 2.6-3.6 5-3.6s4.2 1.2 5 3.6"/>'),
-      two: ic('<circle cx="9" cy="8.5" r="3.3" fill="currentColor" stroke="none"/><circle cx="17" cy="9.5" r="2.6" fill="currentColor" stroke="none"/><path d="M2.5 20c0-3.6 2.8-6 6.5-6s6.5 2.4 6.5 6zM16 14.4c3 0 5.5 1.8 5.5 5.2H17.5" fill="currentColor" stroke="none"/>'),
-      safari: ic('<circle cx="12" cy="12" r="9.5"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z" fill="currentColor"/>'),
-      palette: ic('<path d="M12 3a9 9 0 1 0 0 18c1.3 0 1.8-.9 1.4-1.9-.4-1 .2-2.1 1.4-2.1H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.8" cy="11.5" r="1.1" fill="currentColor"/><circle cx="10.5" cy="7.6" r="1.1" fill="currentColor"/><circle cx="15.2" cy="7.8" r="1.1" fill="currentColor"/>'),
-      play: ic('<path d="M7 4l13 8-13 8z"/>', true),
-      sync: ic('<path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 13a8 8 0 0 0 14 4.5l2-2.5M4 4v5h5M20 20v-5h-5"/>'),
-      bell: ic('<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0" fill="currentColor"/>'),
-      down: ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 7v8m-3.5-3.2L12 15.3l3.5-3.5"/>'),
-      info: ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2"/>'),
-    };
     type Row = [string, string, string, string];
     const groups: Row[][] = [
       [['account', IC.person, t('account'), sb.email() || t('accountSub')], ['profile', IC.card, t('profile'), t('profileSub')]],
