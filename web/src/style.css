@@ -504,7 +504,7 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 /* iPad detail card: full height of the screen, top to bottom */
 @media (min-width:700px) { #dview.on { align-items:stretch; padding:0; } #dcard { max-height:none; height:100dvh; height:var(--vh, 100dvh); border-radius:0; } }
 /* iPad: Search is one centred column (field and results same width) */
-@media (min-width:700px) { .page:has(.searchbox) > .sbig, .page:has(.searchbox) > .searchbox, .page:has(.searchbox) > #res { width:min(720px, calc(100% - 48px)); max-width:none; margin-left:auto; margin-right:auto; box-sizing:border-box; padding-left:0; padding-right:0; } .page:has(.searchbox) > .searchbox { margin-bottom:18px; } }
+@media (min-width:700px) { .page:has(.searchbox) > .searchbox { max-width:none; margin:0 24px 18px; } .page:has(.searchbox) > .sbig { padding-left:24px; } .page:has(.searchbox) .strip { padding-left:24px; padding-right:24px; } .page:has(.searchbox) .rowtitle { padding-left:24px; } }
 /* detail card: back to a card with the blurred Home visible above and below it */
 @media (min-width:700px) { #dview.on { align-items:center; padding:0; } #dcard { height:auto; max-height:min(84dvh,860px); border-radius:22px; } }
 /* every control inside a settings sub-page lives in the same centred column */
@@ -551,3 +551,8 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 .pickl .gl { padding-left:12px; } .pickl .gl[hidden] { display:none; }
 
 .item.selrow { position:relative; } .item.selrow select.field { position:absolute; inset:0; width:100%; height:100%; opacity:0; }
+
+/* tabs other than Home: no header bar, page title takes the place of the ORBO wordmark */
+body.nohdr .page { padding-top:calc(var(--safe-t) + 14px); }
+@media (display-mode: standalone) { body.nohdr .page { padding-top:calc(var(--safe-t) + 20px); } }
+#plrow .v { white-space:nowrap; }
