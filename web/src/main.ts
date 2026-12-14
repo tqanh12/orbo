@@ -188,6 +188,12 @@ async function start() {
 }
 start();
 
+declare const __BUILD__: string;
+// a home-screen app resumed from the background keeps running its old JS: when a newer build is live, reload once
+if (import.meta.env.PROD) document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible') return;
+  try { const r = await fetch('/version.json?' + Date.now(), { cache: 'no-store' }); const j = await r.json(); if (j.build && j.build !== __BUILD__) location.reload(); } catch {}
+});
 if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 
 // long-press / right-click on any poster opens the 3-option menu
