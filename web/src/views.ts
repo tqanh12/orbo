@@ -9,7 +9,7 @@ import { CINESENSE, TMDB_KEY } from './config';
 
 type Params = string[];
 /** Cinesense's own rank / chart catalogs are never shown or requested: Orbo draws its own Top 10 rows (rule for every Orbo platform). */
-export const isCineRank = (a: { base: string }, c: { name?: string; id: string }) => a.base.startsWith(CINESENSE) && ['top', 'rank', 'hạng', 'netflix', '10'].some((w) => ((c.name ?? '') + ' ' + c.id).toLowerCase().includes(w));
+export const isCineRank = (a: { base: string }, c: { id: string }) => a.base.startsWith(CINESENSE) && ['top10', 'rank', 'netflix'].some((w) => c.id.toLowerCase().includes(w));
 const enabledCatalogs = (type?: string) => state.addons.flatMap((a) => a.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra && !isCineRank(a, c) && (!type || c.type === type)).map((c) => ({ a, c })));
 const catTitle = (a: A.Addon, c: A.CatalogDef) => c.name || `${a.name} ${c.type}`;
 
