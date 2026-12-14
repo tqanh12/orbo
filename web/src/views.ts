@@ -1,4 +1,4 @@
-import { $, esc, getJSON, toast, haptic, clearCache } from './util';
+import { $, esc, getJSON, toast, haptic, clearCache, clearRowCache, idbGet, idbSet, cached } from './util';
 import { t, lang, LANGS } from './i18n';
 import { I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
 import { state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
@@ -8,7 +8,58 @@ import * as sb from './supabase';
 import { CINESENSE, TMDB_KEY } from './config';
 
 type Params = string[];
-const enabledCatalogs = (type?: string) => state.addons.flatMap((a) => a.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra && (!type || c.type === type)).map((c) => ({ a, c })));
+/** Cinesense's own rank / chart catalogs are never shown or requested: Orbo draws its own Top 10 rows (rule for every Orbo platform). */
+export const isCineRank = (a: { base: string }, c: { id: string }) => a.base.startsWith(CINESENSE) && ['top10', 'rank', 'netflix'].some((w) => c.id.toLowerCase().includes(w));
+const enabledCatalogs = (type?: string) => state.addons.flatMap((a) => a.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra && !isCineRank(a, c) && (!type || c.type === type)).map((c) => ({ a, c })));
+
+export type HomeRow = { key: string; on: boolean };
+const DEFAULT_ROWS: HomeRow[] = [{ key: 'continue', on: true }, { key: 'topMovies', on: true }, { key: 'topSeries', on: true }];
+export const catKey = (a: A.Addon, c: A.CatalogDef) => `cat:${a.id}|${c.type}|${c.id}`;
+/** Catalogs of the enabled addons that can be Home rows (AppState.catalogRows): built-in Cinemeta hides once own addons exist; Cinesense rank catalogs never. */
+export function catalogRows(): { key: string; a: A.Addon; c: A.CatalogDef }[] {
+  const all = state.addons.filter((a) => a.catalogs?.length);
+  const hasCine = all.some((a) => !a.builtin || a.base.startsWith(CINESENSE));
+  const out: { key: string; a: A.Addon; c: A.CatalogDef }[] = [];
+  for (const a of all) {
+    if (a.id === A.CINEMETA_ADDON.id && hasCine) continue;
+    for (const c of a.catalogs) if (!c.searchOnly && !c.requiresExtra && !isCineRank(a, c)) out.push({ key: catKey(a, c), a, c });
+  }
+  return out;
+}
+/** syncCatalogRows: drop rows of removed catalogs, append new ones (on) and the default rows; saved only when something changed. */
+export function syncRows(p: any): HomeRow[] {
+  const cats = catalogRows(), keys = new Set(cats.map((x) => x.key));
+  let rows: HomeRow[] = ((p.homeRows as HomeRow[] | undefined) ?? []).filter((r) => !r.key.startsWith('cat:') || keys.has(r.key)).map((r) => ({ key: r.key, on: r.on }));
+  for (const d of DEFAULT_ROWS) if (!rows.some((r) => r.key === d.key)) rows.push({ ...d });
+  for (const c of cats) if (!rows.some((r) => r.key === c.key)) rows.push({ key: c.key, on: true });
+  if (JSON.stringify(rows) !== JSON.stringify(p.homeRows ?? null)) edit((x) => { x.homeRows = rows; });
+  return rows;
+}
+/** AppState.arrangedKeys: catalogs grouped by type are interleaved; the two Top 10 rows are split (the one matching what the profile watches most goes to ~4th, the other to ~10th). */
+function arrangedKeys(p: any, keys: string[]): string[] {
+  keys = [...keys];
+  const types = new Map(catalogRows().map((x) => [x.key, x.c.type]));
+  const slots = keys.map((k, i) => (k.startsWith('cat:') ? i : -1)).filter((i) => i >= 0);
+  const tl = slots.map((i) => types.get(keys[i]) ?? '');
+  const switches = tl.slice(1).filter((x, i) => x !== tl[i]).length;
+  if (new Set(tl).size > 1 && switches === 1) {
+    const q = new Map<string, string[]>(); slots.forEach((i) => { const ty = types.get(keys[i]) ?? ''; q.set(ty, [...(q.get(ty) ?? []), keys[i]]); });
+    const lists = [...q.values()].sort((a, b) => b.length - a.length), merged: string[] = [];
+    while (lists.some((l) => l.length)) for (const l of lists) if (l.length) merged.push(l.shift()!);
+    slots.forEach((i, n) => { keys[i] = merged[n]; });
+  }
+  const a = keys.indexOf('topMovies'), b = keys.indexOf('topSeries');
+  if (a >= 0 && b >= 0 && Math.abs(a - b) === 1) {
+    const recent = ((p.history ?? []) as any[]).slice(0, 60);
+    const seriesFirst = recent.filter((h) => h.type === 'series').length > recent.filter((h) => h.type !== 'series').length;
+    keys = keys.filter((k) => k !== 'topMovies' && k !== 'topSeries');
+    const [f, sn] = seriesFirst ? ['topSeries', 'topMovies'] : ['topMovies', 'topSeries'];
+    const lead = keys[0] === 'continue' ? 1 : 0;
+    keys.splice(Math.min(keys.length, lead + 3), 0, f);
+    keys.splice(Math.min(keys.length, lead + 10), 0, sn);
+  }
+  return keys;
+}
 const catTitle = (a: A.Addon, c: A.CatalogDef) => c.name || `${a.name} ${c.type}`;
 
 /** Fills lazy rows only when they come near the viewport, so a Home with many catalogs costs few requests. */
@@ -25,6 +76,31 @@ function lazyRows(host: HTMLElement, jobs: { el: HTMLElement; run: () => Promise
 let filter: string | null = null;
 /** newest entry per title (a series watched over several episodes appears once) */
 const uniqHist = <T extends { imdb: string }>(h: T[]): T[] => { const seen = new Set<string>(); return h.filter((x) => !seen.has(x.imdb) && seen.add(x.imdb)); };
+/** TMDB trending (movies / series) resolved to IMDb ids; cached, so it can be warmed while the profile picker is showing. */
+async function top10Metas(kind: 'movie' | 'tv'): Promise<A.Meta[]> {
+      const d: any = await getJSON(`https://api.themoviedb.org/3/trending/${kind}/day?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY + '&'}language=${lang()}`, 3 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined);
+      const items = ((d?.results ?? []) as any[]).filter((x) => x.poster_path).slice(0, 10);
+      const ids = await Promise.all(items.map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY}`, 24 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined); return e?.imdb_id as string | undefined; }));
+      const metas = items.map((x, i) => ({ id: ids[i]!, type: kind === 'tv' ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path })).filter((m) => m.id);
+  return metas as A.Meta[];
+}
+/** Prefetch (cache fill) everything that does not depend on the chosen profile: TMDB Top 10, Cinemeta catalogs, first hero art. */
+export function warmHome() {
+  if (TMDB_KEY) { void top10Metas('movie'); void top10Metas('tv'); }
+  const cats = A.CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 3);
+  cats.forEach((c, i) => void A.catalog(A.CINEMETA_ADDON, c).then(async (ms) => {
+    if (i !== 0) return;
+    for (const m of ms.filter((x) => x.poster).slice(0, 3)) { const h = await A.meta([A.CINEMETA_ADDON], m.type, m.id); [h?.background, h?.logo].forEach((u) => { if (u) new Image().src = imgUrl(u); }); }
+  }));
+}
+/** The tapped profile's own catalogs + Cinesense hero data start loading at once (before PIN / navigation finish). */
+export function warmProfile(p: { addons: any[]; cinesenseToken?: string; appKey?: string; language: string }) {
+  const cats = (p.addons ?? []).filter((a: any) => a.disabled !== true).flatMap((a: any) => (a.catalogs ?? []).filter((c: any) => !c.searchOnly && !c.requiresExtra && !isCineRank(a, c)).map((c: any) => ({ a, c }))).slice(0, 4);
+  cats.forEach(({ a, c }: any, i: number) => void A.catalog(a, c).then((ms) => {
+    ms.slice(0, 8).forEach((m) => { if (m.poster) new Image().src = thumb(m.poster); });
+    if (i === 0 && p.cinesenseToken && p.appKey) { const hero = ms.filter((m) => m.poster).slice(0, 5); void cine.metas(p.cinesenseToken, p.appKey, hero.map((m) => ({ type: m.type, id: m.id })), p.language); }
+  }));
+}
 let heroTimer: number | undefined;
 export async function homeView(el: HTMLElement) {
   clearInterval(heroTimer);
@@ -32,27 +108,47 @@ export async function homeView(el: HTMLElement) {
   el.innerHTML = `<div class="hero" id="hero"></div><div class="rows" id="rows"></div>`;
   const rows = $('#rows', el)!;
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
-  const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run }); };
+  // stored rows show at once (and refresh in the background only when older than ~3h), like the app
+  const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
+  const rkey = (title: string) => `row:${p.id}:${p.language}:${p.onlyReleased !== false}:${sig}:${filter ?? ''}:${title}`;
+  const hk = `hero:${p.id}:${p.language}:${sig}:${filter ?? ''}`;
+  let heroShown = false;
+  const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
+  const storedHero = await idbGet<A.Meta[]>(hk);
+  if (storedHero?.v?.length) { heroShown = true; void renderHero(storedHero.v); }
 
-  const cont = uniqHist(p.history ?? []).filter((h) => !h.completed).slice(0, 20);
-  if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })).join('')}</div></section>`);
-  if (TMDB_KEY && !filter) {
-    for (const kind of ['movie', 'tv'] as const) addRow(t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday'), async () => {
-      const d: any = await getJSON(`https://api.themoviedb.org/3/trending/${kind}/day?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY + '&'}language=${lang()}`, 3 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined);
-      const items = ((d?.results ?? []) as any[]).filter((x) => x.poster_path).slice(0, 10);
-      const ids = await Promise.all(items.map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${TMDB_KEY.startsWith('eyJ') ? '' : 'api_key=' + TMDB_KEY}`, 24 * 3600_000, TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined); return e?.imdb_id as string | undefined; }));
-      const metas = items.map((x, i) => ({ id: ids[i]!, type: kind === 'tv' ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path })).filter((m) => m.id);
-      return rowHTML(t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday'), metas as A.Meta[], { rank: true });
-    });
+  // same rule as the app: genuinely in-progress titles only (2%..95% watched), newest per title, max 15
+  const cont = (() => { const seen = new Set<string>(); return (p.history ?? []).filter((h) => { const pr = h.duration > 0 ? Math.min(1, h.position / h.duration) : 0; return !h.completed && pr > 0.02 && pr < 0.95 && !seen.has(h.imdb) && seen.add(h.imdb); }).slice(0, 15); })();
+  const addCont = () => { if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => `<div class="cw">${posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })}<i class="cwplay">${I.play}</i><div class="cwbar"><i style="width:${Math.round((h.position / h.duration) * 100)}%"></i></div><div class="cwact"><a href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" aria-label="info"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg></a><b></b><button data-more aria-label="more"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>`).join('')}</div></section>`); };
+  const allRows = syncRows(p);
+  const catMap = new Map(catalogRows().map((x) => [x.key, x]));
+  const keys = arrangedKeys(p, allRows.filter((r) => r.on).map((r) => r.key));
+  let shown = 0;
+  for (const k of keys) {
+    if (k === 'continue') { addCont(); if (cont.length && !filter) shown++; }
+    else if ((k === 'topMovies' || k === 'topSeries') && TMDB_KEY) {
+      const kind = k === 'topMovies' ? 'movie' : 'tv';
+      if (filter === (kind === 'movie' ? 'series' : 'movie')) continue;
+      const title = t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday');
+      addRow(title, async () => rowHTML(title, (await top10Metas(kind)) as A.Meta[], { rank: true })); shown++;
+    } else if (k.startsWith('cat:')) {
+      const x = catMap.get(k); if (!x || (filter && x.c.type !== filter)) continue;
+      const { a, c } = x;
+      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); const metas = (await A.catalog(a, c)).filter((m) => !hid.has(m.id)); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)) : ''; }); shown++;
+    }
   }
-  let heroItems: A.Meta[] = [];
-  const cats = enabledCatalogs(filter ?? undefined);
-  cats.forEach(({ a, c }, i) => addRow(catTitle(a, c), async () => {
-    const hid = hiddenIds(); const metas = (await A.catalog(a, c)).filter((x) => !hid.has(x.id));
-    if (i === 0) { heroItems = metas.filter((m) => m.poster).slice(0, 5); void drawHero(heroItems); }
-    return rowHTML(catTitle(a, c), metas.slice(0, 30));
-  }));
-  if (!cats.length) rows.insertAdjacentHTML('beforeend', `<div class="empty">${esc(t('empty'))}</div>`);
+  if (!shown) rows.insertAdjacentHTML('beforeend', `<div class="empty">${esc(t('empty'))}</div>`);
+  // hero pool like the app: the ★ catalogs (Settings > Catalogs), else the first two enabled catalogs; 10 from each, 8 random unique picks
+  void (async () => {
+    const hk2: string[] = (p.heroKeys as string[] | undefined) ?? [];
+    let chosen = [...catMap.values()].filter((x) => hk2.includes(x.key));
+    if (!chosen.length) { const on = new Set(allRows.filter((r) => r.on).map((r) => r.key)); chosen = [...catMap.values()].filter((x) => on.has(x.key)).slice(0, 2); }
+    if (!chosen.length) chosen = [...catMap.values()].slice(0, 2);
+    const hid = hiddenIds(); const seenH = new Set<string>();
+    const pool = (await Promise.all(chosen.map(({ a, c }) => A.catalog(a, c)))).flatMap((l) => l.slice(0, 10)).filter((m) => m.poster && !hid.has(m.id) && !seenH.has(m.id) && seenH.add(m.id));
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    if (pool.length) void drawHero(pool.slice(0, 8));
+  })();
   lazyRows(el, jobs);
   // the first catalog loads immediately for the hero
   if (jobs[0]) { const first = jobs[0]; const html = await first.run(); if (html) first.el.outerHTML = html; else first.el.remove(); jobs.shift(); }
@@ -62,21 +158,44 @@ export async function homeView(el: HTMLElement) {
     let heads: A.Meta[] = items;
     if (p.cinesenseToken && p.appKey) { const r = await cine.metas(p.cinesenseToken, p.appKey, items.map((m) => ({ type: m.type, id: m.id })), p.language); if (r?.length) heads = items.map((m) => ({ ...m, ...(r.find((x) => x.id === m.id) ?? {}) })); }
     // Cinemeta heads (logo, background, description) for what Cinesense did not cover
-    heads = await Promise.all(heads.map(async (m, i) => (m.background && m.logo && m.description) || i > 1 ? m : (await A.meta([A.CINEMETA_ADDON], m.type, m.id)) ?? m));
+    heads = await Promise.all(heads.map(async (m, i) => (m.background && m.logo && m.description) ? m : (await A.meta([A.CINEMETA_ADDON], m.type, m.id)) ?? m));
+    void idbSet(hk, heads);
+    if (heroShown) return; heroShown = true;
+    await renderHero(heads);
+  }
+  async function renderHero(heads: A.Meta[]) {
+    const hero = $('#hero', el); if (!hero || !heads.length) return;
     let i = 0;
+    // backdrop + logo of a slide are fetched and decoded together; a slide is shown only when both are ready (or after a short timeout)
+    const ready = new Map<number, Promise<void>>();
+    const load = (k: number) => { if (!ready.has(k)) { const h = heads[k]; const urls = [imgUrl(h.background || h.poster), h.logo ? imgUrl(h.logo) : ''].filter(Boolean); ready.set(k, Promise.race([Promise.all(urls.map((u) => { const im = new Image(); im.src = u; return im.decode().catch(() => undefined); })).then(() => undefined), new Promise<void>((r) => setTimeout(r, 2500))])); } return ready.get(k)!; };
+    heads.forEach((_, k) => void load(k));
+    await load(0);
     hero.innerHTML = heads.map((h, n) => `<div class="bg ${n === 0 ? 'on' : ''}" style="background-image:url(${esc(imgUrl(h.background || h.poster))})"></div>`).join('') + '<div class="infoBox"></div>';
     const box = $('.infoBox', hero)!;
     const draw = (k: number) => {
       const m = heads[k];
       hero.querySelectorAll('.bg').forEach((bg, n) => bg.classList.toggle('on', n === k));
       box.innerHTML = `<div class="info">${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
-        <div class="meta">${esc([(m.year ?? m.releaseInfo), m.runtime, m.imdbRating ? '★ ' + m.imdbRating : '', (m.genres ?? []).slice(0, 3).join(' · ')].filter(Boolean).join('  ·  '))}</div>
+        <div class="meta">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>${(m.genres ?? []).length ? `<div class="genres">${esc((m.genres ?? []).slice(0, 3).join(' · '))}</div>` : ''}
         <div class="desc">${esc(m.description ?? '')}</div>
-        <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>`;
+        <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>${heads.length > 1 ? `<div class="dots">${heads.map((_, n) => `<i class="${n === k ? 'on' : ''}"></i>`).join('')}</div>` : ''}`;
       $('#hl', hero)!.onclick = () => { toggleList('watchlist', m as any); draw(k); haptic(); };
     };
     draw(0);
-    if (heads.length > 1) heroTimer = window.setInterval(() => { i = (i + 1) % heads.length; draw(i); }, 7000);
+    if (heads.length > 1) {
+      const go = async (n: number) => { const k = (n + heads.length) % heads.length; await load(k); i = k; draw(i); };
+      const arm = () => { clearInterval(heroTimer); heroTimer = window.setInterval(() => go(i + 1), 7000); };
+      arm();
+      // swipe left/right between titles (vertical scroll stays native)
+      let sx = 0, sy = 0, tracking = false;
+      hero.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true; }, { passive: true });
+      hero.addEventListener('touchend', (e) => {
+        if (!tracking) return; tracking = false;
+        const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) { go(i + (dx < 0 ? 1 : -1)); arm(); haptic(); }
+      }, { passive: true });
+    }
   }
 }
 export const homeFilter = { get: () => filter, set: (v: string | null) => { filter = v; } };
@@ -84,7 +203,7 @@ export const homeFilter = { get: () => filter, set: (v: string | null) => { filt
 // ---------------- Search ----------------
 let lastQ = '';
 export async function searchView(el: HTMLElement) {
-  el.innerHTML = `<div class="page"><div class="searchbox">${I.search}<input id="q" type="search" enterkeyhint="search" placeholder="${esc(t('searchPlaceholder'))}" value="${esc(lastQ)}"></div><div id="res"></div></div>`;
+  el.innerHTML = `<div class="page"><h1 class="big sbig">${esc(t('search'))}</h1><div class="searchbox">${I.search}<input id="q" type="search" enterkeyhint="search" placeholder="${esc(t('searchPlaceholder'))}" value="${esc(lastQ)}"></div><div id="res"></div></div>`;
   const q = $('#q', el) as HTMLInputElement, res = $('#res', el)!;
   let tm: number | undefined, seq = 0;
   const recent = (): string[] => { try { return JSON.parse(localStorage.getItem('orbo.recent') || '[]'); } catch { return []; } };
@@ -98,7 +217,7 @@ export async function searchView(el: HTMLElement) {
     const clr = $('#clr', res); if (clr) clr.onclick = () => { localStorage.removeItem('orbo.recent'); void showHome(); };
     if (!recs) { const cats = A.CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 2); recs = (await Promise.all(cats.map((c) => A.catalog(A.CINEMETA_ADDON, c)))).flatMap((x) => x.slice(0, 8)); const hid = hiddenIds(); recs = recs.filter((m) => !hid.has(m.id)); }
     if (my !== seq) return;
-    $('#recl', res)!.innerHTML = recs.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(thumb(m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span></a>`).join('');
+    $('#recl', res)!.innerHTML = recs.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(imgUrl(m.background || m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span><i class="rplay">${I.play}</i></a>`).join('');
   };
   const run = async () => {
     const term = q.value.trim(); lastQ = term; const my = ++seq;
@@ -108,9 +227,33 @@ export async function searchView(el: HTMLElement) {
     const targets = state.addons.flatMap((a) => a.catalogs.filter((c) => c.searchable).map((c) => ({ a, c })));
     const out = await Promise.all(targets.map(async ({ a, c }) => ({ a, c, m: await A.catalog(a, c, { search: term }) })));
     if (my !== seq) return;
-    const seen = new Set<string>(); // IMDb dedupe across addons: first addon wins
-    const html = out.map(({ a, c, m }) => { const hid = hiddenIds(); const u = m.filter((x) => !seen.has(x.id) && !hid.has(x.id)); u.forEach((x) => seen.add(x.id)); return rowHTML(`${c.name || a.name} · ${c.type === 'series' ? t('series') : t('films')}`, u.slice(0, 30)); }).join('');
-    res.innerHTML = html || `<div class="empty">${esc(t('noResults'))}</div>`;
+    const hid = hiddenIds();
+    const isMain = (a: any) => a.base?.startsWith(CINESENSE) || a.id === A.CINEMETA_ADDON.id;
+    const hasCine = out.some(({ a }) => a.base?.startsWith(CINESENSE));
+    const main = out.filter(({ a }) => (hasCine ? a.base?.startsWith(CINESENSE) : a.id === A.CINEMETA_ADDON.id));
+    const other = out.filter(({ a }) => !isMain(a));
+    const seen = new Set<string>();
+    const take = (list: A.Meta[]) => list.filter((x) => !hid.has(x.id) && !seen.has(x.id) && seen.add(x.id));
+    const movies = take(main.filter(({ c }) => c.type !== 'series').flatMap(({ m }) => m).filter((x) => x.poster));
+    const series = take(main.filter(({ c }) => c.type === 'series').flatMap(({ m }) => m).filter((x) => x.poster));
+    const hidden = take(other.flatMap(({ m }) => m));
+    // relevance like the app: exact > starts with > word match > contains; then IMDb rating; then addon order
+    const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const tn = norm(term);
+    const score = (n: string) => { const x = norm(n); return x === tn ? 4 : x.startsWith(tn) ? 3 : x.split(/\W+/).includes(tn) ? 2 : x.includes(tn) ? 1 : 0; };
+    const inter: A.Meta[] = []; for (let i = 0; i < Math.max(movies.length, series.length); i++) { if (movies[i]) inter.push(movies[i]); if (series[i]) inter.push(series[i]); }
+    const ranked = inter.map((m, i) => ({ m, s: score(m.name), r: parseFloat(String(m.imdbRating ?? '')) || 0, i })).sort((l, r) => r.s - l.s || r.r - l.r || l.i - r.i).map((x) => x.m);
+    let ftype = 'all', showHidden = false;
+    const draw = () => {
+      const list = ranked.filter((m) => ftype === 'all' || m.type === ftype);
+      res.innerHTML = `<div class="seg sfilter">${[['all', t('all')], ['movie', t('films')], ['series', t('series')]].map(([k, n]) => `<button class="pill ${k === ftype ? 'on' : ''}" data-f="${k}">${esc(n)}</button>`).join('')}</div>
+        ${list.length ? `<div class="grid sgrid">${list.map((m) => posterCard(m, `<span class="tbadge">${esc(m.type === 'series' ? t('series') : t('films'))}</span>`)).join('')}</div>` : `<div class="empty">${esc(t('noResults'))}</div>`}
+        <button class="hlink" id="hid">${esc(t('searchHiddenAddons'))}</button>
+        ${showHidden ? (hidden.length ? `<div class="recl">${hidden.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><span class="rbg"></span><span><b>${esc(m.name)}</b></span></a>`).join('')}</div>` : `<div class="empty">${esc(t('noResults'))}</div>`) : ''}`;
+      res.querySelectorAll<HTMLElement>('[data-f]').forEach((b) => (b.onclick = () => { ftype = b.dataset.f!; draw(); }));
+      $('#hid', res)!.onclick = () => { showHidden = !showHidden; draw(); };
+    };
+    draw();
   };
   const suggest = async () => {
     const term = q.value.trim(); const my = ++seq;
@@ -120,7 +263,7 @@ export async function searchView(el: HTMLElement) {
     if (my !== seq) return;
     const hid = hiddenIds(); const seen = new Set<string>();
     const list = out.filter((m) => !hid.has(m.id) && !seen.has(m.id) && seen.add(m.id));
-    res.innerHTML = list.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(thumb(m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span></a>`).join('') +
+    res.innerHTML = list.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(imgUrl(m.background || m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span><i class="rplay">${I.play}</i></a>`).join('') +
       `<button class="recrow" id="all" style="padding:12px 16px;font-weight:600">${I.search}<span>${esc(t('showAll').replace('%@', term))}</span></button>`;
     const all = $('#all', res); if (all) all.onclick = () => { q.blur(); void run(); };
   };
@@ -130,15 +273,20 @@ export async function searchView(el: HTMLElement) {
 }
 
 // ---------------- Library ----------------
-let libTab = 'watchlist';
+let libType = 'all';
+let libSort = localStorage.getItem('orbo.libSort') ?? 'added';
 export function libraryView(el: HTMLElement) {
   const p = state.current!;
-  const tabs: [string, string][] = [['watchlist', t('myList')], ['favorites', t('favorites')], ['history', t('history')]];
-  const items = (libTab === 'history' ? uniqHist(p.history ?? []).map((h) => ({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })) : p[libTab] ?? []) as { id: string; type: string; name: string; poster?: string }[];
-  const seen = new Set<string>(); const uniq = items.filter((x) => !seen.has(x.id) && seen.add(x.id));
-  el.innerHTML = `<div class="page"><div class="seg">${tabs.map(([k, n]) => `<button class="pill ${k === libTab ? 'on' : ''}" data-k="${k}">${esc(n)}</button>`).join('')}</div>
-    ${uniq.length ? `<div class="grid">${uniq.map((m) => posterCard(m)).join('')}</div>` : `<div class="empty">${esc(t('empty'))}</div>`}</div>`;
-  el.querySelectorAll<HTMLElement>('.pill').forEach((b) => (b.onclick = () => { libTab = b.dataset.k!; libraryView(el); }));
+  let list = ([...(p.watchlist ?? [])] as { id: string; type: string; name: string; poster?: string }[]).filter((x) => libType === 'all' || x.type === libType);
+  if (libSort === 'az') list.sort((a, b) => a.name.localeCompare(b.name)); else if (libSort === 'za') list.sort((a, b) => b.name.localeCompare(a.name)); else if (libSort === 'old') list.reverse();
+  const seen = new Set<string>(); list = list.filter((x) => !seen.has(x.id) && seen.add(x.id));
+  const chips: [string, string][] = [['all', t('all')], ['movie', t('films')], ['series', t('series')]];
+  el.innerHTML = `<div class="page lib"><h1 class="big">${esc(t('myList'))}</h1>
+    <div class="libbar"><div class="seg">${chips.map(([k, n]) => `<button class="pill ${k === libType ? 'on' : ''}" data-k="${k}">${esc(n)}</button>`).join('')}</div>
+    <label class="sortb">${I.sort}<select id="sort">${[['added', t('sortAdded')], ['old', t('sortOld')], ['az', 'A → Z'], ['za', 'Z → A']].map(([k, n]) => `<option value="${k}" ${k === libSort ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
+    ${list.length ? `<div class="grid libgrid">${list.map((m) => posterCard(m)).join('')}</div>` : `<div class="empty" style="padding-top:30vh">${esc(t('empty'))}</div>`}</div>`;
+  el.querySelectorAll<HTMLElement>('.pill').forEach((b) => (b.onclick = () => { libType = b.dataset.k!; libraryView(el); }));
+  ($('#sort', el) as HTMLSelectElement).onchange = (e) => { libSort = (e.target as HTMLSelectElement).value; localStorage.setItem('orbo.libSort', libSort); libraryView(el); };
 }
 
 // ---------------- Profile / Settings / Addons ----------------
@@ -205,7 +353,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       inp.oninput = () => { if (inp.value.length === 4 && /^\d{4}$/.test(inp.value)) { edit((x) => { x.pin = inp.value; }); (sh as any).close(); draw(); } };
     };
     $('#kid', el)!.onclick = () => { edit((x) => { x.kid = !x.kid; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: x.kid ? x.kidMaxAge : null }) }).catch(() => {}); }); clearCache(); draw(); };
-    el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); draw(); }));
+    el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); void clearRowCache(); draw(); }));
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { await changeLanguage((e.target as HTMLSelectElement).value); clearCache(); toast(t('done')); draw(); };
     ($('#pl', el) as HTMLSelectElement).onchange = (e) => localStorage.setItem('orbo.player', (e.target as HTMLSelectElement).value);
     $('#sdl', el)!.onclick = () => { localStorage.setItem('orbo.subDl', localStorage.getItem('orbo.subDl') === '0' ? '1' : '0'); draw(); };
@@ -251,6 +399,39 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const nextUnwatched = vids.find((v) => v.season! > 0 && !doneIds.has(v.id)) ?? vids[0];
   let season = nextUnwatched?.season ?? seasons[0] ?? 1;
   let more = false;
+  let tab = isSeries && seasons.length ? 'episodes' : 'details';
+  let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[] } | null = null;
+  const tabsList = (): [string, string][] => {
+    const o: [string, string][] = [];
+    if (isSeries && seasons.length) o.push(['episodes', t('episodes')]);
+    o.push(['details', t('detailsTab')]);
+    if (info?.trailers.length) o.push(['trailers', t('trailers')]);
+    if (info?.similar.length) o.push(['similar', t('moreLikeThis')]);
+    return o;
+  };
+  // TMDB details (cast, crew, trailers, similar), same fields the app shows
+  const loadInfo = async () => {
+    if (!TMDB_KEY) { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; draw(); return; }
+    const hdr = TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = TMDB_KEY.startsWith('eyJ') ? '' : '&api_key=' + TMDB_KEY;
+    const g = (path: string, q = '') => getJSON(`https://api.themoviedb.org/3${path}?language=${lang()}${q}${key}`, 12 * 3600_000, hdr) as Promise<any>;
+    try {
+      const f: any = await getJSON(`https://api.themoviedb.org/3/find/${m.id.split(':')[0]}?external_source=imdb_id${key}`, 24 * 3600_000, hdr);
+      const hit = isSeries ? f?.tv_results?.[0] : f?.movie_results?.[0]; const kind = isSeries ? 'tv' : 'movie';
+      if (!hit) { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; draw(); return; }
+      const [d, rec] = await Promise.all([g(`/${kind}/${hit.id}`, `&append_to_response=credits,videos&include_video_language=${lang()},en,null`), g(`/${kind}/${hit.id}/recommendations`)]);
+      const img = (x: string | null) => (x ? 'https://image.tmdb.org/t/p/w185' + x : '');
+      const sim = await Promise.all(((rec?.results ?? []) as any[]).slice(0, 18).map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${key.slice(1)}`, 7 * 24 * 3600_000, hdr); return e?.imdb_id && x.poster_path ? { id: e.imdb_id, type: isSeries ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path } : null; }));
+      info = {
+        tagline: d?.tagline ?? '', genres: (d?.genres ?? []).map((x: any) => x.name),
+        cast: (d?.credits?.cast ?? []).slice(0, 15).map((c: any) => ({ name: c.name, role: c.character ?? '', photo: img(c.profile_path) })),
+        crew: (d?.credits?.crew ?? []).filter((c: any) => ['Director', 'Writer', 'Screenplay', 'Creator'].includes(c.job)).slice(0, 8).map((c: any) => ({ name: c.name, role: c.job, photo: img(c.profile_path) })),
+        trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 6).map((v: any) => ({ key: v.key, name: v.name })),
+        similar: sim.filter(Boolean),
+      };
+    } catch { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; }
+    if (!tabsList().some(([k]) => k === tab)) tab = tabsList()[0][0];
+    draw();
+  };
   // episode runtimes: TMDB season data when a key is set, else the show's typical runtime
   const eprt = new Map<string, number>(); const loadedSeasons = new Set<number>();
   const showRt = parseInt(m.runtime ?? '', 10) || 0;
@@ -267,20 +448,24 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const draw = () => {
     const r = p.ratings?.[m.id] ?? 0;
     el.innerHTML = `<button class="back" id="bk">${I.back}</button>
-      <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})"></div>
+      <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})">${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}</div>
       <div class="dbody">
-        ${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}
-        <div class="chips">${[m.year ?? m.releaseInfo, m.runtime, m.imdbRating ? '★ ' + m.imdbRating : ''].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}${(m.genres ?? []).slice(0, 4).map((g) => `<span class="g">${esc(g)}</span>`).join('')}</div>
-        <div class="actions">
-          <button class="cbtn white" id="play">${I.play}${esc(t('play'))}${isSeries && nextUnwatched ? ` S${nextUnwatched.season}E${nextUnwatched.episode}` : ''}</button>
-          <button class="round ${inList(p.watchlist, m.id) ? 'on' : ''}" id="wl" title="${esc(t('myList'))}">${inList(p.watchlist, m.id) ? I.check : I.plus}</button>
-          <button class="round wide ${r > 0 ? 'on' : ''}" id="rate" title="${esc(t('rate'))}">${r === 3 ? I.heart : r === 2 ? I.thumbUp : r === 1 ? I.thumbDown : I.star}<span>${esc(r === 3 ? t('love') : r === 2 ? t('like') : r === 1 ? t('dislike') : t('rate'))}</span></button>
-          ${isSeries ? '' : `<button class="round ${doneIds.has(m.id) ? 'on' : ''}" id="seen" title="${esc(t('markWatched'))}">${I.eye}</button>`}
+        <div class="chips">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>
+        ${(info?.genres ?? m.genres ?? []).length ? `<div class="gen">${esc((info?.genres ?? m.genres ?? []).join(' · '))}</div>` : ''}
+        <button class="cbtn white full" id="play">${I.play}${esc(t('play'))}${isSeries && nextUnwatched ? ` S${nextUnwatched.season}E${nextUnwatched.episode}` : ''}</button>
+        ${m.description ? `<div class="desc ${more ? '' : 'clamp'}" id="desc">${esc(m.description)}</div>${(m.description.length > 150) ? `<button class="link" id="more" style="align-self:flex-start">${esc(more ? t('showLess') : t('showMore'))}</button>` : ''}` : ''}
+        ${m.cast?.length ? `<div class="castline">${esc(t('cast'))}: ${esc(m.cast.slice(0, 6).join(', '))}</div>` : ''}
+        <div class="vact">
+          <button id="wl" class="${inList(p.watchlist, m.id) ? 'on' : ''}">${inList(p.watchlist, m.id) ? I.check : I.plus}<span>${esc(t('myList'))}</span></button>
+          <button id="rate" class="${r === 3 ? 'love' : ''}">${r === 3 ? I.heart : r === 2 ? I.thumbUp : r === 1 ? I.thumbDown : I.thumbUp}<span>${esc(t('rate'))}</span></button>
+          ${isSeries ? '' : `<button id="seen" class="${doneIds.has(m.id) ? 'on' : ''}">${I.eye}<span>${esc(t('markWatched'))}</span></button>`}
         </div>
-        ${m.description ? `<div class="desc ${more ? '' : 'clamp'}" id="desc">${esc(m.description)}</div>${(m.description.length > 220) ? `<button class="link" id="more" style="align-self:flex-start">${esc(more ? t('showLess') : t('showMore'))}</button>` : ''}` : ''}
-        ${m.cast?.length ? `<div class="chips"><b>${esc(t('castTitle'))}:</b> ${esc(m.cast.slice(0, 8).join(', '))}</div>` : ''}
-        ${isSeries && seasons.length ? `<div class="seg" style="padding:6px 0 0">${seasons.map((s) => `<button class="pill ${s === season ? 'on' : ''}" data-s="${s}">${s === 0 ? esc(t('specials')) : esc(t('season')) + ' ' + s}</button>`).join('')}</div>
-          <div class="eps">${vids.filter((v) => v.season === season).map((v) => `<div class="ep ${doneIds.has(v.id) ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="thw">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : '<div class="th"></div>'}<button class="ck ${doneIds.has(v.id) ? 'on' : ''}" data-w="${esc(v.id)}">${I.check}</button></div><span><b>${v.episode}. ${esc(v.title ?? '')}</b>${(eprt.get(`${v.season}:${v.episode}`) ?? showRt) ? `<em class="rt">${eprt.get(`${v.season}:${v.episode}`) ?? showRt} ${esc(t('min'))}</em>` : ''}<br><small>${esc(v.overview ?? v.released?.slice(0, 10) ?? '')}</small></span></div>`).join('')}</div>` : ''}
+        <div class="dtabs">${tabsList().map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${esc(l)}<i></i></button>`).join('')}</div>
+        ${tab === 'episodes' ? `<select class="seasel" id="seasel">${seasons.map((s) => `<option value="${s}" ${s === season ? 'selected' : ''}>${s === 0 ? esc(t('specials')) : esc(t('season')) + ' ' + s}</option>`).join('')}</select>
+          <div class="eps">${vids.filter((v) => v.season === season).map((v) => { const rt = eprt.get(`${v.season}:${v.episode}`) ?? showRt; const hi = (p.history ?? []).find((h) => h.videoID === v.id); const pr = hi && !hi.completed && hi.duration > 0 ? Math.min(1, hi.position / hi.duration) : 0; return `<div class="ep ${doneIds.has(v.id) ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="epr"><div class="thw">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : '<div class="th"></div>'}<i class="eplay">${I.play}</i>${pr > 0.01 ? `<div class="epbar"><i style="width:${pr * 100}%"></i></div>` : ''}<button class="ck ${doneIds.has(v.id) ? 'on' : ''}" data-w="${esc(v.id)}">${I.check}</button></div><span><b>${v.episode}. ${esc(v.title ?? '')}</b>${rt ? `<em class="rt">${rt} ${esc(t('min'))}</em>` : ''}</span></div>${v.overview ? `<small>${esc(v.overview)}</small>` : ''}</div>`; }).join('')}</div>` : ''}
+        ${tab === 'details' ? `<div class="dtl">${info?.tagline ? `<p class="tag">${esc(info.tagline)}</p>` : ''}${info?.cast?.length ? `<h4>${esc(t('castTitle'))}</h4><div class="people">${info.cast.map((c: any) => `<div><span class="ph">${c.photo ? `<img loading="lazy" src="${esc(c.photo)}" alt="">` : ''}</span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></div>`).join('')}</div>` : ''}${info?.crew?.length ? `<h4>${esc(t('crew'))}</h4><div class="people">${info.crew.map((c: any) => `<div><span class="ph">${c.photo ? `<img loading="lazy" src="${esc(c.photo)}" alt="">` : ''}</span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></div>`).join('')}</div>` : ''}${!info ? '<div class="spin"></div>' : ''}</div>` : ''}
+        ${tab === 'trailers' ? `<div class="trl">${(info?.trailers ?? []).map((x: any) => `<a href="https://www.youtube.com/watch?v=${esc(x.key)}" target="_blank" rel="noopener"><span class="tth"><img loading="lazy" src="https://img.youtube.com/vi/${esc(x.key)}/hqdefault.jpg" alt=""><i>${I.play}</i></span><b>${esc(x.name)}</b></a>`).join('')}</div>` : ''}
+        ${tab === 'similar' ? `<div class="grid sim">${(info?.similar ?? []).map((x: any) => posterCard(x)).join('')}</div>` : ''}
         <div style="height:30px"></div>
       </div>`;
     $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
@@ -293,7 +478,8 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     const seen = $('#seen', el); if (seen) seen.onclick = () => { recordWatch(m, m.id, !doneIds.has(m.id)); if (doneIds.has(m.id)) doneIds.delete(m.id); else doneIds.add(m.id); draw(); };
     const mo = $('#more', el); if (mo) mo.onclick = () => { more = !more; draw(); };
     $('#play', el)!.onclick = () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id);
-    el.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => (b.onclick = () => { season = +b.dataset.s!; draw(); }));
+    el.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab!; draw(); }));
+    const ss = $('#seasel', el) as HTMLSelectElement | null; if (ss) ss.onchange = () => { season = +ss.value; draw(); };
     el.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-w]')) return; openStreams(m, b.dataset.v!, b.dataset.v!); }));
     const toggleEp = (v: string) => { recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); };
     void loadRt(season);
@@ -308,6 +494,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     });
   };
   draw();
+  void loadInfo();
 }
 
 /** Saves the subtitle under its original name (browser download), so it can be picked from Files inside the player. */
@@ -374,6 +561,6 @@ export function posterMenu(card: HTMLElement, refresh: () => void) {
   s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
     const a = b.dataset.a;
     if (a === 'list') toggleList('watchlist', m as any); else if (a === 'seen') recordWatch(m as any, m.id, true); else hideTitle(m);
-    (s as any).close(); haptic(); if (a === 'hide') refresh();
+    (s as any).close(); haptic(); if (a === 'hide') { void clearRowCache().then(refresh); }
   }));
 }

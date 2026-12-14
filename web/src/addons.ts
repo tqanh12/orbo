@@ -73,12 +73,12 @@ function merge(m: Meta, o: Meta): Meta {
 export async function meta(addons: Addon[], type: string, id: string): Promise<Meta | null> {
   const list = addons.filter((a) => a.provides.includes('meta'));
   const res = await Promise.all(list.map(async (a) => {
-    const d: any = await getJSON(withLang(`${a.base}/meta/${type}/${enc(id)}.json`), 30 * 60_000);
+    const d: any = await getJSON(withLang(`${a.base}/meta/${type}/${enc(id)}.json`), 7 * 86400_000);
     const m = clean(d?.meta); if (m && isCine(a.base)) m.fromCinesense = true; return m;
   }));
   const found = res.filter(Boolean) as Meta[];
   if (type === 'series' && id.startsWith('tt') && !list.some((a) => a.base === CINEMETA)) { // never lose new seasons / specials
-    const d: any = await getJSON(`${CINEMETA}/meta/series/${enc(id)}.json`, 30 * 60_000); const m = clean(d?.meta); if (m) found.push(m);
+    const d: any = await getJSON(`${CINEMETA}/meta/series/${enc(id)}.json`, 7 * 86400_000); const m = clean(d?.meta); if (m) found.push(m);
   }
   if (!found.length) return null;
   return found.slice(1).reduce(merge, found[0]);
