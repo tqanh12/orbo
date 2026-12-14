@@ -82,7 +82,8 @@ async function render() {
     document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
     const pills0 = $('#pills')!;
     if (r.name === 'home') { pills0.innerHTML = [['series', t('series')], ['movie', t('films')]].map(([k, n]) => `<button class="pill ${homeFilter.get() === k ? 'on' : ''}" data-f="${k}">${n}</button>`).join(''); pills0.querySelectorAll<HTMLElement>('.pill').forEach((b) => (b.onclick = () => { homeFilter.set(homeFilter.get() === b.dataset.f ? null : b.dataset.f!); render(); })); } else pills0.innerHTML = '';
-    requestAnimationFrame(() => { window.scrollTo(0, back.y); lastY = back.y; curY = back.y; });
+    window.scrollTo(0, back.y); lastY = back.y; curY = back.y;   // right away (forces layout): no frame is painted at the top first
+    requestAnimationFrame(() => { if (Math.abs(scrollY - back.y) > 2) window.scrollTo(0, back.y); });
     return;
   }
   window.scrollTo(0, 0); lastY = 0; curY = 0;
