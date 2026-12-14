@@ -1,3 +1,4 @@
+@font-face { font-family:'OrboThin'; src:url(/inter-thin.woff2) format('woff2'); font-weight:100; font-display:block; }
 @font-face { font-family: 'Cine'; src: url('/cinesence.otf'); font-display: swap; }
 :root { --bg:#02030d; --deep:#0b0f35; --surface:#10165a; --accent:#4658f0; --light:#8fa6ff; --text:#dfe6ff; --dim:#8a93b8; --safe-t:env(safe-area-inset-top); --safe-b:env(safe-area-inset-bottom); --poster:128px; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -358,7 +359,7 @@ select, select option { background:#1c1c1e; }
 /* ORBO wordmark: own top layer above the frosted ::before, solid colour, no opacity/filter/shadow */
 .bar .brand { position:relative; z-index:2; color:#fff; font-weight:300; opacity:1; filter:none; text-shadow:none; -webkit-font-smoothing:antialiased; }
 /* intro letters: iOS system font at ultraLight (SwiftUI .ultraLight = 100), no synthesised weight */
-#intro .lt { font-family:-apple-system,'SF Pro Display',system-ui,'Helvetica Neue',Arial,sans-serif; font-weight:100; font-synthesis:none; -webkit-font-smoothing:antialiased; }
+#intro .lt { font-family:-apple-system,'SF Pro Display','OrboThin',system-ui,'Helvetica Neue',Arial,sans-serif; font-weight:100; font-synthesis:none; -webkit-font-smoothing:antialiased; }
 
 /* continue-watching options sheet: app layout (title + round X, icon rows), neutral gray */
 .cmscrim .sheet { background:#14172a; border:0; border-radius:28px 28px 0 0; padding:14px 8px calc(var(--safe-b) + 28px); width:min(640px,100%); }
