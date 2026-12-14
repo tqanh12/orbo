@@ -43,6 +43,19 @@ function intro(): Promise<void> {
 // we restore scroll ourselves (render()); the browser's own restore on back would paint the detail page at the old Home offset for a frame = the flash
 try { history.scrollRestoration = 'manual'; } catch { /* ignore */ }
 
+/** Diagnostic page (#/brandtest): the ORBO wordmark rendered 9 ways, to find which one is crisp on a real iPhone. */
+function brandTest(): string {
+  const v = (n: string, style: string, extra = '') => `<div style="display:flex;align-items:center;gap:14px;margin:0 0 18px"><span style="width:22px;color:#8FA6FF;font-size:13px">${n}</span><span style="color:#fff;font-size:22px;letter-spacing:.3em;font-family:-apple-system,system-ui,sans-serif;${style}">ORBO</span>${extra}</div>`;
+  const svg = `<svg width="110" height="30" viewBox="0 0 110 30"><text x="0" y="23" fill="#fff" font-size="22" letter-spacing="6.6" font-family="-apple-system,system-ui,sans-serif" font-weight="300">ORBO</text></svg>`;
+  const path = `<svg width="110" height="30" viewBox="0 0 110 30" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="15" r="7.5"/><path d="M30 22V8h6a4.2 4.2 0 0 1 0 8.4H30M36 16.4l5 5.6"/><path d="M52 8v14h7a3.6 3.6 0 0 0 0-7.2H52M52 8h6a3.4 3.4 0 0 1 0 7"/><circle cx="90" cy="15" r="7.5"/></svg>`;
+  return `<div class="page" style="padding-top:96px;background:#02030D"><p style="color:#8FA6FF;font-size:14px;margin:0 0 20px">Take a screenshot and tell me which numbers look sharp.</p>
+    ${v('1', 'font-weight:300')}${v('2', 'font-weight:400')}${v('3', 'font-weight:200')}${v('4', 'font-weight:300;letter-spacing:0')}${v('5', 'font-weight:300;-webkit-font-smoothing:subpixel-antialiased;text-rendering:optimizeLegibility')}
+    ${v('6', 'font-weight:300;transform:translateZ(0)')}${v('7', 'font-weight:300;will-change:transform')}
+    <div style="display:flex;align-items:center;gap:14px;margin:0 0 18px"><span style="width:22px;color:#8FA6FF;font-size:13px">8</span>${svg}</div>
+    <div style="display:flex;align-items:center;gap:14px;margin:0 0 18px"><span style="width:22px;color:#8FA6FF;font-size:13px">9</span>${path}</div>
+    <div style="position:fixed;left:16px;bottom:120px;display:flex;gap:14px;align-items:center"><span style="width:22px;color:#8FA6FF;font-size:13px">10</span><span style="color:#fff;font-size:22px;letter-spacing:.3em;font-weight:300;font-family:-apple-system,system-ui,sans-serif">ORBO</span><span style="color:#8FA6FF;font-size:12px">(fixed)</span></div></div>`;
+}
+
 type Route = { name: string; params: string[] };
 function route(): Route {
   const h = location.hash.replace(/^#\/?/, '').split('/');
@@ -50,7 +63,7 @@ function route(): Route {
 }
 
 function shell() {
-  app.innerHTML = `<div class="shell"><div class="barglass" id="bglass"></div><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main>
+  app.innerHTML = `<div class="shell"><div class="barglass" id="bglass"></div><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main><div id="dview"></div>
     <nav class="tabs" id="tabs">${[['home', I.home, 'home'], ['library', I.lib, 'library'], ['search', I.search, 'search'], ['profile', I.user, 'profile']].map(([k, ic, l]) => `<a class="tab" data-k="${k}" href="#/${k}">${ic}<span>${t(l)}</span></a>`).join('')}</nav></div>`;
   $('#dn')!.innerHTML = ['home', 'library', 'search', 'profile'].map((k) => `<a data-k="${k}" href="#/${k}">${t(k)}</a>`).join('');
 }
@@ -73,6 +86,7 @@ function bindScroll() {
 }
 
 // Pages of the tab routes stay alive while a detail page is open, so going back restores the page and scroll position (no reload).
+let overlayOpen = false, underKey = '';
 const kept = new Map<string, { f: DocumentFragment; y: number }>();
 const KEEP = new Set(['home', 'search', 'library']);
 let curKey = '';
@@ -81,6 +95,22 @@ async function render() {
   const r = route(), view = $('#view'); if (!view || !state.current) return;
   document.querySelectorAll('.scrim').forEach((x) => x.remove());
   const key = location.hash || '#/home', same = key === curKey;
+  // Detail pages open as an overlay ABOVE the page they were opened from (Home/Search/Library stay in the DOM untouched):
+  // going back just hides the overlay - nothing is re-attached, re-decoded or re-scrolled, so nothing can flash.
+  const dview = $('#dview');
+  if (dview && r.name !== 'title' && overlayOpen) {
+    dview.innerHTML = ''; dview.classList.remove('on'); overlayOpen = false;
+    if (key === underKey) { curKey = key; $('#bar')!.classList.remove('hidden'); $('#tabs')!.classList.remove('hidden'); syncBar(); return; }
+    kept.clear(); underKey = '';
+  }
+  if (dview && r.name === 'title' && (overlayOpen || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
+    if (!overlayOpen) underKey = curKey;
+    overlayOpen = true; curKey = key;
+    dview.classList.add('on'); dview.scrollTop = 0; dview.innerHTML = '';
+    $('#bar')!.classList.add('hidden'); $('#tabs')!.classList.add('hidden');
+    await detailView(dview, r.params);
+    return;
+  }
   if (!same && curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length) {
     const f = document.createDocumentFragment(); while (view.firstChild) f.appendChild(view.firstChild); kept.set(curKey, { f, y: curY });
   }
@@ -110,7 +140,7 @@ async function render() {
   } else pills.innerHTML = '';
   const map: Record<string, (el: HTMLElement, p: string[]) => unknown> = {
     home: (el) => homeView(el), search: (el) => searchView(el), library: (el) => libraryView(el), profile: (el) => profileView(el),
-    settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p),
+    brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p),
   };
   view.innerHTML = '';
   await (map[r.name] ?? map.home)(view, r.params);
@@ -164,12 +194,12 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   let timer: number | undefined, fired = false, sx = 0, sy = 0;
   const card = (e: Event) => (e.target as HTMLElement).closest?.('.card-p[data-id]') as HTMLElement | null;
   const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
-  addEventListener('touchstart', (e) => { const c = card(e); if (!c) return; fired = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY; timer = window.setTimeout(() => { fired = true; try { navigator.vibrate?.(10); } catch { /* ignore */ } posterMenu(c, refresh); }, 500); }, { passive: true });
+  addEventListener('touchstart', (e) => { const c = card(e); if (!c) return; fired = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY; timer = window.setTimeout(() => { fired = true; try { navigator.vibrate?.(10); } catch { /* ignore */ } if (c.closest('.cw')) contMenu(c, refresh); else posterMenu(c, refresh); }, 500); }, { passive: true });
   addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(timer); }, { passive: true });
   addEventListener('touchend', () => clearTimeout(timer), { passive: true });
   addEventListener('touchcancel', () => clearTimeout(timer), { passive: true });
   addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest?.('.cwact [data-more]'); if (!b) return; e.preventDefault(); contMenu(b.closest('.cw') as HTMLElement, refresh); });
-  addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) posterMenu(c, refresh); fired = false; });
+  addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) { if (c.closest('.cw')) contMenu(c, refresh); else posterMenu(c, refresh); } fired = false; });
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
 
