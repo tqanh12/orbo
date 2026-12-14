@@ -1,0 +1,110 @@
+package app.orbo.android
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.*
+import java.util.concurrent.ConcurrentHashMap
+
+/** Title logos: loaded once, "is it readable on dark?" measured on a 32x32 sample (port of LogoTone.swift). */
+object LogoTone {
+    private val images = ConcurrentHashMap<String, Bitmap>()
+    private val dark = ConcurrentHashMap<String, Boolean>()
+    private val missing = ConcurrentHashMap.newKeySet<String>()
+    private val prefs get() = Net.ctx.getSharedPreferences("orbo-logos", 0)
+    fun resolved(key: String): String? = prefs.getString(key, null)
+    fun remember(key: String, url: String) { if (prefs.all.size > 400) prefs.edit().clear().apply(); prefs.edit().putString(key, url).apply() }
+
+    suspend fun image(url: String): Bitmap? {
+        images[url]?.let { return it }
+        if (url in missing) return null
+        repeat(3) {
+            val b = Backdrop.loadBitmap(url, 600)
+            if (b != null) { images[url] = b; return b }
+            delay(400)
+        }
+        return null
+    }
+
+    suspend fun isDark(url: String): Boolean = dark[url] ?: withContext(Dispatchers.Default) {
+        val b = image(url) ?: return@withContext false
+        val s = Bitmap.createScaledBitmap(b, 32, 32, true)
+        var vis = 0.0; var w = 0.0
+        for (y in 0 until 32) for (x in 0 until 32) {
+            val p = s.getPixel(x, y); val a = (p ushr 24) / 255.0; if (a <= 0.4) continue
+            val r = ((p shr 16) and 255) / 255.0 / a; val g = ((p shr 8) and 255) / 255.0 / a; val bl = (p and 255) / 255.0 / a
+            w += 1; val mx = maxOf(r, g, bl); val mn = minOf(r, g, bl); val sat = if (mx > 0) (mx - mn) / mx else 0.0
+            if (mx > 0.5 || (0.2126 * r + 0.7152 * g + 0.0722 * bl) > 0.4 || (sat > 0.45 && mx > 0.3)) vis += 1
+        }
+        val d = w > 0 && vis / w < 0.2; dark[url] = d; d
+    }
+}
+
+@Composable
+fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30) {
+    var img by remember(meta.id) { mutableStateOf<Bitmap?>(null) }; var isDark by remember(meta.id) { mutableStateOf(false) }; var failed by remember(meta.id) { mutableStateOf(false) }
+    val lang = App.lang
+    LaunchedEffect(meta.id, lang, meta.logo) {
+        val given = meta.logo?.takeIf { it.isNotEmpty() }; val imdb = meta.id.startsWith("tt")
+        var found: String? = null
+        suspend fun firstLoadable(l: List<String>): String? { for (u in l) if (LogoTone.image(u) != null) return u; return null }
+        val memo = "${meta.id}|$lang"
+        LogoTone.resolved(memo)?.let { found = firstLoadable(listOf(it)) }
+        if (found == null && meta.fromCinesense && given != null) found = firstLoadable(listOf(given))
+        if (found == null && Tmdb.key.isNotEmpty() && imdb) {
+            var darkOne: String? = null
+            for (c in TmdbDetail.logos(meta.imdbID, meta.type == "series", lang).take(6)) {
+                if (LogoTone.image(c) == null) continue
+                if (LogoTone.isDark(c)) { if (darkOne == null) darkOne = c } else { found = c; break }
+            }
+            if (found == null) found = darkOne
+        }
+        if (found == null && imdb) found = firstLoadable(listOf("https://images.metahub.space/logo/medium/${meta.imdbID}/img"))
+        if (found == null && given != null) found = firstLoadable(listOf(given))
+        val u = found; val b = u?.let { LogoTone.image(it) }
+        if (u == null || b == null) { failed = true; return@LaunchedEffect }
+        LogoTone.remember(memo, u); isDark = LogoTone.isDark(u); img = b; failed = false
+    }
+    Box(modifier, contentAlignment = alignment) {
+        val b = img
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentScale = ContentScale.Fit, colorFilter = if (isDark) ColorFilter.tint(Color.White) else null)
+        else if (failed) Text(meta.name, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.ExtraBold)
+        else Spacer(Modifier.height(maxHeight))
+    }
+}
+
+/** Image with a detected subject, placed at (centre, targetY). Used by the hero and the detail header. */
+@Composable
+fun FocusImage(url: String?, modifier: Modifier = Modifier, targetY: Float = 0.4f, maxPx: Int = 1500) {
+    var loaded by remember(url) { mutableStateOf<Triple<androidx.compose.ui.graphics.ImageBitmap, Float, Float>?>(null) }
+    LaunchedEffect(url) {
+        if (url.isNullOrEmpty()) return@LaunchedEffect
+        FocusStore.get(url)?.let { loaded = it; return@LaunchedEffect }
+        val b = Backdrop.loadBitmap(url, maxPx) ?: return@LaunchedEffect
+        val (fx, fy) = withContext(Dispatchers.Default) { Backdrop.focal(b) }
+        val t = Triple(b.asImageBitmap(), fx, fy); FocusStore.put(url, t); loaded = t
+    }
+    val a by androidx.compose.animation.core.animateFloatAsState(if (loaded != null) 1f else 0f, androidx.compose.animation.core.tween(300), label = "fi")
+    loaded?.let { (img, fx, fy) -> FocusCanvas(img, fx, fy, targetY, 1f, modifier.graphicsLayerAlpha(a)) }
+}
+private fun Modifier.graphicsLayerAlpha(a: Float) = this.alpha(a)
+
+object FocusStore {
+    private val m = object : LinkedHashMap<String, Triple<androidx.compose.ui.graphics.ImageBitmap, Float, Float>>(16, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Triple<androidx.compose.ui.graphics.ImageBitmap, Float, Float>>?) = size > 24 }
+    @Synchronized fun get(u: String) = m[u]
+    @Synchronized fun put(u: String, v: Triple<androidx.compose.ui.graphics.ImageBitmap, Float, Float>) { m[u] = v }
+}

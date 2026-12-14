@@ -316,23 +316,24 @@ struct HomeView: View {
     @ViewBuilder private func homeRow(_ key: String) -> some View {
         let lang = app.lang
         let hasKey = !Config.tmdbKey.isEmpty
+        let bearer = app.backend.accessToken
         let isKid = app.current?.kid == true   // kid profiles: no general trending / Netflix / platform tops, only the kids Top 10
         switch key {
         case "continue": ContinueRow()
         case "topMovies":
             if filter != "series" {
-                if let kp = app.current, kp.kid, hasKey {
-                    Top10Row(title: app.tr("Top 10 phim cho bé", "Top 10 movies for kids")) { await Tmdb.kidsTop("movie", maxAge: kp.kidMaxAge, lang: lang) }
+                if let kp = app.current, kp.kid {
+                    Top10Row(title: app.tr("Top 10 phim cho bé", "Top 10 movies for kids"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: kp.kidMaxAge, lang: lang, bearer: bearer) }
                 } else if !isKid {
-                    Top10Row(title: app.t("top10MoviesToday")) { hasKey ? await Tmdb.trendingKind("movie", lang: lang) : await Top10.load(series: false) }
+                    Top10Row(title: app.t("top10MoviesToday"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: nil, lang: lang, bearer: bearer) }
                 }
             }
         case "topSeries":
             if filter != "movie" {
-                if let kp = app.current, kp.kid, hasKey {
-                    Top10Row(title: app.tr("Top 10 series cho bé", "Top 10 series for kids")) { await Tmdb.kidsTop("tv", maxAge: kp.kidMaxAge, lang: lang) }
+                if let kp = app.current, kp.kid {
+                    Top10Row(title: app.tr("Top 10 series cho bé", "Top 10 series for kids"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: kp.kidMaxAge, lang: lang, bearer: bearer) }
                 } else if !isKid {
-                    Top10Row(title: app.t("top10SeriesToday")) { hasKey ? await Tmdb.trendingKind("tv", lang: lang) : await Top10.load(series: true) }
+                    Top10Row(title: app.t("top10SeriesToday"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: nil, lang: lang, bearer: bearer) }
                 }
             }
         case "netflixMovies": if filter != "series", !isKid { Top10Row(series: false) }
