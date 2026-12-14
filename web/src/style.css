@@ -632,3 +632,9 @@ html.desk .harrow svg { overflow:visible; shape-rendering:geometricPrecision; } 
 /* Edge/IE draw their own reveal (eye) and clear (x) buttons inside password/text inputs: hide, Orbo has its own eye */
 input::-ms-reveal, input::-ms-clear { display:none; width:0; height:0; }
 input[type=password]::-webkit-credentials-auto-fill-button, input::-webkit-contacts-auto-fill-button { visibility:hidden; pointer-events:none; position:absolute; right:0; }
+/* Search page: bigger row titles, more room between rows (tablet + desktop); on desktop everything lines up with the search box (64px) */
+@media (min-width:700px) { .page:has(.searchbox) #res > section { margin-bottom:30px; } .page:has(.searchbox) .rowtitle, .page:has(.searchbox) .rowhead .rowtitle { font-size:22px; margin-bottom:14px; } .page:has(.searchbox) .rec .rechead b, .page:has(.searchbox) #res > .sec { font-size:22px; } }
+html.desk .page:has(.searchbox) .strip, html.desk .page:has(.searchbox) .rowtitle { padding-left:64px; padding-right:64px; scroll-padding-left:64px; }
+html.desk .page:has(.searchbox) .rowhead { padding-right:64px; } html.desk .page:has(.searchbox) .rowhead .rowtitle { padding-right:0; }
+html.desk .page:has(.searchbox) #res > .sec, html.desk .page:has(.searchbox) #res > .rec, html.desk .page:has(.searchbox) #res > .recl, html.desk .page:has(.searchbox) .recitem, html.desk .page:has(.searchbox) .rec { padding-left:64px; padding-right:64px; }
+html.desk .page:has(.searchbox) .recitem { padding-top:10px; padding-bottom:10px; } html.desk .page:has(.searchbox) .recl { display:flex; flex-direction:column; gap:6px; }
