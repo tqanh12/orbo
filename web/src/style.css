@@ -539,4 +539,4 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 .item select.field,.item .v{font-size:inherit}.namerow input{font-size:inherit;font-family:inherit}
 /* the poster layer behind the picker/login ends at the layout viewport; fill 300px below it in the screen's bottom colour so a short viewport can never leave a strip (poster framing unchanged) */
 .show { overflow:visible; clip-path:inset(0 0 -300px 0); }
-.show::after { content:''; position:absolute; left:0; right:0; top:100%; height:300px; background:#0e0b24; }
+.show::before { content:''; position:absolute; left:0; right:0; top:100%; height:300px; background:#0e0b24; }
