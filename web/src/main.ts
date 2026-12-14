@@ -71,14 +71,14 @@ function shell() {
 
 let lastY = 0;
 function setBo(y: number) { document.documentElement.style.setProperty('--bo', String(Math.min(1, Math.max(0, y / 120)))); }
-function syncBar() { const bar = $('#bar'); if (!bar) return; const y = scrollY; bar.classList.toggle('solid', y > 60); setBo(y); }
+function syncBar() { const bar = $('#bar'); if (!bar) return; const y = scrollY; bar.classList.toggle('solid', y > 60); bar.classList.toggle('glassOn', y > 2); setBo(y); }
 let curY = 0; // scroll position of the page on screen (saved when leaving it)
 function bindScroll() {
   const bar = $('#bar')!, glass = $('#bglass')!;
   new ResizeObserver(() => document.documentElement.style.setProperty('--bh', bar.offsetHeight + 'px')).observe(bar);
   addEventListener('scroll', () => {
     const y = scrollY, d = y - lastY; lastY = y; curY = y;
-    bar.classList.toggle('solid', y > 60); setBo(y);
+    bar.classList.toggle('solid', y > 60); bar.classList.toggle('glassOn', y > 2); setBo(y);
     if (y <= 10 || d < -6) bar.classList.remove('pillsHidden'); else if (d > 6) bar.classList.add('pillsHidden');
     bar.style.transform = d > 6 && y > 120 && route().name !== 'home' ? 'translateY(-110%)' : '';
     if (d < -6 || y <= 120) bar.style.transform = '';
