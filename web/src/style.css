@@ -339,3 +339,16 @@ body.stitles .cw .card-p::after { display:none; } body.stitles .cw::after { cont
 @keyframes rpin { from { opacity:0; transform:scale(.85); } }
 .rpmenu button { display:flex; align-items:center; gap:14px; width:100%; padding:14px 22px; background:none; color:#fff; font-size:19px; text-align:left; }
 .rpmenu .rpi { color:var(--light); display:flex; } .rpmenu .rpi svg { width:26px; height:26px; }
+
+/* ===== neutral surfaces like the app: system materials / grouped rows are gray, not the blue Theme.surface ===== */
+.tabs { background:rgba(58,58,64,.38); -webkit-backdrop-filter:blur(24px) saturate(1.6); backdrop-filter:blur(24px) saturate(1.6); border:1px solid rgba(255,255,255,.12); }
+.tab.on { background:rgba(0,0,0,.35); }
+.list { background:#1c1c1e; }
+.ep { background:none; }
+.sheet { background:#1c1c1e; border-color:rgba(255,255,255,.08); }
+select, select option { background:#1c1c1e; }
+#toast { background:rgba(44,44,46,.96); }
+.rpmenu { background:rgba(44,44,46,.82); }
+.bar::before { background:rgba(40,40,44,.55); }
+.center .card { background:rgba(60,60,67,.42); -webkit-backdrop-filter:blur(24px); backdrop-filter:blur(24px); }
+.field { background:rgba(255,255,255,.1); }
