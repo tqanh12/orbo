@@ -756,7 +756,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       ...byLang.map((x, i) => ({ label: LANGS.find((l) => l.code === x.code)?.name ?? x.code, sub: x.addon + (x.name ? ' · ' + x.name : ''), url: x.url, name: `${x.code.toUpperCase()}_${i + 1}` })),
     ];
     if (!opts.length) { launch(st); return; }
-    sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><p class="note">${esc(tr('Chọn 1 sub, sẽ ghép sẵn vào VLC. Sub có sẵn trong phim vẫn hiện bình thường.', 'Pick one; it is attached in VLC. Subtitles built into the video still show.'))}</p>
+    sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><p class="note">${esc(tr('Chọn 1 sub, sẽ ghép sẵn vào VLC. Sub có sẵn trong phim vẫn hiện bình thường.', 'Pick one; it is attached in VLC. Subtitles built into the video still show.'))}</p>${A.subStatus.length ? `<p class="note" style="margin-top:-6px">${A.subStatus.map((x) => `${esc(x.addon)}: ${x.ok ? x.n : esc(tr('không tải được', 'failed'))}`).join(' · ')}</p>` : ''}
       <div class="pickl"><button class="item" data-o="-1"><span>${esc(tr('Không thêm sub', 'No extra subtitle'))}</span></button>${opts.map((o, i) => `<button class="item" data-o="${i}"><span>${esc(o.label)}<small>${esc(o.sub)}</small></span></button>`).join('')}</div>`;
     sheetEl.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => (b.onclick = async () => {
       const o = opts[+b.dataset.o!];
