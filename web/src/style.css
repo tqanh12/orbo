@@ -482,3 +482,13 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 @media (min-width:700px) { .scrim:has(.pickl) { align-items:center; } .scrim:has(.pickl) .sheet { border-radius:22px; } }
 /* iPad / wide: film title logo sits low, just above the profile panel (padding % is relative to width, which is huge on iPad) */
 @media (min-width:700px) { .picker .hero-art { padding-bottom:28px; } .picker .hero-art .logo { max-width:300px; max-height:96px; } }
+/* iPad / wide: detail page = centred form-sheet card (like the iPad app) over the blurred Home */
+@media (min-width:700px) {
+  #dview.on { z-index:60; display:flex; align-items:center; justify-content:center; overflow:hidden; background:rgba(0,0,0,.45); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
+  #dcard { position:relative; width:min(580px,92vw); max-height:min(88dvh,900px); overflow-y:auto; border-radius:22px; background:#1c1c1e; box-shadow:0 24px 70px rgba(0,0,0,.6); overscroll-behavior:contain; }
+  #dcard .dhero { height:auto; aspect-ratio:16/10; min-height:0; }
+  #dcard .dbody { max-width:none; padding:0 22px 26px; margin-top:14px; }
+  #dcard .back { position:absolute; top:12px; right:12px; left:auto; z-index:6; width:34px; height:34px; font-size:0; }
+  #dcard .back svg { display:none; }
+  #dcard .back::after { content:'✕'; font-size:15px; color:#fff; }
+}
