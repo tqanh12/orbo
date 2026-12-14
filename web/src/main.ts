@@ -5,7 +5,7 @@ import { boot, state, pull, select } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { loginView, pickerView, preloadArt } from './auth-views';
-import { applyPosterScale, warmHome, warmProfile, posterMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
+import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
 
 const app = $('#app')!;
 
@@ -47,22 +47,25 @@ function route(): Route {
 }
 
 function shell() {
-  app.innerHTML = `<div class="shell"><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main>
+  app.innerHTML = `<div class="shell"><div class="barglass" id="bglass"></div><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main>
     <nav class="tabs" id="tabs">${[['home', I.home, 'home'], ['library', I.lib, 'library'], ['search', I.search, 'search'], ['profile', I.user, 'profile']].map(([k, ic, l]) => `<a class="tab" data-k="${k}" href="#/${k}">${ic}<span>${t(l)}</span></a>`).join('')}</nav></div>`;
   $('#dn')!.innerHTML = ['home', 'library', 'search', 'profile'].map((k) => `<a data-k="${k}" href="#/${k}">${t(k)}</a>`).join('');
 }
 
 let lastY = 0;
-function syncBar() { const bar = $('#bar'); if (!bar) return; const y = scrollY; bar.classList.toggle('solid', y > 60); bar.style.setProperty('--bo', String(Math.min(1, Math.max(0, y / 120)))); }
+function setBo(y: number) { document.documentElement.style.setProperty('--bo', String(Math.min(1, Math.max(0, y / 120)))); }
+function syncBar() { const bar = $('#bar'); if (!bar) return; const y = scrollY; bar.classList.toggle('solid', y > 60); setBo(y); }
 let curY = 0; // scroll position of the page on screen (saved when leaving it)
 function bindScroll() {
-  const bar = $('#bar')!;
+  const bar = $('#bar')!, glass = $('#bglass')!;
+  new ResizeObserver(() => document.documentElement.style.setProperty('--bh', bar.offsetHeight + 'px')).observe(bar);
   addEventListener('scroll', () => {
     const y = scrollY, d = y - lastY; lastY = y; curY = y;
-    bar.classList.toggle('solid', y > 60); bar.style.setProperty('--bo', String(Math.min(1, Math.max(0, y / 120))));
+    bar.classList.toggle('solid', y > 60); setBo(y);
     if (y <= 10 || d < -6) bar.classList.remove('pillsHidden'); else if (d > 6) bar.classList.add('pillsHidden');
     bar.style.transform = d > 6 && y > 120 && route().name !== 'home' ? 'translateY(-110%)' : '';
     if (d < -6 || y <= 120) bar.style.transform = '';
+    glass.style.transform = bar.style.transform;
   }, { passive: true });
 }
 
@@ -162,6 +165,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(timer); }, { passive: true });
   addEventListener('touchend', () => clearTimeout(timer), { passive: true });
   addEventListener('touchcancel', () => clearTimeout(timer), { passive: true });
+  addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest?.('.cwact [data-more]'); if (!b) return; e.preventDefault(); contMenu(b.closest('.cw') as HTMLElement, refresh); });
   addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) posterMenu(c, refresh); fired = false; });
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
