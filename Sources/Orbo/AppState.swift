@@ -5,6 +5,11 @@ final class AppState: ObservableObject {
     @Published var email: String?
     @Published var profiles: [Profile] = []
     @Published var currentID: UUID?
+    /// iPad: the title shown in the centred detail sheet (nil = closed).
+    @Published var padDetail: Meta?
+    static let isPad = UIDevice.current.userInterfaceIdiom == .pad
+    /// Poster scale as drawn: on iPad every size is one step larger (so M is the bigger size).
+    var posterScale: Double { (current?.posterScale ?? 1.2) + (Self.isPad ? 0.2 : 0) }
     @Published var recoveryToken: String?
     @Published var lastLang: String { didSet { UserDefaults.standard.set(lastLang, forKey: "lastLang") } }
     @Published var booting = true
