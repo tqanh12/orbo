@@ -350,11 +350,9 @@ struct SearchView: View {
         try? await Task.sleep(nanoseconds: (AppState.isPad ? 50_000_000 : 300_000_000))
         if Task.isCancelled { return }
         let cats = app.searchCats.filter { app.searchEnabled($0.key) }
-        let cine = cats.filter { $0.addon.base.hasPrefix(Cinesense.base) }
-        // Cinemeta answers fast, Cinesense (listed first, so its entry wins for the same title) joins a moment later;
-        // opening a result always merges Cinesense's localized metadata over it (Meta.merged)
-        let cinemetaCats = Addon.cinemeta.catalogs.filter { $0.searchable }.map { (AppState.catKey(Addon.cinemeta, $0), Addon.cinemeta, $0) }
-        let main = cine + cinemetaCats
+        // Search goes to Cinemeta only (fast, and no search requests to Cinesense); opening a result loads
+        // the detail through every meta addon, so Cinesense's localized metadata is merged in at that point (Meta.merged)
+        let main = Addon.cinemeta.catalogs.filter { $0.searchable }.map { (AppState.catKey(Addon.cinemeta, $0), Addon.cinemeta, $0) }
         let other = cats.filter { c in !c.addon.base.hasPrefix(Cinesense.base) && !c.addon.builtin }
         async let h = fetch(other, term: term, needPoster: false)
         // every catalog shows up as soon as it answers (Cinemeta first, Cinesense joining later), kept in catalog order
