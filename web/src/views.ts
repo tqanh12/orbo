@@ -247,10 +247,11 @@ export async function homeView(el: HTMLElement) {
     const draw = (k: number) => {
       const m = heads[k];
       hero.querySelectorAll('.bg').forEach((bg, n) => bg.classList.toggle('on', n === k));
-      box.innerHTML = `<div class="info">${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
+      box.innerHTML = `<div class="info fresh">${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
         <div class="meta">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>${(m.genres ?? []).length ? `<div class="genres">${esc((m.genres ?? []).slice(0, 3).join(' · '))}</div>` : ''}
         <div class="desc">${esc(m.description ?? '')}</div>
         <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>${heads.length > 1 ? `<div class="dots">${heads.map((_, n) => `<i class="${n === k ? 'on' : ''}"></i>`).join('')}</div>` : ''}`;
+      box.querySelector('.info')?.addEventListener('animationend', (e) => (e.currentTarget as HTMLElement).classList.remove('fresh'), { once: true });
       $('#hl', hero)!.onclick = () => { toggleList('watchlist', m as any); draw(k); haptic(); };
     };
     draw(0);
