@@ -75,7 +75,7 @@ struct LibraryView: View {
     }
 }
 
-enum SearchFolder: String, Hashable { case movies, series, hidden }
+enum SearchFolder: String, Hashable { case movies, series, hidden, top }
 
 /// Search like Nuvio / Stremio: type "folders" (Movies, Series) that open the results in the addon's own order;
 /// streams-only addons (Google Drive …) sit behind a small underlined link.
@@ -218,9 +218,9 @@ struct SearchView: View {
                             if shown.isEmpty { Text(app.t("noResults")).foregroundColor(Theme.text.opacity(0.6)).padding(.top, 20) }
                             else if AppState.isPad {
                                 // iPad: results appear while typing, as three swipeable rows
-                                padRow(app.tr("Kết quả hàng đầu", "Top results"), Array(shown.prefix(12)))
-                                padRow(app.t("films"), movies)
-                                padRow(app.t("series"), series)
+                                padRow(app.tr("Kết quả hàng đầu", "Top results"), Array(shown.prefix(12)), .top)
+                                padRow(app.t("films"), movies, .movies)
+                                padRow(app.t("series"), series, .series)
                             } else {
                                 let n = UIDevice.current.userInterfaceIdiom == .pad ? 6 : 3
                                 let w = (UIScreen.main.bounds.width - 32 - CGFloat(n - 1) * 10) / CGFloat(n)
@@ -252,8 +252,8 @@ struct SearchView: View {
             .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.id, zoomNS) }
             .navigationDestination(isPresented: $showOpen) { if let m = openMeta { DetailView(meta: m) } }
             .navigationDestination(for: SearchFolder.self) { f in
-                SearchResultsList(title: f == .movies ? app.t("films") : f == .series ? app.t("series") : app.t("searchHiddenAddons"),
-                                  items: f == .movies ? movies : f == .series ? series : hidden)
+                SearchResultsList(title: f == .movies ? app.t("films") : f == .series ? app.t("series") : f == .top ? app.tr("Kết quả hàng đầu", "Top results") : app.t("searchHiddenAddons"),
+                                  items: f == .movies ? movies : f == .series ? series : f == .top ? mergedResults : hidden)
             }
             .task {
                 guard recommended.isEmpty else { return }   // tab re-appears: keep what is already loaded
@@ -295,10 +295,17 @@ struct SearchView: View {
         }
     }
 
-    @ViewBuilder private func padRow(_ title: String, _ items: [Meta]) -> some View {
+    @ViewBuilder private func padRow(_ title: String, _ items: [Meta], _ f: SearchFolder) -> some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.title3.bold()).foregroundColor(Theme.text)
+                HStack {
+                    Text(title).font(.title3.bold()).foregroundColor(Theme.text)
+                    Spacer()
+                    NavigationLink(value: f) {
+                        HStack(spacing: 4) { Text(app.tr("Xem tất cả", "See all")); Image(systemName: "chevron.right").font(.footnote.weight(.bold)) }
+                            .font(.subheadline.weight(.semibold)).foregroundColor(Theme.light)
+                    }.buttonStyle(.plain)
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 10) {
                         ForEach(items) { m in MetaLink(m) { PosterCard(meta: m) } }
