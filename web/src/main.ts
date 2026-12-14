@@ -37,7 +37,8 @@ function intro(): Promise<void> {
   }, 2000);
   lts.forEach((l, i) => l.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { delay: 2500 + i * 180, duration: 550, easing: 'ease-out', ...f }));
   lts.forEach((l) => (l.style.opacity = '0'));
-  return new Promise((res) => { setTimeout(() => el.classList.add('out'), 4300); setTimeout(() => { el.remove(); res(); }, 4700); });
+  document.documentElement.classList.add('introOn');
+  return new Promise((res) => { setTimeout(() => el.classList.add('out'), 4300); setTimeout(() => { el.remove(); document.documentElement.classList.remove('introOn'); res(); }, 4700); });
 }
 
 // we restore scroll ourselves (render()); the browser's own restore on back would paint the detail page at the old Home offset for a frame = the flash
