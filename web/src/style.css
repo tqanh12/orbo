@@ -283,3 +283,23 @@ select, select option { color:var(--text); background:#0b0f35; }
 .people b { font-size:11px; font-weight:600; color:var(--text); } .people small { font-size:10px; color:rgba(223,230,255,.55); }
 .trl { display:flex; flex-direction:column; gap:12px; } .trl a { display:flex; align-items:center; gap:12px; color:var(--text); text-decoration:none; } .trl .tth { position:relative; width:140px; height:79px; border-radius:8px; overflow:hidden; background:var(--surface); flex:none; } .trl .tth img { width:100%; height:100%; object-fit:cover; } .trl .tth i { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:30px; }
 .grid.sim { grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; padding:0; }
+
+/* ===== Library parity with LibraryView.swift ===== */
+.lib .big { font-size:34px; font-weight:700; margin:0; padding:0 16px; color:var(--text); }
+.libbar { display:flex; align-items:center; justify-content:space-between; padding:10px 16px; gap:8px; } .libbar .seg { padding:0; }
+.sortb { position:relative; width:36px; height:36px; border-radius:50%; background:rgba(255,255,255,.12); display:flex; align-items:center; justify-content:center; flex:none; } .sortb svg { width:18px; height:18px; } .sortb select { position:absolute; inset:0; opacity:0; width:100%; height:100%; }
+.libgrid { grid-template-columns:repeat(auto-fill,minmax(105px,1fr)); gap:12px 10px; }
+
+/* ===== Search parity with SearchView.swift ===== */
+.sbig { font-size:34px; font-weight:700; margin:0 0 10px; padding:0 16px; color:var(--text); }
+.searchbox input { border-radius:999px; background:rgba(255,255,255,.12); padding:12px 14px 12px 42px; }
+.sfilter { padding:0 16px 10px; }
+.sgrid { grid-template-columns:repeat(3,1fr); gap:12px 10px; padding:0 16px; } @media (min-width:900px){ .sgrid { grid-template-columns:repeat(6,1fr); } }
+.tbadge { position:absolute; left:5px; top:5px; font-size:10px; font-weight:600; color:#fff; background:rgba(0,0,0,.6); border-radius:999px; padding:3px 6px; z-index:2; }
+.hlink { display:block; margin:14px 16px 0; background:none; border:0; color:#fff; font-size:13px; text-decoration:underline; padding:0; }
+/* recommended / suggestion rows like SearchRow: 138x78 landscape thumb, title, year, play circle */
+.recitem img { width:138px; height:78px; border-radius:6px; }
+.recitem b { font-size:15px; font-weight:600; } .recitem small { font-size:12px; color:rgba(223,230,255,.5); }
+.recitem .rplay { margin-left:auto; font-size:26px; color:rgba(255,255,255,.85); display:flex; } .recitem { gap:12px; }
+#res h3.sec { font-size:17px; text-transform:none; letter-spacing:0; color:var(--text); font-weight:600; margin:10px 0 8px; }
+.rechead b { font-size:17px; font-weight:600; color:var(--text); }
