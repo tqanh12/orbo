@@ -67,10 +67,11 @@ function arrangedKeys(p: any, keys: string[]): string[] {
 }
 /** AppState.searchCats: searchable catalogs of the enabled addons in the profile's order (searchRows); new ones are appended, on. */
 export function searchCats(p: any): { key: string; a: A.Addon; c: A.CatalogDef; on: boolean }[] {
-  const hasCine = state.addons.some((a) => !a.builtin || a.base.startsWith(CINESENSE));
   const all: { key: string; a: A.Addon; c: A.CatalogDef }[] = [];
-  for (const a of state.addons) {
-    if (a.id === A.CINEMETA_ADDON.id && hasCine) continue;
+  // Search = Cinemeta (fast, free) + any other search addon the user added. Cinesense is NEVER asked to search (saves its requests); it only supplies the detail page after a tap.
+  const list = state.addons.some((a) => a.id === A.CINEMETA_ADDON.id) ? state.addons : [A.CINEMETA_ADDON, ...state.addons];
+  for (const a of list) {
+    if (a.base.startsWith(CINESENSE)) continue;
     const seen = new Set<string>();
     for (const c of a.catalogs) if (c.searchable && seen.add(`${c.type}|${c.name ?? c.id}`)) all.push({ key: catKey(a, c), a, c });
   }
@@ -332,9 +333,8 @@ export async function searchView(el: HTMLElement) {
     // addons answer at different speeds (Cinemeta is fast, Cinesense slower): draw each result set the moment it arrives instead of waiting for all of them
     const build = () => {
     const hid = hiddenIds();
-    const isMain = (a: any) => a.base?.startsWith(CINESENSE) || a.id === A.CINEMETA_ADDON.id;
-    const hasCine = out.some(({ a }) => a.base?.startsWith(CINESENSE));
-    const main = out.filter(({ a }) => (hasCine ? a.base?.startsWith(CINESENSE) : a.id === A.CINEMETA_ADDON.id));
+    const isMain = (a: any) => a.id === A.CINEMETA_ADDON.id;
+    const main = out.filter(({ a }) => isMain(a));
     const other = out.filter(({ a }) => !isMain(a));
     const seen = new Set<string>();
     const take = (list: A.Meta[]) => list.filter((x) => !hid.has(x.id) && !seen.has(x.id) && seen.add(x.id));
