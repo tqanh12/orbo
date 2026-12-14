@@ -577,3 +577,25 @@ body.nohdr .page { padding-top:calc(var(--safe-t) + 14px); }
 @keyframes wdrift { from { transform:translateY(0); } to { transform:translateY(-50%); } }
 @keyframes wdriftr { from { transform:translateY(-50%); } to { transform:translateY(0); } }
 .show.wall::after { background:radial-gradient(circle 520px at 15% -10%, rgba(70,88,240,.28), transparent), radial-gradient(circle 520px at 110% 110%, rgba(138,77,255,.22), transparent), linear-gradient(to bottom, rgba(2,3,13,.45), rgba(2,3,13,.62) 55%, rgba(2,3,13,.8)); }
+
+/* ===== Desktop browser only (>=1280px wide, mouse): Netflix-PC layout. iPad / iPhone are untouched (touch devices are pointer:coarse). ===== */
+html.desk { --poster:210px; }
+html.desk .tabs { display:none !important; }
+html.desk .desknav { display:flex; gap:26px; margin-left:36px; font-size:16px; }
+html.desk .bar { padding:18px 64px 14px; background:linear-gradient(to bottom, rgba(2,3,13,.85), rgba(2,3,13,0)); -webkit-backdrop-filter:none; backdrop-filter:none; }
+html.desk .bar.glassOn { background:rgba(2,3,13,calc(.92 * var(--bo,0))); }
+html.desk .brand, html.desk .brandfix { font-size:30px; letter-spacing:7px; }
+html.desk .brandfix { left:64px !important; }
+html.desk .row1 .left { gap:0; }
+html.desk .hero { height:min(70vh,680px); min-height:420px; }
+html.desk .hero .info { padding:0 64px 48px; max-width:720px; }
+html.desk .rowtitle, html.desk .strip { padding-left:64px; padding-right:64px; scroll-padding-left:64px; }
+html.desk .rowtitle { font-size:21px; margin-bottom:12px; }
+html.desk .strip { gap:14px; }
+html.desk .page { padding-top:96px; }
+html.desk .page .big, html.desk .sbig, html.desk .lib .big { padding-left:64px; }
+html.desk .grid, html.desk .sgrid, html.desk .libgrid { padding-left:64px; padding-right:64px; }
+html.desk .shell { padding-bottom:40px; }
+html.desk .page:has(.searchbox) > .searchbox { margin-left:64px; margin-right:64px; max-width:none; }
+html.desk .card-p { transition:transform .18s; } html.desk .card-p:hover { transform:scale(1.06); z-index:3; }
+html.desk .libbar { padding-left:64px; padding-right:64px; }
