@@ -1,4 +1,4 @@
-import { $, esc, getJSON, toast, haptic, clearCache } from './util';
+import { $, esc, getJSON, toast, haptic, clearCache, clearRowCache, idbGet, idbSet, cached } from './util';
 import { t, lang, LANGS } from './i18n';
 import { I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
 import { state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
@@ -57,7 +57,14 @@ export async function homeView(el: HTMLElement) {
   el.innerHTML = `<div class="hero" id="hero"></div><div class="rows" id="rows"></div>`;
   const rows = $('#rows', el)!;
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
-  const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run }); };
+  // stored rows show at once (and refresh in the background only when older than ~3h), like the app
+  const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
+  const rkey = (title: string) => `row:${p.id}:${p.language}:${p.onlyReleased !== false}:${sig}:${filter ?? ''}:${title}`;
+  const hk = `hero:${p.id}:${p.language}:${sig}:${filter ?? ''}`;
+  let heroShown = false;
+  const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
+  const storedHero = await idbGet<A.Meta[]>(hk);
+  if (storedHero?.v?.length) { heroShown = true; void renderHero(storedHero.v); }
 
   const cont = uniqHist(p.history ?? []).filter((h) => !h.completed).slice(0, 20);
   if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })).join('')}</div></section>`);
@@ -85,6 +92,12 @@ export async function homeView(el: HTMLElement) {
     if (p.cinesenseToken && p.appKey) { const r = await cine.metas(p.cinesenseToken, p.appKey, items.map((m) => ({ type: m.type, id: m.id })), p.language); if (r?.length) heads = items.map((m) => ({ ...m, ...(r.find((x) => x.id === m.id) ?? {}) })); }
     // Cinemeta heads (logo, background, description) for what Cinesense did not cover
     heads = await Promise.all(heads.map(async (m, i) => (m.background && m.logo && m.description) ? m : (await A.meta([A.CINEMETA_ADDON], m.type, m.id)) ?? m));
+    void idbSet(hk, heads);
+    if (heroShown) return; heroShown = true;
+    await renderHero(heads);
+  }
+  async function renderHero(heads: A.Meta[]) {
+    const hero = $('#hero', el); if (!hero || !heads.length) return;
     let i = 0;
     // backdrop + logo of a slide are fetched and decoded together; a slide is shown only when both are ready (or after a short timeout)
     const ready = new Map<number, Promise<void>>();
@@ -244,7 +257,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       inp.oninput = () => { if (inp.value.length === 4 && /^\d{4}$/.test(inp.value)) { edit((x) => { x.pin = inp.value; }); (sh as any).close(); draw(); } };
     };
     $('#kid', el)!.onclick = () => { edit((x) => { x.kid = !x.kid; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: x.kid ? x.kidMaxAge : null }) }).catch(() => {}); }); clearCache(); draw(); };
-    el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); draw(); }));
+    el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); void clearRowCache(); draw(); }));
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { await changeLanguage((e.target as HTMLSelectElement).value); clearCache(); toast(t('done')); draw(); };
     ($('#pl', el) as HTMLSelectElement).onchange = (e) => localStorage.setItem('orbo.player', (e.target as HTMLSelectElement).value);
     $('#sdl', el)!.onclick = () => { localStorage.setItem('orbo.subDl', localStorage.getItem('orbo.subDl') === '0' ? '1' : '0'); draw(); };
@@ -413,6 +426,6 @@ export function posterMenu(card: HTMLElement, refresh: () => void) {
   s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
     const a = b.dataset.a;
     if (a === 'list') toggleList('watchlist', m as any); else if (a === 'seen') recordWatch(m as any, m.id, true); else hideTitle(m);
-    (s as any).close(); haptic(); if (a === 'hide') refresh();
+    (s as any).close(); haptic(); if (a === 'hide') { void clearRowCache().then(refresh); }
   }));
 }

@@ -1,9 +1,19 @@
 // Minimal offline shell: network first for pages, cache-first for hashed assets. API calls are never intercepted.
 const CACHE = 'orbo-shell-v1';
+const IMG = 'orbo-img-v1'; // poster / logo / backdrop images from any host: cache-first, trimmed to the newest ~500
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/']))); });
-self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== IMG).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
+  if (e.request.method === 'GET' && e.request.destination === 'image' && u.origin !== location.origin) {
+    e.respondWith(caches.open(IMG).then(async (c) => {
+      const hit = await c.match(e.request); if (hit) return hit;
+      const r = await fetch(e.request);
+      if (r.ok || r.type === 'opaque') { c.put(e.request, r.clone()); c.keys().then((ks) => { if (ks.length > 520) ks.slice(0, ks.length - 500).forEach((k) => c.delete(k)); }); }
+      return r;
+    }));
+    return;
+  }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   if (u.pathname.startsWith('/assets/') || u.pathname.startsWith('/mascots/')) {
     e.respondWith(caches.open(CACHE).then(async (c) => (await c.match(e.request)) ?? fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
