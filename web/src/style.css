@@ -435,3 +435,9 @@ select, select option { background:#1c1c1e; }
 #dview.on { display:block; }
 
 .cw.land .cwact { display:none; }
+/* iOS home-screen mode can leave a strip below the layout viewport: only html's background paints there, so match the intro's edge colour while it plays */
+html.introOn { background:#050820; }
+/* rounder boxes like the app: grouped lists/fields/buttons get a larger radius (single-row boxes read as capsules) */
+.list, .sgroup { border-radius:22px; }
+.field, .btn, .center .field, .center .btn { border-radius:18px; }
+.addadd .field { border-radius:18px; }
