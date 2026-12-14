@@ -1,5 +1,5 @@
 import * as sb from './supabase';
-import { esc, $, getJSON } from './util';
+import { esc, $, getJSON, cached } from './util';
 import { t } from './i18n';
 import { CINEMETA, TMDB_KEY } from './config';
 import { avatarUrl, askPin, sheet } from './ui';
@@ -10,8 +10,19 @@ import { LANGS, deviceLang, setLang } from './i18n';
 interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean; kind?: string; year?: string }
 let artCache: Art[] | null = null;
 /** Key art for the login / profile screens from Cinemeta's public top list (one request, cached for the session). */
+/** Key art set, stored for 12 h (instant on later visits; refreshed in the background when older). */
 export async function keyArt(): Promise<Art[]> {
   if (artCache) return artCache;
+  artCache = await cached('art:v1', 12 * 3600_000, buildArt);
+  return artCache ?? [];
+}
+/** Fetch the first pictures and logos ahead of time (during the intro) so the next screen shows them at once. */
+export async function preloadArt() {
+  const arts = await keyArt();
+  const portrait = innerWidth < innerHeight;
+  arts.slice(0, 4).forEach((a) => { [portrait && a.textless && a.poster ? a.poster : a.bg, a.logo].forEach((u) => { if (u) new Image().src = u; }); });
+}
+async function buildArt(): Promise<Art[]> {
   // like the app: trending titles with TEXTLESS art (portrait poster on phones, backdrop on wide screens) + the title logo
   if (TMDB_KEY) {
     try {
@@ -25,13 +36,12 @@ export async function keyArt(): Promise<Art[]> {
         if (!poster && !back) return null;
         return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo: logo ? 'https://image.tmdb.org/t/p/w500' + logo.file_path : undefined, name: x.title ?? x.name, textless: !!poster, kind: x.media_type === 'tv' ? 'series' : 'movie', year: String(x.release_date ?? x.first_air_date ?? '').slice(0, 4) };
       }))).filter((a): a is Art => !!a);
-      if (arts.length) return (artCache = arts);
+      if (arts.length) return arts;
     } catch { /* fall back to Cinemeta */ }
   }
   const [mv, sr]: any[] = await Promise.all([getJSON(`${CINEMETA}/catalog/movie/top.json`, 6 * 3600_000), getJSON(`${CINEMETA}/catalog/series/top.json`, 6 * 3600_000)]);
   const pick = (d: any) => ((d?.metas ?? []) as any[]).filter((m) => m.background && m.logo).slice(0, 8);
-  artCache = [...pick(mv), ...pick(sr)].map((m) => ({ bg: m.background, poster: m.poster, logo: m.logo, name: m.name, kind: m.type, year: String(m.year ?? m.releaseInfo ?? '').slice(0, 4) }));
-  return artCache;
+  return [...pick(mv), ...pick(sr)].map((m) => ({ bg: m.background, poster: m.poster, logo: m.logo, name: m.name, kind: m.type, year: String(m.year ?? m.releaseInfo ?? '').slice(0, 4) }));
 }
 export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void): { el: HTMLElement; stop: () => void } {
   const el = document.createElement('div'); el.className = 'show' + (tint ? ' tint' : '');
