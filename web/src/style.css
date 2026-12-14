@@ -549,3 +549,5 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 
 .pickl .gh.open .gch { transform:rotate(90deg); } .pickl .gch { transition:transform .15s; } .pickl .gh > span:first-child { font-weight:600; }
 .pickl .gl { padding-left:12px; } .pickl .gl[hidden] { display:none; }
+
+.item.selrow { position:relative; } .item.selrow select.field { position:absolute; inset:0; width:100%; height:100%; opacity:0; }
