@@ -293,7 +293,7 @@ export const homeFilter = { get: () => filter, set: (v: string | null) => { filt
 // ---------------- Search ----------------
 let lastQ = '';
 export async function searchView(el: HTMLElement) {
-  el.innerHTML = `<div class="page"><h1 class="big sbig">${esc(t('search'))}</h1><div class="searchbox">${I.search}<input id="q" type="search" enterkeyhint="search" placeholder="${esc(t('searchPlaceholder'))}" value="${esc(lastQ)}"></div><div id="res"></div></div>`;
+  el.innerHTML = `<div class="page"><h1 class="big sbig">${esc(t('search'))}</h1><div class="searchbox">${I.search}<input id="q" type="search" enterkeyhint="search" placeholder="${esc(t('searchPlaceholder'))}" value="${esc(lastQ)}"><button class="qclr" id="qclr" type="button" aria-label="Clear" ${lastQ ? '' : 'hidden'}>✕</button></div><div id="res"></div></div>`;
   const q = $('#q', el) as HTMLInputElement, res = $('#res', el)!;
   let tm: number | undefined, seq = 0;
   const recent = (): string[] => { try { return JSON.parse(localStorage.getItem('orbo.recent') || '[]'); } catch { return []; } };
@@ -313,7 +313,9 @@ export async function searchView(el: HTMLElement) {
   const run = async (live = false) => {
     const term = q.value.trim(); lastQ = term; const my = ++seq;
     if (term.length < 2) { void showHome(); return; }
-    if (!live) { saveRecent(term); res.innerHTML = '<div class="spin"></div>'; }
+    if (!live) saveRecent(term);
+    if (wide()) res.innerHTML = [tr('Kết quả hàng đầu', 'Top results'), t('films'), t('series')].map((x) => skeletonRow(x).replace('class="lazy"', '')).join('');
+    else if (!live) res.innerHTML = '<div class="spin"></div>';
     const targets = searchCats(state.current).filter((x) => x.on).map(({ a, c }) => ({ a, c }));
     const out = await Promise.all(targets.map(async ({ a, c }) => ({ a, c, m: await A.catalog(a, c, { search: term }) })));
     if (my !== seq) return;
@@ -372,7 +374,9 @@ export async function searchView(el: HTMLElement) {
       `<button class="recrow" id="all" style="padding:12px 16px;font-weight:600">${I.search}<span>${esc(t('showAll').replace('%@', term))}</span></button>`;
     const all = $('#all', res); if (all) all.onclick = () => { q.blur(); void run(); };
   };
-  q.oninput = () => { clearTimeout(tm); tm = window.setTimeout(wide() ? () => void run(true) : suggest, wide() ? 200 : 250); };
+  const qclr = $('#qclr', el)!;
+  qclr.onclick = () => { q.value = ''; lastQ = ''; qclr.hidden = true; clearTimeout(tm); seq++; void showHome(); q.focus(); };
+  q.oninput = () => { qclr.hidden = !q.value; clearTimeout(tm); tm = window.setTimeout(wide() ? () => void run(true) : suggest, wide() ? 200 : 250); };
   q.onkeydown = (e) => { if (e.key === 'Enter') { clearTimeout(tm); q.blur(); if (wide() && q.value.trim().length >= 2) saveRecent(q.value.trim()); void run(true); } };
   if (lastQ) run(); else { void showHome(); q.focus(); }
 }
