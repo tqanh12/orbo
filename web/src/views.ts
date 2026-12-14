@@ -139,7 +139,7 @@ export const homeFilter = { get: () => filter, set: (v: string | null) => { filt
 // ---------------- Search ----------------
 let lastQ = '';
 export async function searchView(el: HTMLElement) {
-  el.innerHTML = `<div class="page"><div class="searchbox">${I.search}<input id="q" type="search" enterkeyhint="search" placeholder="${esc(t('searchPlaceholder'))}" value="${esc(lastQ)}"></div><div id="res"></div></div>`;
+  el.innerHTML = `<div class="page"><h1 class="big sbig">${esc(t('search'))}</h1><div class="searchbox">${I.search}<input id="q" type="search" enterkeyhint="search" placeholder="${esc(t('searchPlaceholder'))}" value="${esc(lastQ)}"></div><div id="res"></div></div>`;
   const q = $('#q', el) as HTMLInputElement, res = $('#res', el)!;
   let tm: number | undefined, seq = 0;
   const recent = (): string[] => { try { return JSON.parse(localStorage.getItem('orbo.recent') || '[]'); } catch { return []; } };
@@ -153,7 +153,7 @@ export async function searchView(el: HTMLElement) {
     const clr = $('#clr', res); if (clr) clr.onclick = () => { localStorage.removeItem('orbo.recent'); void showHome(); };
     if (!recs) { const cats = A.CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 2); recs = (await Promise.all(cats.map((c) => A.catalog(A.CINEMETA_ADDON, c)))).flatMap((x) => x.slice(0, 8)); const hid = hiddenIds(); recs = recs.filter((m) => !hid.has(m.id)); }
     if (my !== seq) return;
-    $('#recl', res)!.innerHTML = recs.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(thumb(m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span></a>`).join('');
+    $('#recl', res)!.innerHTML = recs.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(imgUrl(m.background || m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span><i class="rplay">${I.play}</i></a>`).join('');
   };
   const run = async () => {
     const term = q.value.trim(); lastQ = term; const my = ++seq;
@@ -163,9 +163,33 @@ export async function searchView(el: HTMLElement) {
     const targets = state.addons.flatMap((a) => a.catalogs.filter((c) => c.searchable).map((c) => ({ a, c })));
     const out = await Promise.all(targets.map(async ({ a, c }) => ({ a, c, m: await A.catalog(a, c, { search: term }) })));
     if (my !== seq) return;
-    const seen = new Set<string>(); // IMDb dedupe across addons: first addon wins
-    const html = out.map(({ a, c, m }) => { const hid = hiddenIds(); const u = m.filter((x) => !seen.has(x.id) && !hid.has(x.id)); u.forEach((x) => seen.add(x.id)); return rowHTML(`${c.name || a.name} · ${c.type === 'series' ? t('series') : t('films')}`, u.slice(0, 30)); }).join('');
-    res.innerHTML = html || `<div class="empty">${esc(t('noResults'))}</div>`;
+    const hid = hiddenIds();
+    const isMain = (a: any) => a.base?.startsWith(CINESENSE) || a.id === A.CINEMETA_ADDON.id;
+    const hasCine = out.some(({ a }) => a.base?.startsWith(CINESENSE));
+    const main = out.filter(({ a }) => (hasCine ? a.base?.startsWith(CINESENSE) : a.id === A.CINEMETA_ADDON.id));
+    const other = out.filter(({ a }) => !isMain(a));
+    const seen = new Set<string>();
+    const take = (list: A.Meta[]) => list.filter((x) => !hid.has(x.id) && !seen.has(x.id) && seen.add(x.id));
+    const movies = take(main.filter(({ c }) => c.type !== 'series').flatMap(({ m }) => m).filter((x) => x.poster));
+    const series = take(main.filter(({ c }) => c.type === 'series').flatMap(({ m }) => m).filter((x) => x.poster));
+    const hidden = take(other.flatMap(({ m }) => m));
+    // relevance like the app: exact > starts with > word match > contains; then IMDb rating; then addon order
+    const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const tn = norm(term);
+    const score = (n: string) => { const x = norm(n); return x === tn ? 4 : x.startsWith(tn) ? 3 : x.split(/\W+/).includes(tn) ? 2 : x.includes(tn) ? 1 : 0; };
+    const inter: A.Meta[] = []; for (let i = 0; i < Math.max(movies.length, series.length); i++) { if (movies[i]) inter.push(movies[i]); if (series[i]) inter.push(series[i]); }
+    const ranked = inter.map((m, i) => ({ m, s: score(m.name), r: parseFloat(String(m.imdbRating ?? '')) || 0, i })).sort((l, r) => r.s - l.s || r.r - l.r || l.i - r.i).map((x) => x.m);
+    let ftype = 'all', showHidden = false;
+    const draw = () => {
+      const list = ranked.filter((m) => ftype === 'all' || m.type === ftype);
+      res.innerHTML = `<div class="seg sfilter">${[['all', t('all')], ['movie', t('films')], ['series', t('series')]].map(([k, n]) => `<button class="pill ${k === ftype ? 'on' : ''}" data-f="${k}">${esc(n)}</button>`).join('')}</div>
+        ${list.length ? `<div class="grid sgrid">${list.map((m) => posterCard(m, `<span class="tbadge">${esc(m.type === 'series' ? t('series') : t('films'))}</span>`)).join('')}</div>` : `<div class="empty">${esc(t('noResults'))}</div>`}
+        <button class="hlink" id="hid">${esc(t('searchHiddenAddons'))}</button>
+        ${showHidden ? (hidden.length ? `<div class="recl">${hidden.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><span class="rbg"></span><span><b>${esc(m.name)}</b></span></a>`).join('')}</div>` : `<div class="empty">${esc(t('noResults'))}</div>`) : ''}`;
+      res.querySelectorAll<HTMLElement>('[data-f]').forEach((b) => (b.onclick = () => { ftype = b.dataset.f!; draw(); }));
+      $('#hid', res)!.onclick = () => { showHidden = !showHidden; draw(); };
+    };
+    draw();
   };
   const suggest = async () => {
     const term = q.value.trim(); const my = ++seq;
@@ -175,7 +199,7 @@ export async function searchView(el: HTMLElement) {
     if (my !== seq) return;
     const hid = hiddenIds(); const seen = new Set<string>();
     const list = out.filter((m) => !hid.has(m.id) && !seen.has(m.id) && seen.add(m.id));
-    res.innerHTML = list.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(thumb(m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span></a>`).join('') +
+    res.innerHTML = list.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(imgUrl(m.background || m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span><i class="rplay">${I.play}</i></a>`).join('') +
       `<button class="recrow" id="all" style="padding:12px 16px;font-weight:600">${I.search}<span>${esc(t('showAll').replace('%@', term))}</span></button>`;
     const all = $('#all', res); if (all) all.onclick = () => { q.blur(); void run(); };
   };
@@ -185,15 +209,20 @@ export async function searchView(el: HTMLElement) {
 }
 
 // ---------------- Library ----------------
-let libTab = 'watchlist';
+let libType = 'all';
+let libSort = localStorage.getItem('orbo.libSort') ?? 'added';
 export function libraryView(el: HTMLElement) {
   const p = state.current!;
-  const tabs: [string, string][] = [['watchlist', t('myList')], ['favorites', t('favorites')], ['history', t('history')]];
-  const items = (libTab === 'history' ? uniqHist(p.history ?? []).map((h) => ({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })) : p[libTab] ?? []) as { id: string; type: string; name: string; poster?: string }[];
-  const seen = new Set<string>(); const uniq = items.filter((x) => !seen.has(x.id) && seen.add(x.id));
-  el.innerHTML = `<div class="page"><div class="seg">${tabs.map(([k, n]) => `<button class="pill ${k === libTab ? 'on' : ''}" data-k="${k}">${esc(n)}</button>`).join('')}</div>
-    ${uniq.length ? `<div class="grid">${uniq.map((m) => posterCard(m)).join('')}</div>` : `<div class="empty">${esc(t('empty'))}</div>`}</div>`;
-  el.querySelectorAll<HTMLElement>('.pill').forEach((b) => (b.onclick = () => { libTab = b.dataset.k!; libraryView(el); }));
+  let list = ([...(p.watchlist ?? [])] as { id: string; type: string; name: string; poster?: string }[]).filter((x) => libType === 'all' || x.type === libType);
+  if (libSort === 'az') list.sort((a, b) => a.name.localeCompare(b.name)); else if (libSort === 'za') list.sort((a, b) => b.name.localeCompare(a.name)); else if (libSort === 'old') list.reverse();
+  const seen = new Set<string>(); list = list.filter((x) => !seen.has(x.id) && seen.add(x.id));
+  const chips: [string, string][] = [['all', t('all')], ['movie', t('films')], ['series', t('series')]];
+  el.innerHTML = `<div class="page lib"><h1 class="big">${esc(t('myList'))}</h1>
+    <div class="libbar"><div class="seg">${chips.map(([k, n]) => `<button class="pill ${k === libType ? 'on' : ''}" data-k="${k}">${esc(n)}</button>`).join('')}</div>
+    <label class="sortb">${I.sort}<select id="sort">${[['added', t('sortAdded')], ['old', t('sortOld')], ['az', 'A → Z'], ['za', 'Z → A']].map(([k, n]) => `<option value="${k}" ${k === libSort ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
+    ${list.length ? `<div class="grid libgrid">${list.map((m) => posterCard(m)).join('')}</div>` : `<div class="empty" style="padding-top:30vh">${esc(t('empty'))}</div>`}</div>`;
+  el.querySelectorAll<HTMLElement>('.pill').forEach((b) => (b.onclick = () => { libType = b.dataset.k!; libraryView(el); }));
+  ($('#sort', el) as HTMLSelectElement).onchange = (e) => { libSort = (e.target as HTMLSelectElement).value; localStorage.setItem('orbo.libSort', libSort); libraryView(el); };
 }
 
 // ---------------- Profile / Settings / Addons ----------------
