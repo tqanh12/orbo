@@ -317,8 +317,10 @@ export async function searchView(el: HTMLElement) {
     if (wide()) res.innerHTML = [tr('Kết quả hàng đầu', 'Top results'), t('films'), t('series')].map((x) => skeletonRow(x).replace('class="lazy"', '')).join('');
     else if (!live) res.innerHTML = '<div class="spin"></div>';
     const targets = searchCats(state.current).filter((x) => x.on).map(({ a, c }) => ({ a, c }));
-    const out = await Promise.all(targets.map(async ({ a, c }) => ({ a, c, m: await A.catalog(a, c, { search: term }) })));
-    if (my !== seq) return;
+    let ftype = 'all', showHidden = false, full = '', pending = targets.length;
+    const out: { a: any; c: any; m: A.Meta[] }[] = [];
+    // addons answer at different speeds (Cinemeta is fast, Cinesense slower): draw each result set the moment it arrives instead of waiting for all of them
+    const build = () => {
     const hid = hiddenIds();
     const isMain = (a: any) => a.base?.startsWith(CINESENSE) || a.id === A.CINEMETA_ADDON.id;
     const hasCine = out.some(({ a }) => a.base?.startsWith(CINESENSE));
@@ -335,7 +337,6 @@ export async function searchView(el: HTMLElement) {
     const score = (n: string) => { const x = norm(n); return x === tn ? 4 : x.startsWith(tn) ? 3 : x.split(/\W+/).includes(tn) ? 2 : x.includes(tn) ? 1 : 0; };
     const inter: A.Meta[] = []; for (let i = 0; i < Math.max(movies.length, series.length); i++) { if (movies[i]) inter.push(movies[i]); if (series[i]) inter.push(series[i]); }
     const ranked = inter.map((m, i) => ({ m, s: score(m.name), r: parseFloat(String(m.imdbRating ?? '')) || 0, i })).sort((l, r) => r.s - l.s || r.r - l.r || l.i - r.i).map((x) => x.m);
-    let ftype = 'all', showHidden = false, full = '';
     const draw = () => {
       if (wide()) {
         const sets: [string, string, A.Meta[]][] = [['top', tr('Kết quả hàng đầu', 'Top results'), ranked.slice(0, 14)], ['movies', t('films'), movies], ['series', t('series'), series]];
@@ -346,7 +347,8 @@ export async function searchView(el: HTMLElement) {
           return;
         }
         const rowH = (k: string, title: string, list: A.Meta[]) => list.length ? rowHTML(title, list).replace('<h2 class="rowtitle">', '<div class="rowhead"><h2 class="rowtitle">').replace('</h2>', `</h2><button class="v seeall" data-all="${k}">${esc(tr('Xem tất cả', 'See all'))} ›</button></div>`) : '';
-        res.innerHTML = (ranked.length ? sets.map(([k, title, list]) => rowH(k, title, list)).join('') : `<div class="empty">${esc(t('noResults'))}</div>`)
+        const skelRow = (title: string) => skeletonRow(title).replace('class="lazy"', '');
+        res.innerHTML = (ranked.length || pending ? sets.map(([k, title, list]) => rowH(k, title, list) || (pending ? skelRow(title) : '')).join('') : `<div class="empty">${esc(t('noResults'))}</div>`)
           + `<button class="hlink" id="hid">${esc(t('searchHiddenAddons'))}</button>${showHidden ? (hidden.length ? `<div class="recl">${hidden.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><span class="rbg"></span><span><b>${esc(m.name)}</b></span></a>`).join('')}</div>` : `<div class="empty">${esc(t('noResults'))}</div>`) : ''}`;
         $('#hid', res)!.onclick = () => { showHidden = !showHidden; draw(); };
         res.querySelectorAll<HTMLElement>('[data-all]').forEach((b) => (b.onclick = () => { full = b.dataset.all!; window.scrollTo(0, 0); draw(); }));
@@ -360,7 +362,16 @@ export async function searchView(el: HTMLElement) {
       res.querySelectorAll<HTMLElement>('[data-f]').forEach((b) => (b.onclick = () => { ftype = b.dataset.f!; draw(); }));
       $('#hid', res)!.onclick = () => { showHidden = !showHidden; draw(); };
     };
+
     draw();
+    };
+    await Promise.all(targets.map(({ a, c }) => A.catalog(a, c, { search: term }).catch(() => [] as A.Meta[]).then((m) => {
+      pending--; if (my !== seq) return;
+      out.push({ a, c, m });
+      if (!wide() && pending && !out.some((x) => x.m.length)) return; // phones keep the spinner until something arrives
+      build();
+    })));
+    if (my === seq && !targets.length) build();
   };
   const suggest = async () => {
     const term = q.value.trim(); const my = ++seq;
@@ -376,7 +387,7 @@ export async function searchView(el: HTMLElement) {
   };
   const qclr = $('#qclr', el)!;
   qclr.onclick = () => { q.value = ''; lastQ = ''; qclr.hidden = true; clearTimeout(tm); seq++; void showHome(); q.focus(); };
-  q.oninput = () => { qclr.hidden = !q.value; clearTimeout(tm); tm = window.setTimeout(wide() ? () => void run(true) : suggest, wide() ? 200 : 250); };
+  q.oninput = () => { qclr.hidden = !q.value; clearTimeout(tm); tm = window.setTimeout(wide() ? () => void run(true) : suggest, wide() ? 150 : 250); };
   q.onkeydown = (e) => { if (e.key === 'Enter') { clearTimeout(tm); q.blur(); if (wide() && q.value.trim().length >= 2) saveRecent(q.value.trim()); void run(true); } };
   if (lastQ) run(); else { void showHome(); q.focus(); }
 }
