@@ -551,7 +551,3 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 .pickl .gl { padding-left:12px; } .pickl .gl[hidden] { display:none; }
 
 .item.selrow { position:relative; } .item.selrow select.field { position:absolute; inset:0; width:100%; height:100%; opacity:0; }
-/* header: NO backdrop-filter anywhere (iOS blurred the ORBO wordmark and smeared poster colours into the bar). Solid dark bar that fades in with --bo instead. */
-.barglass { display:none !important; }
-.bar.glassOn, .bar { -webkit-backdrop-filter:none; backdrop-filter:none; }
-.bar.glassOn { background:rgba(12,12,26,calc(.96 * var(--bo,0))); }
