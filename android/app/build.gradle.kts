@@ -13,10 +13,13 @@ android {
         applicationId = "app.orbo.android"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionName = "1.0"
         // Same public project values as the iOS and web builds (CI passes them from GitHub secrets).
         buildConfigField("String", "SUPABASE_URL", "\"${env("SUPABASE_URL").trim().trimEnd('/')}\"")
+        buildConfigField("String", "TMDB_KEY", "\"${env("TMDB_KEY").trim()}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"139353072678-go1nm5i7ipcbjem5kbat5n9jrm46v6hv.apps.googleusercontent.com\"")
+        buildConfigField("int", "BUILD_NUMBER", (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${env("SUPABASE_ANON_KEY").trim()}\"")
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -38,4 +41,15 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
+    implementation("androidx.media3:media3-exoplayer-dash:1.4.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
 }
