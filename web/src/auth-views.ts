@@ -1,9 +1,9 @@
 import * as sb from './supabase';
 import { esc, $, getJSON, cached } from './util';
 import { t } from './i18n';
-import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID } from './config';
+import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID, CINESENSE } from './config';
 import { avatarUrl, askPin, sheet, sw, isAdmin, ADMIN_AVATAR } from './ui';
-import { state, createProfile, select, MAX_PROFILES } from './store';
+import { state, createProfile, select, MAX_PROFILES, edit, changeLanguage, deleteProfile } from './store';
 import { warmHome, warmProfile } from './views';
 import { LANGS, deviceLang, setLang, lang } from './i18n';
 
@@ -150,7 +150,7 @@ export async function pickerView(root: HTMLElement, done: () => void) {
     wrap.querySelectorAll<HTMLElement>('.pf[data-id]').forEach((b) => (b.onclick = async () => {
       const p = state.profiles.find((x) => x.id === b.dataset.id)!;
       warmProfile(p as any);
-      if (manage) { await select(p.id); s.stop(); done(); location.hash = '#/settings/profile'; return; }
+      if (manage) { void editProfile(p.id, draw); return; }
       if (p.pin && !(await askPin(p.pin))) return;
       await select(p.id); s.stop(); done();
     }));
@@ -219,6 +219,46 @@ async function newProfile(redraw: () => void) {
       await createProfile(name.trim(), st.lang, { avatar: st.avatar, kid: st.kid, kidMaxAge: st.age, pin: st.pin.length === 4 ? st.pin : undefined, subs: st.subs.length ? st.subs : [st.lang] });
       close(); redraw();
     };
+  };
+  draw();
+}
+
+
+/** Edit a profile on top of the picker (app: ProfileSettingsView standalone sheet, Done button). Does not enter the profile. */
+async function editProfile(id: string, redraw: () => void) {
+  const prev = state.currentID; state.currentID = id; // store.edit() works on the current profile; restored on close
+  const p = state.profiles.find((x) => x.id === id)!;
+  const admin = await isAdmin(sb.email());
+  const ids = Array.from({ length: 16 }, (_, k) => 12 + k); if (admin) ids.push(ADMIN_AVATAR);
+  const root = document.createElement('div'); root.className = 'np'; document.body.appendChild(root);
+  const close = () => { root.remove(); state.currentID = prev; redraw(); };
+  const langName = (c: string) => LANGS.find((l) => l.code === c)?.name ?? c;
+  const draw = () => {
+    root.innerHTML = `<div class="nphead"><span></span><b></b><button id="epd" style="justify-self:end;padding:8px 18px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-weight:600">${esc(t('done'))}</button></div>
+    <div class="npbody">
+      <h1 style="margin:0;font-size:34px">${esc(p.name)}</h1>
+      <div class="epav"><img src="${avatarUrl(p.avatar)}" alt=""><button class="epedit" id="epa">✎ ${esc(t('edit'))}</button></div>
+      <div class="npcard">${p.pin ? `<div class="nprow"><span>🔒 ${esc(t('pinSet'))}</span><span><button class="npchg" id="epp">${esc(t('change'))}</button> <button class="npchg" id="eprm">${esc(t('removePin'))}</button></span></div>` : `<button class="npwide" id="epp" style="color:var(--light)">🔒 ${esc(t('setPin'))}</button>`}</div>
+      <p class="note" style="margin:-8px 4px 0;font-size:13px;color:rgba(223,230,255,.6)">${esc(t('pinNote'))}</p>
+      <div class="npcard"><input class="npname" id="epn" value="${esc(p.name)}" maxlength="24" style="text-align:left;font-size:17px;font-weight:400;background:none;padding:4px 0">
+        <label class="nplang" style="border-top:.5px solid rgba(255,255,255,.14);padding-top:12px"><span>${esc(t('language'))}</span><span style="margin-left:auto;color:rgba(223,230,255,.6)">${esc(langName(p.language))} ›</span><select id="epl">${LANGS.map((l) => `<option value="${l.code}" ${l.code === p.language ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label></div>
+      <div class="npcard"><h4>${esc(t('kidProfile'))}</h4><button class="nprow" id="epk"><span>${esc(t('kidProfile'))}</span>${sw(!!p.kid)}</button>
+        ${p.kid ? `<div class="npseg">${[[7, 'age7'], [12, 'age12'], [16, 'age16']].map(([n, k]) => `<button data-age="${n}" class="${(p.kidMaxAge ?? 12) === n ? 'on' : ''}">${esc(t(k as string))}</button>`).join('')}</div>` : ''}</div>
+      <button class="npwide" id="epx" style="color:#ff453a;text-align:left;padding:16px">${esc(t('deleteProfile'))}</button>
+    </div>`;
+    const sendAge = (x: any) => { if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: x.kid ? x.kidMaxAge : null }) }).catch(() => {}); };
+    $('#epd', root)!.onclick = close;
+    $('#epa', root)!.onclick = () => {
+      const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${ids.map((i) => `<button data-a="${i}"><img src="${avatarUrl(i)}" alt="" style="width:100%;border-radius:50%;border:3px solid ${p.avatar === i ? '#fff' : 'transparent'}"></button>`).join('')}</div>`);
+      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { edit((x) => { x.avatar = +b.dataset.a!; }); (sh as any).close(); draw(); }));
+    };
+    $('#epp', root)!.onclick = async () => { const n = await pinFlow(p.pin ?? null); if (n) edit((x) => { x.pin = n; }); draw(); };
+    const rm = $('#eprm', root); if (rm) rm.onclick = async () => { if (p.pin && !(await askPin(p.pin))) return; edit((x) => { x.pin = null; }); draw(); };
+    ($('#epn', root) as HTMLInputElement).onchange = (e) => { edit((x) => { x.name = (e.target as HTMLInputElement).value.trim() || x.name; }); draw(); };
+    ($('#epl', root) as HTMLSelectElement).onchange = async (e) => { await changeLanguage((e.target as HTMLSelectElement).value, draw); draw(); };
+    $('#epk', root)!.onclick = () => { edit((x) => { x.kid = !x.kid; sendAge(x); }); draw(); };
+    root.querySelectorAll<HTMLElement>('[data-age]').forEach((b) => (b.onclick = () => { edit((x) => { x.kidMaxAge = +b.dataset.age!; sendAge(x); }); draw(); }));
+    $('#epx', root)!.onclick = async () => { if (!confirm(t('deleteProfile') + '?')) return; root.remove(); await deleteProfile(id); state.currentID = prev === id ? '' : prev; redraw(); };
   };
   draw();
 }
