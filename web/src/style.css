@@ -478,3 +478,5 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
   .page > .backlink, .page > .sethead { padding-left:0; padding-right:0; }
   .page.prof .list { max-width:none; }
 }
+.pickl { max-height:62dvh; overflow-y:auto; }
+@media (min-width:700px) { .scrim:has(.pickl) { align-items:center; } .scrim:has(.pickl) .sheet { border-radius:22px; } }
