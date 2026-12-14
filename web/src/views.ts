@@ -333,12 +333,21 @@ export async function searchView(el: HTMLElement) {
     const score = (n: string) => { const x = norm(n); return x === tn ? 4 : x.startsWith(tn) ? 3 : x.split(/\W+/).includes(tn) ? 2 : x.includes(tn) ? 1 : 0; };
     const inter: A.Meta[] = []; for (let i = 0; i < Math.max(movies.length, series.length); i++) { if (movies[i]) inter.push(movies[i]); if (series[i]) inter.push(series[i]); }
     const ranked = inter.map((m, i) => ({ m, s: score(m.name), r: parseFloat(String(m.imdbRating ?? '')) || 0, i })).sort((l, r) => r.s - l.s || r.r - l.r || l.i - r.i).map((x) => x.m);
-    let ftype = 'all', showHidden = false;
+    let ftype = 'all', showHidden = false, full = '';
     const draw = () => {
       if (wide()) {
-        res.innerHTML = (ranked.length ? rowHTML(tr('Kết quả hàng đầu', 'Top results'), ranked.slice(0, 14)) + rowHTML(t('films'), movies) + rowHTML(t('series'), series) : `<div class="empty">${esc(t('noResults'))}</div>`)
+        const sets: [string, string, A.Meta[]][] = [['top', tr('Kết quả hàng đầu', 'Top results'), ranked.slice(0, 14)], ['movies', t('films'), movies], ['series', t('series'), series]];
+        if (full) {
+          const s = sets.find((x) => x[0] === full)!, all = full === 'top' ? ranked : s[2];
+          res.innerHTML = `<div class="seeallbar"><button class="back2" id="sb">${I.back}</button><h2 class="rowtitle" style="margin:0;padding:0">${esc(s[1])}</h2></div><div class="grid sgrid">${all.map((m) => posterCard(m, `<span class="tbadge">${esc(m.type === 'series' ? t('series') : t('films'))}</span>`)).join('')}</div>`;
+          $('#sb', res)!.onclick = () => { full = ''; draw(); };
+          return;
+        }
+        const rowH = (k: string, title: string, list: A.Meta[]) => list.length ? rowHTML(title, list).replace('<h2 class="rowtitle">', '<div class="rowhead"><h2 class="rowtitle">').replace('</h2>', `</h2><button class="v seeall" data-all="${k}">${esc(tr('Xem tất cả', 'See all'))} ›</button></div>`) : '';
+        res.innerHTML = (ranked.length ? sets.map(([k, title, list]) => rowH(k, title, list)).join('') : `<div class="empty">${esc(t('noResults'))}</div>`)
           + `<button class="hlink" id="hid">${esc(t('searchHiddenAddons'))}</button>${showHidden ? (hidden.length ? `<div class="recl">${hidden.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><span class="rbg"></span><span><b>${esc(m.name)}</b></span></a>`).join('')}</div>` : `<div class="empty">${esc(t('noResults'))}</div>`) : ''}`;
         $('#hid', res)!.onclick = () => { showHidden = !showHidden; draw(); };
+        res.querySelectorAll<HTMLElement>('[data-all]').forEach((b) => (b.onclick = () => { full = b.dataset.all!; window.scrollTo(0, 0); draw(); }));
         return;
       }
       const list = ranked.filter((m) => ftype === 'all' || m.type === ftype);
