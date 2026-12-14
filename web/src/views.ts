@@ -747,10 +747,12 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     };
     if (localStorage.getItem('orbo.autoLoose') === '1' && loose.length && (loose.length === 1 || (loose[0].match ?? 0) > 0)) { void prepare({ label: '', sub: '', url: loose[0].url, name: 'sub_1' }); return; }
     const prio = subPrio();
-    const addons = await A.subtitles(state.addons, m.type, streamID).catch(() => [] as A.Sub[]);
-    const byLang = prio.flatMap((c) => addons.filter((x) => A.subMatches(x.lang, c)).slice(0, 8).map((x) => ({ ...x, code: c })));
+    const addons = await A.subtitles(state.addons, m.type, streamID, { filename: A.fileNameOf(st), videoSize: st.videoSize ? String(st.videoSize) : '', videoHash: st.videoHash ?? '' }).catch(() => [] as A.Sub[]);
+    const unknown = addons.filter((x) => A.isUnknownLang(x.lang) || !prio.some((c) => A.subMatches(x.lang, c)) && x.lang.length > 3 && !LANGS.some((l) => A.subMatches(x.lang, l.code)));
+    const byLang = prio.flatMap((c) => addons.filter((x) => !unknown.includes(x) && A.subMatches(x.lang, c)).slice(0, 8).map((x) => ({ ...x, code: c })));
     const opts: Opt[] = [
       ...loose.map((x, i) => ({ label: x.name || A.fileOf(x.url), sub: tr('Sub rời · ', 'Loose sub · ') + x.addon, url: x.url, name: `sub_${i + 1}` })),
+      ...unknown.slice(0, 12).map((x, i) => ({ label: x.lang.length > 28 ? x.lang.slice(0, 28) + '…' : x.lang, sub: x.addon, url: x.url, name: `${x.addon.replace(/\W+/g, '').slice(0, 10)}_${i + 1}` })),
       ...byLang.map((x, i) => ({ label: LANGS.find((l) => l.code === x.code)?.name ?? x.code, sub: x.addon + (x.name ? ' · ' + x.name : ''), url: x.url, name: `${x.code.toUpperCase()}_${i + 1}` })),
     ];
     if (!opts.length) { launch(st); return; }
