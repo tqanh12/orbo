@@ -178,6 +178,7 @@ Các cột poster nghiêng trôi ngược chiều nhau dưới lớp phủ tối
 
 ### 3.7 Avatar (Mascot)
 - 16 mascot minh họa ("Orbi") ở asset `mascot0…15`; chỉ số avatar ≥12 = mascot (index−12). Avatar cũ <12 map vào mascot bằng `index % 16`. Tạo profile mới: avatar ngẫu nhiên trong 12..<28 hoặc chọn từ lưới.
+- **Avatar chỉ admin**: index 28 (asset `mascot16`, web `m16.jpg`) chỉ xuất hiện trong lưới chọn khi email tài khoản đăng nhập có SHA-256("orbo-admin:"+email viết thường) = hằng `adminHash` (Mascot.swift / ui.ts); người khác không thấy. Android làm tương tự (không random vào 28, random vẫn 12..<28).
 - `MascotView` tròn có viền trắng 25%; `MascotTile` vuông bo 20%.
 
 ### 3.8 Tạo profile (`NewProfileSheet`)
