@@ -744,10 +744,15 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
 export function posterMenu(card: HTMLElement, refresh: () => void) {
   const m = { id: card.dataset.id!, type: card.dataset.type!, name: card.dataset.name ?? '', poster: card.dataset.poster || undefined };
   const inL = inList(state.current?.watchlist, m.id), watched = isWatched(m.id);
-  const s = sheet(`<h3>${esc(m.name)}</h3>
-    <button class="item" data-a="list" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px"><span>${esc(inL ? t('removeFromList') : t('addToList'))}</span></button>
-    ${!watched ? `<button class="item" data-a="seen" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:8px"><span>${esc(t('markWatched'))}</span></button>` : ''}
-    <button class="item danger" data-a="hide" style="border-radius:12px;background:rgba(255,255,255,.06)"><span>${esc(t('hideTitle'))}</span></button>`);
+  const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const rows: [string, string, string, string][] = [
+    ['list', inL ? ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8"/>') : ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8M12 8v8"/>'), inL ? t('removeFromList') : t('addToList'), ''],
+    ...(!watched ? [['seen', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), t('markWatched'), ''] as [string, string, string, string]] : []),
+    ['hide', ic('<path d="M3 12s3.6-6.5 9-6.5S21 12 21 12s-3.6 6.5-9 6.5S3 12 3 12zM4 4l16 16"/>'), t('hideTitle'), 'danger'],
+  ];
+  const s = sheet(`<div class="cmhead"><h3>${esc(m.name)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l, c]) => `<button class="item cmrow ${c}" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
+  s.classList.add('cmscrim');
+  s.querySelector<HTMLElement>('.cmx')!.onclick = () => (s as any).close();
   s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
     const a = b.dataset.a;
     if (a === 'list') toggleList('watchlist', m as any); else if (a === 'seen') recordWatch(m as any, m.id, true); else hideTitle(m);
