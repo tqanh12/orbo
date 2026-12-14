@@ -748,12 +748,19 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     if (localStorage.getItem('orbo.autoLoose') === '1' && loose.length && (loose.length === 1 || (loose[0].match ?? 0) > 0)) { void prepare({ label: '', sub: '', url: loose[0].url, name: 'sub_1' }); return; }
     const prio = subPrio();
     const addons = await A.subtitles(state.addons, m.type, streamID, { filename: A.fileNameOf(st), videoSize: st.videoSize ? String(st.videoSize) : '', videoHash: st.videoHash ?? '' }).catch(() => [] as A.Sub[]);
-    const unknown = addons.filter((x) => A.isUnknownLang(x.lang) || !prio.some((c) => A.subMatches(x.lang, c)) && x.lang.length > 3 && !LANGS.some((l) => A.subMatches(x.lang, l.code)));
-    const byLang = prio.flatMap((c) => addons.filter((x) => !unknown.includes(x) && A.subMatches(x.lang, c)).slice(0, 8).map((x) => ({ ...x, code: c })));
+    const isDual = (x: A.Sub) => /dual/i.test(x.addon);
+    // iOS rule: when the addon already lists named loose subs, its id-only copies (release name as "language") are dropped
+    let pool = loose.length ? addons.filter((x) => !(x.addon === st.addon && A.isUnknownLang(x.lang))) : addons;
+    const dual = pool.filter(isDual);
+    pool = pool.filter((x) => !isDual(x));
+    const unknown = pool.filter((x) => A.isUnknownLang(x.lang) || !prio.some((c) => A.subMatches(x.lang, c)) && x.lang.length > 3 && !LANGS.some((l) => A.subMatches(x.lang, l.code)));
+    const byLang = prio.flatMap((c) => pool.filter((x) => !unknown.includes(x) && A.subMatches(x.lang, c)).slice(0, 8).map((x) => ({ ...x, code: c })));
+    const langName = (l: string) => LANGS.find((y) => A.subMatches(l, y.code))?.name ?? l;
     const opts: Opt[] = [
       ...loose.map((x, i) => ({ label: x.name || A.fileOf(x.url), sub: tr('Sub rời · ', 'Loose sub · ') + x.addon, url: x.url, name: `sub_${i + 1}` })),
+      ...dual.slice(0, 6).map((x, i) => ({ label: x.addon, sub: langName(x.lang), url: x.url, name: `dual_${i + 1}` })),
       ...unknown.slice(0, 12).map((x, i) => ({ label: x.lang.length > 28 ? x.lang.slice(0, 28) + '…' : x.lang, sub: x.addon, url: x.url, name: `${x.addon.replace(/\W+/g, '').slice(0, 10)}_${i + 1}` })),
-      ...byLang.map((x, i) => ({ label: LANGS.find((l) => l.code === x.code)?.name ?? x.code, sub: x.addon + (x.name ? ' · ' + x.name : ''), url: x.url, name: `${x.code.toUpperCase()}_${i + 1}` })),
+      ...byLang.map((x, i) => ({ label: langName(x.code), sub: x.addon + (x.name ? ' · ' + x.name : ''), url: x.url, name: `${x.code.toUpperCase()}_${i + 1}` })),
     ];
     if (!opts.length) { launch(st); return; }
     sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><p class="note">${esc(tr('Chọn 1 sub, sẽ ghép sẵn vào VLC. Sub có sẵn trong phim vẫn hiện bình thường.', 'Pick one; it is attached in VLC. Subtitles built into the video still show.'))}</p>${A.subStatus.length ? `<p class="note" style="margin-top:-6px">${A.subStatus.map((x) => `${esc(x.addon)}: ${x.ok ? x.n : esc(tr('không tải được', 'failed'))}`).join(' · ')}</p>` : ''}
