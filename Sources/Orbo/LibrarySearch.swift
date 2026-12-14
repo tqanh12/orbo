@@ -8,7 +8,8 @@ struct LibraryView: View {
     @State private var showDownloads = false
     @State private var showSources = false
     @StateObject private var scroll = ScrollState()
-    private let cols = [GridItem(.adaptive(minimum: 105), spacing: 10)]
+    private var posterW: CGFloat { AppState.isPad ? 100 * app.posterScale : 105 }   // iPad: same poster size as Home
+    private var cols: [GridItem] { [GridItem(.adaptive(minimum: posterW), spacing: 10)] }
 
     private var items: [Meta] {
         var list = app.current?.watchlist ?? []
@@ -47,7 +48,7 @@ struct LibraryView: View {
                     ScrollView {
                         RefreshGap(scroll: scroll, height: 50)
                         LazyVGrid(columns: cols, spacing: 12) {
-                            ForEach(items) { m in MetaLink(m) { PosterCard(meta: m, width: 105) } }
+                            ForEach(items) { m in MetaLink(m) { PosterCard(meta: m, width: posterW) } }
                         }.padding(.horizontal).padding(.bottom, 100)
                         .background(ScrollObserver { y, t in scroll.update(y, t) })
                     }

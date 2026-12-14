@@ -289,7 +289,7 @@ struct DetailView: View {
         case "episodes": episodesList
         case "similar":
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
-                ForEach(similar) { m in MetaLink(m) { PosterCard(meta: m, width: 100) } }
+                ForEach(similar) { m in MetaLink(m) { PosterCard(meta: m, width: AppState.isPad ? nil : 100) } }
             }
         case "trailers":
             VStack(spacing: 12) {
