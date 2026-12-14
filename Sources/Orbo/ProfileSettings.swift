@@ -48,6 +48,7 @@ struct ProfileSettingsView: View {
     @AppStorage("sub_stripSDH") private var subStripSDH = false
     @AppStorage("sub_forced") private var subForced = false
     @AppStorage("sub_syncTol") private var subSyncTol = 300
+    @State private var confirmSignOut = false
     @State private var mdbKey = UserDefaults.standard.string(forKey: "mdblistKey") ?? ""
     @State private var mdbChecking = false
     @State private var mdbCheckTask: Task<Void, Never>?
@@ -67,10 +68,11 @@ struct ProfileSettingsView: View {
                     Form { profilePage(prof); dangerSection }
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(app.t("done")) { dismiss() } } }
                 } else {
-                    hub(prof)
+                    profileHome(prof)
                 }
             }
             .navigationTitle(standalone ? prof.name : app.t("profile"))
+            .navigationBarTitleDisplayMode(standalone ? .automatic : .inline)
             .sheet(item: $pinMode) { m in PinSetSheet(profileID: profileID, mode: m == .set ? .set : .remove) }
             .onChange(of: prof.kid) { _ in syncKid(prof) }
             .onChange(of: prof.kidMaxAge) { _ in syncKid(prof) }
@@ -80,28 +82,69 @@ struct ProfileSettingsView: View {
         }
     }
 
-    // MARK: hub
+    // MARK: profile page (the tab): avatar, name, email, switch link, then shortcuts
 
-    private func hub(_ prof: Profile) -> some View {
-        List {
-            // Same header as the web Profile page: avatar, name and the switch-profile link.
+    private func profileHome(_ prof: Profile) -> some View {
+        let linked = Trackers.services.filter { Trackers.isLinked($0, profileID) }.count
+        return List {
             Section {
-                HStack(spacing: 14) {
-                    MascotView(index: prof.avatar, size: 64)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(prof.name).font(.title2.bold())
-                        Button { app.currentID = nil } label: {
-                            Text(app.tr("Chuyển đổi hồ sơ", "Switch profile")).font(.subheadline.weight(.semibold)).underline().foregroundColor(Theme.light)
-                        }.buttonStyle(.plain)
-                    }
-                    Spacer(minLength: 0)
-                }.listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4))
+                VStack(spacing: 6) {
+                    MascotView(index: prof.avatar, size: 100)
+                    Text(prof.name).font(.title2.bold()).padding(.top, 6)
+                    if let e = app.email { Text(e).font(.subheadline).foregroundColor(Theme.text.opacity(0.6)) }
+                    Button { app.currentID = nil } label: {
+                        Text(app.t("switchProfile")).font(.body).underline().foregroundColor(Theme.light)
+                    }.buttonStyle(.plain).padding(.top, 4)
+                }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
+            Section {
+                NavigationLink { settingsHub(prof).navigationTitle(app.t("settings")) } label: {
+                    SettingsRow(icon: "gearshape.fill", title: app.t("settings"), subtitle: app.tr("Hồ sơ, giao diện, phát video, theo dõi", "Profile, appearance, playback, tracking"))
+                }
+                NavigationLink { AddonsView(profileID: profileID) } label: {
+                    SettingsRow(icon: "square.grid.2x2.fill", title: app.t("addons"), subtitle: "\(prof.addons.count) addon · " + app.tr("nguồn phim, phụ đề, danh mục", "sources, subtitles, catalogs"))
+                }
+                NavigationLink { TrackingView(profileID: profileID) } label: {
+                    SettingsRow(icon: "arrow.triangle.2.circlepath", title: app.tr("Theo dõi và đồng bộ", "Tracking and sync"), subtitle: app.tr("Đã kết nối \(linked)/3", "Connected \(linked)/3") + " · Trakt, Simkl, MDBList")
+                }
+            }
+            Section {
+                NavigationLink { WatchHistoryView(profileID: profileID) } label: {
+                    SettingsRow(icon: "clock.fill", title: app.tr("Lịch sử xem", "Watch history"), subtitle: app.tr("\(prof.history.count) mục", "\(prof.history.count) items"))
+                }
+                NavigationLink { HiddenTitlesView(profileID: profileID) } label: {
+                    SettingsRow(icon: "eye.slash.fill", title: app.t("hiddenTitles"), subtitle: "\(prof.hidden.count)")
+                }
+            }
+            Section {
+                Button { confirmSignOut = true } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "rectangle.portrait.and.arrow.right").font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.light)
+                            .frame(width: 34, height: 34).background(Theme.surface.opacity(0.7)).clipShape(Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(app.t("signOut")).foregroundColor(.red)
+                            if let e = app.email { Text(e).font(.caption).foregroundColor(Theme.text.opacity(0.55)) }
+                        }
+                    }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.bg.ignoresSafeArea())
+        .confirmationDialog(app.t("signOut"), isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button(app.t("signOut"), role: .destructive) { Task { await app.signOut() } }
+        }
+    }
+
+    // MARK: settings list
+
+    private func settingsHub(_ prof: Profile) -> some View {
+        List {
             Section {
                 NavigationLink { Form { accountSection }.navigationTitle(app.t("account")) } label: {
                     SettingsRow(icon: "person.fill", title: app.t("account"), subtitle: app.email ?? app.t("accountSub"))
                 }
-                NavigationLink { Form { profilePage(prof); Section { Button { app.currentID = nil } label: { Label(app.t("switchProfile"), systemImage: "person.2.fill") } }; dangerSection }.navigationTitle(app.t("profile")) } label: {
+                NavigationLink { Form { profilePage(prof); dangerSection }.navigationTitle(app.t("profile")) } label: {
                     SettingsRow(icon: "person.crop.square", title: app.t("profile"), subtitle: app.t("profileSub"))
                 }
             }
