@@ -1,16 +1,32 @@
 import * as sb from './supabase';
 import { esc, $, getJSON } from './util';
 import { t } from './i18n';
-import { CINEMETA } from './config';
+import { CINEMETA, TMDB_KEY } from './config';
 import { avatarUrl, askPin, sheet } from './ui';
 import { state, createProfile, select, MAX_PROFILES } from './store';
 import { LANGS, deviceLang, setLang } from './i18n';
 
-interface Art { bg: string; poster?: string; logo?: string; name: string }
+interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean }
 let artCache: Art[] | null = null;
 /** Key art for the login / profile screens from Cinemeta's public top list (one request, cached for the session). */
 export async function keyArt(): Promise<Art[]> {
   if (artCache) return artCache;
+  // like the app: trending titles with TEXTLESS art (portrait poster on phones, backdrop on wide screens) + the title logo
+  if (TMDB_KEY) {
+    try {
+      const bearer = TMDB_KEY.startsWith('eyJ'), key = bearer ? '' : 'api_key=' + TMDB_KEY, hdr = bearer ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined;
+      const tr: any = await getJSON(`https://api.themoviedb.org/3/trending/all/day?${key}`, 6 * 3600_000, hdr);
+      const items = ((tr?.results ?? []) as any[]).filter((x) => x.media_type === 'movie' || x.media_type === 'tv').slice(0, 10);
+      const arts = (await Promise.all(items.map(async (x): Promise<Art | null> => {
+        const im: any = await getJSON(`https://api.themoviedb.org/3/${x.media_type}/${x.id}/images?include_image_language=en,null&${key}`, 12 * 3600_000, hdr);
+        const best = (l: any[] | undefined, nullLang: boolean) => (l ?? []).filter((i) => (nullLang ? !i.iso_639_1 : i.iso_639_1 === 'en')).sort((p, q) => (q.vote_average ?? 0) - (p.vote_average ?? 0))[0];
+        const poster = best(im?.posters, true), back = best(im?.backdrops, true) ?? (im?.backdrops ?? [])[0], logo = best(im?.logos, false) ?? (im?.logos ?? [])[0];
+        if (!poster && !back) return null;
+        return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo: logo ? 'https://image.tmdb.org/t/p/w500' + logo.file_path : undefined, name: x.title ?? x.name, textless: !!poster };
+      }))).filter((a): a is Art => !!a);
+      if (arts.length) return (artCache = arts);
+    } catch { /* fall back to Cinemeta */ }
+  }
   const [mv, sr]: any[] = await Promise.all([getJSON(`${CINEMETA}/catalog/movie/top.json`, 6 * 3600_000), getJSON(`${CINEMETA}/catalog/series/top.json`, 6 * 3600_000)]);
   const pick = (d: any) => ((d?.metas ?? []) as any[]).filter((m) => m.background && m.logo).slice(0, 8);
   artCache = [...pick(mv), ...pick(sr)].map((m) => ({ bg: m.background, poster: m.poster, logo: m.logo, name: m.name }));
@@ -18,9 +34,9 @@ export async function keyArt(): Promise<Art[]> {
 }
 export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void): { el: HTMLElement; stop: () => void } {
   const el = document.createElement('div'); el.className = 'show' + (tint ? ' tint' : '');
-  const portrait = false;
+  const portrait = innerWidth < innerHeight;
   const list = arts.slice().sort(() => Math.random() - 0.5).slice(0, 6);
-  const img = (a: Art) => (portrait && a.poster ? a.poster.replace(/\/poster\/(small|medium)\//, '/poster/large/') : a.bg);
+  const img = (a: Art) => (portrait && a.textless && a.poster ? a.poster : a.bg);
   el.innerHTML = list.map((a) => `<div class="slide" style="background-image:url(${esc(img(a))})"></div>`).join('');
   const slides = [...el.querySelectorAll('.slide')] as HTMLElement[];
   let i = 0; const show = () => { slides.forEach((s, k) => s.classList.toggle('on', k === i)); onShow?.(list[i]); i = (i + 1) % slides.length; };
@@ -88,7 +104,7 @@ export async function pickerView(root: HTMLElement, done: () => void) {
   root.innerHTML = '';
   const arts = await keyArt();
   let setArt = (_a: Art) => {}; let lastArt: Art | undefined;
-  const s = slideshow(arts, false, (a) => { lastArt = a; setArt(a); }); root.appendChild(s.el);
+  const s = slideshow(arts, false, (a) => { lastArt = a; setArt(a); }); s.el.classList.add('pickerbg'); root.appendChild(s.el);
   const wrap = document.createElement('div'); wrap.className = 'picker'; root.appendChild(wrap);
   let manage = false;
   const draw = () => {
