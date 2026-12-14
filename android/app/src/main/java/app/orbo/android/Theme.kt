@@ -30,14 +30,14 @@ object Haptic {
         if (Build.VERSION.SDK_INT >= 31) (Net.ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         else @Suppress("DEPRECATION") Net.ctx.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
     }.getOrNull()
-    private fun predefined(id: Int, fallbackMs: Long) { val v = vib() ?: return
-        if (Build.VERSION.SDK_INT >= 29) v.vibrate(VibrationEffect.createPredefined(id)) else v.vibrate(VibrationEffect.createOneShot(fallbackMs, VibrationEffect.DEFAULT_AMPLITUDE)) }
+    private fun predefined(id: Int, fallbackMs: Long) { runCatching { val v = vib() ?: return
+        if (Build.VERSION.SDK_INT >= 29) v.vibrate(VibrationEffect.createPredefined(id)) else v.vibrate(VibrationEffect.createOneShot(fallbackMs, VibrationEffect.DEFAULT_AMPLITUDE)) } }
     fun tap() = predefined(VibrationEffect.EFFECT_TICK, 12)
     fun tick() = predefined(VibrationEffect.EFFECT_HEAVY_CLICK, 20)
     fun select() = predefined(VibrationEffect.EFFECT_TICK, 8)
     fun success() = predefined(VibrationEffect.EFFECT_CLICK, 25)
     fun medium() = predefined(VibrationEffect.EFFECT_CLICK, 18)
-    fun view(v: View) { v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
+    fun view(v: View) { runCatching { v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
 }
 
 /** Breathing placeholder (opacity 1 <-> 0.45, 0.9 s). */
