@@ -602,3 +602,6 @@ html.desk .libbar { padding-left:64px; padding-right:64px; }
 /* login wall: same px/second as the app on desktop (posters are much bigger on a wide screen, so the same period looked too fast) */
 html.desk .wall .wcol { animation-duration:150s; } html.desk .wall .wcol.ev { animation-duration:175s; }
 @media (min-width:900px) { .wall .wcol { animation-duration:110s; } .wall .wcol.ev { animation-duration:130s; } }
+/* no visible scrollbars anywhere (scrolling still works with wheel / touch / keys) */
+html, body, #dview, #dcard, .sheet, .scrim, * { scrollbar-width:none; -ms-overflow-style:none; }
+*::-webkit-scrollbar { display:none; width:0; height:0; }
