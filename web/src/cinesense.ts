@@ -35,7 +35,13 @@ export async function postHistory(token: string, appKey: string, events: HistEve
   return code === 200;
 }
 /** Batch of title heads (localized name, text, art, logo) in one request. */
-export async function metas(token: string, appKey: string, items: { type: string; id: string }[], lang: string): Promise<any[] | null> {
+const metasCache = new Map<string, Promise<any[] | null>>();
+export function metas(token: string, appKey: string, items: { type: string; id: string }[], lang: string): Promise<any[] | null> {
+  const k = token + lang + items.slice(0, 50).map((i) => i.id).join(',');
+  if (!metasCache.has(k)) metasCache.set(k, metasRaw(token, appKey, items, lang));
+  return metasCache.get(k)!;
+}
+async function metasRaw(token: string, appKey: string, items: { type: string; id: string }[], lang: string): Promise<any[] | null> {
   const { code, data } = await post(`/api/${token}/metas`, { items: items.slice(0, 50), lang }, appKey);
   return code === 200 && Array.isArray(data.metas) ? data.metas : null;
 }
