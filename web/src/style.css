@@ -668,3 +668,5 @@ html.desk section > .strip { cursor:grab; } html.desk section > .strip.dragging 
 .npcreate { padding:15px; border-radius:999px; background:#fff; color:#000; font-weight:600; font-size:17px; } .npcreate:disabled { opacity:.4; }
 .epav, .avtop { flex-direction:column; align-items:center; gap:12px; } .epav { display:flex; } .epav img, .avtop img { width:116px; height:116px; border-radius:50%; object-fit:cover; }
 .epedit { padding:11px 30px; border-radius:999px; background:rgba(255,255,255,.12); color:#fff; font-size:17px; font-weight:600; }
+/* a logo that is dark (unreadable on the dark fade) is drawn white, like the app's template rendering */
+.hero .logo.dark, .dhero .logo.dark, .dbody .logo.dark { filter:brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
