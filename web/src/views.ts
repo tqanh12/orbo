@@ -516,19 +516,37 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
 
 export function addonsView(el: HTMLElement) {
   const p = state.current!;
+  const cfg = (a: A.Addon) => a.base.startsWith(CINESENSE) ? (p.cinesenseToken ? `${CINESENSE}/${p.cinesenseToken}/configure?lang=${p.language}` : '') : `${a.base}/configure`;
+  const gear = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  const trash = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
   const draw = () => {
-    el.innerHTML = `<div class="page"><h3 class="sec">${esc(t('addons2'))}</h3><div class="list">
-      ${p.addons.map((a, i) => `<div class="item"><span>${esc(a.name)}<small>${esc((a.provides ?? []).join(', '))}${a.base.startsWith(CINESENSE) ? ' · Cinesense' : ''}</small></span>
-        <span class="acts">${i > 0 ? `<button data-u="${i}" class="v">▲</button>` : ''}${i < p.addons.length - 1 ? `<button data-dn="${i}" class="v">▼</button>` : ''}<button data-t="${i}">${sw(a.disabled !== true)}</button>${a.builtin ? '' : `<button data-r="${i}" class="v">${esc(t('remove'))}</button>`}</span></div>`).join('')}</div>
-      <h3 class="sec">${esc(t('addAddon'))}</h3><div class="list"><div class="item"><input class="field" id="u" placeholder="https://…/manifest.json" style="flex:1"><button class="btn small" id="add">${esc(t('add'))}</button></div></div></div>`;
+    el.innerHTML = `<div class="page"><div class="sgroup addadd"><input class="field" id="u" placeholder="${esc(t('addAddon'))}" autocapitalize="none" autocorrect="off" spellcheck="false"><button class="btn small" id="add">${esc(t('add'))}</button></div><p class="aerr" id="aerr"></p>
+      <div class="sgroup" id="alist">${p.addons.map((a, i) => { const url = cfg(a); return `<div class="arow" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span>${a.logo ? `<img class="alogo" src="${esc(a.logo)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="alogo aph">${esc(a.name.slice(0, 1))}</span>`}
+        <span class="atx"><b>${esc(a.name)}</b><span class="ad">${esc(a.about || (a.provides ?? []).join(', '))}</span>${a.about ? `<span class="ap">${esc((a.provides ?? []).join(' · '))}</span>` : ''}</span>
+        <span class="aact"><button data-t="${i}" aria-label="toggle">${sw(a.disabled !== true)}</button><span class="aic">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener" aria-label="configure">${gear}</a>` : ''}${a.builtin ? '' : `<button data-r="${i}" aria-label="delete" class="adel">${trash}</button>`}</span></span></div>`; }).join('')}</div>
+      <p class="sfoot">${esc(t('addonOrderNote'))}</p></div>`;
     el.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => (b.onclick = () => { edit((x) => { const a = x.addons[+b.dataset.t!]; a.disabled = a.disabled === true ? null : true; }); draw(); }));
-    const move = (i: number, d: number) => { edit((x) => { const [a] = x.addons.splice(i, 1); x.addons.splice(i + d, 0, a); }); draw(); };
-    el.querySelectorAll<HTMLElement>('[data-u]').forEach((b) => (b.onclick = () => move(+b.dataset.u!, -1)));
-    el.querySelectorAll<HTMLElement>('[data-dn]').forEach((b) => (b.onclick = () => move(+b.dataset.dn!, 1)));
     el.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { edit((x) => x.addons.splice(+b.dataset.r!, 1)); draw(); }));
+    // drag to reorder with the ≡ handle (rows move live in the DOM, the new order is saved on release)
+    const list = $('#alist', el)!;
+    el.querySelectorAll<HTMLElement>('.ahandle').forEach((h) => {
+      h.onpointerdown = (e) => {
+        e.preventDefault(); const row = h.closest('.arow') as HTMLElement; h.setPointerCapture(e.pointerId); row.classList.add('drag');
+        const mv = (ev: PointerEvent) => {
+          const rows = [...list.querySelectorAll<HTMLElement>('.arow')];
+          for (const r of rows) { if (r === row) continue; const b = r.getBoundingClientRect(); if (ev.clientY > b.top && ev.clientY < b.bottom) { const after = rows.indexOf(r) > rows.indexOf(row); list.insertBefore(row, after ? r.nextSibling : r); break; } }
+        };
+        const up = () => {
+          h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); row.classList.remove('drag');
+          const order = [...list.querySelectorAll<HTMLElement>('.arow')].map((r) => +r.dataset.i!);
+          if (order.some((v, k) => v !== k)) { edit((x) => { x.addons = order.map((k) => x.addons[k]); }); draw(); }
+        };
+        h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+      };
+    });
     $('#add', el)!.onclick = async () => {
       const u = ($('#u', el) as HTMLInputElement).value; if (!u.trim()) return;
-      try { const a = await A.loadAddon(u); if (p.addons.some((x) => x.id === a.id)) throw new Error('dup'); edit((x) => x.addons.push(a)); toast(t('addonAdded')); draw(); } catch { toast(t('addonFail')); }
+      try { const a = await A.loadAddon(u); edit((x) => { x.addons = x.addons.filter((y) => y.base !== a.base); x.addons.push(a); }); toast(t('addonAdded')); draw(); } catch (e) { $('#aerr', el)!.textContent = t('addonFail'); }
     };
   };
   draw();
