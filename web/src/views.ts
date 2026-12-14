@@ -408,14 +408,14 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     };
     type Row = [string, string, string, string];
     const groups: Row[][] = [
-      [['account', IC.person, t('account'), sb.email() || t('accountSub')], ['profile', IC.card, t('profile'), t('profileSub')], ['switch', IC.two, t('switchProfile'), p.name]],
+      [['account', IC.person, t('account'), sb.email() || t('accountSub')], ['profile', IC.card, t('profile'), t('profileSub')]],
       [['content', IC.safari, t('contentDiscovery'), tr('Addon, nguồn ngoài, danh mục, tìm kiếm, bộ lọc', 'Addons, external sources, catalogs, search, filters')], ['appearance', IC.palette, tr('Giao diện', 'Appearance'), tr('Cỡ poster, kiểu thẻ, điểm đánh giá', 'Poster size, card style, ratings')], ['playback', IC.play, t('playback'), t('playbackSub')]],
       [['tracking', IC.sync, tr('Theo dõi và đồng bộ', 'Tracking and sync'), t('trackingSub')], ['notifications', IC.bell, t('notifications'), t('notificationsSub')]],
       [['advanced', IC.down, tr('Bộ nhớ', 'Storage'), tr('Xoá bộ nhớ đệm, đặt lại trang chủ', 'Clear cache, reset home')], ['about', IC.info, t('about'), '']],
     ];
-    el.innerHTML = `<div class="page"><div class="sethead"><img src="${avatarUrl(p.avatar)}" alt=""><div><b>${esc(p.name)}</b><small>${esc(LANGS.find((l) => l.code === p.language)?.name ?? '')}${p.kid ? ' · ' + esc(t('kidProfile')) : ''}</small></div></div>
+    el.innerHTML = `<div class="page"><div class="sethead"><img src="${avatarUrl(p.avatar)}" alt=""><div><b>${esc(p.name)}</b><a class="swlink" id="swl" href="#/">${esc(t('switchProfile'))}</a>${p.kid ? `<small>${esc(t('kidProfile'))}</small>` : ''}</div></div>
       ${groups.map((g) => `<div class="sgroup">${g.map(([k, i, n, d]) => `<a class="srow" href="#/settings/${k}" data-k="${k}"><span class="sic">${i}</span><span class="stx"><span class="stt">${esc(n)}</span>${d ? `<span class="sst">${esc(d)}</span>` : ''}</span><svg class="chev" viewBox="0 0 8 14" width="8" height="14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`).join('')}</div>`).join('')}</div>`;
-    el.querySelector<HTMLElement>('[data-k="switch"]')!.onclick = (e) => { e.preventDefault(); sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
+    $('#swl', el)!.onclick = (e) => { e.preventDefault(); sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
     return;
   }
   const draw = () => {
