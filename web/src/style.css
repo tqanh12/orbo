@@ -641,3 +641,10 @@ html.desk .page:has(.searchbox) .recitem { padding-top:10px; padding-bottom:10px
 .gisbox { display:flex; justify-content:center; min-height:44px; margin-top:2px; color-scheme:light; }
 /* desktop header glass = the exact iPhone/iPad web glass (.barglass: rgba(40,40,44,.55), blur 24px, saturate 1.8) */
 html.desk .bar.glassOn { background:rgba(40,40,44,calc(.55 * var(--bo,0))); -webkit-backdrop-filter:blur(calc(24px * var(--bo,0))) saturate(calc(1 + .8 * var(--bo,0))); backdrop-filter:blur(calc(24px * var(--bo,0))) saturate(calc(1 + .8 * var(--bo,0))); box-shadow:none; }
+/* desktop row arrows (see rowArrows in main.ts) */
+.rarrow { display:none; }
+html.desk section:has(> .strip) { position:relative; }
+html.desk .rarrow { display:flex; align-items:center; justify-content:center; position:absolute; top:calc(48px + var(--poster) * .75 - 38px); z-index:5; width:40px; height:76px; padding:0; border:0; border-radius:999px; background:rgba(20,20,24,.55); color:#fff; cursor:pointer; visibility:hidden; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+html.desk .rarrow svg { width:16px; height:32px; }
+html.desk section:hover .rarrow:not(.off) { visibility:visible; } html.desk .rarrow:hover { background:rgba(40,40,48,.8); }
+html.desk .rarrow.l { left:14px; } html.desk .rarrow.r { right:14px; }
