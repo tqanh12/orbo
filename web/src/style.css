@@ -446,7 +446,11 @@ select, select option { background:#1c1c1e; }
 .brandfix { position:fixed; z-index:31; pointer-events:none; color:#fff; font-weight:300; font-size:22px; letter-spacing:4px; line-height:normal; transition:transform .28s; }
 @media (min-width:900px) { .brandfix { font-size:32px; letter-spacing:6px; } }
 /* iOS home-screen mode softens everything drawn in roughly the top 85pt (status-bar blur zone): confirmed on device, fixed and absolute text alike, sharp from ~100pt down. Push the header content below it. */
-@media (display-mode: standalone) { .bar { padding-top:calc(var(--safe-t) + 32px); } }
+@media (display-mode: standalone) { .bar { padding-top:calc(var(--safe-t) + 20px); } }
 /* strip below the intro / profile picker in home-screen mode: only html's background paints there, so match each screen's bottom colour */
 html:has(#intro) { background:#050820; }
 html:has(.picker) { background:#0e0b24; }
+
+/* the dark strip under the intro / profile picker appears at random (the fixed layer stops short of the screen bottom): paint past the bottom edge in each screen's own bottom colour */
+#intro { box-shadow:0 300px 0 #05071a; }
+.picker::after { content:''; position:fixed; left:0; right:0; bottom:-300px; height:360px; background:#0e0b24; z-index:-1; pointer-events:none; }
