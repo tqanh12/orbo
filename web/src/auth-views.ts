@@ -1,7 +1,7 @@
 import * as sb from './supabase';
 import { esc, $, getJSON, cached } from './util';
 import { t } from './i18n';
-import { CINEMETA, TMDB_KEY } from './config';
+import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID } from './config';
 import { avatarUrl, askPin, sheet } from './ui';
 import { state, createProfile, select, MAX_PROFILES } from './store';
 import { warmHome, warmProfile } from './views';
@@ -78,6 +78,20 @@ const errText = (e: unknown): string => {
   return t('errGeneric');
 };
 
+let gsi: Promise<void> | null = null;
+const loadGsi = () => (gsi ??= new Promise<void>((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = () => res(); s.onerror = () => rej(new Error('gsi')); document.head.appendChild(s); }));
+/** Replaces our fallback Google button with Google's own (GIS) button: sign-in happens in a popup on Google's domain and the consent screen shows this site, not the Supabase address. */
+async function mountGoogle(fallback: HTMLElement, fail: (e?: unknown) => void, ok: () => void) {
+  try {
+    await loadGsi();
+    const g = (window as any).google?.accounts?.id; if (!g) return;
+    const raw = crypto.getRandomValues(new Uint8Array(16)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
+    const hashed = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    g.initialize({ client_id: GOOGLE_WEB_CLIENT_ID, nonce: hashed, ux_mode: 'popup', callback: async (r: { credential?: string }) => { try { fail(); await sb.googleIdSignIn(r.credential ?? '', raw); ok(); } catch (e) { fail(e); } } });
+    const box = document.createElement('div'); box.className = 'gisbox'; fallback.replaceWith(box);
+    g.renderButton(box, { type: 'standard', theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'left', width: Math.min(400, Math.max(200, Math.round(box.parentElement?.clientWidth || 300))) });
+  } catch { /* script blocked/offline: the redirect button stays */ }
+}
 export function loginView(root: HTMLElement, done: () => void) {
   let mode: 'in' | 'up' = 'in';
   root.innerHTML = '';
@@ -95,7 +109,8 @@ export function loginView(root: HTMLElement, done: () => void) {
       <button type="button" class="link" id="sw">${esc(mode === 'in' ? t('noAccount') : t('haveAccount'))}</button>
     </form>`;
     const f = $('form', wrap) as HTMLFormElement, err = $('#err', wrap)!;
-    $('#g', wrap)!.onclick = () => sb.googleSignIn();
+    $('#g', wrap)!.onclick = () => sb.googleSignIn(); // fallback: redirect through Supabase (shows its address on Google's screen)
+    if (GOOGLE_WEB_CLIENT_ID) void mountGoogle($('#g', wrap)!, (e) => { err.textContent = e ? errText(e) : ''; }, () => { bg.stop(); done(); });
     $('#eye', wrap)!.onclick = () => { const i = f.elements.namedItem('password') as HTMLInputElement; i.type = i.type === 'password' ? 'text' : 'password'; };
     $('#sw', wrap)!.onclick = () => { mode = mode === 'in' ? 'up' : 'in'; draw(); };
     const fp = $('#fp', wrap); if (fp) fp.onclick = async () => { const em = (f.elements.namedItem('email') as HTMLInputElement).value; if (!em) return; try { await sb.resetPassword(em); err.textContent = t('resetSent'); } catch (e) { err.textContent = errText(e); } };

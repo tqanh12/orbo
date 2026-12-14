@@ -638,3 +638,4 @@ html.desk .page:has(.searchbox) .strip, html.desk .page:has(.searchbox) .rowtitl
 html.desk .page:has(.searchbox) .rowhead { padding-right:64px; } html.desk .page:has(.searchbox) .rowhead .rowtitle { padding-right:0; }
 html.desk .page:has(.searchbox) #res > .sec, html.desk .page:has(.searchbox) #res > .rec, html.desk .page:has(.searchbox) #res > .recl, html.desk .page:has(.searchbox) .recitem, html.desk .page:has(.searchbox) .rec { padding-left:64px; padding-right:64px; }
 html.desk .page:has(.searchbox) .recitem { padding-top:10px; padding-bottom:10px; } html.desk .page:has(.searchbox) .recl { display:flex; flex-direction:column; gap:6px; }
+.gisbox { display:flex; justify-content:center; min-height:44px; margin-top:2px; color-scheme:light; }
