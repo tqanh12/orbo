@@ -518,3 +518,6 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 .item select.field { background:none; border:0; color:var(--light); text-align:right; text-align-last:right; padding:4px 0; width:auto; }
 .trk .btn { padding:11px 16px; }
 .sethead .swlink { color:#8f9cff; text-decoration:underline; text-underline-offset:3px; font-size:16px; display:block; margin-top:4px; }
+/* tab bar: own compositing layer, never re-laid out while a page re-renders (iOS home-screen mode sometimes lifted it after a tap in Settings) */
+.tabs { will-change:transform; -webkit-transform-style:flat; }
+html, body { overscroll-behavior-y:none; }
