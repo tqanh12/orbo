@@ -731,23 +731,36 @@ export function posterMenu(card: HTMLElement, refresh: () => void) {
   }));
 }
 
-/** Continue-watching "…" menu, same rows as the app (no Download on web). */
+/** Continue-watching options (the "…" button and long-press share it): Details, My List, Mark as watched, Rate (3 choices), Remove from row. */
 export function contMenu(cw: HTMLElement, refresh: () => void) {
-  const a = cw.querySelector<HTMLElement>('.card-p[data-id]'); if (!a) return;
+  const a = cw.matches?.('.card-p[data-id]') ? cw : cw.querySelector<HTMLElement>('.card-p[data-id]'); if (!a) return;
   const m = { id: a.dataset.id!, type: a.dataset.type!, name: a.dataset.name ?? '', poster: a.dataset.poster || undefined };
   const h = (state.current?.history ?? []).find((x) => x.imdb === m.id && !x.completed);
   const se = h && h.videoID.includes(':') ? h.videoID.split(':').slice(1) : [];
   const title = se.length >= 2 ? `${m.name} S${se[0]}E${se[1]}` : m.name;
-  const info = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg>';
-  const xc = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6" stroke-linecap="round"/></svg>';
-  const rows: [string, string, string][] = [['d', info, t('details')], ['1', I.thumbDown, t('dislike')], ['2', I.thumbUp, t('like')], ['3', I.heart, t('love')], ['x', xc, t('removeRow')]];
-  const s = sheet(`<div class="cmhead"><h3>${esc(title)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, ic, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${ic}</span><span>${esc(l)}</span></button>`).join('')}`);
+  const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const inL = inList(state.current?.watchlist, m.id);
+  const main: [string, string, string][] = [
+    ['d', ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2"/>'), t('details')],
+    ['l', ic(inL ? '<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8"/>' : '<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8M12 8v8"/>'), inL ? t('removeFromList') : t('addToList')],
+    ['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), t('markWatched')],
+    ['r', I.star, t('rate')],
+    ['x', ic('<circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/>'), t('removeRow')],
+  ];
+  const rates: [string, string, string][] = [['1', I.thumbDown, t('dislike')], ['2', I.thumbUp, t('like')], ['3', I.heart, t('love')]];
+  const body = (rows: [string, string, string][]) => rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('');
+  const s = sheet(`<div class="cmhead"><h3 id="cmt">${esc(title)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cmb">${body(main)}</div>`);
   s.classList.add('cmscrim');
   s.querySelector<HTMLElement>('.cmx')!.onclick = () => (s as any).close();
-  s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
-    const k = b.dataset.a!; (s as any).close(); haptic();
+  const wire = () => s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.a!;
+    if (k === 'r') { s.querySelector('#cmt')!.textContent = t('rate'); s.querySelector('#cmb')!.innerHTML = body(rates); wire(); return; }
+    (s as any).close(); haptic();
     if (k === 'd') location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
+    else if (k === 'l') { toggleList('watchlist', m as any); refresh(); }
+    else if (k === 'w') { recordWatch(m as any, h?.videoID ?? m.id, true); edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
     else if (k === 'x') { edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
     else { rate(m as any, Number(k)); refresh(); }
   }));
+  wire();
 }
