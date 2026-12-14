@@ -27,7 +27,7 @@
 
 ### 1.1 Cấu hình build (`Config.swift`)
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `TMDB_KEY` được CI thay vào lúc build (GitHub secrets). Supabase URL rỗng = chế độ local hoàn toàn (tài khoản + profile chỉ lưu trên máy).
-- Google iOS client ID: `139353072678-lkg3e6m82rkbtsjhku9lhhikf7rrltms.apps.googleusercontent.com` (Android cần Web client ID riêng + SHA-1 của keystore).
+- Google iOS client ID: `139353072678-lkg3e6m82rkbtsjhku9lhhikf7rrltms.apps.googleusercontent.com` (Android cần Web client ID riêng + SHA-1 của keystore). Google **Web** client ID (công khai, dùng cho web qua Google Identity Services + Supabase `signInWithIdToken`; Android cũng dùng ID này làm `serverClientId`): `139353072678-go1nm5i7ipcbjem5kbat5n9jrm46v6hv.apps.googleusercontent.com`.
 - Bundle ID iOS: `app.orbo.Orbo`. URL scheme đăng nhập: `orbo://auth`.
 - Cinesense base: `https://cinesense-eta.vercel.app`.
 
