@@ -22,6 +22,9 @@ struct RootTabView: View {
             SearchView().opacity(tab == 2 ? 1 : 0).allowsHitTesting(tab == 2)
             profilePage.opacity(tab == 3 ? 1 : 0).allowsHitTesting(tab == 3)
         }
+        .blur(radius: app.padDetail != nil ? 14 : 0)
+        .animation(.easeInOut(duration: 0.25), value: app.padDetail != nil)
+        .sheet(item: $app.padDetail) { PadDetailSheet(meta: $0) }
         .overlay(alignment: .bottom) {
             HStack(spacing: 0) {
                 padItem(0, "house.fill", app.t("home")); padItem(1, "books.vertical.fill", app.t("library"))
@@ -64,12 +67,58 @@ struct RootTabView: View {
     }
 }
 
+private struct InDetailSheetKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var inDetailSheet: Bool { get { self[InDetailSheetKey.self] } set { self[InDetailSheetKey.self] = newValue } } }
+
+/// Opens a title's detail: a push on iPhone, the centred sheet on iPad (inside the sheet itself it pushes).
+struct MetaLink<Label: View>: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.inDetailSheet) private var inSheet
+    let meta: Meta
+    @ViewBuilder let label: () -> Label
+    init(_ meta: Meta, @ViewBuilder label: @escaping () -> Label) { self.meta = meta; self.label = label }
+    var body: some View {
+        if AppState.isPad && !inSheet {
+            Button { Haptic.select(); app.padDetail = meta } label: { label() }.buttonStyle(.plain)
+        } else {
+            NavigationLink(value: meta) { label() }
+        }
+    }
+}
+
+private struct DetailSheetModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) { content.presentationSizing(.form) } else { content }
+    }
+}
+
+struct PadDetailSheet: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    let meta: Meta
+    var body: some View {
+        NavigationStack {
+            DetailView(meta: meta)
+                .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
+        }
+        .overlay(alignment: .topTrailing) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                    .frame(width: 34, height: 34).background(.black.opacity(0.55), in: Circle())
+            }.padding(14)
+        }
+        .environment(\.inDetailSheet, true)
+        .presentationBackground(Theme.bg)
+        .modifier(DetailSheetModifier())
+    }
+}
+
 extension View {
     /// The iPad's floating tab bar uses the same system glass as the iPhone's native tab bar (iOS 26+), a frosted capsule before that.
     @ViewBuilder func padBarGlass() -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: Capsule())
+            self.background { Capsule().fill(.clear).glassEffect(.regular, in: Capsule()).allowsHitTesting(false) }
         } else {
             self.background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.12)))
         }
@@ -100,7 +149,7 @@ struct PosterCard: View {
     var width: CGFloat? = nil
     var hideTitle = false
     var body: some View {
-        let w = width ?? 100 * (app.current?.posterScale ?? 1.2)
+        let w = width ?? 100 * app.posterScale
         VStack(alignment: .leading, spacing: 5) {
             CachedImage(url: meta.poster, maxPixel: w * 3) {
                 ZStack { Theme.surface; Text(meta.name).font(.caption2).foregroundColor(Theme.text).padding(4) }

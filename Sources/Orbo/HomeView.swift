@@ -406,7 +406,7 @@ struct HeroView: View {
             LinearGradient(colors: [.clear, Theme.bg.opacity(0.65), Theme.bg], startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom)
             LinearGradient(stops: [.init(color: Theme.bg, location: 0), .init(color: Theme.bg.opacity(0.6), location: 0.1), .init(color: .clear, location: 0.32)], startPoint: .top, endPoint: .bottom)
             if let m = meta {
-                NavigationLink(value: m) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain)
+                MetaLink(m) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 10) {
                     LogoView(meta: m)
                     HStack(spacing: 10) {
@@ -419,7 +419,7 @@ struct HeroView: View {
                         Text(d).font(.footnote).foregroundColor(.white.opacity(0.8)).lineLimit(3).frame(maxWidth: 520, alignment: .leading)
                     }
                     HStack(spacing: 10) {
-                        NavigationLink(value: m) {
+                        MetaLink(m) {
                             Label(app.t("play"), systemImage: "play.fill").capsuleStyle(filled: true)
                         }
                         Button { app.toggleWatchlist(m) } label: {
@@ -479,7 +479,7 @@ struct ContinueCard: View {
     var body: some View {
         let m = Meta(id: h.imdb, type: h.type, name: h.name, poster: h.poster)
         let portrait = app.current?.continuePortrait ?? true
-        let w: CGFloat = portrait ? 100 * (app.current?.posterScale ?? 1.2) : 200
+        let w: CGFloat = portrait ? 100 * app.posterScale : 200
         VStack(spacing: 0) {
             Button { launch(m) } label: {
                 ZStack(alignment: .bottom) {
@@ -502,7 +502,7 @@ struct ContinueCard: View {
             }.buttonStyle(.plain)
             bar.frame(width: w)
             HStack(spacing: 0) {
-                NavigationLink(value: m) { Image(systemName: "info.circle").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
+                MetaLink(m) { Image(systemName: "info.circle").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
                 Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 20)
                 Button { sheet = true } label: { Image(systemName: "ellipsis").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
             }.foregroundColor(.white.opacity(0.9)).frame(width: w)
@@ -536,7 +536,7 @@ struct ContinueCard: View {
             let ranked = StreamPicker.order(all, prefs)
             if let first = ranked.first, let u = first.url {
                 play = PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs, chosen: first)
-            } else { goDetail = true }
+            } else if AppState.isPad { app.padDetail = m } else { goDetail = true }
         }
     }
 
@@ -547,8 +547,8 @@ struct ContinueCard: View {
                 Spacer()
                 Button { sheet = false } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white).padding(8).background(Circle().fill(Color.white.opacity(0.15))) }
             }.padding(.horizontal, 20).padding(.vertical, 16)
-            row("info.circle", app.t("details")) { sheet = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { goDetail = true } }
-            row("arrow.down.to.line", app.t("download")) { app.pendingDownload = m.id; sheet = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { goDetail = true } }
+            row("info.circle", app.t("details")) { sheet = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if AppState.isPad { app.padDetail = m } else { goDetail = true } } }
+            row("arrow.down.to.line", app.t("download")) { app.pendingDownload = m.id; sheet = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if AppState.isPad { app.padDetail = m } else { goDetail = true } } }
             row("hand.thumbsdown", app.t("dislike")) { app.rate(m, 1); sheet = false }
             row("hand.thumbsup", app.t("like")) { app.rate(m, 2); sheet = false }
             row("heart", app.t("love")) { app.rate(m, 3); sheet = false }
@@ -604,13 +604,13 @@ private struct CatalogRow: View {
                 Text(app.catalogLabel(addon, cat, suffix: app.current?.showTypeSuffix ?? false)).font(.headline).foregroundColor(Theme.text).padding(.horizontal)
                 if items.isEmpty {
                     HStack(spacing: 10) {
-                        ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)).frame(width: 100 * (app.current?.posterScale ?? 1.2), height: 150 * (app.current?.posterScale ?? 1.2)) }
+                        ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)).frame(width: 100 * app.posterScale, height: 150 * app.posterScale) }
                     }.padding(.horizontal).pulse()
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 10) {
                         ForEach(items) { m in
-                            NavigationLink(value: m) { PosterCard(meta: m) }
+                            MetaLink(m) { PosterCard(meta: m) }
                                 .onAppear { if m.id == items.last?.id { Task { await loadMore() } } }
                         }
                     }.padding(.horizontal)

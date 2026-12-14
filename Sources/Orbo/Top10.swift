@@ -90,7 +90,7 @@ struct Top10Row: View {
     var body: some View {
         // Netflix proportions: numeral height ~66% of the poster, tucked ~12% of the poster width under it,
         // and a clear gap (~18% of the poster width) before the next numeral.
-        let w = 100 * (app.current?.posterScale ?? 1.2)
+        let w = 100 * app.posterScale
         let size = w * 1.45
         VStack(alignment: .leading, spacing: 8) {
             if !items.isEmpty || !loaded {
@@ -99,7 +99,7 @@ struct Top10Row: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .bottom, spacing: w * 0.1) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
-                            NavigationLink(value: m) {
+                            MetaLink(m) {
                                 HStack(alignment: .bottom, spacing: -w * (i >= 9 ? 0.52 : 0.27)) {
                                     OutlinedNumber(n: i + 1, size: size).frame(height: w * 1.5, alignment: .bottom).offset(y: showTitles ? 0 : size * 0.17)
                                     PosterCard(meta: m, width: w)
