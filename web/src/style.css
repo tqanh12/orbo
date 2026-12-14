@@ -443,3 +443,5 @@ html.introOn { background:#050820; }
 .addadd .field { border-radius:18px; }
 /* no backdrop-filter at all while the page is at the top: even blur(0px) keeps the bar in a filter layer and the ORBO text looked soft on iOS */
 .bar:not(.glassOn) { -webkit-backdrop-filter:none; backdrop-filter:none; background:none; }
+.brandfix { position:fixed; z-index:31; pointer-events:none; color:#fff; font-weight:300; font-size:22px; letter-spacing:4px; line-height:normal; transition:transform .28s; }
+@media (min-width:900px) { .brandfix { font-size:32px; letter-spacing:6px; } }
