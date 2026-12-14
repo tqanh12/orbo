@@ -2,7 +2,7 @@ import * as sb from './supabase';
 import { esc, $, getJSON, cached } from './util';
 import { t } from './i18n';
 import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID } from './config';
-import { avatarUrl, askPin, sheet } from './ui';
+import { avatarUrl, askPin, sheet, sw, isAdmin, ADMIN_AVATAR } from './ui';
 import { state, createProfile, select, MAX_PROFILES } from './store';
 import { warmHome, warmProfile } from './views';
 import { LANGS, deviceLang, setLang, lang } from './i18n';
@@ -161,18 +161,64 @@ export async function pickerView(root: HTMLElement, done: () => void) {
   if (!state.profiles.length) newProfile(draw);
 }
 
-function newProfile(redraw: () => void) {
-  const dl = deviceLang();
-  const s = sheet(`<h3>${esc(t('addProfile'))}</h3>
-    <input class="field" id="nm" placeholder="${esc(t('name'))}" maxlength="24" style="margin-bottom:10px">
-    <select class="field" id="lg" style="width:100%;margin-bottom:10px">${LANGS.map((l) => `<option value="${l.code}" ${l.code === dl ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
-    <label class="item" style="border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:12px"><span>${esc(t('kidProfile'))}</span><input type="checkbox" id="kid"></label>
-    <button class="btn" id="ok">${esc(t('create'))}</button>`);
-  const nm = s.querySelector('#nm') as HTMLInputElement; nm.focus();
-  (s.querySelector('#ok') as HTMLButtonElement).onclick = async (e) => {
-    const name = nm.value.trim(); if (!name) return;
-    (e.target as HTMLButtonElement).disabled = true;
-    await createProfile(name, (s.querySelector('#lg') as HTMLSelectElement).value, { kid: (s.querySelector('#kid') as HTMLInputElement).checked });
-    s.remove(); redraw();
+/** 4-digit PIN flow: (old PIN when changing) -> new PIN -> repeat. */
+function pinFlow(existing: string | null): Promise<string | null> {
+  return new Promise(async (res) => {
+    if (existing && !(await askPin(existing))) { res(null); return; }
+    let first = '';
+    const s = sheet(`<h3 id="pt">${esc(t('enterNewPin'))}</h3><input class="field" inputmode="numeric" maxlength="4" type="password" id="pin" style="text-align:center;letter-spacing:.6em;font-size:22px"><div class="err" id="pe"></div>`, () => res(null));
+    const inp = s.querySelector('#pin') as HTMLInputElement; inp.focus();
+    inp.addEventListener('input', () => {
+      inp.value = inp.value.replace(/\D/g, '').slice(0, 4);
+      if (inp.value.length !== 4) return;
+      if (!first) { first = inp.value; inp.value = ''; (s.querySelector('#pt') as HTMLElement).textContent = t('confirmPin'); }
+      else if (inp.value === first) { s.remove(); res(first); }
+      else { first = ''; inp.value = ''; (s.querySelector('#pt') as HTMLElement).textContent = t('enterNewPin'); (s.querySelector('#pe') as HTMLElement).textContent = t('wrongPin'); }
+    });
+  });
+}
+
+/** Add profile page, same order as the app's NewProfileSheet: avatar, name, language, subtitle languages, kid, PIN, Create. */
+async function newProfile(redraw: () => void) {
+  const admin = await isAdmin(sb.email());
+  const ids = Array.from({ length: 16 }, (_, k) => 12 + k); if (admin) ids.push(ADMIN_AVATAR);
+  const st = { avatar: ids[Math.floor(Math.random() * 16)], lang: deviceLang(), subs: [] as string[], kid: false, age: 12, pin: '', busy: false };
+  const root = document.createElement('div'); root.className = 'np'; document.body.appendChild(root);
+  const close = () => { root.remove(); };
+  const langName = (c: string) => LANGS.find((l) => l.code === c)?.name ?? c;
+  let name = '';
+  const draw = () => {
+    root.innerHTML = `<div class="nphead"><button id="npc">${esc(t('cancel'))}</button><b>${esc(t('addProfile'))}</b><span></span></div>
+    <div class="npbody">
+      <button class="npav" id="npa" aria-label="${esc(t('chooseAvatar'))}"><img src="${avatarUrl(st.avatar)}" alt=""><i>✎</i></button>
+      <input class="npname" id="npn" placeholder="${esc(t('name'))}" maxlength="24" value="${esc(name)}">
+      <div class="npcard"><h4>${esc(t('language'))}</h4><label class="nplang"><span>${esc(langName(st.lang))}</span><svg viewBox="0 0 10 16" width="9" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l3-3 3 3M2 10l3 3 3-3"/></svg><select id="npl">${LANGS.map((l) => `<option value="${l.code}" ${l.code === st.lang ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label></div>
+      <div class="npcard"><h4>${esc(t('subLanguage'))}</h4><p>${esc(t('subOrderDesc'))}</p>
+        ${st.subs.map((c, i) => `<div class="npsub"><b>${i + 1}</b><span>${esc(langName(c))}</span><button data-rm="${i}" aria-label="remove">✕</button></div>`).join('')}
+        ${st.subs.length < LANGS.length ? `<label class="npplus"><span>+</span><select id="nps"><option value=""></option>${LANGS.filter((l) => !st.subs.includes(l.code)).map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('')}</select></label>` : ''}</div>
+      <div class="npcard"><h4>${esc(t('kidProfile'))}</h4><button class="nprow" id="npk"><span>${esc(t('kidProfile'))}</span>${sw(st.kid)}</button>
+        ${st.kid ? `<div class="npseg">${[[7, 'age7'], [12, 'age12'], [16, 'age16']].map(([n, k]) => `<button data-age="${n}" class="${st.age === n ? 'on' : ''}">${esc(t(k as string))}</button>`).join('')}</div>` : ''}</div>
+      <div class="npcard"><h4>${esc(t('setPin'))}</h4>${st.pin.length === 4 ? `<div class="nprow"><span>🔒 ${esc(t('pinSet'))}</span><button class="npchg" id="npp">${esc(t('change'))}</button></div>` : `<button class="npwide" id="npp">🔒 ${esc(t('setPin'))}</button>`}</div>
+      <button class="npcreate" id="npok" ${name.trim() && !st.busy ? '' : 'disabled'}>${esc(t('create'))}</button>
+    </div>`;
+    $('#npc', root)!.onclick = close;
+    $('#npa', root)!.onclick = () => {
+      const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${ids.map((id) => `<button data-a="${id}"><img src="${avatarUrl(id)}" alt="" style="width:100%;border-radius:50%;border:3px solid ${st.avatar === id ? '#fff' : 'transparent'}"></button>`).join('')}</div>`);
+      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { st.avatar = +b.dataset.a!; (sh as any).close(); draw(); }));
+    };
+    const nm = $('#npn', root) as HTMLInputElement;
+    nm.oninput = () => { name = nm.value; ($('#npok', root) as HTMLButtonElement).disabled = !name.trim() || st.busy; };
+    ($('#npl', root) as HTMLSelectElement).onchange = (e) => { st.lang = (e.target as HTMLSelectElement).value; draw(); };
+    const ns = $('#nps', root) as HTMLSelectElement | null; if (ns) ns.onchange = () => { if (ns.value) { st.subs.push(ns.value); draw(); } };
+    root.querySelectorAll<HTMLElement>('[data-rm]').forEach((b) => (b.onclick = () => { st.subs.splice(+b.dataset.rm!, 1); draw(); }));
+    $('#npk', root)!.onclick = () => { st.kid = !st.kid; draw(); };
+    root.querySelectorAll<HTMLElement>('[data-age]').forEach((b) => (b.onclick = () => { st.age = +b.dataset.age!; draw(); }));
+    $('#npp', root)!.onclick = async () => { const p = await pinFlow(st.pin.length === 4 ? st.pin : null); if (p) st.pin = p; draw(); };
+    $('#npok', root)!.onclick = async () => {
+      if (!name.trim() || st.busy) return; st.busy = true; draw();
+      await createProfile(name.trim(), st.lang, { avatar: st.avatar, kid: st.kid, kidMaxAge: st.age, pin: st.pin.length === 4 ? st.pin : undefined, subs: st.subs.length ? st.subs : [st.lang] });
+      close(); redraw();
+    };
   };
+  draw();
 }
