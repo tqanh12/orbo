@@ -66,12 +66,17 @@ function arrangedKeys(p: any, keys: string[]): string[] {
   return keys;
 }
 /** AppState.searchCats: searchable catalogs of the enabled addons in the profile's order (searchRows); new ones are appended, on. */
-export function searchCats(p: any): { key: string; a: A.Addon; c: A.CatalogDef; on: boolean }[] {
+/** Search routing (Cane 14/12, all platforms): plain ASCII query -> Cinemeta only (fast, costs Cinesense nothing); a query with diacritics or non-Latin script -> Cinesense only (it searches TMDB, so it understands other languages). */
+export const needsCine = (term: string) => /[^\u0000-\u007F]/.test(term);
+/** Vietnamese-specific letters/tone marks: Cinesense is asked in Vietnamese whatever the profile language is. */
+export const searchLang = (term: string) => (/[ăâêôơưđảãạẻẽẹỉĩịỏõọủũụỷỹỵầấẩẫậằắẳẵặềếểễệồốổỗộờớởỡợừứửữựỳ]/i.test(term) ? 'vi' : undefined); // letters/marks that only Vietnamese uses (plain é, ü, ç… must not count)
+export function searchCats(p: any, term?: string): { key: string; a: A.Addon; c: A.CatalogDef; on: boolean }[] {
   const all: { key: string; a: A.Addon; c: A.CatalogDef }[] = [];
-  // Search = Cinemeta (fast, free) + any other search addon the user added. Cinesense is NEVER asked to search (saves its requests); it only supplies the detail page after a tap.
   const list = state.addons.some((a) => a.id === A.CINEMETA_ADDON.id) ? state.addons : [A.CINEMETA_ADDON, ...state.addons];
+  const hasCine = list.some((a) => a.base.startsWith(CINESENSE));
+  const cineQ = term !== undefined && needsCine(term) && hasCine; // no Cinesense installed: Cinemeta answers anyway
   for (const a of list) {
-    if (a.base.startsWith(CINESENSE)) continue;
+    if (term !== undefined && a.base.startsWith(CINESENSE) !== cineQ && (a.base.startsWith(CINESENSE) || a.id === A.CINEMETA_ADDON.id)) continue; // exactly one main source per query
     const seen = new Set<string>();
     for (const c of a.catalogs) if (c.searchable && seen.add(`${c.type}|${c.name ?? c.id}`)) all.push({ key: catKey(a, c), a, c });
   }
@@ -327,13 +332,13 @@ export async function searchView(el: HTMLElement) {
     if (!live) saveRecent(term);
     if (wide()) res.innerHTML = [tr('Kết quả hàng đầu', 'Top results'), t('films'), t('series')].map((x) => skeletonRow(x).replace('class="lazy"', '')).join('');
     else if (!live) res.innerHTML = '<div class="spin"></div>';
-    const targets = searchCats(state.current).filter((x) => x.on).map(({ a, c }) => ({ a, c }));
+    const targets = searchCats(state.current, term).filter((x) => x.on).map(({ a, c }) => ({ a, c }));
     let ftype = 'all', showHidden = false, full = '', pending = targets.length;
     const out: { a: any; c: any; m: A.Meta[] }[] = [];
     // addons answer at different speeds (Cinemeta is fast, Cinesense slower): draw each result set the moment it arrives instead of waiting for all of them
     const build = () => {
     const hid = hiddenIds();
-    const isMain = (a: any) => a.id === A.CINEMETA_ADDON.id;
+    const isMain = (a: any) => a.id === A.CINEMETA_ADDON.id || a.base?.startsWith(CINESENSE);
     const main = out.filter(({ a }) => isMain(a));
     const other = out.filter(({ a }) => !isMain(a));
     const seen = new Set<string>();
@@ -375,7 +380,7 @@ export async function searchView(el: HTMLElement) {
 
     draw();
     };
-    await Promise.all(targets.map(({ a, c }) => A.catalog(a, c, { search: term }).catch(() => [] as A.Meta[]).then((m) => {
+    await Promise.all(targets.map(({ a, c }) => A.catalog(a, c, { search: term, lang: searchLang(term) }).catch(() => [] as A.Meta[]).then((m) => {
       pending--; if (my !== seq) return;
       out.push({ a, c, m });
       if (!wide() && pending && !out.some((x) => x.m.length)) return; // phones keep the spinner until something arrives
@@ -386,8 +391,9 @@ export async function searchView(el: HTMLElement) {
   const suggest = async () => {
     const term = q.value.trim(); const my = ++seq;
     if (term.length < 2) { void showHome(); return; }
-    const cats = A.CINEMETA_ADDON.catalogs.filter((c) => c.searchable);
-    const out = (await Promise.all(cats.map((c) => A.catalog(A.CINEMETA_ADDON, c, { search: term })))).flatMap((x) => x.slice(0, 4));
+    const cine = needsCine(term) ? state.addons.find((a) => a.base.startsWith(CINESENSE)) : undefined;
+    const src = cine ?? A.CINEMETA_ADDON, cats = src.catalogs.filter((c) => c.searchable);
+    const out = (await Promise.all(cats.map((c) => A.catalog(src, c, { search: term, lang: searchLang(term) }).catch(() => [] as A.Meta[])))).flatMap((x) => x.slice(0, 4));
     if (my !== seq) return;
     const hid = hiddenIds(); const seen = new Set<string>();
     const list = out.filter((m) => !hid.has(m.id) && !seen.has(m.id) && seen.add(m.id));
