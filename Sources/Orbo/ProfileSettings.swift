@@ -70,7 +70,7 @@ struct ProfileSettingsView: View {
                     hub(prof)
                 }
             }
-            .navigationTitle(standalone ? prof.name : app.t("settings"))
+            .navigationTitle(standalone ? prof.name : app.t("profile"))
             .sheet(item: $pinMode) { m in PinSetSheet(profileID: profileID, mode: m == .set ? .set : .remove) }
             .onChange(of: prof.kid) { _ in syncKid(prof) }
             .onChange(of: prof.kidMaxAge) { _ in syncKid(prof) }
@@ -84,14 +84,26 @@ struct ProfileSettingsView: View {
 
     private func hub(_ prof: Profile) -> some View {
         List {
+            // Same header as the web Profile page: avatar, name and the switch-profile link.
+            Section {
+                HStack(spacing: 14) {
+                    MascotView(index: prof.avatar, size: 64)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(prof.name).font(.title2.bold())
+                        Button { app.currentID = nil } label: {
+                            Text(app.tr("Chuyển đổi hồ sơ", "Switch profile")).font(.subheadline.weight(.semibold)).underline().foregroundColor(Theme.light)
+                        }.buttonStyle(.plain)
+                    }
+                    Spacer(minLength: 0)
+                }.listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4))
+            }
             Section {
                 NavigationLink { Form { accountSection }.navigationTitle(app.t("account")) } label: {
                     SettingsRow(icon: "person.fill", title: app.t("account"), subtitle: app.email ?? app.t("accountSub"))
                 }
-                NavigationLink { Form { profilePage(prof); dangerSection }.navigationTitle(app.t("profile")) } label: {
+                NavigationLink { Form { profilePage(prof); Section { Button { app.currentID = nil } label: { Label(app.t("switchProfile"), systemImage: "person.2.fill") } }; dangerSection }.navigationTitle(app.t("profile")) } label: {
                     SettingsRow(icon: "person.crop.square", title: app.t("profile"), subtitle: app.t("profileSub"))
                 }
-                Button { app.currentID = nil } label: { SettingsRow(icon: "person.2.fill", title: app.t("switchProfile"), subtitle: prof.name) }
             }
             Section {
                 NavigationLink { contentPage } label: {
@@ -168,6 +180,9 @@ struct ProfileSettingsView: View {
         Section {
             NavigationLink { HiddenTitlesView(profileID: profileID) } label: {
                 HStack { Text(app.t("hiddenTitles")); Spacer(); Text("\(p?.hidden.count ?? 0)").foregroundColor(.secondary) }
+            }
+            NavigationLink { WatchHistoryView(profileID: profileID) } label: {
+                HStack { Text(app.tr("Lịch sử xem", "Watch history")); Spacer(); Text("\(p?.history.count ?? 0)").foregroundColor(.secondary) }
             }
         }
     }
@@ -991,6 +1006,44 @@ struct AddonLogo: View {
     }
 }
 
+
+/// Everything played on this profile (newest first). Swipe a row to take it off the list (and out of Continue Watching).
+struct WatchHistoryView: View {
+    @EnvironmentObject var app: AppState
+    let profileID: UUID
+    private var items: [HistItem] { app.profiles.first { $0.id == profileID }?.history ?? [] }
+
+    private func subtitle(_ h: HistItem) -> String {
+        var parts: [String] = []
+        if h.type == "series" {
+            let p = h.videoID.split(separator: ":")
+            if p.count >= 3 { parts.append("S\(p[p.count - 2]) E\(p[p.count - 1])") }
+        }
+        parts.append(h.completed ? app.tr("Đã xem xong", "Watched") : "\(Int(h.progress * 100))%")
+        parts.append(Date(timeIntervalSince1970: h.watchedAt / 1000).formatted(date: .abbreviated, time: .shortened))
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        List {
+            if items.isEmpty { Text(app.tr("Chưa có lịch sử xem.", "No watch history yet.")).foregroundColor(.secondary) }
+            ForEach(items, id: \.videoID) { h in
+                HStack(spacing: 12) {
+                    CachedImage(url: h.poster, maxPixel: 180) { Theme.surface }
+                        .frame(width: 40, height: 60).clipShape(RoundedRectangle(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(h.name.isEmpty ? h.imdb : h.name).lineLimit(2)
+                        Text(subtitle(h)).font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .swipeActions { Button(role: .destructive) { app.edit(profileID) { p in p.history.removeAll { $0.videoID == h.videoID } } } label: { Label(app.t("delete"), systemImage: "trash") } }
+            }
+        }
+        .scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea())
+        .navigationTitle(app.tr("Lịch sử xem", "Watch history"))
+    }
+}
 
 struct HiddenTitlesView: View {
     @EnvironmentObject var app: AppState
