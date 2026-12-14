@@ -160,12 +160,18 @@ const ISO3: Record<string, string[]> = { en: ['eng'], vi: ['vie'], de: ['ger', '
 export const isUnknownLang = (l: string) => l.length > 8 || /[^a-zA-Z_-]/.test(l);
 export const subMatches = (tag: string, code: string) => { const t = tag.toLowerCase(); return t === code || t.startsWith(code + '-') || (ISO3[code] ?? []).includes(t); };
 /** Subtitle files from every addon that offers them (one request per addon). */
+export const subStatus: { addon: string; ok: boolean; n: number }[] = [];
 export async function subtitles(addons: Addon[], type: string, id: string, extra: Record<string, string> = {}): Promise<Sub[]> {
   // like the iOS app: the stream's file name (and size/hash) go along, some addons (e.g. dual subtitles) build the subtitle for that exact file
   const ex = Object.entries(extra).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  subStatus.length = 0;
   const res = await Promise.all(addons.filter((a) => a.provides.includes('subtitles')).map(async (a) => {
-    const d: any = await getJSON(`${a.base}/subtitles/${type}/${enc(id)}${ex ? '/' + ex : ''}.json`, 30 * 60_000);
-    return ((d?.subtitles ?? []) as any[]).filter((x) => x?.url && x?.lang).map((x): Sub => ({ url: x.url, lang: String(x.lang), addon: a.name }));
+    const url = `${a.base}/subtitles/${type}/${enc(id)}${ex ? '/' + ex : ''}.json`;
+    let d: any = await getJSON(url, 30 * 60_000);
+    if (!d) d = await getJSON(`/px?u=${encodeURIComponent(url)}`, 30 * 60_000); // addon without CORS headers: ask through our own server
+    const out = ((d?.subtitles ?? []) as any[]).filter((x) => x?.url && x?.lang).map((x): Sub => ({ url: x.url, lang: String(x.lang), addon: a.name }));
+    subStatus.push({ addon: a.name, ok: !!d, n: out.length });
+    return out;
   }));
   return res.flat();
 }
