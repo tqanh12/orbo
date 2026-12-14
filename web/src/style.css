@@ -648,3 +648,4 @@ html.desk .rarrow { display:flex; align-items:center; justify-content:center; po
 html.desk .rarrow svg { width:16px; height:32px; }
 html.desk section:hover .rarrow:not(.off) { visibility:visible; } html.desk .rarrow:hover { background:rgba(40,40,48,.8); }
 html.desk .rarrow.l { left:14px; } html.desk .rarrow.r { right:14px; }
+html.desk section > .strip { cursor:grab; } html.desk section > .strip.dragging { cursor:grabbing; scroll-snap-type:none; scroll-behavior:auto; } html.desk section > .strip.dragging * { pointer-events:none; }
