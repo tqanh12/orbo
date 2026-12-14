@@ -78,18 +78,24 @@ struct PosterSlideshow: View {
     }
 }
 
+private struct SheetHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 struct GateView: View {
     @EnvironmentObject var app: AppState
     @State private var editing = false
     @State private var showCreate = false
     @State private var editTarget: Profile?
     @State private var pinTarget: Profile?
+    @State private var sheetH: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
         let wide = geo.size.width > 700
         ZStack(alignment: app.email == nil ? .center : .bottom) {
-            if app.email == nil { PosterWall() } else { ProfileBackdrop(showTitle: true) }
+            if app.email == nil { PosterWall() } else { ProfileBackdrop(showTitle: true, bottomInset: sheetH) }
             if app.email == nil {
                 // fixed in the middle of the screen: the keyboard never covers it and the background never re-lays out
                 ScrollView {
@@ -115,6 +121,8 @@ struct GateView: View {
                 }
                 .padding(.horizontal, 20).padding(.top, 34).padding(.bottom, 24)
                 .frame(maxWidth: .infinity)
+                .background(GeometryReader { r in Color.clear.preference(key: SheetHeightKey.self, value: r.size.height) })
+                .onPreferenceChange(SheetHeightKey.self) { sheetH = $0 }
                 .background(
                     UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44)
                         .fill(.ultraThinMaterial)
