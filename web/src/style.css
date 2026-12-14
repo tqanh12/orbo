@@ -599,3 +599,6 @@ html.desk .shell { padding-bottom:40px; }
 html.desk .page:has(.searchbox) > .searchbox { margin-left:64px; margin-right:64px; max-width:none; }
 html.desk .card-p { transition:transform .18s; } html.desk .card-p:hover { transform:scale(1.06); z-index:3; }
 html.desk .libbar { padding-left:64px; padding-right:64px; }
+/* login wall: same px/second as the app on desktop (posters are much bigger on a wide screen, so the same period looked too fast) */
+html.desk .wall .wcol { animation-duration:150s; } html.desk .wall .wcol.ev { animation-duration:175s; }
+@media (min-width:900px) { .wall .wcol { animation-duration:110s; } .wall .wcol.ev { animation-duration:130s; } }
