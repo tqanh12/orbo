@@ -454,3 +454,10 @@ html:has(.picker) { background:#0e0b24; }
 /* the dark strip under the intro / profile picker appears at random (the fixed layer stops short of the screen bottom): paint past the bottom edge in each screen's own bottom colour */
 #intro { box-shadow:0 300px 0 #05071a; }
 .picker::after { content:''; position:fixed; left:0; right:0; bottom:-300px; height:360px; background:#0e0b24; z-index:-1; pointer-events:none; }
+/* iPad / wide screens: the same small floating capsule tab bar as the iPad app, not links merged into the header */
+@media (min-width:700px) {
+  .tabs { display:flex; left:50%; right:auto; transform:translateX(-50%); width:auto; max-width:none; margin:0; justify-content:center; gap:2px; padding:5px; }
+  .tab { flex:none; width:78px; }
+  .desknav { display:none; }
+  .shell { padding-bottom:calc(var(--safe-b) + 76px); }
+}
