@@ -13,7 +13,7 @@ export const onRequest: PagesFunction = async ({ request }) => {
   }
   if (request.method !== 'POST') return new Response('method', { status: 405 });
   if (request.headers.get('origin') !== url.origin) return new Response('forbidden', { status: 403 }); // not an open proxy
-  let body: { u?: string; name?: string };
+  let body: { u?: string; name?: string; raw?: boolean };
   try { body = await request.json(); } catch { return new Response('bad json', { status: 400 }); }
   let src: URL;
   try { src = new URL(String(body.u)); } catch { return new Response('bad url', { status: 400 }); }
@@ -24,15 +24,15 @@ export const onRequest: PagesFunction = async ({ request }) => {
   if (buf.byteLength === 0 || buf.byteLength > MAX) return new Response('empty or too large', { status: 422 });
   const head = new TextDecoder().decode(buf.slice(0, 16));
   const ext = /^﻿?WEBVTT/.test(head) ? 'vtt' : (src.pathname.match(/\.(srt|ass|ssa|vtt|sub)$/i)?.[1].toLowerCase() ?? 'srt');
-  // VLC draws <b> as a heavy bold (the app players do not): drop the bold tags, keep the text and <i>/<u>. Only when the file is valid UTF-8, so other encodings are never corrupted.
+  // (raw = keep the file as is, for players that render <b> fine) VLC draws <b> as a heavy bold (the app players do not): drop the bold tags, keep the text and <i>/<u>. Only when the file is valid UTF-8, so other encodings are never corrupted.
   let out: ArrayBuffer = buf;
-  if (ext === 'srt' || ext === 'vtt') {
+  if (!body.raw && (ext === 'srt' || ext === 'vtt')) {
     try {
       const txt = new TextDecoder('utf-8', { fatal: true }).decode(buf);
       out = new TextEncoder().encode(txt.replace(/<\/?(?:b|strong)\s*>/gi, '').replace(/\{\\b[01]?\}/g, '')).buffer as ArrayBuffer;
     } catch { /* not UTF-8: leave as is */ }
   }
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(src.toString()));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(src.toString() + (body.raw ? '|raw' : '')));
   const id = [...new Uint8Array(digest)].slice(0, 6).map((b) => b.toString(16).padStart(2, '0')).join('');
   let name = safe(String(body.name ?? '').replace(/\.[a-z0-9]{2,4}$/i, ''));
   if (/^\d+$/.test(name)) name = 'sub_' + name; // an all-digit name (0.srt) is not recognised by VLC
