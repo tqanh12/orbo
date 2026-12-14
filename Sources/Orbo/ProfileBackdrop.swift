@@ -6,6 +6,8 @@ import SwiftUI
 /// with the current title's logo at the bottom centre.
 struct ProfileBackdrop: View {
     var showTitle = true
+    /// Height of whatever sits over the bottom of the screen (the profile sheet): the title always stays fully above it.
+    var bottomInset: CGFloat = 0
     @EnvironmentObject var app: AppState
     @State private var slides: [Slide] = []
     @State private var failed = false
@@ -89,7 +91,7 @@ struct ProfileBackdrop: View {
             }
             Text(p.subtitle).font(.subheadline).foregroundColor(.white.opacity(0.9))
         }
-        .padding(.bottom, height * 0.30)
+        .padding(.bottom, max(height * 0.30, bottomInset + 20))
     }
 
     private func load() async {

@@ -158,6 +158,7 @@ class Prof(val j: JSONObject) {
     var hidden: List<Saved> get() = j.optJSONArray("hidden").objs().map { Saved.parse(it) }; set(v) { j.put("hidden", v.toJsonArr { it.toJson() }) }
     var history: List<HistItem> get() = j.optJSONArray("history").objs().map { HistItem.parse(it) }; set(v) { j.put("history", v.toJsonArr { it.toJson() }) }
     var pending: List<HistItem> get() = j.optJSONArray("pending").objs().map { HistItem.parse(it) }; set(v) { j.put("pending", v.toJsonArr { it.toJson() }) }
+    val createdAt: Long get() = j.optLong("createdAt", 0L)
     var kid: Boolean get() = j.optBoolean("kid"); set(v) { j.put("kid", v) }
     var kidMaxAge: Int get() = j.optInt("kidMaxAge", 12); set(v) { j.put("kidMaxAge", v) }
     var homeRows: List<HomeRow> get() = if (j.optInt("homeRowsV", 1) < 3) HomeRow.defaults else HomeRow.merged(HomeRow.parse(j.optJSONArray("homeRows")))
@@ -182,7 +183,7 @@ class Prof(val j: JSONObject) {
         fun create(name: String, lang: String): Prof {
             val j = JSONObject().put("id", java.util.UUID.randomUUID().toString().uppercase()).put("name", name).put("language", lang).put("primarySub", lang)
                 .put("secondarySub", if (lang == "en") JSONObject.NULL else "en").put("avatar", 12 + (Math.random() * 16).toInt()).put("hue", 0.55 + Math.random() * 0.25)
-                .put("kid", false).put("kidMaxAge", 12).put("onlyReleased", true).put("homeRowsV", 3)
+                .put("createdAt", System.currentTimeMillis()).put("kid", false).put("kidMaxAge", 12).put("onlyReleased", true).put("homeRowsV", 3)
             val p = Prof(j)
             p.preferredSubs = if (lang == "en") listOf("en") else listOf(lang, "en")
             p.addons = listOf(Addon.openSubtitles)
