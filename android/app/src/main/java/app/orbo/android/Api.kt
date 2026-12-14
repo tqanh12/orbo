@@ -93,6 +93,10 @@ fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 
 object Addons {
+    /** Cinesense's own rank / chart catalogs are never shown or requested: Orbo draws its own Top 10 rows (rule for every Orbo platform). */
+    fun isCineRank(a: Addon, c: Catalog): Boolean =
+        a.base.startsWith("https://cinesense-eta.vercel.app") && listOf("top", "rank", "hạng", "netflix", "10").any { (c.name + " " + c.id).lowercase().contains(it) }
+
     val cinemeta = Addon("Cinemeta", CINEMETA, listOf("catalog", "meta"), listOf(Catalog("movie", "top", "Popular movies", searchable = true), Catalog("series", "top", "Popular series", searchable = true)), false)
 
     /** Addons stored in the profile JSON (no manifest fetch needed), enabled ones, Cinemeta always last. */

@@ -8,7 +8,9 @@ import * as sb from './supabase';
 import { CINESENSE, TMDB_KEY } from './config';
 
 type Params = string[];
-const enabledCatalogs = (type?: string) => state.addons.flatMap((a) => a.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra && (!type || c.type === type)).map((c) => ({ a, c })));
+/** Cinesense's own rank / chart catalogs are never shown or requested: Orbo draws its own Top 10 rows (rule for every Orbo platform). */
+export const isCineRank = (a: { base: string }, c: { name?: string; id: string }) => a.base.startsWith(CINESENSE) && ['top', 'rank', 'hạng', 'netflix', '10'].some((w) => ((c.name ?? '') + ' ' + c.id).toLowerCase().includes(w));
+const enabledCatalogs = (type?: string) => state.addons.flatMap((a) => a.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra && !isCineRank(a, c) && (!type || c.type === type)).map((c) => ({ a, c })));
 const catTitle = (a: A.Addon, c: A.CatalogDef) => c.name || `${a.name} ${c.type}`;
 
 /** Fills lazy rows only when they come near the viewport, so a Home with many catalogs costs few requests. */
@@ -44,7 +46,7 @@ export function warmHome() {
 }
 /** The tapped profile's own catalogs + Cinesense hero data start loading at once (before PIN / navigation finish). */
 export function warmProfile(p: { addons: any[]; cinesenseToken?: string; appKey?: string; language: string }) {
-  const cats = (p.addons ?? []).filter((a: any) => a.disabled !== true).flatMap((a: any) => (a.catalogs ?? []).filter((c: any) => !c.searchOnly && !c.requiresExtra).map((c: any) => ({ a, c }))).slice(0, 4);
+  const cats = (p.addons ?? []).filter((a: any) => a.disabled !== true).flatMap((a: any) => (a.catalogs ?? []).filter((c: any) => !c.searchOnly && !c.requiresExtra && !isCineRank(a, c)).map((c: any) => ({ a, c }))).slice(0, 4);
   cats.forEach(({ a, c }: any, i: number) => void A.catalog(a, c).then((ms) => {
     ms.slice(0, 8).forEach((m) => { if (m.poster) new Image().src = thumb(m.poster); });
     if (i === 0 && p.cinesenseToken && p.appKey) { const hero = ms.filter((m) => m.poster).slice(0, 5); void cine.metas(p.cinesenseToken, p.appKey, hero.map((m) => ({ type: m.type, id: m.id })), p.language); }
