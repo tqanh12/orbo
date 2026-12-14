@@ -719,7 +719,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
       const rows: [string, string, string][] = [['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), done ? tr('Bỏ đánh dấu đã xem', 'Mark as unwatched') : t('markWatched')], ['s', ic('<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor"/>'), tr('Xem nguồn phát', 'See sources')]];
       const sh = sheet(`<div class="cmhead"><h3>${esc(`S${v.season}E${v.episode}${v.title ? ' · ' + v.title : ''}`)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
-      sh.classList.add('cmscrim');
+      sh.classList.add('cmscrim'); placeMenu(sh);
       sh.querySelector<HTMLElement>('.cmx')!.onclick = () => (sh as any).close();
       sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid); }));
     };
@@ -860,6 +860,19 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   draw();
 }
 
+/** Where the long-press / right-click happened: context menus open right there (like a native context menu), not centred on the screen. */
+let menuAt: { x: number; y: number } | null = null;
+export function setMenuAt(x: number, y: number) { menuAt = { x, y }; }
+function placeMenu(s: HTMLElement) {
+  const at = menuAt; menuAt = null; if (!at) return;
+  s.classList.add('cmpop');
+  const sh = s.querySelector<HTMLElement>('.sheet'); if (!sh) return;
+  const w = sh.offsetWidth, h = sh.offsetHeight, pad = 10;
+  const left = Math.min(Math.max(pad, at.x), innerWidth - w - pad);
+  const top = at.y + h + pad > innerHeight ? Math.max(pad, at.y - h) : at.y;
+  sh.style.left = left + 'px'; sh.style.top = top + 'px';
+}
+
 /** Long-press (touch) or right-click on a poster: add/remove from list, mark watched, hide - same three actions as the iOS app. */
 export function posterMenu(card: HTMLElement, refresh: () => void) {
   const m = { id: card.dataset.id!, type: card.dataset.type!, name: card.dataset.name ?? '', poster: card.dataset.poster || undefined };
@@ -871,7 +884,7 @@ export function posterMenu(card: HTMLElement, refresh: () => void) {
     ['hide', ic('<path d="M3 12s3.6-6.5 9-6.5S21 12 21 12s-3.6 6.5-9 6.5S3 12 3 12zM4 4l16 16"/>'), t('hideTitle'), 'danger'],
   ];
   const s = sheet(`<div class="cmhead"><h3>${esc(m.name)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l, c]) => `<button class="item cmrow ${c}" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
-  s.classList.add('cmscrim');
+  s.classList.add('cmscrim'); placeMenu(s);
   s.querySelector<HTMLElement>('.cmx')!.onclick = () => (s as any).close();
   s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
     const a = b.dataset.a;
