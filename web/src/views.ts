@@ -3,6 +3,7 @@ const BUILD_ID = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
 import { filterReleased } from './released';
 import { $, esc, getJSON, toast, haptic, clearCache, clearRowCache, idbGet, idbSet, cached } from './util';
 import { t, lang, LANGS } from './i18n';
+import { isLinked } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
 import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
@@ -378,17 +379,33 @@ const IC = {
   bell: ic('<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0" fill="currentColor"/>'),
   gear: ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   puzzle: ic('<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>'),
+  clock: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  eyeoff: ic('<path d="M3 3l18 18M10.6 6.2A9 9 0 0 1 12 6c5 0 8.5 4.5 9.5 6a14 14 0 0 1-3 3.3M6.5 7.6A14 14 0 0 0 2.5 12C3.5 13.5 7 18 12 18c1.4 0 2.6-.3 3.7-.8"/>'),
   out: ic('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h11"/>'),
   down: ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 7v8m-3.5-3.2L12 15.3l3.5-3.5"/>'),
   info: ic('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2"/>'),
 };
 
-export function profileView(el: HTMLElement) {
+export function profileView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
+  if (params[0] === 'history' || params[0] === 'hidden') {
+    const hist = params[0] === 'history';
+    const items: any[] = hist ? (p.history ?? []) : (p.hidden ?? []);
+    const fmt = (n: number) => new Date(n).toLocaleDateString(lang(), { day: 'numeric', month: 'short', year: 'numeric' });
+    el.innerHTML = `<div class="page"><button class="backlink" id="pb">‹ ${esc(t('profile'))}</button><h3 class="sec">${esc(hist ? tr('Lịch sử xem', 'Watch history') : t('hiddenTitles'))}</h3>
+      ${items.length ? `<div class="list">${items.map((h, i) => `<div class="item"><a href="#/title/${esc(h.type)}/${encodeURIComponent(hist ? h.imdb : h.id)}" style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;color:inherit;text-decoration:none"><img src="${esc(thumb(h.poster))}" alt="" style="width:36px;height:54px;border-radius:5px;object-fit:cover;background:#1b1b2a"><span style="min-width:0"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(h.name)}</span>${hist ? `<small>${esc(fmt(h.watchedAt))}</small>` : ''}</span></a>${hist ? '' : `<button class="v" data-uh="${i}">${esc(t('unhide'))}</button>`}</div>`).join('')}</div>` : `<div class="empty">${esc(hist ? t('empty') : t('noHidden'))}</div>`}</div>`;
+    $('#pb', el)!.onclick = () => { location.hash = '#/profile'; };
+    el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); void clearRowCache(); profileView(el, params); }));
+    return;
+  }
+  const nLinked = (['trakt', 'simkl', 'mdblist'] as const).filter((s) => isLinked(s)).length;
   const row = (ico: string, title: string, sub: string, attrs: string, cls = '') => `<a class="srow ${cls}" ${attrs}><span class="sic">${ico}</span><span class="stx"><span class="stt">${esc(title)}</span><span class="sst">${esc(sub)}</span></span><svg class="chev" viewBox="0 0 8 14" width="8" height="14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`;
   el.innerHTML = `<div class="page prof"><div class="me"><img src="${avatarUrl(p.avatar)}" alt=""><b>${esc(p.name)}</b><small>${esc(sb.email())}</small><a class="swlink" id="sw" href="#/">${esc(t('switchProfile'))}</a></div>
     <div class="sgroup">${row(IC.gear, t('settings'), tr('Hồ sơ, giao diện, phát video, theo dõi', 'Profile, appearance, playback, tracking'), 'href="#/settings"')}
-      ${row(IC.puzzle, t('addons'), tr(`${state.addons.length - 1} addon · nguồn phim, phụ đề, danh mục`, `${state.addons.length - 1} addon${state.addons.length - 1 === 1 ? "" : "s"} · sources, subtitles, catalogs`), 'href="#/addons"')}</div>
+      ${row(IC.puzzle, t('addons'), tr(`${state.addons.length - 1} addon · nguồn phim, phụ đề, danh mục`, `${state.addons.length - 1} addon${state.addons.length - 1 === 1 ? "" : "s"} · sources, subtitles, catalogs`), 'href="#/addons"')}
+      ${row(IC.sync, tr('Theo dõi và đồng bộ', 'Tracking and sync'), tr(`Đã kết nối ${nLinked}/3 · Trakt, Simkl, MDBList`, `${nLinked}/3 connected · Trakt, Simkl, MDBList`), 'href="#/settings/tracking"')}</div>
+    <div class="sgroup">${row(IC.clock, tr('Lịch sử xem', 'Watch history'), tr(`${(p.history ?? []).length} mục`, `${(p.history ?? []).length} items`), 'href="#/profile/history"')}
+      ${row(IC.eyeoff, t('hiddenTitles'), `${(p.hidden ?? []).length}`, 'href="#/profile/hidden"')}</div>
     <div class="sgroup">${row(IC.out, t('signOut'), sb.email() || '', 'href="#/" id="out"', 'dangerrow')}</div>
     <p class="empty" style="font-size:12px">${esc(t('installHint'))}</p><p class="empty" style="font-size:11px;opacity:.6;margin-top:0">Web build ${BUILD_ID}</p></div>`;
   $('#sw', el)!.onclick = (e) => { e.preventDefault(); sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
