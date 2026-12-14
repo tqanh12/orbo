@@ -60,6 +60,20 @@ function arrangedKeys(p: any, keys: string[]): string[] {
   }
   return keys;
 }
+/** AppState.searchCats: searchable catalogs of the enabled addons in the profile's order (searchRows); new ones are appended, on. */
+export function searchCats(p: any): { key: string; a: A.Addon; c: A.CatalogDef; on: boolean }[] {
+  const hasCine = state.addons.some((a) => !a.builtin || a.base.startsWith(CINESENSE));
+  const all: { key: string; a: A.Addon; c: A.CatalogDef }[] = [];
+  for (const a of state.addons) {
+    if (a.id === A.CINEMETA_ADDON.id && hasCine) continue;
+    const seen = new Set<string>();
+    for (const c of a.catalogs) if (c.searchable && seen.add(`${c.type}|${c.name ?? c.id}`)) all.push({ key: catKey(a, c), a, c });
+  }
+  const saved: { key: string; on: boolean }[] = p.searchRows ?? [];
+  const out = saved.map((r) => ({ r, x: all.find((y) => y.key === r.key) })).filter((z) => z.x).map((z) => ({ ...z.x!, on: z.r.on }));
+  for (const x of all) if (!out.some((o) => o.key === x.key)) out.push({ ...x, on: true });
+  return out;
+}
 const catTitle = (a: A.Addon, c: A.CatalogDef) => (c.name || `${a.name} ${c.type}`) + (state.current?.showTypeSuffix ? ` · ${c.type === 'series' ? t('series') : t('films')}` : '');
 
 /** Fills lazy rows only when they come near the viewport, so a Home with many catalogs costs few requests. */
@@ -120,7 +134,7 @@ export async function homeView(el: HTMLElement) {
 
   // same rule as the app: genuinely in-progress titles only (2%..95% watched), newest per title, max 15
   const cont = (() => { const seen = new Set<string>(); return (p.history ?? []).filter((h) => { const pr = h.duration > 0 ? Math.min(1, h.position / h.duration) : 0; return !h.completed && pr > 0.02 && pr < 0.95 && !seen.has(h.imdb) && seen.add(h.imdb); }).slice(0, 15); })();
-  const addCont = () => { if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => `<div class="cw">${posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })}<i class="cwplay">${I.play}</i><div class="cwbar"><i style="width:${Math.round((h.position / h.duration) * 100)}%"></i></div><div class="cwact"><a href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" aria-label="info"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg></a><b></b><button data-more aria-label="more"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>`).join('')}</div></section>`); };
+  const addCont = () => { if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => `<div class="cw ${p.continuePortrait === false ? 'land' : ''}">${p.continuePortrait === false ? `<a class="card-p lcard" href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" data-id="${esc(h.imdb)}" data-type="${esc(h.type)}" data-name="${esc(h.name)}" data-poster="${esc(h.poster ?? '')}"><img loading="lazy" src="https://images.metahub.space/background/medium/${esc(h.imdb.split(':')[0])}/img" alt="" onerror="this.src='${esc(thumb(h.poster))}'" onload="this.classList.add('ld')"></a>` : posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })}<i class="cwplay">${I.play}</i><div class="cwbar"><i style="width:${Math.round((h.position / h.duration) * 100)}%"></i></div><div class="cwact"><a href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" aria-label="info"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg></a><b></b><button data-more aria-label="more"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>`).join('')}</div></section>`); };
   const allRows = syncRows(p);
   const catMap = new Map(catalogRows().map((x) => [x.key, x]));
   const keys = arrangedKeys(p, allRows.filter((r) => r.on).map((r) => r.key));
@@ -225,7 +239,7 @@ export async function searchView(el: HTMLElement) {
     if (term.length < 2) { void showHome(); return; }
     saveRecent(term);
     res.innerHTML = '<div class="spin"></div>';
-    const targets = state.addons.flatMap((a) => a.catalogs.filter((c) => c.searchable).map((c) => ({ a, c })));
+    const targets = searchCats(state.current).filter((x) => x.on).map(({ a, c }) => ({ a, c }));
     const out = await Promise.all(targets.map(async ({ a, c }) => ({ a, c, m: await A.catalog(a, c, { search: term }) })));
     if (my !== seq) return;
     const hid = hiddenIds();
@@ -311,7 +325,8 @@ export const PLAYERS: [string, string][] = ANDROID
   : [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
 export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
 
-export function applyPosterScale() { const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2)}px` : `${Math.round(100 * sc)}px`); }
+export function applyPosterScale() { document.body.classList.toggle('stitles', localStorage.getItem('orbo.showTitles') === '1'); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2)}px` : `${Math.round(100 * sc)}px`); }
+const subPrio = (): string[] => { const p = state.current!; const l = p.preferredSubs?.length ? p.preferredSubs : [p.primarySub, p.secondarySub].filter(Boolean) as string[]; return [...new Set(l)].filter((c) => c !== 'unknown'); };
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export function settingsView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
@@ -334,6 +349,12 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="item"><span>${esc(t('language'))}</span><select class="field" id="lg">${LANGS.map((l) => `<option value="${l.code}" ${l.code === p.language ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
       </div><div data-g="playback" ${show('playback')}><h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
       <div class="item"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><select class="field" id="pl">${PLAYERS.map(([k, n]) => `<option value="${k}" ${k === getPlayer() ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+      <h3 class="sec">${esc(t('subPriority'))}</h3><p class="note">${esc(t('subOrderDesc'))}</p><div class="list">${subPrio().map((c, i, all) => `<div class="item"><span>${i + 1}  ${esc(LANGS.find((l) => l.code === c)?.name ?? c)}</span><span class="acts">${i > 0 ? `<button data-su="${i}" class="v">▲</button>` : ''}${i < all.length - 1 ? `<button data-sd="${i}" class="v">▼</button>` : ''}<button data-sx="${i}" class="v">✕</button></span></div>`).join('')}<div class="item"><span>${esc(t('addLanguage'))}</span><select class="field" id="sadd" style="width:50%"><option value=""></option>${LANGS.filter((l) => !subPrio().includes(l.code)).map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('')}</select></div></div>
+      <div class="list" style="margin-top:12px"><button class="item" id="sauto"><span>${esc(t('autoSubs'))}<small>${esc(t('autoSubsDesc'))}</small></span>${sw(p.autoSubs !== false)}</button><button class="item" id="sloose"><span>${esc(t('preferLoose'))}<small>${esc(t('preferLooseDesc'))}</small></span>${sw(p.preferLooseSubs !== false)}</button></div>
+      <h3 class="sec">${esc(t('streamSelection'))}</h3><div class="list">
+        <div class="item"><span>${esc(t('autoSelect'))}</span><select class="field" id="smode">${[['manual', t('modeManual')], ['first', t('modeFirst')], ['highest', t('modeHighest')], ['regex', t('modeRegex')]].map(([k, n]) => `<option value="${k}" ${(p.stream?.mode ?? 'manual') === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+        ${p.stream?.mode === 'regex' ? `<div class="item"><span>${esc(t('regexPattern'))}</span><input class="field" id="sre" value="${esc(p.stream?.regex ?? '')}" style="width:50%"></div>` : ''}
+        <div class="item"><span>${esc(t('scopeOpt'))}</span><select class="field" id="sscope">${[['all', t('scopeAll')], ['movies', t('scopeMovies')], ['series', t('scopeSeries')]].map(([k, n]) => `<option value="${k}" ${(p.stream?.scope ?? 'all') === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div></div>
       <div class="list" style="margin-top:12px"><button class="item" id="sdl"><span>${esc(t('autoSubDl'))}<small>${esc(t('autoSubDlDesc'))}</small></span>${sw(localStorage.getItem('orbo.subDl') !== '0')}</button></div>
       </div><div data-g="content" ${show('content')}><div class="list" style="margin-bottom:6px"><a class="item" href="#/addons" style="text-decoration:none;color:inherit"><span>${esc(t('addons'))}</span><span class="v">›</span></a><a class="item" href="#/settings/catalogs" style="text-decoration:none;color:inherit"><span>${esc(t('catalogs'))}</span><span class="v">›</span></a><a class="item" href="#/settings/searchsrc" style="text-decoration:none;color:inherit"><span>${esc(t('searchSources'))}</span><span class="v">›</span></a></div><h3 class="sec">${esc(t('contentFilters'))}</h3><div class="list">
       <button class="item" id="rel"><span>${esc(t('onlyReleased'))}<small>${esc(t('onlyReleasedDesc'))}</small></span>${sw(p.onlyReleased !== false)}</button></div>
@@ -347,13 +368,15 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="list" style="margin-top:12px"><button class="item danger" id="so"><span>${esc(t('signOut'))}</span></button></div>
       </div><div data-g="appearance" ${show('appearance')}>
       <h3 class="sec">${esc(t('posterSize'))}</h3><div class="seg3" id="psz">${[[1.05, 'S'], [1.2, 'M'], [1.4, 'L']].map(([v, n]) => `<button data-v="${v}" class="${(p.posterScale ?? 1.2) === v ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <h3 class="sec">${esc(t('continueStyle'))}</h3><div class="seg3" id="cst">${[[1, t('portraitCard')], [0, t('landscapeCard')]].map(([v, n]) => `<button data-v="${v}" class="${(p.continuePortrait !== false ? 1 : 0) === v ? 'on' : ''}">${esc(String(n))}</button>`).join('')}</div>
       <div class="list" style="margin-top:14px">
+        <button class="item" id="stt"><span>${esc(t('showTitles'))}</span>${sw(localStorage.getItem('orbo.showTitles') === '1')}</button>
         <button class="item" id="sts"><span>${esc(t('showType'))}</span>${sw(!!p.showTypeSuffix)}</button></div>
       <h3 class="sec">${esc(t('ratingsShown'))}</h3><div class="list"><div class="item"><span>IMDb</span>${sw(true)}</div></div>
       </div><div data-g="catalogs" ${show('catalogs')}>
       <p class="note">${esc(t('catalogsHeader'))}</p><div class="list" id="rowlist">${syncRows(p).map((r, i, all) => { const c = catalogRows().find((x) => x.key === r.key); const lbl = r.key === 'continue' ? t('history') : r.key === 'topMovies' ? t('top10MoviesToday') : r.key === 'topSeries' ? t('top10SeriesToday') : r.key.startsWith('cat:') ? (c ? catTitle(c.a, c.c) + ' · ' + c.a.name : r.key) : r.key.startsWith('prov:') || r.key.startsWith('netflix') ? '' : r.key; return lbl ? `<div class="item"><span>${esc(lbl)}</span><span class="acts">${r.key.startsWith('cat:') ? `<button data-hero="${esc(r.key)}" class="v" style="color:${(p.heroKeys ?? []).includes(r.key) ? '#ffd60a' : '#888'}">${(p.heroKeys ?? []).includes(r.key) ? '★' : '☆'}</button>` : ''}${i > 0 ? `<button data-ru="${i}" class="v">▲</button>` : ''}${i < all.length - 1 ? `<button data-rd="${i}" class="v">▼</button>` : ''}<button data-ron="${i}">${sw(r.on)}</button></span></div>` : ''; }).join('')}</div>
       <p class="note">${esc(t('heroNote'))}</p>
-      </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list">${state.addons.flatMap((a) => a.catalogs.filter((c) => c.searchable).map((c) => ({ a, c }))).map(({ a, c }) => `<div class="item"><span>${esc(a.name)}<small>${esc(c.type)} · ${esc(c.id)}</small></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
+      </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list">${searchCats(p).map((x, i, all) => `<div class="item"><span>${esc(x.a.name)}<small>${esc(x.c.type)} · ${esc(x.c.name ?? x.c.id)}</small></span><span class="acts">${i > 0 ? `<button data-qu="${i}" class="v">▲</button>` : ''}${i < all.length - 1 ? `<button data-qd="${i}" class="v">▼</button>` : ''}<button data-qon="${i}">${sw(x.on)}</button></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
       </div><div data-g="tracking" ${show('tracking')}><p class="note">${esc(t('trackingNote'))}</p><div class="list">
       <div class="item"><span>Cinesense</span><span class="v">${esc(p.cinesenseToken ? t('linked') : t('notConnected'))}</span></div>
       ${['trakt', 'simkl'].map((x) => `<div class="item"><span>${x === 'trakt' ? 'Trakt' : 'Simkl'}</span><span class="v">${esc((p.linkedServices ?? []).includes(x) ? t('connected') : t('notConnected'))}</span></div>`).join('')}</div>
@@ -363,7 +386,25 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
     $('#sb', el)!.onclick = () => { location.hash = '#/settings'; };
+    const qsave = (f: (l: { key: string; on: boolean }[]) => void) => { edit((x) => { const l = searchCats(x).map((c) => ({ key: c.key, on: c.on })); f(l); x.searchRows = l; }); draw(); };
+    el.querySelectorAll<HTMLElement>('[data-qu]').forEach((b) => (b.onclick = () => qsave((l) => { const i = +b.dataset.qu!; [l[i - 1], l[i]] = [l[i], l[i - 1]]; })));
+    el.querySelectorAll<HTMLElement>('[data-qd]').forEach((b) => (b.onclick = () => qsave((l) => { const i = +b.dataset.qd!; [l[i + 1], l[i]] = [l[i], l[i + 1]]; })));
+    el.querySelectorAll<HTMLElement>('[data-qon]').forEach((b) => (b.onclick = () => qsave((l) => { const i = +b.dataset.qon!; l[i].on = !l[i].on; })));
+
+    const subSave = (f: (l: string[]) => void) => { edit((x) => { const l = [...subPrio()]; f(l); x.preferredSubs = l; }); draw(); };
+    el.querySelectorAll<HTMLElement>('[data-su]').forEach((b) => (b.onclick = () => subSave((l) => { const i = +b.dataset.su!; [l[i - 1], l[i]] = [l[i], l[i - 1]]; })));
+    el.querySelectorAll<HTMLElement>('[data-sd]').forEach((b) => (b.onclick = () => subSave((l) => { const i = +b.dataset.sd!; [l[i + 1], l[i]] = [l[i], l[i + 1]]; })));
+    el.querySelectorAll<HTMLElement>('[data-sx]').forEach((b) => (b.onclick = () => subSave((l) => { l.splice(+b.dataset.sx!, 1); })));
+    const sadd = $('#sadd', el) as HTMLSelectElement | null; if (sadd) sadd.onchange = () => { if (sadd.value) subSave((l) => { l.push(sadd.value); }); };
+    const sauto = $('#sauto', el); if (sauto) sauto.onclick = () => { edit((x) => { x.autoSubs = x.autoSubs === false; }); draw(); };
+    const sloose = $('#sloose', el); if (sloose) sloose.onclick = () => { edit((x) => { x.preferLooseSubs = x.preferLooseSubs === false; }); draw(); };
+    const smode = $('#smode', el) as HTMLSelectElement | null; if (smode) smode.onchange = () => { edit((x) => { x.stream = { ...(x.stream ?? {}), mode: smode.value }; }); draw(); };
+    const sre = $('#sre', el) as HTMLInputElement | null; if (sre) sre.onchange = () => edit((x) => { x.stream = { ...(x.stream ?? {}), regex: sre.value }; });
+    const ssc = $('#sscope', el) as HTMLSelectElement | null; if (ssc) ssc.onchange = () => edit((x) => { x.stream = { ...(x.stream ?? {}), scope: ssc.value }; });
+
     const ps = $('#psz', el); if (ps) ps.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.posterScale = +b.dataset.v!; }); applyPosterScale(); draw(); }));
+    const cs = $('#cst', el); if (cs) cs.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.continuePortrait = b.dataset.v === '1'; }); void clearRowCache(); draw(); }));
+    const stt = $('#stt', el); if (stt) stt.onclick = () => { localStorage.setItem('orbo.showTitles', localStorage.getItem('orbo.showTitles') === '1' ? '0' : '1'); applyPosterScale(); draw(); };
     const sts = $('#sts', el); if (sts) sts.onclick = () => { edit((x) => { x.showTypeSuffix = !x.showTypeSuffix; }); void clearRowCache(); draw(); };
     const so = $('#so', el); if (so) so.onclick = async () => { await sb.signOut(); sessionStorage.clear(); location.hash = '#/'; location.reload(); };
     const moveRow = (i: number, d: number) => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; const [m] = r.splice(i, 1); r.splice(i + d, 0, m); x.homeRows = r; }); void clearRowCache(); draw(); };
@@ -555,19 +596,20 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   // first subtitle in the profile's preferred-language order (VLC accepts one external subtitle in the link)
   const prefs: string[] = state.current?.preferredSubs?.length ? state.current.preferredSubs : [state.current?.primarySub ?? 'en'];
   // one subtitle: a loose file from the stream addon first (named like the stream), else the first subtitle in addon-list order (drag an addon up in Addons to prefer it) whose language is one of the profile's preferred ones
-  const pickSub = (st?: A.Stream): A.Sub | undefined => A.looseSubs(list, st)[0] ?? subs.find((x) => prefs.some((c) => A.subMatches(x.lang, c))) ?? subs[0];
+  const pickSub = (st?: A.Stream): A.Sub | undefined => state.current?.autoSubs === false ? undefined : (state.current?.preferLooseSubs === false ? undefined : A.looseSubs(list, st)[0]) ?? subs.find((x) => prefs.some((c) => A.subMatches(x.lang, c))) ?? subs[0];
   const playable = list.filter((x) => x.playable).sort((a, b) => A.streamScore(b) - A.streamScore(a));
+  const choose = (st: A.Stream) => {
+    recordWatch(m, videoID, false);
+    const sub = pickSub(st);
+    const url = playerURL(getPlayer(), st.url!, sub?.url);
+    const go = () => { if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url; };
+    if (sub && localStorage.getItem('orbo.subDl') !== '0') void downloadSub(sub).finally(() => setTimeout(go, 350)); else go();
+  };
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(t('streams'))}</h3>
       ${playable.length ? playable.map((x, i) => `<div class="st"><button data-i="${i}" style="text-align:left"><span class="tr"><b>${esc(x.name)}</b><span class="q">${esc(A.qualityLabel(x))}</span></span><small>${esc(x.detail)}</small><small style="color:var(--light)">${esc(x.addon)}</small></button></div>`).join('') : `<div class="empty">${esc(list.length ? t('noPlayable') : t('noStreams'))}</div>`}`;
-    sheetEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => (b.onclick = () => {
-      const st = playable[+b.dataset.i!]; recordWatch(m, videoID, false);
-      const sub = pickSub(st);
-      const url = playerURL(getPlayer(), st.url!, sub?.url);
-      const go = () => { if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url; };
-      if (sub && localStorage.getItem('orbo.subDl') !== '0') void downloadSub(sub).finally(() => setTimeout(go, 350)); else go();
-    }));
+    sheetEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => (b.onclick = () => choose(playable[+b.dataset.i!])));
     // long-press (or right-click) a stream copies its link
     sheetEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => {
       const copy = async () => { const u = playable[+b.dataset.i!].url!; try { await navigator.clipboard.writeText(u); toast(t('copied')); haptic(); } catch { prompt('URL', u); } };
@@ -579,6 +621,16 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     });
   };
   draw();
+  // Auto Stream Selection (profile setting, same modes as the app): open the chosen stream straight away
+  const sp = (state.current?.stream ?? {}) as { mode?: string; regex?: string; scope?: string };
+  const mode = sp.mode ?? 'manual', scope = sp.scope ?? 'all';
+  const inScope = scope === 'all' || (scope === 'movies' && m.type !== 'series') || (scope === 'series' && m.type === 'series');
+  if (mode !== 'manual' && inScope && playable.length) {
+    let pick: A.Stream | undefined;
+    if (mode === 'first') pick = list.find((x) => x.playable); else if (mode === 'highest') pick = playable[0];
+    else if (mode === 'regex' && sp.regex) { try { const re = new RegExp(sp.regex, 'i'); pick = playable.find((x) => re.test(`${x.name} ${x.detail}`)); } catch { /* bad pattern: fall back to the list */ } }
+    if (pick) { (s as any).close?.(); choose(pick); }
+  }
 }
 
 /** Long-press (touch) or right-click on a poster: add/remove from list, mark watched, hide - same three actions as the iOS app. */
