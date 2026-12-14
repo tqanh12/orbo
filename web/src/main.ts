@@ -260,3 +260,17 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   };
   addEventListener('touchend', end, { passive: true }); addEventListener('touchcancel', end, { passive: true });
 })();
+
+// Native <select> pickers render as a huge blurred oval on iPad (home-screen mode). Replace them with our own sheet everywhere.
+{
+  const stop = (e: Event) => { const s = (e.target as HTMLElement).closest?.('select'); if (s) e.preventDefault(); };
+  document.addEventListener('mousedown', stop, true);
+  document.addEventListener('touchstart', stop, { capture: true, passive: false });
+  document.addEventListener('click', (e) => {
+    const sel = (e.target as HTMLElement).closest?.('select') as HTMLSelectElement | null; if (!sel) return;
+    e.preventDefault(); e.stopPropagation(); sel.blur();
+    const opts = [...sel.options];
+    const s = sheet(`<div class="pickl">${opts.map((o, i) => `<button class="item" data-i="${i}"><span>${esc(o.text)}</span>${i === sel.selectedIndex ? '<span class="v">✓</span>' : ''}</button>`).join('')}</div>`);
+    s.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => b.onclick = () => { sel.selectedIndex = +b.dataset.i!; sel.dispatchEvent(new Event('change', { bubbles: true })); (s as any).close(); });
+  }, true);
+}
