@@ -574,7 +574,7 @@ export function addonsView(el: HTMLElement) {
 // ---------------- Detail ----------------
 export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const id = decodeURIComponent(rawId), p = state.current!;
-  el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="spin" style="margin-top:40vh"></div>`;
+  el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="dhero skel" style="border-radius:0;background-color:rgba(120,130,200,.16)"></div><div class="dbody" style="margin-top:14px"><div class="skel" style="height:30px;width:55%"></div><div class="skel" style="height:14px;width:35%;margin-top:14px"></div><div class="skel" style="height:46px;border-radius:999px;margin-top:18px"></div><div class="skel" style="height:12px;margin-top:20px"></div><div class="skel" style="height:12px;width:92%;margin-top:9px"></div><div class="skel" style="height:12px;width:70%;margin-top:9px"></div></div>`;
   $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
   const m = await A.meta(state.addons, type, id);
   if (!m) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('empty'))}</div>`; $('#bk', el)!.onclick = () => history.back(); return; }
