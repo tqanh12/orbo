@@ -465,6 +465,20 @@ struct ContinueCard: View {
     @State private var goDetail = false
     @State private var play: PlayRequest?
     @State private var resolving = false
+    @State private var epVideo: Video?
+
+    private static var epCache: [String: Video] = [:]
+    private var isEpisode: Bool { h.type == "series" && h.videoID.split(separator: ":").count >= 3 }
+    private var epLabel: String? {
+        let c = h.videoID.split(separator: ":")
+        guard h.type == "series", c.count >= 3 else { return nil }
+        return "S\(c[1]) E\(c[2])"
+    }
+    private var leftText: String? {
+        guard !isEpisode, h.duration > 0 else { return nil }
+        let secs = Int(max(0, h.duration - h.position)); let hr = secs / 3600, mn = (secs % 3600) / 60
+        return hr > 0 ? "\(hr)h \(mn)m " + app.tr("còn lại", "left") : "\(max(mn, 1))m " + app.tr("còn lại", "left")
+    }
 
     private var bar: some View {
         GeometryReader { g in
@@ -487,17 +501,28 @@ struct ContinueCard: View {
                         // the poster already carries the title logo: nothing is drawn over it
                     } else {
                         Theme.surface
-                        FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.4)
-                        LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
-                        LogoView(meta: m, maxWidth: w * 0.55, maxHeight: 44, font: .system(size: 17, weight: .heavy))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(10)
+                        FocusImage(url: URL(string: epVideo?.thumbnail ?? m.bgURL ?? ""), targetY: 0.4)
+                        LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let e = epLabel { Text(e).font(.system(size: 11, weight: .bold)).foregroundColor(.white.opacity(0.85)) }
+                            Text(h.name).font(.system(size: 17, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                            if let t = epVideo?.title, isEpisode { Text(t).font(.system(size: 12, weight: .medium)).foregroundColor(.white.opacity(0.7)).lineLimit(1) }
+                            bar.frame(width: w * 0.28).padding(.top, 4)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(12)
+                        if let l = leftText {
+                            Text(l).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
+                                .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Color.black.opacity(0.55)))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(8)
+                        }
                     }
-                    Group {
+                    if portrait || resolving { Group {
                         if resolving { ProgressView().tint(.white) }
                         else { Image(systemName: "play.fill").font(.system(size: 20)).foregroundColor(.white) }
                     }
                     .frame(width: 46, height: 46).background(Circle().fill(Color.black.opacity(0.45))).overlay(Circle().stroke(Color.white, lineWidth: 1.5))
                     .frame(maxHeight: .infinity)
+                    } }
                 }
                 .frame(width: w, height: portrait ? w * 1.5 : w * 9 / 16).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
             }.buttonStyle(.plain)
@@ -513,11 +538,19 @@ struct ContinueCard: View {
                 Button { app.removeFromContinue(h.imdb) } label: { Label(app.t("removeRow"), systemImage: "xmark.circle") }
                 Button(role: .destructive) { app.hide(m) } label: { Label(app.t("hideTitle"), systemImage: "eye.slash") }
             }
-            bar.frame(width: w)
+            if portrait { bar.frame(width: w) }
             if showTitles { Text(h.name).font(.footnote).foregroundColor(Theme.text.opacity(0.85)).lineLimit(1).frame(width: w, alignment: .leading).padding(.top, 5) }
         }
         .background(NavigationLink(destination: DetailView(meta: m), isActive: $goDetail) { EmptyView() }.opacity(0))
         .fullScreenCover(item: $play) { PlayerScreen(request: $0) }
+        .task { await loadEpisode(m) }
+    }
+
+    private func loadEpisode(_ m: Meta) async {
+        guard isEpisode else { return }
+        if let v = Self.epCache[h.videoID] { epVideo = v; return }
+        guard let full = await AddonClient.meta(app.addons, type: "series", id: m.imdbID), let v = full.videos?.first(where: { $0.id == h.videoID }) else { return }
+        Self.epCache[h.videoID] = v; epVideo = v
     }
 
     /// Resume with the link used last time (else rank the addons' streams), keeping the saved position.
