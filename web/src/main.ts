@@ -153,6 +153,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(timer); }, { passive: true });
   addEventListener('touchend', () => clearTimeout(timer), { passive: true });
   addEventListener('touchcancel', () => clearTimeout(timer), { passive: true });
+  addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('[data-more]'); if (!b) return; const c = b.closest('.cw')?.querySelector('.card-p') as HTMLElement | null; if (c) posterMenu(c, refresh); });
   addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) posterMenu(c, refresh); fired = false; });
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
