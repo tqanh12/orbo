@@ -108,7 +108,7 @@ struct ProfilesTV: View {
 struct HomeTV: View {
     @EnvironmentObject var tv: TVState
     private var rows: [(Addon, CatalogDef)] {
-        tv.addons.flatMap { a in a.catalogs.filter { !$0.searchOnly && !$0.requiresExtra }.map { (a, $0) } }
+        tv.addons.flatMap { a in a.catalogs.filter { c in !c.searchOnly && !c.requiresExtra && !(a.base.hasPrefix(Cinesense.base) && ["top", "rank", "hạng", "netflix", "10"].contains { ((c.name ?? "") + " " + c.id).lowercased().contains($0) }) }.map { (a, $0) } }
     }
     var body: some View {
         ScrollView {
