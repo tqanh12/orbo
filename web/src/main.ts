@@ -4,6 +4,7 @@ import { $, esc, clearCache, haptic } from './util';
 import { boot, state, pull, select } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
+import { pendingTrakt } from './tracking';
 import { loginView, pickerView, preloadArt } from './auth-views';
 import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
 
@@ -194,7 +195,7 @@ async function start() {
   };
   const enter = () => {
     shell(); bindScroll();
-    if (!location.hash || location.hash === '#/') location.hash = '#/home';
+    if (pendingTrakt) location.hash = '#/settings/tracking'; else if (!location.hash || location.hash === '#/') location.hash = '#/home';
     addEventListener('hashchange', render); render();
   };
   if (!ok) loginView(app, afterLogin); else { void linkType; await gate(); }
