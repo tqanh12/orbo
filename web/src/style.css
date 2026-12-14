@@ -400,3 +400,5 @@ select, select option { background:#1c1c1e; }
 /* header glass is a separate fixed layer BELOW the bar (not a pseudo-element inside it), so the wordmark is never rasterised together with a backdrop-filter */
 .bar::before { display:none !important; }
 .barglass { position:fixed; top:0; left:0; right:0; height:var(--bh,96px); z-index:29; pointer-events:none; opacity:var(--bo,0); background:rgba(40,40,44,.55); -webkit-backdrop-filter:blur(24px) saturate(1.8); backdrop-filter:blur(24px) saturate(1.8); transition:transform .28s, height .28s; }
+
+.cmrow.danger { color:#ff8a8a; } .cmrow { border-bottom:0 !important; } .cmrow + .cmrow { position:relative; } .cmrow + .cmrow::before { content:''; position:absolute; top:0; left:58px; right:14px; height:.5px; background:rgba(255,255,255,.14); }
