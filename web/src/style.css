@@ -436,7 +436,7 @@ select, select option { background:#1c1c1e; }
 
 .cw.land .cwact { display:none; }
 /* iOS home-screen mode can leave a strip below the layout viewport: only html's background paints there, so match the intro's edge colour while it plays */
-html.introOn { background:#050820; }
+
 /* rounder boxes like the app: grouped lists/fields/buttons get a larger radius (single-row boxes read as capsules) */
 .list, .sgroup { border-radius:22px; }
 .field, .btn, .center .field, .center .btn { border-radius:18px; }
@@ -445,3 +445,8 @@ html.introOn { background:#050820; }
 .bar:not(.glassOn) { -webkit-backdrop-filter:none; backdrop-filter:none; background:none; }
 .brandfix { position:fixed; z-index:31; pointer-events:none; color:#fff; font-weight:300; font-size:22px; letter-spacing:4px; line-height:normal; transition:transform .28s; }
 @media (min-width:900px) { .brandfix { font-size:32px; letter-spacing:6px; } }
+/* iOS home-screen mode softens everything drawn in roughly the top 85pt (status-bar blur zone): confirmed on device, fixed and absolute text alike, sharp from ~100pt down. Push the header content below it. */
+@media (display-mode: standalone) { .bar { padding-top:calc(var(--safe-t) + 32px); } }
+/* strip below the intro / profile picker in home-screen mode: only html's background paints there, so match each screen's bottom colour */
+html:has(#intro) { background:#050820; }
+html:has(.picker) { background:#0e0b24; }
