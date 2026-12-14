@@ -1,7 +1,7 @@
 import { $, esc, getJSON, toast, haptic, clearCache, clearRowCache, idbGet, idbSet, cached } from './util';
 import { t, lang, LANGS } from './i18n';
 import { I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl } from './ui';
-import { state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
+import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
 import * as A from './addons';
 import * as cine from './cinesense';
 import * as sb from './supabase';
@@ -60,7 +60,7 @@ function arrangedKeys(p: any, keys: string[]): string[] {
   }
   return keys;
 }
-const catTitle = (a: A.Addon, c: A.CatalogDef) => c.name || `${a.name} ${c.type}`;
+const catTitle = (a: A.Addon, c: A.CatalogDef) => (c.name || `${a.name} ${c.type}`) + (state.current?.showTypeSuffix ? ` · ${c.type === 'series' ? t('series') : t('films')}` : '');
 
 /** Fills lazy rows only when they come near the viewport, so a Home with many catalogs costs few requests. */
 function lazyRows(host: HTMLElement, jobs: { el: HTMLElement; run: () => Promise<string> }[]) {
@@ -103,6 +103,7 @@ export function warmProfile(p: { addons: any[]; cinesenseToken?: string; appKey?
 }
 let heroTimer: number | undefined;
 export async function homeView(el: HTMLElement) {
+  applyPosterScale();
   clearInterval(heroTimer);
   const p = state.current!;
   el.innerHTML = `<div class="hero" id="hero"></div><div class="rows" id="rows"></div>`;
@@ -310,11 +311,13 @@ export const PLAYERS: [string, string][] = ANDROID
   : [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
 export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
 
+export function applyPosterScale() { const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2)}px` : `${Math.round(100 * sc)}px`); }
+const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export function settingsView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
   const sub = params[0] ?? '';
-  if (!['profile', 'content', 'playback', 'advanced'].includes(sub)) {
-    const rows: [string, string, string, string][] = [['profile', I.user, t('profile'), t('profileSub')], ['content', I.lib, t('contentDiscovery'), t('contentSub')], ['playback', I.play, t('playback'), t('playbackSub')], ['advanced', I.search, t('advanced'), t('advancedSub')]];
+  if (!['account', 'profile', 'content', 'appearance', 'playback', 'tracking', 'notifications', 'advanced', 'about', 'catalogs', 'searchsrc'].includes(sub)) {
+    const rows: [string, string, string, string][] = [['account', I.user, t('account'), sb.email() || t('accountSub')], ['profile', I.user, t('profile'), t('profileSub')], ['content', I.lib, t('contentDiscovery'), t('contentSub')], ['appearance', I.star, tr('Giao diện', 'Appearance'), tr('Cỡ poster, kiểu thẻ, điểm đánh giá', 'Poster size, card style, ratings')], ['playback', I.play, t('playback'), t('playbackSub')], ['tracking', I.eye, tr('Theo dõi và đồng bộ', 'Tracking and sync'), t('trackingSub')], ['notifications', I.bell, t('notifications'), t('notificationsSub')], ['advanced', I.search, tr('Tải xuống và bộ nhớ', 'Downloads and storage'), tr('Xoá bộ nhớ đệm, đặt lại trang chủ', 'Clear cache, reset home')], ['about', I.gear, t('about'), 'Orbo web']];
     el.innerHTML = `<div class="page"><div class="sethead"><img src="${avatarUrl(p.avatar)}" alt=""><div><b>${esc(p.name)}</b><small>${esc(LANGS.find((l) => l.code === p.language)?.name ?? '')}${p.kid ? ' · ' + esc(t('kidProfile')) : ''}</small></div></div>
       <div class="list">${rows.map(([k, ic, n, d]) => `<a class="item hubrow" href="#/settings/${k}"><span class="hubic">${ic}</span><span style="flex:1">${esc(n)}<small>${esc(d)}</small></span><span class="v">›</span></a>`).join('')}</div></div>`;
     return;
@@ -332,15 +335,43 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       </div><div data-g="playback" ${show('playback')}><h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
       <div class="item"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><select class="field" id="pl">${PLAYERS.map(([k, n]) => `<option value="${k}" ${k === getPlayer() ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
       <div class="list" style="margin-top:12px"><button class="item" id="sdl"><span>${esc(t('autoSubDl'))}<small>${esc(t('autoSubDlDesc'))}</small></span>${sw(localStorage.getItem('orbo.subDl') !== '0')}</button></div>
-      </div><div data-g="content" ${show('content')}><div class="list" style="margin-bottom:6px"><a class="item" href="#/addons" style="text-decoration:none;color:inherit"><span>${esc(t('addons'))}</span><span class="v">›</span></a></div><h3 class="sec">${esc(t('contentFilters'))}</h3><div class="list">
+      </div><div data-g="content" ${show('content')}><div class="list" style="margin-bottom:6px"><a class="item" href="#/addons" style="text-decoration:none;color:inherit"><span>${esc(t('addons'))}</span><span class="v">›</span></a><a class="item" href="#/settings/catalogs" style="text-decoration:none;color:inherit"><span>${esc(t('catalogs'))}</span><span class="v">›</span></a><a class="item" href="#/settings/searchsrc" style="text-decoration:none;color:inherit"><span>${esc(t('searchSources'))}</span><span class="v">›</span></a></div><h3 class="sec">${esc(t('contentFilters'))}</h3><div class="list">
       <button class="item" id="rel"><span>${esc(t('onlyReleased'))}<small>${esc(t('onlyReleasedDesc'))}</small></span>${sw(p.onlyReleased !== false)}</button></div>
       <h3 class="sec">Cinesense</h3><div class="list">
       <div class="item"><span>${esc(p.cinesenseToken ? t('cinesenseLinked') : t('cinesenseMissing'))}</span>${p.cinesenseToken ? '' : `<button class="btn small" id="relink">${esc(t('retryLink'))}</button>`}</div></div>
       ${(p.hidden ?? []).length ? `<h3 class="sec">${esc(t('hiddenTitles'))}</h3><div class="list">${(p.hidden as any[]).map((h, i) => `<div class="item"><span>${esc(h.name)}</span><button class="v" data-uh="${i}">${esc(t('unhide'))}</button></div>`).join('')}</div>` : ''}
-      </div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
+      </div><div data-g="account" ${show('account')}><div class="list">
+      <div class="item"><span>${esc(t('email'))}</span><span class="v">${esc(sb.email() || '-')}</span></div>
+      <div class="item"><span>Sync</span><span class="v">Supabase</span></div>
+      <div class="item"><span>${esc(t('profile'))}</span><span class="v">${state.profiles.length}/${MAX_PROFILES}</span></div></div>
+      <div class="list" style="margin-top:12px"><button class="item danger" id="so"><span>${esc(t('signOut'))}</span></button></div>
+      </div><div data-g="appearance" ${show('appearance')}>
+      <h3 class="sec">${esc(t('posterSize'))}</h3><div class="seg3" id="psz">${[[1.05, 'S'], [1.2, 'M'], [1.4, 'L']].map(([v, n]) => `<button data-v="${v}" class="${(p.posterScale ?? 1.2) === v ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="list" style="margin-top:14px">
+        <button class="item" id="sts"><span>${esc(t('showType'))}</span>${sw(!!p.showTypeSuffix)}</button></div>
+      <h3 class="sec">${esc(t('ratingsShown'))}</h3><div class="list"><div class="item"><span>IMDb</span>${sw(true)}</div></div>
+      </div><div data-g="catalogs" ${show('catalogs')}>
+      <p class="note">${esc(t('catalogsHeader'))}</p><div class="list" id="rowlist">${syncRows(p).map((r, i, all) => { const c = catalogRows().find((x) => x.key === r.key); const lbl = r.key === 'continue' ? t('history') : r.key === 'topMovies' ? t('top10MoviesToday') : r.key === 'topSeries' ? t('top10SeriesToday') : r.key.startsWith('cat:') ? (c ? catTitle(c.a, c.c) + ' · ' + c.a.name : r.key) : r.key.startsWith('prov:') || r.key.startsWith('netflix') ? '' : r.key; return lbl ? `<div class="item"><span>${esc(lbl)}</span><span class="acts">${r.key.startsWith('cat:') ? `<button data-hero="${esc(r.key)}" class="v" style="color:${(p.heroKeys ?? []).includes(r.key) ? '#ffd60a' : '#888'}">${(p.heroKeys ?? []).includes(r.key) ? '★' : '☆'}</button>` : ''}${i > 0 ? `<button data-ru="${i}" class="v">▲</button>` : ''}${i < all.length - 1 ? `<button data-rd="${i}" class="v">▼</button>` : ''}<button data-ron="${i}">${sw(r.on)}</button></span></div>` : ''; }).join('')}</div>
+      <p class="note">${esc(t('heroNote'))}</p>
+      </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list">${state.addons.flatMap((a) => a.catalogs.filter((c) => c.searchable).map((c) => ({ a, c }))).map(({ a, c }) => `<div class="item"><span>${esc(a.name)}<small>${esc(c.type)} · ${esc(c.id)}</small></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
+      </div><div data-g="tracking" ${show('tracking')}><p class="note">${esc(t('trackingNote'))}</p><div class="list">
+      <div class="item"><span>Cinesense</span><span class="v">${esc(p.cinesenseToken ? t('linked') : t('notConnected'))}</span></div>
+      ${['trakt', 'simkl'].map((x) => `<div class="item"><span>${x === 'trakt' ? 'Trakt' : 'Simkl'}</span><span class="v">${esc((p.linkedServices ?? []).includes(x) ? t('connected') : t('notConnected'))}</span></div>`).join('')}</div>
+      <p class="note">${esc(tr('Liên kết Trakt/Simkl thực hiện trong app iOS; web chỉ hiển thị trạng thái.', 'Linking Trakt/Simkl is done in the iOS app; the web only shows the status.'))}</p>
+      </div><div data-g="notifications" ${show('notifications')}><div class="empty" style="padding:30px 16px">${esc(tr('Thông báo đẩy chưa có trên bản web.', 'Push notifications are not available on the web version.'))}</div>
+      </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo web</span><span class="v">${esc(String((import.meta as any).env?.MODE ?? ''))}</span></div></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
     $('#sb', el)!.onclick = () => { location.hash = '#/settings'; };
+    const ps = $('#psz', el); if (ps) ps.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.posterScale = +b.dataset.v!; }); applyPosterScale(); draw(); }));
+    const sts = $('#sts', el); if (sts) sts.onclick = () => { edit((x) => { x.showTypeSuffix = !x.showTypeSuffix; }); void clearRowCache(); draw(); };
+    const so = $('#so', el); if (so) so.onclick = async () => { await sb.signOut(); sessionStorage.clear(); location.hash = '#/'; location.reload(); };
+    const moveRow = (i: number, d: number) => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; const [m] = r.splice(i, 1); r.splice(i + d, 0, m); x.homeRows = r; }); void clearRowCache(); draw(); };
+    el.querySelectorAll<HTMLElement>('[data-ru]').forEach((b) => (b.onclick = () => moveRow(+b.dataset.ru!, -1)));
+    el.querySelectorAll<HTMLElement>('[data-rd]').forEach((b) => (b.onclick = () => moveRow(+b.dataset.rd!, 1)));
+    el.querySelectorAll<HTMLElement>('[data-ron]').forEach((b) => (b.onclick = () => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; r[+b.dataset.ron!] = { ...r[+b.dataset.ron!], on: !r[+b.dataset.ron!].on }; x.homeRows = r; }); void clearRowCache(); draw(); }));
+    el.querySelectorAll<HTMLElement>('[data-hero]').forEach((b) => (b.onclick = () => { edit((x) => { const h = new Set<string>(x.heroKeys ?? []); if (!h.delete(b.dataset.hero!)) h.add(b.dataset.hero!); x.heroKeys = [...h]; }); void idbSet(`hero:${p.id}`, null); draw(); }));
+
     ($('#nm', el) as HTMLInputElement).onchange = (e) => edit((x) => { x.name = (e.target as HTMLInputElement).value.trim() || x.name; });
     $('#av', el)!.onclick = () => {
       const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${Array.from({ length: 16 }, (_, k) => `<button data-a="${12 + k}"><img src="${avatarUrl(12 + k)}" alt="" style="width:100%;border-radius:50%;border:3px solid ${p.avatar === 12 + k ? '#fff' : 'transparent'}"></button>`).join('')}</div>`);
