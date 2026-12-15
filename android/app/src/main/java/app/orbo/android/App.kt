@@ -10,6 +10,7 @@ import org.json.JSONObject
 /** Global app state (port of AppState.swift). Profile data is JSON-backed; `rev` bumps on every change so Compose recomposes. */
 object App {
     lateinit var prefs: android.content.SharedPreferences
+    private val prefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k != "profiles") android.os.Handler(android.os.Looper.getMainLooper()).post { rev++ } }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     var rev by mutableIntStateOf(0); private set
@@ -28,6 +29,7 @@ object App {
 
     fun init(c: Context) {
         prefs = c.getSharedPreferences("orbo", 0)
+        prefs.registerOnSharedPreferenceChangeListener(prefListener)
         lastLang = prefs.getString("lastLang", null) ?: Langs.deviceDefault()
         AddonClient.cineLang = lastLang
         I18n.set(lastLang)
