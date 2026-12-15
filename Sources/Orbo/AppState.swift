@@ -112,6 +112,7 @@ final class AppState: ObservableObject {
         profiles = remote
         persistLocal()
         syncTrackerSecrets()
+        syncDebridKeys()
         if let id = d.string(forKey: "lastProfileID"), let p = remote.first(where: { $0.id.uuidString == id }) { lastLang = p.language }
     }
 
@@ -122,6 +123,21 @@ final class AppState: ObservableObject {
                 if let x = p.trackerSecrets[svc] { Trackers.adopt(svc, p.id, x); if !p.linkedServices.contains(svc) { edit(p.id) { $0.linkedServices.append(svc) } } }
                 else if let x = Trackers.local(svc, p.id) { edit(p.id) { $0.trackerSecrets[svc] = x } }
             }
+        }
+    }
+
+    private static let debridSlots = [("torbox", "debrid.torbox"), ("rd", "debrid.rd")]
+    /// Debrid keys travel with the account too: the key is written into every profile; after a pull the account's key is installed here
+    /// (account wins), and a key only this device has is uploaded.
+    func shareDebridKey(_ svc: String, _ key: String) {
+        for p in profiles { edit(p.id) { if key.isEmpty { $0.debridKeys.removeValue(forKey: svc) } else { $0.debridKeys[svc] = key } } }
+    }
+    func syncDebridKeys() {
+        for (svc, slot) in Self.debridSlots {
+            let remote = profiles.compactMap { $0.debridKeys[svc] }.first(where: { !$0.isEmpty })
+            let local = Keychain.get(slot) ?? ""
+            if let r = remote { if r != local { Keychain.set(r, slot); Task { await StreamMemo.shared.clear() } } }
+            else if !local.isEmpty { shareDebridKey(svc, local) }
         }
     }
 
