@@ -51,14 +51,14 @@ fun imageLoader(c: android.content.Context) = ImageLoader.Builder(c)
 fun String.hiRes(): String = replace("/medium/", "/big/").replace("/small/", "/big/")
 
 @Composable
-fun OImage(url: String?, modifier: Modifier = Modifier, maxPx: Int = 600, scale: ContentScale = ContentScale.Crop, alignment: Alignment = Alignment.Center, fade: Int = 250, fallback: String? = null, onLoaded: (() -> Unit)? = null) {
+fun OImage(url: String?, modifier: Modifier = Modifier, maxPx: Int = 600, scale: ContentScale = ContentScale.Crop, alignment: Alignment = Alignment.Center, fade: Int = 250, fallback: String? = null, onLoaded: (() -> Unit)? = null, onFailed: (() -> Unit)? = null) {
     var useFb by remember(url) { mutableStateOf(false) }
     val shown = if (useFb) fallback else url
     if (shown.isNullOrEmpty()) { Box(modifier); return }
     val ctx = LocalContext.current
     AsyncImage(
         model = ImageRequest.Builder(ctx).data(shown).size(Size(maxPx, maxPx)).precision(coil.size.Precision.INEXACT).crossfade(fade).memoryCachePolicy(CachePolicy.ENABLED).diskCachePolicy(CachePolicy.ENABLED).build(),
-        contentDescription = null, modifier = modifier, contentScale = scale, alignment = alignment, onSuccess = { onLoaded?.invoke() }, onError = { if (!useFb && fallback != null) useFb = true })
+        contentDescription = null, modifier = modifier, contentScale = scale, alignment = alignment, onSuccess = { onLoaded?.invoke() }, onError = { if (!useFb && fallback != null) useFb = true else onFailed?.invoke() })
 }
 
 /** Click without ripple. */
