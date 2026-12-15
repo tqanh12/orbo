@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +40,8 @@ fun IntroScreen(done: () -> Unit) {
     var slotInRow by remember { mutableStateOf(Offset.Zero) }; var rowPos by remember { mutableStateOf(Offset.Zero) }
     val slotCenterS = rememberUpdatedState(rowPos + slotInRow)
     val d = LocalDensity.current
+    var boxCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }; var slotCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    var boxSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
     LaunchedEffect(Unit) {
         launch { delay(300); orbScale.animateTo(1f, tween(1000, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))) }
@@ -48,10 +51,12 @@ fun IntroScreen(done: () -> Unit) {
         launch {
             delay(2000)
             val ease = CubicBezierEasing(0.6f, 0f, 0.2f, 1f)
-            val cx = with(d) { 300.dp.toPx() }; val cy = with(d) { 150.dp.toPx() }
+            val bc = boxCoords; val sc = slotCoords
+            val target = if (bc != null && sc != null && bc.isAttached && sc.isAttached) bc.localPositionOf(sc, Offset(sc.size.width / 2f, sc.size.height / 2f)) else slotCenterS.value
+            val cx = boxSize.width / 2f; val cy = boxSize.height / 2f
             launch { orbScale.animateTo(0.514f, tween(900, easing = ease)) }
-            launch { orbX.animateTo(slotCenterS.value.x - cx, tween(900, easing = ease)) }
-            launch { orbY.animateTo(slotCenterS.value.y - cy, tween(900, easing = ease)) }
+            launch { orbX.animateTo(target.x - cx, tween(900, easing = ease)) }
+            launch { orbY.animateTo(target.y - cy, tween(900, easing = ease)) }
         }
         for (i in 0..2) launch { delay(2500L + i * 180); letters[i].animateTo(1f, tween(550, easing = LinearOutSlowInEasing)) }
         launch { delay(4300); fade.animateTo(0f, tween(400, easing = FastOutLinearInEasing)) }
@@ -60,7 +65,7 @@ fun IntroScreen(done: () -> Unit) {
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Theme.deep, Theme.bg)))) {
         val k = minOf(maxWidth.value * 0.96f / 600f, maxHeight.value / 300f, 1f)
-        Box(Modifier.align(Alignment.Center).size(600.dp, 300.dp).graphicsLayer { scaleX = k; scaleY = k; alpha = fade.value }) {
+        Box(Modifier.align(Alignment.Center).size(600.dp, 300.dp).onSizeChanged { boxSize = it }.onGloballyPositioned { boxCoords = it }.graphicsLayer { scaleX = k; scaleY = k; alpha = fade.value }) {
             // ripple
             if (rippleOn) Canvas(Modifier.fillMaxSize()) {
                 val r = 70.dp.toPx() * (1f + 1.3f * ripple.value)
@@ -77,7 +82,7 @@ fun IntroScreen(done: () -> Unit) {
                 drawCircle(Color(0xFFCFE0FF).copy(alpha = 0.6f), 69.dp.toPx(), c, style = Stroke(2.dp.toPx()))
             }
             Row(Modifier.align(Alignment.Center).onGloballyPositioned { c -> rowPos = c.positionInParent() }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                Box(Modifier.size(72.dp).alignBy { it.measuredHeight - with(d) { 2.5.dp.roundToPx() } }.onGloballyPositioned { c -> slotInRow = c.positionInParent().let { p -> Offset(p.x + c.size.width / 2f, p.y + c.size.height / 2f) } })
+                Box(Modifier.size(72.dp).alignBy { it.measuredHeight - with(d) { 2.5.dp.roundToPx() } }.onGloballyPositioned { c -> slotCoords = c; slotInRow = c.positionInParent().let { p -> Offset(p.x + c.size.width / 2f, p.y + c.size.height / 2f) } })
                 listOf("R", "B", "O").forEachIndexed { i, s ->
                     androidx.compose.material3.Text(s, color = Theme.text, fontSize = 96.sp, fontWeight = FontWeight.ExtraLight, modifier = Modifier.alignByBaseline().graphicsLayer { alpha = letters[i].value; translationX = (-14f + 14f * letters[i].value) * density })
                 }
