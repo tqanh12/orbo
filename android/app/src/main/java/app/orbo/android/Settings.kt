@@ -63,7 +63,7 @@ private fun Group(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun HubRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String? = null, red: Boolean = false, chevron: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.size(34.dp).clip(CircleShape).background(Theme.surface.copy(alpha = 0.7f)), Alignment.Center) { Icon(icon, null, tint = Theme.light, modifier = Modifier.size(18.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = if (red) Color(0xFFFF453A) else Theme.text, fontSize = 17.sp)
