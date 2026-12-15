@@ -322,7 +322,7 @@ fun Top10Row(title: String, id: String, shared: Boolean = false, load: suspend (
     if (items.isNotEmpty() || !loaded) Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         RowTitle(title)
         if (items.isEmpty()) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(3) { SkeletonCard(w) } }
-        val showTitles = App.prefs.getBoolean("showTitles", false)
+        App.rev; val showTitles = App.prefs.getBoolean("showTitles", false)
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(w * 0.1f), verticalAlignment = Alignment.Bottom) {
             itemsIndexed(items, key = { _, m -> m.id }) { i, m ->
                 val size = w.value * 1.45f
@@ -404,7 +404,7 @@ fun ContinueCard(h: HistItem) {
     val portrait = App.current?.continuePortrait ?: true
     val w = if (portrait) (100 * App.posterScale).dp else 270.dp
     var resolving by remember { mutableStateOf(false) }; var menu by remember { mutableStateOf(false) }; var rate by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope(); val showTitles = App.prefs.getBoolean("showTitles", false)
+    val scope = rememberCoroutineScope(); App.rev; val showTitles = App.prefs.getBoolean("showTitles", false)
     val isEp = h.type == "series" && h.videoID.split(":").size >= 3
     val epLabel = if (isEp) h.videoID.split(":").let { "S${it[1]} E${it[2]}" } else null
     var epVideo by remember { mutableStateOf<Video?>(null) }
