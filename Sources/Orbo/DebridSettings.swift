@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > Debrid: the user's own TorBox / Real-Debrid keys (Keychain, shared by all profiles of this device).
+/// Settings > Debrid: the user's own TorBox / Real-Debrid keys (saved in the current profile, so they follow it to every device; the player reads them from the Keychain).
 struct DebridSettingsView: View {
     @EnvironmentObject var app: AppState
     @State private var tb = Keychain.get("debrid.torbox") ?? ""
@@ -32,6 +32,7 @@ struct DebridSettingsView: View {
     private func check(_ svc: String) {
         let key = (svc == "torbox" ? tb : rd).trimmingCharacters(in: .whitespacesAndNewlines)
         Keychain.set(key.isEmpty ? nil : key, svc == "torbox" ? "debrid.torbox" : "debrid.rd")
+        app.shareDebridKey(svc, key)   // into the account: other devices / platforms get it
         Task {
             var st: String
             if key.isEmpty { st = app.tr("Đã xoá key", "Key removed") }
