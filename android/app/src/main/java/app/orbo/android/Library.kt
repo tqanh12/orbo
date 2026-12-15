@@ -197,7 +197,7 @@ fun SearchScreen() {
         when {
             focused && q.isEmpty() && !hasCommitted && recent.isNotEmpty() -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).tap { focus.clearFocus() }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row { Text(t("recent"), color = Theme.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(t("clear"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { recentRaw = ""; App.prefs.edit().putString("recentSearches", "").apply() }) }
-                recent.forEach { s -> Row(Modifier.tap { q = s; commit() }.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Outlined.History, null, tint = Theme.text.copy(alpha = 0.5f)); Text(s, color = Theme.text) } }
+                recent.forEach { s -> Row(Modifier.fillMaxWidth().tap { q = s; commit() }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Outlined.History, null, tint = Theme.text.copy(alpha = 0.5f)); Text(s, color = Theme.text) } }
             }
             focused && isQuery && !wide -> LazyColumn(Modifier.fillMaxSize()) {
                 items(suggestions, key = { it.id }) { sg ->
