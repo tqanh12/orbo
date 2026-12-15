@@ -51,12 +51,14 @@ fun imageLoader(c: android.content.Context) = ImageLoader.Builder(c)
 fun String.hiRes(): String = replace("/medium/", "/big/").replace("/small/", "/big/")
 
 @Composable
-fun OImage(url: String?, modifier: Modifier = Modifier, maxPx: Int = 600, scale: ContentScale = ContentScale.Crop, alignment: Alignment = Alignment.Center, fade: Int = 250, onLoaded: (() -> Unit)? = null) {
-    if (url.isNullOrEmpty()) { Box(modifier); return }
+fun OImage(url: String?, modifier: Modifier = Modifier, maxPx: Int = 600, scale: ContentScale = ContentScale.Crop, alignment: Alignment = Alignment.Center, fade: Int = 250, fallback: String? = null, onLoaded: (() -> Unit)? = null) {
+    var useFb by remember(url) { mutableStateOf(false) }
+    val shown = if (useFb) fallback else url
+    if (shown.isNullOrEmpty()) { Box(modifier); return }
     val ctx = LocalContext.current
     AsyncImage(
-        model = ImageRequest.Builder(ctx).data(url).size(Size(maxPx, maxPx)).precision(coil.size.Precision.INEXACT).crossfade(fade).memoryCachePolicy(CachePolicy.ENABLED).diskCachePolicy(CachePolicy.ENABLED).build(),
-        contentDescription = null, modifier = modifier, contentScale = scale, alignment = alignment, onSuccess = { onLoaded?.invoke() })
+        model = ImageRequest.Builder(ctx).data(shown).size(Size(maxPx, maxPx)).precision(coil.size.Precision.INEXACT).crossfade(fade).memoryCachePolicy(CachePolicy.ENABLED).diskCachePolicy(CachePolicy.ENABLED).build(),
+        contentDescription = null, modifier = modifier, contentScale = scale, alignment = alignment, onSuccess = { onLoaded?.invoke() }, onError = { if (!useFb && fallback != null) useFb = true })
 }
 
 /** Click without ripple. */
@@ -128,7 +130,8 @@ fun PosterCard(m: Meta, width: Dp = (100 * App.posterScale).dp, showTitle: Boole
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.width(width)) {
         Box(Modifier.width(width).aspectRatio(1f / 1.5f).clip(RoundedCornerShape(8.dp)).background(Theme.surface).tapOrHold({ menu = true }) { Haptic.tap(); onOpen(m) }) {
-            if (m.poster != null) OImage(m.poster.hiRes(), Modifier.fillMaxSize(), maxPx = (width.value * 3).toInt())
+            val fb = if (m.id.startsWith("tt")) "https://images.metahub.space/poster/medium/${m.imdbID}/img" else null
+            if (!m.poster.isNullOrEmpty() || fb != null) OImage(m.poster?.takeIf { it.isNotEmpty() }?.hiRes() ?: fb, Modifier.fillMaxSize(), maxPx = (width.value * 3).toInt(), fallback = fb)
             else Text(m.name, color = Theme.text, fontSize = 11.sp, modifier = Modifier.padding(6.dp))
             if (menu) HoldMenu(posterMenu(m)) { menu = false }
         }
