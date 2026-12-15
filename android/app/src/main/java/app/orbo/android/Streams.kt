@@ -42,6 +42,7 @@ object StreamMemo {
     private val m = ConcurrentHashMap<String, Pair<Long, List<StreamItem>>>()
     fun get(k: String): List<StreamItem>? = m[k]?.takeIf { System.currentTimeMillis() - it.first < 600_000 && it.second.isNotEmpty() }?.second
     fun set(k: String, v: List<StreamItem>) { if (v.isNotEmpty()) m[k] = System.currentTimeMillis() to v }
+    fun clear() = m.clear()
 }
 
 /** Collect streams from the addons; returns after `wait` seconds if at least one is in, else keeps waiting (max 25 s). */
@@ -57,7 +58,7 @@ suspend fun collectStreams(addons: List<Addon>, type: String, id: String, wait: 
         delay(150)
         val items = results.entries.sortedBy { it.key }.flatMap { it.value }
         val el = (System.currentTimeMillis() - start) / 1000.0
-        if (results.size == list.size || (el >= wait && items.isNotEmpty()) || el > 25) { StreamMemo.set(key, items); coroutineContext.cancelChildren(); return@coroutineScope items }
+        if (results.size == list.size || (el >= wait && items.isNotEmpty()) || el > 25) { val full = Debrid.expand(items); StreamMemo.set(key, full); coroutineContext.cancelChildren(); return@coroutineScope full }
     }
     @Suppress("UNREACHABLE_CODE") emptyList()
 }
