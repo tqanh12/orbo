@@ -82,12 +82,26 @@ object Tmdb {
 }
 
 object Released {
-    private val prefs get() = Net.ctx.getSharedPreferences("orbo-released", 0)
-    suspend fun date(imdb: String): String {
-        prefs.getString(imdb, null)?.let { return it }
+    private val prefs get() = Net.ctx.getSharedPreferences("orbo-released2", 0)
+    /** yyyy-MM-dd or "" (unknown). Cached 30 days as "date|timestamp". Movies: US theatrical (type 3), else DE theatrical, else earliest of types 3-6. Series: first air date. */
+    suspend fun date(imdb: String, movie: Boolean): String {
+        val k = (if (movie) "m:" else "t:") + imdb
+        prefs.getString(k, null)?.let { c -> val p = c.split("|"); if (p.size == 2 && System.currentTimeMillis() - (p[1].toLongOrNull() ?: 0L) < 30L * 86400_000L) return p[0] }
         val f = Tmdb.getObj("/find/$imdb", listOf("external_source=imdb_id")) ?: return ""
-        val v = f.optJSONArray("movie_results").objs().firstOrNull()?.str("release_date") ?: f.optJSONArray("tv_results").objs().firstOrNull()?.str("first_air_date") ?: ""
-        prefs.edit().putString(imdb, v).apply(); return v
+        var v = ""
+        if (movie) {
+            val id = f.optJSONArray("movie_results").objs().firstOrNull()?.optInt("id", 0) ?: 0
+            if (id > 0) v = movieDate(id) ?: f.optJSONArray("movie_results").objs().firstOrNull()?.str("release_date") ?: ""
+        } else v = f.optJSONArray("tv_results").objs().firstOrNull()?.str("first_air_date") ?: ""
+        prefs.edit().putString(k, "$v|${System.currentTimeMillis()}").apply(); return v
+    }
+    private suspend fun movieDate(id: Int): String? {
+        val r = Tmdb.getObj("/movie/$id/release_dates")?.optJSONArray("results").objs() ?: return null
+        fun dates(cc: String, types: Set<Int>) = r.firstOrNull { it.optString("iso_3166_1") == cc }?.optJSONArray("release_dates").objs()
+            .filter { it.optInt("type") in types }.mapNotNull { it.optString("release_date").take(10).takeIf { d -> d.length == 10 } }
+        dates("US", setOf(3)).minOrNull()?.let { return it }
+        dates("DE", setOf(3)).minOrNull()?.let { return it }
+        return r.flatMap { x -> x.optJSONArray("release_dates").objs().filter { it.optInt("type") in 3..6 }.mapNotNull { it.optString("release_date").take(10).takeIf { d -> d.length == 10 } } }.minOrNull()
     }
     suspend fun filter(items: List<Meta>): List<Meta> {
         val now = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
@@ -98,7 +112,7 @@ object Released {
                 y != null && y < now -> true
                 y != null && y > now -> false
                 Tmdb.key.isEmpty() || !m.id.startsWith("tt") -> true
-                else -> { val d = date(m.imdbID); d.isEmpty() || d <= today }
+                else -> { val d = date(m.imdbID, !m.isSeries); d.isEmpty() || d <= today }
             }
         }
         return items.filterIndexed { i, _ -> keep[i] }
