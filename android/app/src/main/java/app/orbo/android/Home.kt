@@ -327,7 +327,7 @@ fun Top10Row(title: String, id: String, shared: Boolean = false, load: suspend (
             itemsIndexed(items, key = { _, m -> m.id }) { i, m ->
                 val size = w.value * 1.45f
                 Row(verticalAlignment = Alignment.Bottom) {
-                    RankNumber(i + 1, size, w * 1.5f, w * (if (i >= 9) 0.52f else 0.27f))
+                    RankNumber(i + 1, size, w * 1.5f, w * (if (i >= 9) 0.52f else 0.27f), showTitles)
                     PosterCard(m, w) { Nav.open(it) }
                 }
             }
@@ -337,7 +337,7 @@ fun Top10Row(title: String, id: String, shared: Boolean = false, load: suspend (
 
 /** Rank numeral: glyph baseline sits exactly on the poster's bottom edge (font metrics never shift it), tucked `overlap` under the poster. */
 @Composable
-fun RankNumber(n: Int, size: Float, height: androidx.compose.ui.unit.Dp, overlap: androidx.compose.ui.unit.Dp) {
+fun RankNumber(n: Int, size: Float, height: androidx.compose.ui.unit.Dp, overlap: androidx.compose.ui.unit.Dp, showTitles: Boolean = false) {
     val dens = LocalDensity.current
     val sizePx = with(dens) { size.sp.toPx() }
     val ls = if (n >= 10) -0.09f else 0f
@@ -346,7 +346,8 @@ fun RankNumber(n: Int, size: Float, height: androidx.compose.ui.unit.Dp, overlap
     val textW = strokeP.measureText("$n")
     val wDp = with(dens) { (textW - overlap.toPx()).coerceAtLeast(0f).toDp() }
     androidx.compose.foundation.Canvas(Modifier.size(wDp, height).layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }) {
-        val y = this.size.height
+        // iOS: text frame bottom is the line-box bottom (descent ~0.21em below the baseline), shifted down 0.17em when titles are hidden
+        val y = this.size.height - sizePx * (if (showTitles) 0.21f else 0.04f)
         drawContext.canvas.nativeCanvas.apply { drawText("$n", 0f, y, strokeP); drawText("$n", 0f, y, fillP) }
     }
 }
