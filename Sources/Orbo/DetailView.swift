@@ -45,7 +45,7 @@ struct DetailView: View {
     /// Episodes shown: with "only released" on, only aired ones are hidden individually – a running season is never hidden.
     private var shownVideos: [Video] {
         let all = meta.videos ?? []
-        guard app.current?.onlyReleased ?? true else { return all }
+        guard app.current?.onlyReleased ?? false else { return all }
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
         let today = f.string(from: Date())
         return all.filter { v in

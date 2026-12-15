@@ -213,7 +213,7 @@ struct ProfileSettingsView: View {
 
     @ViewBuilder private var contentFiltersSection: some View {
         Section(app.t("contentFilters")) {
-            Toggle(isOn: Binding(get: { p?.onlyReleased ?? true }, set: { v in
+            Toggle(isOn: Binding(get: { p?.onlyReleased ?? false }, set: { v in
                 app.edit(profileID) { $0.onlyReleased = v }
                 if let pr = p, let t = pr.cinesenseToken { Task { await Cinesense.saveFlags(token: t, releasedOnly: pr.onlyReleased, streamableOnly: false) } }
             })) {
