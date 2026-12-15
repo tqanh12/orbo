@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -85,23 +86,28 @@ fun ProfileTab() {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             MascotView(p.avatar, 100.dp)
             Text(p.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-            App.email?.let { Text(it, color = Theme.text.copy(alpha = 0.6f), fontSize = 15.sp) }
             Text(t("switchProfile"), color = Theme.light, fontSize = 17.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, modifier = Modifier.padding(top = 4.dp).tap { App.currentID = null })
         }
         Group {
-            HubRow(Icons.Filled.Settings, t("settings"), tr("Hồ sơ, giao diện, phát video, theo dõi", "Profile, appearance, playback, tracking")) { Nav.page("settings") { b -> SettingsHub(b) } }
+            HubRow(Icons.Filled.Person, t("account"), App.email ?: t("accountSub")) { Nav.page("acct") { b -> AccountPage(b) { confirmOut = true } } }
             HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
-            HubRow(Icons.Filled.GridView, t("addons"), "${p.addons.size} addon · " + tr("nguồn phim, phụ đề, danh mục", "sources, subtitles, catalogs")) { Nav.page("addons") { b -> AddonsPage(b) } }
-            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
-            HubRow(Icons.Filled.Sync, tr("Theo dõi và đồng bộ", "Tracking and sync"), tr("Đã kết nối $linked/3", "Connected $linked/3") + " · Trakt, Simkl, MDBList") { Nav.page("track") { b -> TrackingPage(b) } }
+            HubRow(Icons.Filled.AccountBox, t("profile"), t("profileSub")) { Nav.page("prof") { b -> ProfilePage(p.id, b) } }
         }
         Group {
-            HubRow(Icons.Filled.History, tr("Lịch sử xem", "Watch history"), tr("${p.history.size} mục", "${p.history.size} items")) { Nav.page("hist") { b -> HistoryPage(b) } }
+            HubRow(Icons.Filled.Explore, t("contentDiscovery"), tr("Addon, nguồn ngoài, danh mục, tìm kiếm, bộ lọc", "Addons, external sources, catalogs, search, filters")) { Nav.page("content") { b -> ContentPage(b) } }
             HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
-            HubRow(Icons.Filled.VisibilityOff, t("hiddenTitles"), "${p.hidden.size}") { Nav.page("hidden") { b -> HiddenPage(b) } }
+            HubRow(Icons.Filled.Palette, tr("Giao diện", "Appearance"), tr("Cỡ poster, kiểu thẻ, điểm đánh giá", "Poster size, card style, ratings")) { Nav.page("appear") { b -> AppearancePage(b) } }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
+            HubRow(Icons.Outlined.PlayArrow, t("playback"), t("playbackSub")) { Nav.page("play") { b -> PlaybackPage(b) } }
         }
-        Group { HubRow(Icons.Filled.Logout, t("signOut"), App.email, red = true, chevron = false) { confirmOut = true } }
-        Text("Orbo ${BuildConfig.VERSION_NAME} (build ${BuildConfig.BUILD_NUMBER})", color = Theme.text.copy(alpha = 0.4f), fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Group {
+            HubRow(Icons.Filled.Sync, tr("Theo dõi và đồng bộ", "Tracking and sync"), t("trackingSub")) { Nav.page("track") { b -> TrackingPage(b) } }
+        }
+        Group {
+            HubRow(Icons.Outlined.ArrowCircleDown, tr("Tải xuống và bộ nhớ", "Downloads and storage"), tr("Tải xuống, xoá bộ nhớ đệm, đặt lại trang chủ", "Downloads, clear cache, reset home")) { Nav.page("adv") { b -> AdvancedPage(b) } }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
+            HubRow(Icons.Outlined.Info, t("about")) { Nav.page("about") { b -> Page(t("about"), b) { Row2("Orbo", "${BuildConfig.VERSION_NAME} · build ${BuildConfig.BUILD_NUMBER}") } } }
+        }
         }
     }
     if (confirmOut) AlertDialog({ confirmOut = false }, confirmButton = { TextButton({ confirmOut = false; App.scope.launch { App.signOut() } }) { Text(t("signOut"), color = Color(0xFFFF6B6B)) } },
@@ -109,20 +115,36 @@ fun ProfileTab() {
 }
 
 @Composable
-private fun SettingsHub(back: () -> Unit) {
+private fun AccountPage(back: () -> Unit, onSignOut: () -> Unit) {
+    Page(t("account"), back) {
+        Row2(App.email ?: "", null)
+        Row2(t("signOut")) { onSignOut() }
+    }
+}
+
+@Composable
+private fun ContentPage(back: () -> Unit) {
     val p = App.current ?: return
-    Page(t("settings"), back) {
+    Page(t("contentDiscovery"), back) {
         Group {
-            HubRow(Icons.Filled.Person, t("profile"), t("profileSub")) { Nav.page("prof") { b -> ProfilePage(p.id, b) } }
+            HubRow(Icons.Filled.GridView, t("addons"), "${p.addons.size} addon") { Nav.page("addons") { b -> AddonsPage(b) } }
             HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
             HubRow(Icons.Filled.ViewList, t("catalogs"), t("catalogsSub")) { Nav.page("cats") { b -> CatalogsPage(b) } }
             HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
-            HubRow(Icons.Filled.PlayCircle, t("playback"), t("playbackSub")) { Nav.page("play") { b -> PlaybackPage(b) } }
+            HubRow(Icons.Filled.VisibilityOff, t("hiddenTitles"), "${p.hidden.size}") { Nav.page("hidden") { b -> HiddenPage(b) } }
             HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
-            HubRow(Icons.Filled.Download, t("downloads")) { Nav.page("dl") { b -> Page(t("downloads"), b) { DownloadsContent() } } }
-            HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = 0.08f))
-            HubRow(Icons.Filled.Tune, t("advanced"), t("advancedSub")) { Nav.page("adv") { b -> AdvancedPage(b) } }
+            HubRow(Icons.Filled.History, tr("Lịch sử xem", "Watch history"), tr("${p.history.size} mục", "${p.history.size} items")) { Nav.page("hist") { b -> HistoryPage(b) } }
         }
+    }
+}
+
+@Composable
+private fun AppearancePage(back: () -> Unit) {
+    val p = App.current ?: return; App.rev
+    Page(tr("Giao diện", "Appearance"), back) {
+        Choice(t("posterSize"), p.posterScale.toString(), listOf(1.05, 1.2, 1.4).map { it.toString() to "×$it" }) { v -> App.edit(p.id) { it.posterScale = v.toDouble() } }
+        Choice(t("continueStyle"), if (p.continuePortrait) "p" else "l", listOf("p" to t("portraitCard"), "l" to t("landscapeCard"))) { v -> App.edit(p.id) { it.continuePortrait = v == "p" } }
+        Toggle(t("showTitles"), null, App.prefs.getBoolean("showTitles", false)) { v -> App.prefs.edit().putBoolean("showTitles", v).apply(); App.bump() }
     }
 }
 
