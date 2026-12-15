@@ -179,7 +179,7 @@ extension Strings {
         "catalogs": "Catálogos",
         "catalogsSub": "Filas de inicio, orden, destacado",
         "catalogsHeader": "Filas de inicio (arrastra para reordenar)",
-        "heroNote": "★ = este catálogo alimenta el gran banner de la parte superior de Inicio. Si no hay ★, se usan los dos primeros catálogos activados.",
+        "heroNote": "★ = este catálogo alimenta el gran banner de la parte superior de Inicio. Si no hay ★, se usan las dos filas Top 10 (películas y series).",
         "contentFilters": "Filtros",
         "onlyReleased": "Solo títulos ya estrenados",
         "onlyReleasedDesc": "Oculta títulos con fecha de estreno futura (TMDB).",
