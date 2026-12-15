@@ -35,7 +35,7 @@ struct StyledCue: View {
     @AppStorage("sub_font") private var font = "default"
     @AppStorage("sub_bold") private var bold = false
     @AppStorage("sub_color") private var color = "FFFFFF"
-    @AppStorage("sub_textOp") private var textOp = 0.99
+    @AppStorage("sub_textOp") private var textOp = 1.0
     @AppStorage("sub_bg") private var bg = "000000"
     @AppStorage("sub_bgOp") private var bgOp = 0.0
     @AppStorage("sub_outline") private var outline = true
@@ -60,7 +60,7 @@ struct SubtitleStyleView: View {
     @AppStorage("sub_font") private var font = "default"
     @AppStorage("sub_bold") private var bold = false
     @AppStorage("sub_color") private var color = "FFFFFF"
-    @AppStorage("sub_textOp") private var textOp = 0.99
+    @AppStorage("sub_textOp") private var textOp = 1.0
     @AppStorage("sub_bg") private var bg = "000000"
     @AppStorage("sub_bgOp") private var bgOp = 0.0
     @AppStorage("sub_outline") private var outline = true
