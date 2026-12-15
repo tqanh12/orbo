@@ -186,7 +186,7 @@ export async function homeView(el: HTMLElement) {
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
   const rkey = (title: string) => `row6:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
-  const hk = `hero2${p.kid ? 'K' : ''}:${p.id}:${p.language}:${sig}:${filter ?? ''}`;
+  const hk = `hero3${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
   let heroShown = false;
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
   const storedHero = p.kid ? undefined : await idbGet<A.Meta[]>(hk);
@@ -219,12 +219,14 @@ export async function homeView(el: HTMLElement) {
   // hero pool like the app: the ★ catalogs (Settings > Catalogs), else the first two enabled catalogs; 10 from each, 8 random unique picks
   void (async () => {
     const hk2: string[] = (p.heroKeys as string[] | undefined) ?? [];
+    // hero sources: the ★ rows (Top 10 films / series and addon catalogs); none chosen -> the two Top 10 rows; if those are empty -> the first two enabled catalogs
+    const topKeys = (hk2.length ? hk2 : ['topMovies', 'topSeries']).filter((k) => k === 'topMovies' || k === 'topSeries');
     let chosen = [...catMap.values()].filter((x) => hk2.includes(x.key));
-    if (!chosen.length) { const on = new Set(allRows.filter((r) => r.on).map((r) => r.key)); chosen = [...catMap.values()].filter((x) => on.has(x.key)).slice(0, 2); }
-    if (!chosen.length) chosen = [...catMap.values()].slice(0, 2);
     const hid = hiddenIds(); const seenH = new Set<string>();
+    const topItems = (await Promise.all(topKeys.map((k) => top10(k === 'topMovies' ? 'movie' : 'tv', { kid: !!p.kid, maxAge: p.kidMaxAge ?? 12, onlyReleased: p.onlyReleased === true, hidden: hid as Set<string> }).catch(() => [] as A.Meta[])))).flatMap((l) => l);
+    if (!hk2.length && !topItems.length) { const on = new Set(allRows.filter((r) => r.on).map((r) => r.key)); chosen = [...catMap.values()].filter((x) => on.has(x.key)).slice(0, 2); if (!chosen.length) chosen = [...catMap.values()].slice(0, 2); }
     let raw = (await Promise.all(chosen.map(({ a, c }) => A.catalog(a, c)))).flatMap((l) => l.slice(0, 10)); if (p.kid) raw = await kidFilter(raw, p.kidMaxAge ?? 12);
-    const pool = (await filterReleased(raw)).filter((m) => m.poster && !hid.has(m.id) && !seenH.has(m.id) && seenH.add(m.id));
+    const pool = [...topItems, ...(await filterReleased(raw))].filter((m) => m.poster && !hid.has(m.id) && !seenH.has(m.id) && seenH.add(m.id));
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     if (pool.length) void drawHero(pool.slice(0, 8));
   })();
@@ -535,7 +537,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
         <button class="item" id="sts"><span>${esc(t('showType'))}</span>${sw(!!p.showTypeSuffix)}</button></div>
       <h3 class="sec">${esc(t('ratingsShown'))}</h3><div class="list"><div class="item"><span>IMDb</span>${sw(true)}</div></div>
       </div><div data-g="catalogs" ${show('catalogs')}>
-      <p class="note">${esc(t('catalogsHeader'))}</p><div class="list" id="rowlist">${syncRows(p).map((r, i, all) => { const c = catalogRows().find((x) => x.key === r.key); const lbl = r.key === 'continue' ? t('history') : r.key === 'topMovies' ? t('top10MoviesToday') : r.key === 'topSeries' ? t('top10SeriesToday') : r.key.startsWith('cat:') ? (c ? catTitle(c.a, c.c) + ' · ' + c.a.name : r.key) : r.key.startsWith('prov:') || r.key.startsWith('netflix') ? '' : r.key; return lbl ? `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(lbl)}</span><span class="acts">${r.key.startsWith('cat:') ? `<button data-hero="${esc(r.key)}" class="v" style="color:${(p.heroKeys ?? []).includes(r.key) ? '#ffd60a' : '#888'}">${(p.heroKeys ?? []).includes(r.key) ? '★' : '☆'}</button>` : ''}<button data-ron="${i}">${sw(r.on)}</button></span></div>` : ''; }).join('')}</div>
+      <p class="note">${esc(t('catalogsHeader'))}</p><div class="list" id="rowlist">${syncRows(p).map((r, i, all) => { const c = catalogRows().find((x) => x.key === r.key); const lbl = r.key === 'continue' ? t('history') : r.key === 'topMovies' ? t('top10MoviesToday') : r.key === 'topSeries' ? t('top10SeriesToday') : r.key.startsWith('cat:') ? (c ? catTitle(c.a, c.c) + ' · ' + c.a.name : r.key) : r.key.startsWith('prov:') || r.key.startsWith('netflix') ? '' : r.key; return lbl ? `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(lbl)}</span><span class="acts">${r.key.startsWith('cat:') || r.key === 'topMovies' || r.key === 'topSeries' ? `<button data-hero="${esc(r.key)}" class="v" style="color:${((p.heroKeys ?? []).length ? (p.heroKeys ?? []).includes(r.key) : r.key.startsWith('top')) ? '#ffd60a' : '#888'}">${((p.heroKeys ?? []).length ? (p.heroKeys ?? []).includes(r.key) : r.key.startsWith('top')) ? '★' : '☆'}</button>` : ''}<button data-ron="${i}">${sw(r.on)}</button></span></div>` : ''; }).join('')}</div>
       <p class="note">${esc(t('heroNote'))}</p>
       </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list" id="qlist">${searchCats(p).map((x, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(x.a.name)}<small>${esc(x.c.type)} · ${esc(x.c.name ?? x.c.id)}</small></span><span class="acts"><button data-qon="${i}">${sw(x.on)}</button></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
       </div><div data-g="tracking" ${show('tracking')}>${trackingHtml()}</div><div data-g="notifications" ${show('notifications')}><div class="empty" style="padding:30px 16px">${esc(tr('Thông báo đẩy chưa có trên bản web.', 'Push notifications are not available on the web version.'))}</div>
@@ -565,7 +567,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     const moveRow = (i: number, d: number) => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; const [m] = r.splice(i, 1); r.splice(i + d, 0, m); x.homeRows = r; }); void clearRowCache(); draw(); };
     { const rl = $('#rowlist', el); if (rl) makeSortable(rl, '.item[data-i]', (order) => { edit((x) => { const cur = [...(x.homeRows as HomeRow[])]; const slots = [...order].sort((a, b) => a - b); const nr = cur.slice(); slots.forEach((slot, k) => { nr[slot] = cur[order[k]]; }); x.homeRows = nr; }); void clearRowCache(); draw(); }); }
     el.querySelectorAll<HTMLElement>('[data-ron]').forEach((b) => (b.onclick = () => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; r[+b.dataset.ron!] = { ...r[+b.dataset.ron!], on: !r[+b.dataset.ron!].on }; x.homeRows = r; }); void clearRowCache(); draw(); }));
-    el.querySelectorAll<HTMLElement>('[data-hero]').forEach((b) => (b.onclick = () => { edit((x) => { const h = new Set<string>(x.heroKeys ?? []); if (!h.delete(b.dataset.hero!)) h.add(b.dataset.hero!); x.heroKeys = [...h]; }); void idbSet(`hero:${p.id}`, null); draw(); }));
+    el.querySelectorAll<HTMLElement>('[data-hero]').forEach((b) => (b.onclick = () => { edit((x) => { const h = new Set<string>((x.heroKeys ?? []).length ? x.heroKeys : ['topMovies', 'topSeries']); if (!h.delete(b.dataset.hero!)) h.add(b.dataset.hero!); x.heroKeys = [...h]; }); void idbSet(`hero:${p.id}`, null); draw(); }));
 
     ($('#nm', el) as HTMLInputElement).onchange = (e) => edit((x) => { x.name = (e.target as HTMLInputElement).value.trim() || x.name; });
     $('#av', el)!.onclick = async () => {
