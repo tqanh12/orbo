@@ -47,6 +47,8 @@ struct Meta: Decodable, Hashable, Identifiable {
     var videos: [Video]?
     /// Set when the localized fields came from the Cinesense addon (it follows the profile language).
     var fromCinesense = false
+    /// Which poster instance was tapped (the same title can sit in two rows): the zoom transition must start from that one.
+    var zoomID: String?
 
     enum K: String, CodingKey { case id, type, name, poster, background, logo, description, releaseInfo, imdbRating, runtime, year, genres, cast, videos, originalName }
 
@@ -226,6 +228,12 @@ extension Profile {
     }
 }
 
+struct TrackerSecret: Codable, Hashable {
+    var token: String
+    var refresh: String?
+    var user: String?
+}
+
 struct Profile: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
@@ -265,11 +273,15 @@ struct Profile: Codable, Identifiable, Hashable {
     var preferLooseSubs = true
     var searchRows: [HomeRow] = []
     var linkedServices: [String] = []
+    /// Tracker logins (trakt / simkl / mdblist) shared through the account so every device and platform uses the same link.
+    var trackerSecrets: [String: TrackerSecret] = [:]
+    /// Debrid API keys ("torbox", "rd"): one per account, kept identical in every profile of the account.
+    var debridKeys: [String: String] = [:]
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
         case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
-        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, preferLooseSubs, hidden
+        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, trackerSecrets, debridKeys, preferLooseSubs, hidden
     }
 
     init(from d: Decoder) throws {
@@ -309,6 +321,8 @@ struct Profile: Codable, Identifiable, Hashable {
         hidden = (try? c.decode([Saved].self, forKey: .hidden)) ?? []
         preferLooseSubs = (try? c.decode(Bool.self, forKey: .preferLooseSubs)) ?? true
         linkedServices = (try? c.decode([String].self, forKey: .linkedServices)) ?? []
+        trackerSecrets = (try? c.decode([String: TrackerSecret].self, forKey: .trackerSecrets)) ?? [:]
+        debridKeys = (try? c.decode([String: String].self, forKey: .debridKeys)) ?? [:]
         searchRows = (try? c.decode([HomeRow].self, forKey: .searchRows)) ?? []
         let ver = (try? c.decode(Int.self, forKey: .homeRowsV)) ?? 1
         homeRows = ver < 3 ? HomeRow.defaults : HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
