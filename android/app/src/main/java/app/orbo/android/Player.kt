@@ -175,7 +175,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val c = WindowInsetsControllerCompat(act.window, act.window.decorView); c.hide(WindowInsetsCompat.Type.systemBars()); c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val origB = act.window.attributes.screenBrightness
-        onDispose { act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT; act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); c.show(WindowInsetsCompat.Type.systemBars())
+        onDispose { act.requestedOrientation = uiOrientation(act); act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); c.show(WindowInsetsCompat.Type.systemBars())
             val lp = act.window.attributes; lp.screenBrightness = origB; act.window.attributes = lp }
     }
 

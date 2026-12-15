@@ -41,7 +41,7 @@ object App {
     val current: Prof? get() { rev; return profiles.firstOrNull { it.id == currentID } }
     val lang: String get() = current?.language ?: lastLang
     val addons: List<Addon> get() = ((current?.addons ?: listOf(Addon.openSubtitles)).filter { !it.disabled }) + Addon.cinemeta
-    val posterScale: Double get() = (current?.posterScale ?: 1.2)
+    val posterScale: Double get() = (current?.posterScale ?: 1.2) + (if (Net.ctx.resources.configuration.screenWidthDp > 700) 0.2 else 0.0)
     fun bump() { rev++ }
 
     private var toastJob: Job? = null
