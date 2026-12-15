@@ -78,9 +78,8 @@ private fun Sect(header: String? = null, footer: String? = null, content: SectSc
 }
 
 @Composable
-private fun Row2(label: String, sub: String? = null, trailing: (@Composable () -> Unit)? = null, red: Boolean = false, onClick: (() -> Unit)? = null, lead: (@Composable () -> Unit)? = null) {
+private fun Row2(label: String, sub: String? = null, trailing: (@Composable () -> Unit)? = null, red: Boolean = false, onClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).let { if (onClick != null) it.tap(onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        lead?.let { Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { it() } }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) { Text(label, color = if (red) Color(0xFFFF453A) else Color.White, fontSize = 16.sp); if (sub != null) Text(sub, color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp, lineHeight = 15.sp) }
         trailing?.invoke() ?: if (onClick != null && !red) Icon(Icons.Filled.ChevronRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp)) else Unit
     }
@@ -463,7 +462,13 @@ fun PlaybackPage(back: () -> Unit) {
             row { Toggle(tr("Phụ đề forced", "Forced subtitles"), tr("Khi tiếng trùng ngôn ngữ phụ đề: chỉ dùng track forced, không có thì tắt.", "When audio matches the subtitle language: forced track only, else off."), pref("sub_forced", false)) { setPref("sub_forced", it) } }
             row { Row2(tr("Nâng cao", "Advanced")) { Nav.page("subadv") { b -> Page(tr("Nâng cao", "Advanced"), b) { Sect(footer = tr("Giữ nguyên thời gian gốc nếu độ lệch không quá giá trị này.", "Keep the original timing if the shift is no more than this.")) {
                 row { var tol by remember { mutableStateOf(App.prefs.getInt("subSyncTol", 300).toFloat()) }; SliderRow(tr("Dung sai đồng bộ", "Sync tolerance"), "${tol.toInt()} ms", tol, 100f..1000f, 8) { tol = it; App.prefs.edit().putInt("subSyncTol", it.toInt()).apply() } } } } } } }
-            row { Row2(tr("Giao diện phụ đề", "Subtitle appearance"), lead = { Row(Modifier.size(26.dp), verticalAlignment = Alignment.BottomCenter) { Text("a", color = Theme.light, fontSize = 13.sp); Text("A", color = Theme.light, fontSize = 18.sp) } }) { Nav.page("substyle") { b -> SubtitleStylePage(b) } } }
+            row {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap { Nav.page("substyle") { b -> SubtitleStylePage(b) } }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.size(26.dp), verticalAlignment = Alignment.BottomCenter) { Text("a", color = Theme.light, fontSize = 13.sp); Text("A", color = Theme.light, fontSize = 18.sp) }
+                    Text(tr("Giao diện phụ đề", "Subtitle appearance"), color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Icon(Icons.Filled.ChevronRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp))
+                }
+            }
         }
         Sect(t("streamSelection")) {
             row { Toggle(t("reuseLast"), t("reuseLastDesc"), s.reuseLast) { v -> set { it.copy(reuseLast = v) } } }
