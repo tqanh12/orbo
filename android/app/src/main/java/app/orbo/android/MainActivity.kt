@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
-    private fun handle(i: Intent?) { val u = i?.data ?: return; if (u.scheme == "orbo" && u.host == "auth") App.handleAuthUri(u) }
+    private fun handle(i: Intent?) { val u = i?.data ?: return; if (u.scheme == "orbo" && u.host == "auth") App.handleAuthUri(u) else if (u.scheme == "orbo" && u.host == "trakt") Trackers.onCallback(u) }
     override fun onStop() { super.onStop(); App.scope.launch { App.flushSaves(); App.flushHistory() } }
 }
 
