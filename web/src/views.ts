@@ -861,8 +861,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     const opts: Opt[] = shown.flatMap((g) => g.items);
     if (!opts.length) { launch(st); return; }
     let k = 0;
-    sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><p class="note">${esc(tr('Chọn 1 sub: VLC được ghép sẵn; Outplayer/Infuse sẽ lưu file sub trước rồi mở phim. Sub có sẵn trong phim vẫn hiện bình thường.', 'Pick one: attached directly in VLC; Outplayer/Infuse save the subtitle file first, then open the video. Subtitles built into the video still show.'))}</p>${A.subStatus.length ? `<p class="note" style="margin-top:-6px">${A.subStatus.map((x) => `${esc(x.addon)}: ${x.ok ? x.n : esc(tr('không tải được', 'failed'))}`).join(' · ')}</p>` : ''}
-      <div class="pickl"><button class="item" data-o="-1"><span>${esc(tr('Không thêm sub', 'No extra subtitle'))}</span></button>${shown.map((g) => `<button class="item gh" data-gh><span>${esc(g.title)} (${g.items.length})</span><span class="v gch">›</span></button><div class="gl" hidden>${g.items.map((o) => `<button class="item" data-o="${k++}"><span>${esc(o.label)}<small>${esc(o.sub)}</small></span></button>`).join('')}</div>`).join('')}</div>`;
+    sheetEl.innerHTML = `<h3>${esc(tr('Chọn phụ đề', 'Choose subtitles'))}</h3><div class="pickl"><button class="item" data-o="-1"><span>${esc(tr('Không thêm sub', 'No extra subtitle'))}</span></button>${shown.map((g) => `<button class="item gh" data-gh><span>${esc(g.title)} (${g.items.length})</span><span class="v gch">›</span></button><div class="gl" hidden>${g.items.map((o) => `<button class="item" data-o="${k++}"><span>${esc(o.label)}<small>${esc(o.sub)}</small></span></button>`).join('')}</div>`).join('')}</div>`;
     sheetEl.querySelectorAll<HTMLElement>('[data-gh]').forEach((h) => (h.onclick = () => { const l = h.nextElementSibling as HTMLElement; l.hidden = !l.hidden; h.classList.toggle('open', !l.hidden); }));
     sheetEl.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => (b.onclick = async () => {
       const o = opts[+b.dataset.o!];
@@ -912,7 +911,7 @@ export function posterMenu(card: HTMLElement, refresh: () => void) {
     ...(!watched ? [['seen', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), t('markWatched'), ''] as [string, string, string, string]] : []),
     ['hide', ic('<path d="M3 12s3.6-6.5 9-6.5S21 12 21 12s-3.6 6.5-9 6.5S3 12 3 12zM4 4l16 16"/>'), t('hideTitle'), 'danger'],
   ];
-  const s = sheet(`<div class="cmhead"><h3>${esc(m.name)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l, c]) => `<button class="item cmrow ${c}" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
+  const s = sheet(`<div class="cmhead"><h3></h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l, c]) => `<button class="item cmrow ${c}" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
   s.classList.add('cmscrim'); placeMenu(s);
   s.querySelector<HTMLElement>('.cmx')!.onclick = () => (s as any).close();
   s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
@@ -928,8 +927,6 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
   const m = { id: a.dataset.id!, type: a.dataset.type!, name: a.dataset.name ?? '', poster: a.dataset.poster || undefined };
   const h = (state.current?.history ?? []).find((x) => x.imdb === m.id && !x.completed);
   const se = h && h.videoID.includes(':') ? h.videoID.split(':').slice(1) : [];
-  const base = m.name.replace(/\s+S\d+E\d+$/i, '');
-  const title = se.length >= 2 ? `${base} S${se[0]}E${se[1]}` : base;
   const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const inL = inList(state.current?.watchlist, m.id);
   const main: [string, string, string][] = [
@@ -942,7 +939,7 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
   ];
   const rates: [string, string, string][] = [['1', I.thumbDown, t('dislike')], ['2', I.thumbUp, t('like')], ['3', I.heart, t('love')]];
   const body = (rows: [string, string, string][]) => rows.map(([k, i, l]) => `<button class="item cmrow${k === 'h' ? ' danger' : ''}" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('');
-  const s = sheet(`<div class="cmhead"><h3 id="cmt">${esc(title)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cmb">${body(main)}</div>`);
+  const s = sheet(`<div class="cmhead"><h3 id="cmt"></h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cmb">${body(main)}</div>`);
   s.classList.add('cmscrim');
   s.querySelector<HTMLElement>('.cmx')!.onclick = () => (s as any).close();
   const wire = () => s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
