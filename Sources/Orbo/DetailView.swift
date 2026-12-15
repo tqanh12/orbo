@@ -531,7 +531,12 @@ struct DetailView: View {
                     if let b = net.first(where: { Langs.matches($0.lang, code) }) { chosen.append(b) }
                 }
             }
-            downloads.start(title: title, url: u, meta: m, videoID: vid, subs: chosen)
+            var link = u
+            if u.scheme == Debrid.scheme {   // debrid entry: turn it into the real https link first
+                guard let real = await Debrid.resolve(u, videoID: vid) else { app.showToast(app.tr("Nguồn debrid không khả dụng", "Debrid source not available")); return }
+                link = real
+            }
+            downloads.start(title: title, url: link, meta: m, videoID: vid, subs: chosen)
         }
     }
 

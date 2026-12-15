@@ -158,7 +158,7 @@ struct StreamItem: Identifiable {
     var videoHash: String?
     var headers: [String: String]?
 
-    var playable: Bool { url.map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") } ?? false }
+    var playable: Bool { url.map { ["http", "https", Debrid.scheme].contains($0.scheme?.lowercased() ?? "") } ?? false }
 }
 
 struct SubItem: Identifiable, Hashable {
