@@ -27,17 +27,17 @@ private struct RawManifest: Decodable {
 private struct MetasResponse: Decodable { var metas: [Lossy<Meta>]? }
 private struct MetaResponse: Decodable { var meta: Meta? }
 private struct StreamRaw: Decodable {
-    var name: String?, title: String?, description: String?, url: String?, infoHash: String?
+    var name: String?, title: String?, description: String?, url: String?, infoHash: String?, nzbUrl: String?
     var subtitles: [Lossy<SubRaw>]?
     var filename: String?, videoHash: String?, videoSize: Int64?
     var headers: [String: String]?
-    enum K: String, CodingKey { case name, title, description, url, infoHash, subtitles, behaviorHints }
+    enum K: String, CodingKey { case name, title, description, url, infoHash, nzbUrl, subtitles, behaviorHints }
     enum BH: String, CodingKey { case filename, videoHash, videoSize, proxyHeaders }
     struct PH: Decodable { var request: [String: String]? }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         name = c.lenientString(.name); title = c.lenientString(.title)
-        description = c.lenientString(.description); url = c.lenientString(.url); infoHash = c.lenientString(.infoHash)
+        description = c.lenientString(.description); url = c.lenientString(.url); infoHash = c.lenientString(.infoHash); nzbUrl = c.lenientString(.nzbUrl)
         subtitles = try? c.decode([Lossy<SubRaw>].self, forKey: .subtitles)
         if let b = try? c.nestedContainer(keyedBy: BH.self, forKey: .behaviorHints) {
             filename = b.lenientString(.filename); videoHash = b.lenientString(.videoHash)
@@ -207,7 +207,7 @@ enum AddonClient {
                     let items = rawAll.filter { !hideSubs || !isSubtitleStream($0) }.map { s in
                         var it = StreamItem(addon: a.name, name: (s.name ?? a.name).replacingOccurrences(of: "\n", with: " "),
                                    detail: s.title ?? s.description ?? "", url: s.url.flatMap { URL(string: $0) }, infoHash: s.infoHash)
-                        it.headers = s.headers; it.filename = s.filename; it.videoHash = s.videoHash; it.videoSize = s.videoSize
+                        it.nzbUrl = s.nzbUrl; it.headers = s.headers; it.filename = s.filename; it.videoHash = s.videoHash; it.videoSize = s.videoSize
                         it.subs = (s.subtitles ?? []).compactMap { $0.value }.compactMap { x in
                             guard let u = x.url, let l = x.lang else { return nil }
                             var si = SubItem(id: x.id ?? u, url: u, lang: l, addon: a.name); si.headers = s.headers; return si

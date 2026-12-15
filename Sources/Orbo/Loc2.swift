@@ -37,7 +37,7 @@ extension Strings {
         "catalogs": ["en": "Catalogs", "vi": "Danh mục", "de": "Kataloge"],
         "catalogsSub": ["en": "Home rows, order, hero", "vi": "Hàng ở trang chủ, thứ tự, poster lớn", "de": "Zeilen, Reihenfolge, Hero"],
         "catalogsHeader": ["en": "Home rows (drag to reorder)", "vi": "Hàng trang chủ (kéo để sắp xếp)", "de": "Startseite (zum Sortieren ziehen)"],
-        "heroNote": ["en": "★ = this catalog feeds the big banner at the top of Home. No ★ selected → the first two enabled catalogs are used.", "vi": "★ = catalog này được đưa vào banner lớn đầu trang chủ. Không chọn ★ nào → dùng 2 catalog đầu đang bật.", "de": "★ = dieser Katalog speist das große Banner. Ohne ★ werden die ersten zwei aktiven Kataloge genutzt."],
+        "heroNote": ["en": "★ = this catalog feeds the big banner at the top of Home. No ★ selected → both Top 10 rows (Films and Series) are used.", "vi": "★ = catalog này được đưa vào banner lớn đầu trang chủ. Không chọn ★ nào → dùng 2 hàng Top 10 (phim và phim bộ).", "de": "★ = dieser Katalog speist das große Banner. Ohne ★ werden beide Top-10-Zeilen (Filme und Serien) genutzt."],
         "contentFilters": ["en": "Filters", "vi": "Bộ lọc", "de": "Filter"],
         "onlyReleased": ["en": "Only released titles", "vi": "Chỉ hiện phim đã ra mắt", "de": "Nur veröffentlichte Titel"],
         "onlyReleasedDesc": ["en": "Hides titles whose release date is in the future (TMDB).", "vi": "Ẩn phim chưa tới ngày phát hành (theo TMDB).", "de": "Blendet unveröffentlichte Titel aus."],

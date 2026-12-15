@@ -212,6 +212,7 @@ struct HomeView: View {
     @State private var heroes: [Meta] = []
     @State private var heroProfile: UUID?
     @State private var heroLang = ""
+    @State private var heroSig = ""
     @State private var pageIndex = 1   // 0 and heroes.count + 1 are loop clones of the last / first hero
     private var heroIndex: Int { heroes.isEmpty ? 0 : (((pageIndex - 1) % heroes.count) + heroes.count) % heroes.count }
     @State private var showDownloads = false
@@ -259,13 +260,14 @@ struct HomeView: View {
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }
             .sheet(isPresented: $showNotifs) { NavigationStack { NotificationsSheet() } }
         }
-        .task(id: app.currentID) {
+        .task(id: (app.currentID?.uuidString ?? "") + (app.current?.heroKey(app.lang) ?? "")) {
             scroll.onRefresh = { await ResponseCache.shared.clear(); app.reloadTick += 1; await loadHero() }
             app.syncCatalogRows()
-            if heroProfile != app.currentID || heroLang != app.lang { heroes = []; heroProfile = app.currentID; heroLang = app.lang }
+            let sig = app.current?.heroKey(app.lang) ?? ""
+            if heroProfile != app.currentID || heroLang != app.lang || heroSig != sig { heroes = []; heroProfile = app.currentID; heroLang = app.lang; heroSig = sig }
             // show the hero of the last visit at once; the fresh pick is saved for next time (pull to refresh swaps it in)
             if heroes.isEmpty, let p = app.current, !p.kid {
-                let old = await Snap.load("hero-\(p.id.uuidString)-\(app.lang)")
+                let old = await Snap.load(p.heroKey(app.lang))
                 if !old.isEmpty { heroes = old; pageIndex = 1 }
             }
             await loadHero(replace: heroes.isEmpty)
@@ -349,14 +351,23 @@ struct HomeView: View {
         }
     }
 
-    /// Hero pool = the ★ catalogs (Settings → Catalogs), else the first two enabled catalogs; falls back to TMDB trending / Cinemeta.
+    /// Hero pool = the ★ rows (Settings → Catalogs: catalogs and the two Top 10 rows), default = both Top 10 rows; falls back to the first two enabled catalogs, TMDB trending, Cinemeta.
     private func loadHero(replace: Bool = true) async {
         guard let p = app.current else { return }
         let cats = app.catalogRows
+        // default (no ★): the two Top 10 rows (Films + Series Today); ★ can also pick catalogs and/or either Top 10 row
+        let wantTops = p.heroKeys.isEmpty ? ["topMovies", "topSeries"] : p.heroKeys.filter { $0 == "topMovies" || $0 == "topSeries" }
         var chosen = cats.filter { p.heroKeys.contains($0.key) }
-        if chosen.isEmpty { let on = Set(p.homeRows.filter { $0.on }.map { $0.key }); chosen = Array(cats.filter { on.contains($0.key) }.prefix(2)) }
-        if chosen.isEmpty { chosen = Array(cats.prefix(2)) }
         var pool: [Meta] = []
+        let bearer = app.backend.accessToken
+        for k in wantTops {
+            // same list the Top 10 row shows: shared snapshot, kid lists for kid profiles, date filter only when "only released" is on
+            pool += (await SharedTop10.load(series: k == "topSeries", kidMaxAge: p.kid ? p.kidMaxAge : nil, onlyReleased: p.onlyReleased, lang: app.lang, bearer: bearer)).prefix(10)
+        }
+        if pool.isEmpty && chosen.isEmpty {
+            let on = Set(p.homeRows.filter { $0.on }.map { $0.key }); chosen = Array(cats.filter { on.contains($0.key) }.prefix(2))
+            if chosen.isEmpty { chosen = Array(cats.prefix(2)) }
+        }
         for c in chosen { pool += (await AddonClient.catalog(c.addon, c.cat)).prefix(10) }
         if pool.isEmpty { pool = Array((await Tmdb.trending(lang: app.lang)).prefix(10)) }
         if pool.isEmpty { pool = Array((await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0])).prefix(10)) }
@@ -374,7 +385,7 @@ struct HomeView: View {
             for await x in g { out.append(x) }
             return out.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
-        await Snap.save("hero-\(p.id.uuidString)-\(app.lang)", full)
+        await Snap.save(p.heroKey(app.lang), full)
         if replace || heroes.isEmpty { heroes = full; pageIndex = 1 }
     }
 }
@@ -634,7 +645,9 @@ private struct CatalogRow: View {
         self.addon = addon; self.cat = cat
         let m = CatalogMemo.get(addon.id + "|" + cat.type + "|" + cat.id)
         _items = State(initialValue: m ?? [])
-        _loaded = State(initialValue: m != nil)
+        // a row that was empty (< 5 titles) last time stays hidden from the first frame: no loading boxes that vanish again
+        let lastCount = UserDefaults.standard.object(forKey: "rowCount|" + addon.id + "|" + cat.type + "|" + cat.id) as? Int
+        _loaded = State(initialValue: m != nil || (lastCount ?? 99) < 5)
     }
     @State private var items: [Meta] = []
     @State private var loaded = false
@@ -694,6 +707,7 @@ private struct CatalogRow: View {
             }
             var all = await AddonClient.catalog(addon, cat)
             if all.isEmpty { try? await Task.sleep(nanoseconds: 1_500_000_000); all = await AddonClient.catalog(addon, cat) }   // cold start of the addon server
+            if Task.isCancelled { return }   // scrolled away mid-request: an aborted (empty) result must not be remembered
             rawCount = all.count; pages = 1; exhausted = false
             guard let p = app.current else { items = all; loaded = true; CatalogMemo.set(memoKey, items); return }
             if p.kid { all = await Kids.filter(all, maxAge: p.kidMaxAge) }
@@ -704,6 +718,7 @@ private struct CatalogRow: View {
             if items.map({ $0.id }) != all.map({ $0.id }) { items = all }   // an unchanged list is not re-rendered
             loaded = true
             CatalogMemo.set(memoKey, items)
+            UserDefaults.standard.set(items.count, forKey: "rowCount|" + memoKey)
             // Quietly warm the posters just past the visible part of the row (one at a time, low priority), so swiping shows them at once.
             let pw = 100 * app.posterScale * 3
             let urls = all.prefix(16).compactMap { $0.poster }
@@ -720,4 +735,8 @@ private struct CatalogRow: View {
     }
 }
 
-extension Profile { var currentIDForTask: String { id.uuidString } }
+extension Profile {
+    var currentIDForTask: String { id.uuidString }
+    /// Key of the saved hero: changes with profile, language, the "Only released" switch and the ★ list, so a stale hero is never shown after those change.
+    func heroKey(_ lang: String) -> String { "hero-\(id.uuidString)-\(lang)-\(onlyReleased ? 1 : 0)-\(heroKeys.sorted().joined(separator: ","))" }
+}

@@ -185,6 +185,7 @@ struct ProfileSettingsView: View {
             Section {
                 NavigationLink { AddonsView(profileID: profileID) } label: { Label(app.t("addons"), systemImage: "puzzlepiece.extension") }
                 Button { showSources = true } label: { Label(app.tr("Nguồn ngoài (Jellyfin, Emby, file)", "External sources (Jellyfin, Emby, files)"), systemImage: "externaldrive.connected.to.line.below") }
+                NavigationLink { DebridSettingsView() } label: { Label("Debrid", systemImage: "bolt.horizontal.circle") }
                 NavigationLink { HomeRowsView(profileID: profileID) } label: { Label(app.t("catalogs"), systemImage: "square.grid.2x2") }
                 NavigationLink { SearchRowsView(profileID: profileID) } label: { Label(app.t("searchSources"), systemImage: "magnifyingglass") }
             }
@@ -541,7 +542,6 @@ struct ProfileSettingsView: View {
 
     @ViewBuilder private func advancedSection(_ prof: Profile) -> some View {
         Section {
-            NavigationLink("Debrid") { DebridSettingsView() }
             NavigationLink(app.t("downloads")) { DownloadsView() }
             Toggle(isOn: $askDownloadSubs) {
                 VStack(alignment: .leading) { Text(app.tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download")); Text(app.tr("Bật: bấm tải sẽ hiện bảng phụ đề (theo thứ tự và ngôn ngữ trong cài đặt phụ đề) để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker (languages and order from the subtitle settings). Off: the top two languages are downloaded automatically. Downloaded subtitles work offline.")).font(.caption).foregroundColor(.secondary) }
@@ -679,7 +679,7 @@ struct HomeRowsView: View {
                     Toggle(label(r), isOn: Binding(get: { r.on }, set: { v in
                         app.edit(profileID) { p in if let i = p.homeRows.firstIndex(where: { $0.key == r.key }) { p.homeRows[i].on = v } }
                     }))
-                    if r.key.hasPrefix("cat:") {
+                    if r.key.hasPrefix("cat:") || r.key == "topMovies" || r.key == "topSeries" {
                         let hero = prof?.heroKeys.contains(r.key) ?? false
                         Button {
                             app.edit(profileID) { p in if let i = p.heroKeys.firstIndex(of: r.key) { p.heroKeys.remove(at: i) } else { p.heroKeys.append(r.key) } }
