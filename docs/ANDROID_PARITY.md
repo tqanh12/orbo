@@ -20,3 +20,10 @@ Open (not yet ported): parents guide, MDBList extra ratings, Trakt/Simkl linking
 Đã merge: #136-#146 (tab bar zIndex, Search OOM, detail/Home/Profile tweaks, density scaling, switch xanh). Nhánh có thêm: LogoTone ngưỡng spec.
 Còn lại: player (parental guide, safe margin ~8.6%, thanh seek mảnh thumb oval, nút cast, panel phụ đề 3 cột + toggle Bilingual cuộn được + lọc orderedSubs + mặc định Built-in), bilingual position đo từ đáy video (size 17, trắng/vàng nghiêng), Profile tab spacing, Search placeholder, blur thật, MDBList/Trakt/Simkl, notifications, Android TV.
 Build: gradle compileDebugKotlin với ANDROID_HOME=/home/user/asdk --max-workers=2; keystore cố định android/app/orbo-fixed.jks.
+
+
+## Trạng thái 2026-12-15 (build acef0af → mới nhất)
+Đã khớp iOS: hero Top 10 (★, mặc định topMovies+topSeries), Debrid trong Content & Discovery, Usenet qua TorBox, lọc "Chỉ phim đã ra" (TMDB release_dates US type 3 → DE → release_date; cache 30 ngày), hàng <5 phim ẩn, poster dự phòng metahub, đồng bộ trackerSecrets/debridKeys theo profile, khung kính chọn profile, menu bấm giữ neo theo poster, slider/Settings kiểu iOS, Addons kéo ≡.
+Số rank Top 10: đáy viền ngoài cao hơn đáy poster 0,092 × bề rộng poster (đo trên ảnh iOS), không khớp đáy.
+LocalConfiguration.screenWidthDp/HeightDp đã được scale cùng LocalDensity (MainActivity) để mọi phép tính bề rộng đúng.
+Chưa làm: Jellyfin/Emby/file, blur tab bar + thanh trên, tự đồng bộ phụ đề, Forced, chọn màu tự do, zoom từ poster, kiểm Next/Aspect/Cast.

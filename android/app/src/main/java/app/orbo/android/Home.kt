@@ -346,7 +346,8 @@ fun RankNumber(n: Int, size: Float, height: androidx.compose.ui.unit.Dp, overlap
     val textW = strokeP.measureText("$n")
     val wDp = with(dens) { (textW - overlap.toPx()).coerceAtLeast(0f).toDp() }
     androidx.compose.foundation.Canvas(Modifier.size(wDp, height).layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }) {
-        val y = this.size.height - 2.5.dp.toPx()   // outer edge of the white outline sits flush with the poster bottom
+        // measured on iOS: the outline's outer bottom edge sits 0.092 x poster width above the poster bottom (not flush)
+        val y = this.size.height - this.size.height * 0.0613f - 2.5.dp.toPx()
         drawContext.canvas.nativeCanvas.apply { drawText("$n", 0f, y, strokeP); drawText("$n", 0f, y, fillP) }
     }
 }
