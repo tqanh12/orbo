@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.StrokeJoin
+import org.json.JSONObject
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -221,12 +222,12 @@ fun HomeRow(key: String, filter: String?) {
     when {
         key == "continue" -> ContinueRow()
         key == "topMovies" -> if (filter != "series") {
-            if (isKid && hasKey) Top10Row(tr("Top 10 phim cho bé", "Top 10 movies for kids"), "kid-m") { Tmdb.kidsTop("movie", p.kidMaxAge, lang) }
-            else if (!isKid) Top10Row(t("top10MoviesToday"), "m") { if (hasKey) Tmdb.trendingKind("movie", lang) else Top10.load(false) }
+            if (isKid) Top10Row(tr("Top 10 phim cho bé", "Top 10 movies for kids"), "kid-m", true) { SharedTop10.load(false, p.kidMaxAge, p.onlyReleased, lang) }
+            else Top10Row(t("top10MoviesToday"), "m", true) { SharedTop10.load(false, null, p.onlyReleased, lang) }
         }
         key == "topSeries" -> if (filter != "movie") {
-            if (isKid && hasKey) Top10Row(tr("Top 10 series cho bé", "Top 10 series for kids"), "kid-s") { Tmdb.kidsTop("tv", p.kidMaxAge, lang) }
-            else if (!isKid) Top10Row(t("top10SeriesToday"), "s") { if (hasKey) Tmdb.trendingKind("tv", lang) else Top10.load(true) }
+            if (isKid) Top10Row(tr("Top 10 series cho bé", "Top 10 series for kids"), "kid-s", true) { SharedTop10.load(true, p.kidMaxAge, p.onlyReleased, lang) }
+            else Top10Row(t("top10SeriesToday"), "s", true) { SharedTop10.load(true, null, p.onlyReleased, lang) }
         }
         key == "netflixMovies" -> if (filter != "series" && !isKid) Top10Row(t("top10Movies"), "nm") { Top10.load(false) }
         key == "netflixSeries" -> if (filter != "movie" && !isKid) Top10Row(t("top10Series"), "ns") { Top10.load(true) }
@@ -293,18 +294,17 @@ object RowMemo { private val m = java.util.concurrent.ConcurrentHashMap<String, 
 
 // ---------------- Top 10
 @Composable
-fun Top10Row(title: String, id: String, load: suspend () -> List<Meta>) {
+fun Top10Row(title: String, id: String, shared: Boolean = false, load: suspend () -> List<Meta>) {
     val memoKey = "top|${App.currentID}|$id|${App.lang}"
-    var items by remember(memoKey) { mutableStateOf<List<Meta>>(RowMemo.get(memoKey) ?: if (App.current?.kid == true) emptyList() else Snap.load("top-${App.currentID}-${App.lang}-$title")) }; var loaded by remember(memoKey) { mutableStateOf(items.isNotEmpty()) }
+    var items by remember(memoKey) { mutableStateOf<List<Meta>>(RowMemo.get(memoKey) ?: if (App.current?.kid == true) emptyList() else Snap.load("top3-${App.currentID}-${App.lang}-$title")) }; var loaded by remember(memoKey) { mutableStateOf(items.isNotEmpty()) }
     LaunchedEffect(items) { if (items.isNotEmpty()) RowMemo.put(memoKey, items) }
     val p = App.current ?: return
     val w = (100 * App.posterScale).dp
     LaunchedEffect(id, p.onlyReleased, App.reloadTick, App.lang, p.id) {
-        val snapKey = "top-${p.id}-${App.lang}-$title"
+        val snapKey = "top3-${p.id}-${App.lang}-$title"
         if (items.isEmpty() && !p.kid) Snap.load(snapKey).takeIf { it.isNotEmpty() }?.let { items = it; loaded = true }
         var r = withContext(Dispatchers.IO) { load() }
-        if (p.kid) r = Kids.filter(r, p.kidMaxAge)
-        if (p.onlyReleased) r = Released.filter(r)
+        if (!shared) { if (p.kid) r = Kids.filter(r, p.kidMaxAge); if (p.onlyReleased) r = Released.filter(r) }
         items = App.unhidden(r).take(10); loaded = true
         if (!p.kid) Snap.save(snapKey, items)
     }
@@ -330,12 +330,12 @@ fun RankNumber(n: Int, size: Float, height: androidx.compose.ui.unit.Dp, overlap
     val tm = androidx.compose.ui.text.rememberTextMeasurer()
     val dens = LocalDensity.current
     val ls = if (n >= 10) (-size * 0.09f).sp else 0.sp
-    val base = TextStyle(fontFamily = RankFont, fontSize = size.sp, fontWeight = FontWeight.Bold, letterSpacing = ls)
+    val base = TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif, fontSize = size.sp, fontWeight = FontWeight.Bold, letterSpacing = ls)
     val lay = remember(n, size) { tm.measure(androidx.compose.ui.text.AnnotatedString("$n"), base) }
     val wDp = with(dens) { (lay.size.width - overlap.toPx()).coerceAtLeast(0f).toDp() }
     androidx.compose.foundation.Canvas(Modifier.size(wDp, height).layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }) {
         val y = this.size.height - lay.firstBaseline
-        drawText(lay, color = Color.White, topLeft = Offset(0f, y), drawStyle = Stroke(width = 4.dp.toPx(), join = StrokeJoin.Round))
+        drawText(lay, color = Color.White, topLeft = Offset(0f, y), drawStyle = Stroke(width = 5.dp.toPx(), join = StrokeJoin.Round))
         drawText(lay, color = Theme.bg, topLeft = Offset(0f, y))
     }
 }
@@ -436,4 +436,39 @@ suspend fun launchContinue(h: HistItem, base: Meta) {
     val ranked = StreamPicker.order(all, prefs)
     val first = ranked.firstOrNull()
     if (first?.url != null) startPlay(PlayRequest(meta, vid, base.name, first.url, start, ranked, prefs.fallback, first.subs, first)) else Nav.open(base)
+}
+
+
+/** Shared Top 10 snapshot built daily by Cinesense (same list on every device); cached 6 h, stale copy used when offline. */
+object SharedTop10 {
+    private fun cache() = Net.ctx.getSharedPreferences("orbo-top10", 0)
+    private suspend fun snapshot(lang: String): JSONObject? {
+        val k = "top10shared2-$lang"; val c = cache()
+        val old = c.getString(k, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        if (old != null && System.currentTimeMillis() - c.getLong("$k-at", 0) < 6 * 3600_000L) return old
+        val b = Backend.access ?: return old
+        val body = withContext(Dispatchers.IO) { Net.get("$CINESENSE/api/app/top10?lang=$lang", mapOf("Authorization" to "Bearer $b"), fresh = true, timeout = 25) } ?: return old
+        val o = runCatching { JSONObject(body) }.getOrNull()
+        if (o == null || (!o.has("movie") && !o.has("tv"))) return old
+        c.edit().putString(k, body).putLong("$k-at", System.currentTimeMillis()).apply()
+        return o
+    }
+    suspend fun load(series: Boolean, kidMaxAge: Int?, onlyReleased: Boolean, lang: String): List<Meta> {
+        val s = snapshot(lang) ?: return emptyList()
+        val kids = s.optJSONObject("kids")
+        val arr = if (kidMaxAge != null) (if (series) kids?.optJSONArray("tv") else kids?.optJSONArray(if (kidMaxAge <= 7) "movieG" else if (kidMaxAge <= 12) "moviePG" else "moviePG13"))
+                  else s.optJSONArray(if (series) "tv" else "movie")
+        arr ?: return emptyList()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val out = ArrayList<Meta>()
+        for (i in 0 until arr.length()) {
+            val it = arr.optJSONObject(i) ?: continue
+            val imdb = it.optString("imdb"); val poster = it.optString("poster")
+            if (imdb.isEmpty() || poster.isEmpty()) continue
+            if (onlyReleased) { val d = it.optString("date"); if (d.isEmpty() || d > today) continue }
+            if (kidMaxAge != null && (it.optBoolean("adult") || !it.has("age") || it.optInt("age") > kidMaxAge)) continue
+            out.add(Meta(imdb, if (series) "series" else "movie", it.optString("title"), "https://image.tmdb.org/t/p/w342$poster"))
+        }
+        return out
+    }
 }
