@@ -185,7 +185,7 @@ export async function homeView(el: HTMLElement) {
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
-  const rkey = (title: string) => `row6:${p.id}:${p.language}:${p.onlyReleased !== false}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
+  const rkey = (title: string) => `row6:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
   const hk = `hero2${p.kid ? 'K' : ''}:${p.id}:${p.language}:${sig}:${filter ?? ''}`;
   let heroShown = false;
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
@@ -207,7 +207,7 @@ export async function homeView(el: HTMLElement) {
       const kid = !!p.kid; // kid profiles: only the kids Top 10, never the general trending (as in the app)
       const title = kid ? tr(kind === 'movie' ? 'Top 10 phim cho bé' : 'Top 10 series cho bé', kind === 'movie' ? 'Top 10 movies for kids' : 'Top 10 series for kids') : t(kind === 'movie' ? 'top10MoviesToday' : 'top10SeriesToday');
       // same order as the app (Top10Row): load -> released filter -> hidden filter -> first 10
-      addRow(title, async () => { const metas = await top10(kind, { kid, maxAge: p.kidMaxAge ?? 12, onlyReleased: p.onlyReleased !== false, hidden: hiddenIds() as Set<string> }); return rowHTML(title, metas, { rank: true }); }); shown++;
+      addRow(title, async () => { const metas = await top10(kind, { kid, maxAge: p.kidMaxAge ?? 12, onlyReleased: p.onlyReleased === true, hidden: hiddenIds() as Set<string> }); return rowHTML(title, metas, { rank: true }); }); shown++;
     } else if (k.startsWith('cat:')) {
       const x = catMap.get(k); if (!x || (filter && x.c.type !== filter)) continue;
       const { a, c } = x;
@@ -518,7 +518,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <h3 class="sec">${esc(t('subPriority'))}</h3><p class="note">${esc(t('subOrderDesc'))}</p><div class="list" id="slist">${subPrio().map((c, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${i + 1}  ${esc(LANGS.find((l) => l.code === c)?.name ?? c)}</span><span class="acts"><button data-sx="${i}" class="v">✕</button></span></div>`).join('')}<div class="item"><span>${esc(t('addLanguage'))}</span><select class="field" id="sadd" style="width:0;height:0;opacity:0;position:absolute;pointer-events:none"><option value=""></option>${LANGS.filter((l) => !subPrio().includes(l.code)).map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('')}</select></div></div>
       <div class="list" style="margin-top:12px"><button class="item" id="opref"><span>${esc(t('onlyPreferredSubs'))}<small>${esc(tr('Bảng chọn phụ đề chỉ hiện sub rời và các ngôn ngữ ưu tiên ở trên, theo đúng thứ tự.', 'The subtitle picker only lists loose subs and the preferred languages above, in that order.'))}</small></span>${sw(localStorage.getItem('orbo.onlyPrefSubs') !== '0')}</button></div>
       </div><div data-g="content" ${show('content')}><div class="list" style="margin-bottom:6px"><a class="item" href="#/addons" style="text-decoration:none;color:inherit"><span>${esc(t('addons'))}</span><span class="v">›</span></a><a class="item" href="#/settings/catalogs" style="text-decoration:none;color:inherit"><span>${esc(t('catalogs'))}</span><span class="v">›</span></a><a class="item" href="#/settings/searchsrc" style="text-decoration:none;color:inherit"><span>${esc(t('searchSources'))}</span><span class="v">›</span></a></div><h3 class="sec">${esc(t('contentFilters'))}</h3><div class="list">
-      <button class="item" id="rel"><span>${esc(t('onlyReleased'))}<small>${esc(t('onlyReleasedDesc'))}</small></span>${sw(p.onlyReleased !== false)}</button></div>
+      <button class="item" id="rel"><span>${esc(t('onlyReleased'))}<small>${esc(t('onlyReleasedDesc'))}</small></span>${sw(p.onlyReleased === true)}</button></div>
       <h3 class="sec">Cinesense</h3><div class="list">
       <div class="item"><span>${esc(p.cinesenseToken ? t('cinesenseLinked') : t('cinesenseMissing'))}</span>${p.cinesenseToken ? '' : `<button class="btn small" id="relink">${esc(t('retryLink'))}</button>`}</div></div>
       ${(p.hidden ?? []).length ? `<h3 class="sec">${esc(t('hiddenTitles'))}</h3><div class="list">${(p.hidden as any[]).map((h, i) => `<div class="item"><span>${esc(h.name)}</span><button class="v" data-uh="${i}">${esc(t('unhide'))}</button></div>`).join('')}</div>` : ''}
@@ -592,7 +592,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     const hss = $('#hss', el); if (hss) hss.onclick = () => { localStorage.setItem('orbo.showSubStreams', localStorage.getItem('orbo.showSubStreams') === '1' ? '0' : '1'); draw(); };
     const opref = $('#opref', el); if (opref) opref.onclick = () => { localStorage.setItem('orbo.onlyPrefSubs', localStorage.getItem('orbo.onlyPrefSubs') === '0' ? '1' : '0'); draw(); };
     const ask = $('#ask', el); if (ask) ask.onclick = () => { localStorage.setItem('orbo.askSub', localStorage.getItem('orbo.askSub') === '0' ? '1' : '0'); draw(); };
-    $('#rel', el)!.onclick = () => { edit((x) => { x.onlyReleased = x.onlyReleased === false; if (x.cinesenseToken) cine.saveFlags(x.cinesenseToken, x.onlyReleased); }); draw(); };
+    $('#rel', el)!.onclick = () => { edit((x) => { x.onlyReleased = x.onlyReleased !== true; if (x.cinesenseToken) cine.saveFlags(x.cinesenseToken, x.onlyReleased); }); draw(); };
     const rl = $('#relink', el); if (rl) rl.onclick = async () => { await ensureLink(p); draw(); };
     $('#cc', el)!.onclick = () => { clearCache(); toast(t('done')); };
     $('#del', el)!.onclick = async () => { if (!confirm(t('deleteProfile') + '?')) return; await deleteProfile(p.id); location.hash = '#/'; location.reload(); };
