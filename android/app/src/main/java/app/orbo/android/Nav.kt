@@ -8,6 +8,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +35,8 @@ sealed class Route {
 
 /** Simple navigation stack drawn above the tabs (iOS-like push: zoom/slide in, slide back out). */
 object Nav {
+    /** Window position of the last touch-down; the tablet detail panel flies out from there. */
+    var lastTouch = androidx.compose.ui.geometry.Offset.Zero
     val stack = mutableStateListOf<Route>()
     fun push(r: Route) { Haptic.tap(); stack.add(r) }
     fun open(m: Meta) = push(Route.Detail(m))
@@ -61,14 +66,27 @@ private fun PushLayer(top: Boolean, r: Route) {
     val back = { if (top) { scope.launch { p.animateTo(0f, tween(240, easing = FastOutSlowInEasing)); Nav.pop() } }; Unit }
     BackHandler(top && !isPlayer) { back() }
     val d = LocalDensity.current
-    if (r is Route.Detail && width > 700) {   // tablet: centred detail panel over a dimmed, blurred app
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f * p.value)).tap { back() }) {
+    if (r is Route.Detail && width > 700) {   // tablet: centred detail panel that springs out of the tapped poster
+        val origin = remember { Nav.lastTouch }
+        var center by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }; var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }
+        val sp = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { sp.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 195f)) }
+        val close = { if (top) { scope.launch { sp.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 247f)); Nav.pop() } }; Unit }
+        BackHandler(top) { close() }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f * sp.value.coerceIn(0f, 1f))).tap { close() }) {
             val pw = minOf(640, width - 40).dp
             Box(Modifier.align(Alignment.Center).width(pw).fillMaxHeight().statusBarsPadding().padding(vertical = 16.dp)
-                .graphicsLayer { val sc = 0.9f + 0.1f * p.value; scaleX = sc; scaleY = sc; alpha = p.value.coerceIn(0f, 1f) }
+                .onSizeChanged { size = it }.onGloballyPositioned { c -> val pos = c.positionInWindow(); center = androidx.compose.ui.geometry.Offset(pos.x + c.size.width / 2f, pos.y + c.size.height / 2f) }
+                .graphicsLayer {
+                    val v = sp.value
+                    val sx = (110.dp.toPx() / size.width).let { it + (1f - it) * v }; val sy = (165.dp.toPx() / size.height).let { it + (1f - it) * v }
+                    scaleX = sx; scaleY = sy
+                    translationX = (1f - v) * (origin.x - center.x); translationY = (1f - v) * (origin.y - center.y)
+                    alpha = (v * 3f).coerceIn(0f, 1f)
+                }
                 .clip(RoundedCornerShape(22.dp)).background(Theme.bg).tap { }) {
-                DetailScreen(r.meta, r.autoDownload, back)
-                Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).tap { back() }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                DetailScreen(r.meta, r.autoDownload, close)
+                Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).tap { close() }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
             }
         }
         return
