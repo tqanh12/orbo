@@ -152,6 +152,7 @@ struct StreamItem: Identifiable {
     var detail: String
     var url: URL?
     var infoHash: String?
+    var nzbUrl: String?   // Stremio Usenet stream (nzbUrl); only playable through TorBox
     var subs: [SubItem] = []
     var filename: String?
     var videoSize: Int64?
