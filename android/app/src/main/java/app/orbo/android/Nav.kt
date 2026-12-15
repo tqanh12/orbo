@@ -75,7 +75,7 @@ private fun PushLayer(top: Boolean, r: Route) {
         BackHandler(top) { close() }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f * sp.value.coerceIn(0f, 1f))).tap { close() }) {
             val pw = minOf(640, width - 40).dp
-            Box(Modifier.align(Alignment.Center).width(pw).fillMaxHeight().statusBarsPadding().padding(vertical = 16.dp)
+            Box(Modifier.align(Alignment.Center).width(pw).fillMaxHeight()
                 .onSizeChanged { size = it }.onGloballyPositioned { c -> val pos = c.positionInWindow(); center = androidx.compose.ui.geometry.Offset(pos.x + c.size.width / 2f, pos.y + c.size.height / 2f) }
                 .graphicsLayer {
                     val v = sp.value
@@ -86,7 +86,7 @@ private fun PushLayer(top: Boolean, r: Route) {
                 }
                 .clip(RoundedCornerShape(22.dp)).background(Theme.bg).tap { }) {
                 DetailScreen(r.meta, r.autoDownload, close)
-                Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).tap { close() }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).tap { close() }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
             }
         }
         return

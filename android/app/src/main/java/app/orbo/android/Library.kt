@@ -106,7 +106,7 @@ fun LibraryScreen() {
         }
     }
     if (downloads) Sheet({ downloads = false }, full = false) { DownloadsContent() }
-    if (sources) Sheet({ sources = false }) { SourcesContent() }
+    if (sources) Sheet({ sources = false }) { SourcesPage { sources = false } }
 }
 
 object Relevance {

@@ -53,13 +53,21 @@ fun startPlay(req: PlayRequest) {
 
 private fun fmtTime(sec: Double): String { val s = sec.toInt(); return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 
+object DetailMemo {
+    private val store = HashMap<String, Triple<Meta, TmdbInfo?, List<Meta>>>()
+    fun get(id: String, lang: String) = store["$id|$lang"]
+    fun set(id: String, lang: String, m: Meta, i: TmdbInfo?, s: List<Meta>) { if (store.size > 60) store.clear(); store["$id|$lang"] = Triple(m, i, s) }
+    fun clear() = store.clear()
+}
+
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var meta by remember { mutableStateOf(base) }
-    var info by remember { mutableStateOf<TmdbInfo?>(null) }
-    var similar by remember { mutableStateOf<List<Meta>>(emptyList()) }
+    val memo = remember { DetailMemo.get(base.id, App.lang) }   // reopened in-session: show everything instantly, refresh quietly
+    var meta by remember { mutableStateOf(memo?.first ?: MetaPrefetch.get(base.id, App.lang)?.let { base.merged(it) } ?: base) }
+    var info by remember { mutableStateOf<TmdbInfo?>(memo?.second) }
+    var similar by remember { mutableStateOf<List<Meta>>(memo?.third ?: emptyList()) }
     var tab by remember { mutableIntStateOf(0) }
     var season by remember { mutableIntStateOf(1) }
     var descOpen by remember { mutableStateOf(false) }
@@ -78,11 +86,12 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     LaunchedEffect(base.id, lang) {
         withContext(Dispatchers.IO) {
             val full = AddonClient.meta(App.addons, base.type, base.imdbID)
-            if (full != null) meta = base.merged(full)
+            if (full != null) meta = meta.merged(full)
             val seasons = meta.videos?.map { it.season }?.distinct() ?: emptyList()
             info = TmdbDetail.load(base.imdbID, base.isSeries, lang, seasons)
             similar = TmdbDetail.similar(base.imdbID, base.isSeries, lang)
         }
+        DetailMemo.set(base.id, lang, meta, info, similar)
         info?.let { i ->
             if (i.extraVideos.isNotEmpty()) {
                 val have = (meta.videos ?: emptyList()).associateBy { it.id }
