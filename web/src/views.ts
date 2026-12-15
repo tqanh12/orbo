@@ -185,7 +185,7 @@ export async function homeView(el: HTMLElement) {
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
-  const rkey = (title: string) => `row6:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
+  const rkey = (title: string) => `row7:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
   const hk = `hero3${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
   let heroShown = false;
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
@@ -212,7 +212,7 @@ export async function homeView(el: HTMLElement) {
       const x = catMap.get(k); if (!x || (filter && x.c.type !== filter)) continue;
       const { a, c } = x;
       if (p.kid && (kidTopLike(catTitle(a, c)) || kidTopLike(c.id))) continue; // kid profiles: no ranking / trending rows
-      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); let cl = await A.catalog(a, c); if (p.kid) cl = await kidFilter(cl, p.kidMaxAge ?? 12); const metas = await filterReleased(cl.filter((m) => !hid.has(m.id))); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)) : ''; }); shown++;
+      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); let cl = await A.catalog(a, c); if (p.kid) cl = await kidFilter(cl, p.kidMaxAge ?? 12); const cl2 = cl.filter((m) => !hid.has(m.id)); const metas = a.base.startsWith(CINESENSE) ? cl2 : await filterReleased(cl2); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)) : ''; }); shown++;
     }
   }
   if (!shown) rows.insertAdjacentHTML('beforeend', `<div class="empty">${esc(t('empty'))}</div>`);
@@ -225,8 +225,8 @@ export async function homeView(el: HTMLElement) {
     const hid = hiddenIds(); const seenH = new Set<string>();
     const topItems = (await Promise.all(topKeys.map((k) => top10(k === 'topMovies' ? 'movie' : 'tv', { kid: !!p.kid, maxAge: p.kidMaxAge ?? 12, onlyReleased: p.onlyReleased === true, hidden: hid as Set<string> }).catch(() => [] as A.Meta[])))).flatMap((l) => l);
     if (!hk2.length && !topItems.length) { const on = new Set(allRows.filter((r) => r.on).map((r) => r.key)); chosen = [...catMap.values()].filter((x) => on.has(x.key)).slice(0, 2); if (!chosen.length) chosen = [...catMap.values()].slice(0, 2); }
-    let raw = (await Promise.all(chosen.map(({ a, c }) => A.catalog(a, c)))).flatMap((l) => l.slice(0, 10)); if (p.kid) raw = await kidFilter(raw, p.kidMaxAge ?? 12);
-    const pool = [...topItems, ...(await filterReleased(raw))].filter((m) => m.poster && !hid.has(m.id) && !seenH.has(m.id) && seenH.add(m.id));
+    let raw = (await Promise.all(chosen.map(async ({ a, c }) => { const l = (await A.catalog(a, c)).slice(0, 10); return a.base.startsWith(CINESENSE) ? l : await filterReleased(l); }))).flatMap((l) => l); if (p.kid) raw = await kidFilter(raw, p.kidMaxAge ?? 12);
+    const pool = [...topItems, ...raw].filter((m) => m.poster && !hid.has(m.id) && !seenH.has(m.id) && seenH.add(m.id));
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     if (pool.length) void drawHero(pool.slice(0, 8));
   })();
