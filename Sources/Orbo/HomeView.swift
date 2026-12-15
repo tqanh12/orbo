@@ -349,14 +349,23 @@ struct HomeView: View {
         }
     }
 
-    /// Hero pool = the ★ catalogs (Settings → Catalogs), else the first two enabled catalogs; falls back to TMDB trending / Cinemeta.
+    /// Hero pool = the ★ rows (Settings → Catalogs: catalogs and the two Top 10 rows), default = both Top 10 rows; falls back to the first two enabled catalogs, TMDB trending, Cinemeta.
     private func loadHero(replace: Bool = true) async {
         guard let p = app.current else { return }
         let cats = app.catalogRows
+        // default (no ★): the two Top 10 rows (Films + Series Today); ★ can also pick catalogs and/or either Top 10 row
+        let wantTops = p.heroKeys.isEmpty ? ["topMovies", "topSeries"] : p.heroKeys.filter { $0 == "topMovies" || $0 == "topSeries" }
         var chosen = cats.filter { p.heroKeys.contains($0.key) }
-        if chosen.isEmpty { let on = Set(p.homeRows.filter { $0.on }.map { $0.key }); chosen = Array(cats.filter { on.contains($0.key) }.prefix(2)) }
-        if chosen.isEmpty { chosen = Array(cats.prefix(2)) }
         var pool: [Meta] = []
+        let bearer = app.backend.accessToken
+        for k in wantTops {
+            // same list the Top 10 row shows: shared snapshot, kid lists for kid profiles, date filter only when "only released" is on
+            pool += (await SharedTop10.load(series: k == "topSeries", kidMaxAge: p.kid ? p.kidMaxAge : nil, onlyReleased: p.onlyReleased, lang: app.lang, bearer: bearer)).prefix(10)
+        }
+        if pool.isEmpty && chosen.isEmpty {
+            let on = Set(p.homeRows.filter { $0.on }.map { $0.key }); chosen = Array(cats.filter { on.contains($0.key) }.prefix(2))
+            if chosen.isEmpty { chosen = Array(cats.prefix(2)) }
+        }
         for c in chosen { pool += (await AddonClient.catalog(c.addon, c.cat)).prefix(10) }
         if pool.isEmpty { pool = Array((await Tmdb.trending(lang: app.lang)).prefix(10)) }
         if pool.isEmpty { pool = Array((await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0])).prefix(10)) }

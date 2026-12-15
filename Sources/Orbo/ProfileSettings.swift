@@ -679,7 +679,7 @@ struct HomeRowsView: View {
                     Toggle(label(r), isOn: Binding(get: { r.on }, set: { v in
                         app.edit(profileID) { p in if let i = p.homeRows.firstIndex(where: { $0.key == r.key }) { p.homeRows[i].on = v } }
                     }))
-                    if r.key.hasPrefix("cat:") {
+                    if r.key.hasPrefix("cat:") || r.key == "topMovies" || r.key == "topSeries" {
                         let hero = prof?.heroKeys.contains(r.key) ?? false
                         Button {
                             app.edit(profileID) { p in if let i = p.heroKeys.firstIndex(of: r.key) { p.heroKeys.remove(at: i) } else { p.heroKeys.append(r.key) } }
