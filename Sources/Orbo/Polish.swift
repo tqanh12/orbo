@@ -113,7 +113,7 @@ enum Prefetch {
     @MainActor static func run(_ app: AppState) async {
         guard let p = app.current else { await ProfileBackdrop.prewarm(lang: app.lang); return }
         guard !p.kid else { return }
-        let heroes = await Snap.load("hero-\(p.id.uuidString)-\(app.lang)")
+        let heroes = await Snap.load(p.heroKey(app.lang))
         await withTaskGroup(of: Void.self) { g in
             for m in heroes.prefix(3) {
                 if let l = m.logo, !l.isEmpty { g.addTask { _ = await LogoTone.image(l) } }
