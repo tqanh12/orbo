@@ -6,7 +6,7 @@ import type { Meta } from './addons';
 /** "Only released titles" (same rule as the app): a title from a past year passes, a future year is dropped, this year is checked
  *  against its TMDB release date (needs a TMDB key; unknown date = keep). */
 export async function filterReleased<T extends Meta>(items: T[]): Promise<T[]> {
-  if (state.current?.onlyReleased === false) return items;
+  if (state.current?.onlyReleased !== true) return items;
   const nowY = new Date().getFullYear(), today = new Date().toISOString().slice(0, 10);
   const hdr = TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = TMDB_KEY.startsWith('eyJ') ? '' : '&api_key=' + TMDB_KEY;
   const ok = await Promise.all(items.map(async (m) => {
