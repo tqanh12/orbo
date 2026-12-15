@@ -13,6 +13,7 @@ import * as sb from './supabase';
 import { CINESENSE, TMDB_KEY } from './config';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
+import { withLogo } from './logo';
 const kidAge = (p: any): number | null => (p?.kid ? (p.kidMaxAge ?? 12) : null);
 
 type Params = string[];
@@ -184,8 +185,8 @@ export async function homeView(el: HTMLElement) {
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
-  const rkey = (title: string) => `row5:${p.id}:${p.language}:${p.onlyReleased !== false}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
-  const hk = `hero${p.kid ? 'K' : ''}:${p.id}:${p.language}:${sig}:${filter ?? ''}`;
+  const rkey = (title: string) => `row6:${p.id}:${p.language}:${p.onlyReleased !== false}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
+  const hk = `hero2${p.kid ? 'K' : ''}:${p.id}:${p.language}:${sig}:${filter ?? ''}`;
   let heroShown = false;
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
   const storedHero = p.kid ? undefined : await idbGet<A.Meta[]>(hk);
@@ -234,9 +235,11 @@ export async function homeView(el: HTMLElement) {
   async function drawHero(items: A.Meta[]) {
     const hero = $('#hero', el); if (!hero || !items.length) return;
     let heads: A.Meta[] = items;
-    if (p.cinesenseToken && p.appKey) { const r = await cine.metas(p.cinesenseToken, p.appKey, items.map((m) => ({ type: m.type, id: m.id })), p.language); if (r?.length) heads = items.map((m) => ({ ...m, ...(r.find((x) => x.id === m.id) ?? {}) })); }
+    if (p.cinesenseToken && p.appKey) { const r = await cine.metas(p.cinesenseToken, p.appKey, items.map((m) => ({ type: m.type, id: m.id })), p.language); if (r?.length) heads = items.map((m) => { const c = r.find((x) => x.id === m.id); return c ? { ...m, ...c, fromCinesense: true } : m; }); }
     // Cinemeta heads (logo, background, description) for what Cinesense did not cover
-    heads = await Promise.all(heads.map(async (m, i) => (m.background && m.logo && m.description) ? m : (await A.meta([A.CINEMETA_ADDON], m.type, m.id)) ?? m));
+    // fill the gaps only (app: Meta.merged): Cinesense's localized logo / text must not be replaced by Cinemeta's
+    heads = await Promise.all(heads.map(async (m) => { if (m.background && m.logo && m.description) return m; const cm = await A.meta([A.CINEMETA_ADDON], m.type, m.id); if (!cm) return m; const r: any = { ...cm }; for (const [k, val] of Object.entries(m)) if (val !== undefined && val !== null && val !== '' && !(Array.isArray(val) && !val.length)) r[k] = val; return r as A.Meta; }));
+    heads = await Promise.all(heads.map((m) => withLogo(m))); // same logo choice as the app: readable one first, dark one drawn white
     if (!p.kid) void idbSet(hk, heads);
     if (heroShown) return; heroShown = true;
     await renderHero(heads);
@@ -270,7 +273,7 @@ export async function homeView(el: HTMLElement) {
     const draw = (k: number) => {
       const m = heads[k];
       hero.querySelectorAll('.bg').forEach((bg, n) => bg.classList.toggle('on', n === k));
-      box.innerHTML = `<div class="info fresh">${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
+      box.innerHTML = `<div class="info fresh">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
         <div class="meta">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>${(m.genres ?? []).length ? `<div class="genres">${esc((m.genres ?? []).slice(0, 3).join(' · '))}</div>` : ''}
         <div class="desc">${esc(m.description ?? '')}</div>
         <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>${heads.length > 1 ? `<div class="dots">${heads.map((_, n) => `<i class="${n === k ? 'on' : ''}"></i>`).join('')}</div>` : ''}`;
@@ -502,7 +505,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
   const draw = () => {
     const show = (g: string) => (g === sub ? '' : 'style="display:none"');
     el.innerHTML = `<div class="page"><button class="backlink" id="sb">‹ ${esc(['catalogs', 'searchsrc'].includes(sub) ? t('contentDiscovery') : t('settings'))}</button><div data-g="profile" ${show('profile')}>
-      <div class="avtop"><button id="av" aria-label="${esc(t('chooseAvatar'))}"><img src="${avatarUrl(p.avatar)}" alt=""><i>✎</i></button></div>
+      <div class="avtop"><img src="${avatarUrl(p.avatar)}" alt=""><button class="epedit" id="av">✎ ${esc(t('edit'))}</button></div>
       <div class="list">
       <label class="item namerow"><span>${esc(t('name'))}</span><input id="nm" value="${esc(p.name)}" maxlength="24" placeholder="${esc(t('name'))}"></label>
       <button class="item" id="pin"><span>${esc(p.pin ? t('changePin') : t('setPin'))}</span>${p.pin ? `<span class="v" id="rmpin">${esc(t('removePin'))}</span>` : ''}</button>
@@ -628,9 +631,10 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const id = decodeURIComponent(rawId), p = state.current!;
   el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="dhero skel" style="border-radius:0;background-color:rgba(120,130,200,.16)"></div><div class="dbody" style="margin-top:14px"><div class="skel" style="height:30px;width:55%"></div><div class="skel" style="height:14px;width:35%;margin-top:14px"></div><div class="skel" style="height:46px;border-radius:999px;margin-top:18px"></div><div class="skel" style="height:12px;margin-top:20px"></div><div class="skel" style="height:12px;width:92%;margin-top:9px"></div><div class="skel" style="height:12px;width:70%;margin-top:9px"></div></div>`;
   $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
-  const m = await A.meta(state.addons, type, id);
+  let m = await A.meta(state.addons, type, id);
   if (!m) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('empty'))}</div>`; $('#bk', el)!.onclick = () => history.back(); return; }
   if (p.kid) { const a = await minAge(m.id, m.type); if (a === null || a > (p.kidMaxAge ?? 12)) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('blockedKid'))}</div>`; $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home')); return; } }
+  m = await withLogo(m);
   const isSeries = m.type === 'series';
   const vids = (m.videos ?? []).filter((v) => v.season != null && v.episode != null).sort((a, b) => a.season! - b.season! || a.episode! - b.episode!);
   const seasons = [...new Set(vids.map((v) => v.season!))].filter((s) => s > 0).concat(vids.some((v) => v.season === 0) ? [0] : []);
@@ -687,7 +691,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const draw = () => {
     const r = p.ratings?.[m.id] ?? 0;
     el.innerHTML = `<button class="back" id="bk">${I.back}</button>
-      <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})">${m.logo ? `<img class="logo" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}</div>
+      <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}</div>
       <div class="dbody">
         <div class="chips">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>
         ${(info?.genres ?? m.genres ?? []).length ? `<div class="gen">${esc((info?.genres ?? m.genres ?? []).join(' · '))}</div>` : ''}
