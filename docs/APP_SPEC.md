@@ -595,7 +595,7 @@ Mỗi bước nên build thành APK (`latest-android`) để Cane test song song
 
 **Zoom từ poster (Cane 15/12)**: cùng một phim có thể nằm ở hai hàng; mỗi poster có mã riêng (`zoomID`) và trang chi tiết zoom ra từ **đúng poster đã bấm** rồi thu về đúng chỗ đó (không phải poster đầu tiên có cùng id).
 
-**Mặc định kiểu phụ đề (Cane 15/12, mọi nền tảng)**: phụ đề chính: font mặc định, không đậm, chữ trắng, **độ đục 99%**, outline bật, bóng bật, nền đen 0%, **vị trí 5% từ đáy**; phụ đề thứ hai (song ngữ): **hiện theo mặc định**, vị trí *below* (dưới phụ đề chính), **màu vàng #FFD60A, không đậm, nghiêng, cỡ 18**. Đổi default => các key `sub_*` chưa từng set sẽ lấy giá trị mới (đã set thì giữ giá trị user).
+**Mặc định kiểu phụ đề (Cane 15/12, mọi nền tảng)**: phụ đề chính: font mặc định, không đậm, chữ trắng, **độ đục 100%**, outline bật, bóng bật, nền đen 0%, **vị trí 5% từ đáy**; phụ đề thứ hai (song ngữ): công tắc "Hiện phụ đề song ngữ" trong Cài đặt **mặc định TẮT** (Cane 15/12), khi bật thì vị trí *below* (dưới phụ đề chính), **màu vàng #FFD60A, không đậm, nghiêng, cỡ 18**. Đổi default => các key `sub_*` chưa từng set sẽ lấy giá trị mới (đã set thì giữ giá trị user).
 
 **Khoá xoay màn hình (Android, Cane 15/12)**: toàn app khoá **portrait**; chỉ player tự xoay ngang (sensor landscape) và về portrait khi thoát. (iOS không có vấn đề này.)
 
