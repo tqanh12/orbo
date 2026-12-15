@@ -35,7 +35,7 @@ struct StyledCue: View {
     @AppStorage("sub_font") private var font = "default"
     @AppStorage("sub_bold") private var bold = false
     @AppStorage("sub_color") private var color = "FFFFFF"
-    @AppStorage("sub_textOp") private var textOp = 1.0
+    @AppStorage("sub_textOp") private var textOp = 0.99
     @AppStorage("sub_bg") private var bg = "000000"
     @AppStorage("sub_bgOp") private var bgOp = 0.0
     @AppStorage("sub_outline") private var outline = true
@@ -60,18 +60,18 @@ struct SubtitleStyleView: View {
     @AppStorage("sub_font") private var font = "default"
     @AppStorage("sub_bold") private var bold = false
     @AppStorage("sub_color") private var color = "FFFFFF"
-    @AppStorage("sub_textOp") private var textOp = 1.0
+    @AppStorage("sub_textOp") private var textOp = 0.99
     @AppStorage("sub_bg") private var bg = "000000"
     @AppStorage("sub_bgOp") private var bgOp = 0.0
     @AppStorage("sub_outline") private var outline = true
     @AppStorage("sub_shadow") private var shadow = true
     @AppStorage("subSize") private var size = 20.0
-    @AppStorage("subPos") private var pos = 0.04
+    @AppStorage("subPos") private var pos = 0.05
     @AppStorage("sub2_pos") private var pos2 = "below"
     @AppStorage("sub2_color") private var color2 = "FFD60A"
     @AppStorage("sub2_italic") private var italic2 = true
     @AppStorage("sub2_bold") private var bold2 = false
-    @AppStorage("sub2_size") private var size2 = 16.0
+    @AppStorage("sub2_size") private var size2 = 18.0
 
     private func cbind(_ b: Binding<String>) -> Binding<Color> {
         Binding(get: { SubStyle.color(b.wrappedValue) }, set: { b.wrappedValue = SubStyle.hex($0) })
