@@ -103,9 +103,22 @@ fun Toast() {
 // ---- Poster card with long-press menu
 data class MenuItem(val label: String, val destructive: Boolean = false, val onClick: () -> Unit)
 
+object MenuState { var open by mutableIntStateOf(0) }
+
 @Composable
 fun HoldMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
-    Popup(alignment = Alignment.Center, onDismissRequest = onDismiss) {
+    DisposableEffect(Unit) { MenuState.open++; onDispose { MenuState.open-- } }
+    val d = LocalDensity.current
+    val margin = with(d) { 12.dp.roundToPx() }; val bottomReserve = with(d) { 110.dp.roundToPx() }
+    val pos = remember(d) { object : androidx.compose.ui.window.PopupPositionProvider {
+        override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): androidx.compose.ui.unit.IntOffset {
+            val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(margin, maxOf(margin, windowSize.width - popupContentSize.width - margin))
+            val below = anchorBounds.bottom + margin
+            val y = if (below + popupContentSize.height <= windowSize.height - bottomReserve) below
+                else (anchorBounds.top - popupContentSize.height - margin).let { if (it >= margin) it else (windowSize.height - bottomReserve - popupContentSize.height).coerceAtLeast(margin) }
+            return androidx.compose.ui.unit.IntOffset(x, y)
+        } } }
+    Popup(popupPositionProvider = pos, onDismissRequest = onDismiss) {
         Column(Modifier.width(230.dp).glass(RoundedCornerShape(16.dp), 0.96f).padding(vertical = 6.dp)) {
             items.forEach { it ->
                 Text(it.label, color = if (it.destructive) Color(0xFFFF6B6B) else Color.White, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().tap { onDismiss(); it.onClick() }.padding(horizontal = 18.dp, vertical = 13.dp))
@@ -131,8 +144,8 @@ fun PosterCard(m: Meta, width: Dp = (100 * App.posterScale).dp, showTitle: Boole
     Column(Modifier.width(width)) {
         Box(Modifier.width(width).aspectRatio(1f / 1.5f).clip(RoundedCornerShape(8.dp)).background(Theme.surface).tapOrHold({ menu = true }) { Haptic.tap(); onOpen(m) }) {
             val fb = if (m.id.startsWith("tt")) "https://images.metahub.space/poster/medium/${m.imdbID}/img" else null
+            Text(m.name, color = Theme.text, fontSize = 11.sp, modifier = Modifier.padding(6.dp))   // shows when the poster is missing or fails to load
             if (!m.poster.isNullOrEmpty() || fb != null) OImage(m.poster?.takeIf { it.isNotEmpty() }?.hiRes() ?: fb, Modifier.fillMaxSize(), maxPx = (width.value * 3).toInt(), fallback = fb)
-            else Text(m.name, color = Theme.text, fontSize = 11.sp, modifier = Modifier.padding(6.dp))
             if (menu) HoldMenu(posterMenu(m)) { menu = false }
         }
         if (showTitle) Text(m.name, color = Theme.text.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
