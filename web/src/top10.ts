@@ -10,7 +10,7 @@ const REFRESH = 6 * 3600_000;
 const inflight = new Map<string, Promise<Snap | null>>();
 
 export function snapshot(): Promise<Snap | null> {
-  const l = lang(), key = 'orbo.top10.' + l;
+  const l = lang(), key = 'orbo.top10.v2.' + l;
   let cached: Snap | null = null;
   try { cached = JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { /* ignore */ }
   if (cached && Date.now() - (cached as any).fetchedAt < REFRESH) return Promise.resolve(cached);

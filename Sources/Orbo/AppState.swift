@@ -4,7 +4,7 @@ import SwiftUI
 final class AppState: ObservableObject {
     @Published var email: String?
     @Published var profiles: [Profile] = []
-    @Published var currentID: UUID?
+    @Published var currentID: UUID? { didSet { if oldValue != currentID { CatalogMemo.reset() } } }
     /// iPad: the title shown in the centred detail sheet (nil = closed).
     @Published var padDetail: Meta?
     /// Where the tapped poster was (screen coordinates), so the iPad detail panel can fly out of it and shrink back into it.
