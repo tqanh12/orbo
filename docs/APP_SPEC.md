@@ -579,3 +579,5 @@ Mỗi bước nên build thành APK (`latest-android`) để Cane test song song
 - Android cần OAuth Web client ID + SHA-1 keystore cho Google; client Trakt hiện ở chế độ Development (giới hạn user) – xem ghi chú dự án.
 - Quy tắc dự án phải giữ: Cinesense không bao giờ hiển thị/yêu cầu catalog rank; Orbo tự vẽ Top 10; vote Yêu = yêu thích; không PiP; Cinesense là addon độc quyền của Orbo (ẩn trang cấu hình, không chia sẻ link).
 - Nội dung spec dựa trên code `main` tại thời điểm viết (build iOS ~b105). Nếu iOS đổi tiếp, cập nhật file này.
+
+**Poster dự phòng (mọi nền tảng, Cane 15/12)**: ô poster (PosterCard) thử `poster` của addon trước; nếu rỗng hoặc tải lỗi và id là IMDb (`tt…`) thì thử `https://images.metahub.space/poster/medium/<imdbID>/img`; cả hai lỗi mới hiện ô tên phim. Lý do: Cinemeta không trả poster (hoặc link chết) cho nhiều kết quả tìm kiếm (ví dụ "signal").
