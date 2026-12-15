@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import org.json.JSONObject
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,6 +64,16 @@ data class Seg(val kind: String, val start: Double, val end: Double)
 data class AudioTrack(val id: Int, val title: String, val selected: Boolean, val lang: String)
 
 object SubParser {
+    /** Drops "[door slams]", "(sighs)", note lines and "NAME:" speaker labels; null when nothing is left. */
+    fun stripSDH(s: String): String? {
+        val out = s.split("\n").mapNotNull { l ->
+            if ("♪" in l || "♫" in l) return@mapNotNull null
+            var t = l.replace(Regex("\\[[^\\]]*\\]|\\([^)]*\\)"), "")
+            t = t.replace(Regex("^\\s*[-–]?\\s*[A-Z][A-Z0-9 .'’#-]{1,24}:\\s*"), "").trim()
+            if (t.isEmpty() || t == "-" || t == "–") null else t
+        }
+        return if (out.isEmpty()) null else out.joinToString("\n")
+    }
     private val http = OkHttpClient()
     fun normalize(raw: String): String {
         var b = raw
@@ -118,6 +129,7 @@ fun isUnknownSub(s: SubItem): Boolean = if (s.url.startsWith("embedded:")) s.str
 
 private fun clock(s: Double): String { val v = s.toInt().coerceAtLeast(0); return if (v >= 3600) "%d:%02d:%02d".format(v / 3600, v / 60 % 60, v % 60) else "%d:%02d".format(v / 60, v % 60) }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
@@ -130,6 +142,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var locked by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<String?>(null) }
     var ready by remember { mutableStateOf(false) }
+    var guide by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }; var guideShown by remember { mutableStateOf(false) }; var showGuide by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<String?>(null) }
     var paused by remember { mutableStateOf(false) }
     var time by remember { mutableDoubleStateOf(0.0) }; var duration by remember { mutableDoubleStateOf(0.0) }
@@ -192,8 +205,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             val g = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.getOrNull(p!!.url.removePrefix("embedded:").toInt())
             if (g != null) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build()
         } else player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        pCues = if (p == null || emb) emptyList() else SubParser.load(p.url, p.headers)
-        sCues = if (s == null || s.url.startsWith("embedded:")) emptyList() else SubParser.load(s.url, s.headers)
+        fun clean(l: List<Cue>) = if (!prefs.getBoolean("sub_stripSDH", false)) l else l.mapNotNull { c -> SubParser.stripSDH(c.text)?.let { c.copy(text = it) } }
+        pCues = if (p == null || emb) emptyList() else clean(SubParser.load(p.url, p.headers))
+        sCues = if (s == null || s.url.startsWith("embedded:")) emptyList() else clean(SubParser.load(s.url, s.headers))
     }
     fun rank(s: SubItem, prio: List<String>): Int = if (isUnknownSub(s)) prio.indexOf("unknown").let { if (it < 0) 999 else it } else prio.indexOfFirst { Langs.matches(s.lang, it) }.let { if (it < 0) 999 else it }
 
@@ -312,8 +326,10 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         val sText = if (!subsOn || !bilingual) null else sCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().wrapContentHeight(Alignment.Bottom).padding(bottom = bottomPad).padding(horizontal = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
             pText?.let { StyledCue(it, subSize, false) }
-            sText?.let { StyledCue(it, 16f, true) }
+            sText?.let { if (prefs.getString("sub2_pos", "below") != "top") StyledCue(it, prefs.getFloat("sub2_size", 16f), true) }
         }
+
+        if (prefs.getString("sub2_pos", "below") == "top") sText?.let { Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp)) { StyledCue(it, prefs.getFloat("sub2_size", 16f), true) } }
 
         // gestures
         if (panel == null) Box(Modifier.fillMaxSize()
@@ -366,7 +382,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         AnimatedVisibility(showControls && !locked && panel == null, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.65f)))))
-                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 12.dp)) {
+                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 75.dp).padding(top = 10.dp, bottom = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)) {
                         PIcon(Icons.Filled.Lock) { Haptic.medium(); locked = true; showControls = true; scheduleHide() }
                         PIcon(Icons.Filled.ArrowBack) { onExit() }
@@ -377,7 +393,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                         currentEp?.let { Text("S${it.season} E${it.episode}" + (it.title.takeIf { t -> t.isNotBlank() }?.let { t -> " • $t" } ?: ""), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp) }
                         Box {
                             Slider(if (scrubbing) scrubVal else (if (duration > 0) (time / duration).toFloat() else 0f), { scrubbing = true; scrubVal = it; scheduleHide() }, Modifier.fillMaxWidth(),
-                                onValueChangeFinished = { seekTo(scrubVal * duration); scrubbing = false }, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
+                                onValueChangeFinished = { seekTo(scrubVal * duration); scrubbing = false }, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
+                                thumb = { Box(Modifier.size(12.dp, 16.dp).clip(CircleShape).background(Color.White)) },
+                                track = { st -> SliderDefaults.Track(st, colors = SliderDefaults.colors(activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)), thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp, drawStopIndicator = null, modifier = Modifier.height(3.dp)) })
                             if (scrubbing) Text(clock(scrubVal * duration), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopCenter).offset(y = (-34).dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -387,6 +405,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                             PIcon(Icons.Outlined.Cloud) { panel = "sources" }
                             PIcon(if (fill) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen) { fill = !fill; scheduleHide() }
                             if (episodes.isNotEmpty()) PIcon(Icons.Outlined.Layers) { epSeason = currentEp?.season ?: 1; panel = "episodes" }
+                            PIcon(Icons.Outlined.Cast) { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                             Spacer(Modifier.weight(1f))
                             Text("${clock(time)} / ${clock(duration)}", color = Color.White, fontSize = 16.sp)
                         }
@@ -429,6 +448,29 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             }
         }
 
+        LaunchedEffect(cur.meta.imdbID) {
+            val id = cur.meta.imdbID; if (!id.startsWith("tt")) return@LaunchedEffect
+            val body = withContext(Dispatchers.IO) { Net.get("https://api.tiffara.com/titles/$id/parentsGuide", mapOf("Accept" to "application/json"), timeout = 10) } ?: return@LaunchedEffect
+            val cats = runCatching { JSONObject(body).optJSONArray("parentsGuide") }.getOrNull() ?: return@LaunchedEffect
+            val names = mapOf("SEXUAL_CONTENT" to tr("Khỏa thân", "Nudity"), "VIOLENCE" to tr("Bạo lực", "Violence"), "PROFANITY" to tr("Ngôn từ tục", "Profanity"), "ALCOHOL_DRUGS" to tr("Rượu, ma túy", "Alcohol & drugs"), "FRIGHTENING_INTENSE_SCENES" to tr("Cảnh đáng sợ", "Frightening scenes"))
+            val order = mapOf("severe" to 0, "moderate" to 1, "mild" to 2); val lvName = mapOf("severe" to tr("Nặng", "Severe"), "moderate" to tr("Vừa", "Moderate"), "mild" to tr("Nhẹ", "Mild"))
+            val out = ArrayList<Triple<Int, String, String>>()
+            for (i in 0 until cats.length()) {
+                val c = cats.optJSONObject(i) ?: continue; val name = names[c.optString("category").uppercase()] ?: continue; val bd = c.optJSONArray("severityBreakdowns") ?: continue
+                var none = 0; var domLv = ""; var domVotes = -1
+                for (j in 0 until bd.length()) { val b = bd.optJSONObject(j) ?: continue; val lv = b.optString("severityLevel").lowercase(); val v = b.optInt("voteCount"); if (lv == "none") none = v else if (v > domVotes) { domVotes = v; domLv = lv } }
+                val r = order[domLv] ?: continue; if (domVotes <= none) continue
+                out.add(Triple(r, name, lvName[domLv] ?: domLv))
+            }
+            guide = out.sortedBy { it.first }.take(5).map { it.second to it.third }
+        }
+        LaunchedEffect(ready, guide) { if (ready && guide.isNotEmpty() && !guideShown) { guideShown = true; showGuide = true; delay(7000); showGuide = false } }
+        AnimatedVisibility(showGuide && guide.isNotEmpty(), Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
+            Row(Modifier.padding(start = 75.dp, top = 24.dp).statusBarsPadding().height(IntrinsicSize.Min)) {
+                Box(Modifier.width(3.dp).fillMaxHeight().background(Color.White)); Spacer(Modifier.width(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { guide.forEach { (n, l) -> Row { Text(n, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp); Text(" · $l", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp) } } }
+            }
+        }
         if (switching || (!ready && failed == null)) LoadingView(cur.meta, if (switching) t("findingSources") else t("buildingPlayer"), onExit)
         failed?.let { f -> Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(12.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("playerFailed"), color = Color.White, fontWeight = FontWeight.Bold); Text(errors.takeLast(3).joinToString("\n").ifEmpty { f }, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
@@ -453,12 +495,19 @@ private fun PRow(title: String, sub: String?, selected: Boolean, onClick: () -> 
 }
 
 @Composable
-private fun StyledCue(text: String, size: Float, secondary: Boolean) {
-    val color = if (secondary) Color(0xFFFFD60A) else Color.White
-    val a = remember(text, secondary) { SubParser.styled(text, bold = false, italic = secondary, fill = true) }
-    Text(a, color = color, fontSize = size.sp, textAlign = TextAlign.Center, lineHeight = (size * 1.25f).sp,
-        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, Offset(0f, 0f), 7f)),
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+fun StyledCue(text: String, size: Float, secondary: Boolean) {
+    val pr = App.prefs
+    fun hex(k: String, d: String) = runCatching { Color(android.graphics.Color.parseColor("#" + (pr.getString(k, d) ?: d))) }.getOrDefault(Color.White)
+    val bold = if (secondary) pr.getBoolean("sub2_bold", false) else pr.getBoolean("sub_bold", false)
+    val italic = secondary && pr.getBoolean("sub2_italic", true)
+    val color = if (secondary) hex("sub2_color", "FFD60A") else hex("sub_color", "FFFFFF").copy(alpha = pr.getFloat("sub_textOp", 1f))
+    val outline = pr.getBoolean("sub_outline", true); val shadow = pr.getBoolean("sub_shadow", true)
+    val family = when (pr.getString("sub_font", "default")) { "rounded" -> androidx.compose.ui.text.font.FontFamily.SansSerif; "serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace; else -> androidx.compose.ui.text.font.FontFamily.Default }
+    val a = remember(text, secondary, bold, italic) { SubParser.styled(text, bold = bold, italic = italic, fill = true) }
+    val bgOp = pr.getFloat("sub_bgOp", 0f)
+    Text(a, color = color, fontSize = size.sp, textAlign = TextAlign.Center, lineHeight = (size * 1.25f).sp, fontFamily = family,
+        style = androidx.compose.ui.text.TextStyle(shadow = if (outline || shadow) androidx.compose.ui.graphics.Shadow(Color.Black, Offset(0f, 0f), if (outline) 7f else 4f) else null),
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(hex("sub_bg", "000000").copy(alpha = bgOp)).padding(horizontal = 8.dp, vertical = 2.dp))
 }
 
 @Composable
