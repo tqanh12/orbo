@@ -248,7 +248,9 @@ private fun PadRow(title: String, items: List<Meta>) {
 
 @Composable
 fun SearchRow(m: Meta) {
-    Row(Modifier.fillMaxWidth().tap { Haptic.tap(); Nav.open(m) }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    var menu by remember { mutableStateOf(false) }
+    if (menu) HoldMenu(posterMenu(m)) { menu = false }
+    Row(Modifier.fillMaxWidth().tapOrHold({ menu = true }) { Haptic.tap(); Nav.open(m) }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         FocusImage(m.bgURL, Modifier.size(138.dp, 78.dp).clip(RoundedCornerShape(6.dp)).background(Theme.surface), 0.4f, 600)
         Column(Modifier.weight(1f)) { Text(m.name, color = Theme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis); m.yearText?.let { Text(it, color = Theme.text.copy(alpha = 0.5f), fontSize = 12.sp) } }
         Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(28.dp))
