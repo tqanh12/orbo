@@ -284,11 +284,16 @@ fun CatalogsPage(back: () -> Unit) {
         Sect(t("homeRows")) {
             p.homeRows.forEachIndexed { i, r ->
                 val label = when { r.key == "continue" -> t("history"); r.key == "topMovies" -> t("top10MoviesToday"); r.key == "topSeries" -> t("top10SeriesToday"); r.key.startsWith("prov:") -> "Top 10 · " + r.key.removePrefix("prov:"); r.key.startsWith("cat:") -> r.key.substringAfter("|").replace("|", " · "); else -> r.key }
+                val heroable = r.key.startsWith("cat:") || r.key in listOf("topMovies", "topSeries", "netflixMovies", "netflixSeries")
                 row { Row2(label, null, {
+                    if (heroable) { val star = r.key in p.heroKeys || (p.heroKeys.isEmpty() && (r.key == "topMovies" || r.key == "topSeries"))
+                        Icon(if (star) Icons.Filled.Star else Icons.Outlined.StarBorder, null, tint = if (star) Color(0xFFFFD60A) else Color.Gray, modifier = Modifier.size(22.dp).tap {
+                            App.edit(p.id) { x -> val cur = x.heroKeys.ifEmpty { listOf("topMovies", "topSeries") }; x.heroKeys = if (r.key in cur) cur - r.key else cur + r.key }; App.reloadTick++ }) }
                     if (i > 0) Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp).tap { App.edit(p.id) { x -> x.homeRows = x.homeRows.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) } }; App.reloadTick++ })
                     Switch(r.on, { v -> Haptic.select(); App.edit(p.id) { x -> x.homeRows = x.homeRows.map { if (it.key == r.key) it.copy(on = v) else it } }; App.reloadTick++ }, colors = AccentSwitch) }) }
             }
         }
+        Text(tr("★ = hàng này đưa vào banner lớn đầu trang chủ. Mặc định: Top 10 phim và Top 10 series (theo bộ lọc “chỉ phim đã ra”).", "★ = this row feeds the big banner on Home. Default: Top 10 movies and Top 10 series (respects the released-only filter)."), color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp))
     }
 }
 
