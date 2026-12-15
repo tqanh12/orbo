@@ -190,6 +190,7 @@ private fun ContentPage(back: () -> Unit) {
         Sect {
             row { HubRow(Icons.Outlined.Extension, t("addons")) { Nav.page("addons") { b -> AddonsPage(b) } } }
             row { HubRow(Icons.Outlined.Storage, tr("Nguồn ngoài (Jellyfin, Emby, file)", "External sources (Jellyfin, Emby, files)")) { Nav.page("sources") { b -> Page(tr("Nguồn ngoài", "External sources"), b) { SourcesContent() } } } }
+            row { HubRow(Icons.Outlined.Bolt, "Debrid") { Nav.page("debrid") { b -> DebridPage(b) } } }
             row { HubRow(Icons.Outlined.GridView, t("catalogs")) { Nav.page("cats") { b -> CatalogsPage(b) } } }
             row { HubRow(Icons.Outlined.Search, t("searchSources")) { Nav.page("srows") { b -> SearchRowsPage(b) } } }
         }
@@ -531,7 +532,6 @@ fun AdvancedPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     Page(tr("Tải xuống và bộ nhớ", "Downloads and storage"), back) {
         Sect {
-            row { Row2("Debrid", if (Debrid.hasKeys) tr("Đã nhập key", "Key set") else null) { Nav.page("debrid") { b -> DebridPage(b) } } }
             row { Row2(t("downloads")) { Nav.page("dl") { b -> Page(t("downloads"), b) { DownloadsContent() } } } }
             row { Toggle(tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download"), tr("Bật: bấm tải sẽ hiện bảng phụ đề để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker. Off: the top two languages are downloaded automatically. Downloaded subtitles work offline."), pref("askDownloadSubs", false)) { setPref("askDownloadSubs", it) } }
             row { Row2(t("clearCache")) { App.scope.launch(Dispatchers.IO) { Net.clearAll(); withContext(Dispatchers.Main) { App.reloadTick++; App.showToast(tr("Đã xoá bộ nhớ đệm", "Cache cleared")) } } } }
