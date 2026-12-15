@@ -121,7 +121,12 @@ final class AppState: ObservableObject {
         for p in profiles {
             for svc in Trackers.services {
                 if let x = p.trackerSecrets[svc] { Trackers.adopt(svc, p.id, x); if !p.linkedServices.contains(svc) { edit(p.id) { $0.linkedServices.append(svc) } } }
-                else if let x = Trackers.local(svc, p.id) { edit(p.id) { $0.trackerSecrets[svc] = x } }
+                else if let x = Trackers.local(svc, p.id) {
+                    if d.string(forKey: Trackers.synced(svc, p.id)) == x.token {   // was in step before, now gone from the account: removed elsewhere
+                        Trackers.disconnect(svc, p.id, quiet: true)
+                        if p.linkedServices.contains(svc) { edit(p.id) { $0.linkedServices.removeAll { $0 == svc } } }
+                    } else { d.set(x.token, forKey: Trackers.synced(svc, p.id)); edit(p.id) { $0.trackerSecrets[svc] = x } }
+                }
             }
         }
     }
@@ -130,14 +135,21 @@ final class AppState: ObservableObject {
     /// Debrid keys travel with the account too: the key is written into every profile; after a pull the account's key is installed here
     /// (account wins), and a key only this device has is uploaded.
     func shareDebridKey(_ svc: String, _ key: String) {
+        if key.isEmpty { d.removeObject(forKey: "sync.debrid." + svc) } else { d.set(key, forKey: "sync.debrid." + svc) }
         for p in profiles { edit(p.id) { if key.isEmpty { $0.debridKeys.removeValue(forKey: svc) } else { $0.debridKeys[svc] = key } } }
     }
     func syncDebridKeys() {
         for (svc, slot) in Self.debridSlots {
             let remote = profiles.compactMap { $0.debridKeys[svc] }.first(where: { !$0.isEmpty })
             let local = Keychain.get(slot) ?? ""
-            if let r = remote { if r != local { Keychain.set(r, slot); Task { await StreamMemo.shared.clear() } } }
-            else if !local.isEmpty { shareDebridKey(svc, local) }
+            if let r = remote {
+                if r != local { Keychain.set(r, slot); Task { await StreamMemo.shared.clear() } }
+                d.set(r, forKey: "sync.debrid." + svc)
+            } else if !local.isEmpty {
+                if d.string(forKey: "sync.debrid." + svc) == local {   // was in step, now gone from the account: removed elsewhere
+                    Keychain.set(nil, slot); d.removeObject(forKey: "sync.debrid." + svc); Task { await StreamMemo.shared.clear() }
+                } else { shareDebridKey(svc, local) }
+            }
         }
     }
 
