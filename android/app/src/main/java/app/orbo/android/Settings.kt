@@ -235,7 +235,7 @@ private fun AppearancePage(back: () -> Unit) {
         }
         Sect(tr("Điểm đánh giá hiển thị", "Ratings shown"), tr("Dùng được không cần key.", "Works without any key.")) { row { Toggle("IMDb", null, pref("rate_imdb", true)) { setPref("rate_imdb", it) } } }
         Sect(tr("Khoá MDBList cho điểm thêm", "MDBList key for more ratings"), tr("Thêm điểm Rotten Tomatoes, Metacritic, Trakt, Letterboxd, TMDB cần API key MDBList miễn phí.", "More ratings need a free MDBList API key.")) {
-            row { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            row { Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(mdb, { mdb = it; App.prefs.edit().putString("mdblistKey", it.trim()).apply() }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White), modifier = Modifier.weight(1f), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     decorationBox = { f -> if (mdb.isEmpty()) Text("MDBList API key", color = Color.White.copy(alpha = 0.4f), fontSize = 16.sp); f() }) } }
             val on = mdb.isNotBlank()
