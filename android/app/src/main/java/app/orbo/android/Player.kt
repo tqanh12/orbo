@@ -63,6 +63,26 @@ data class Cue(val start: Double, val end: Double, val text: String)
 data class Seg(val kind: String, val start: Double, val end: Double)
 data class AudioTrack(val id: Int, val title: String, val selected: Boolean, val lang: String)
 
+object SubAlign {
+    /** Shift (seconds, iOS sign: embedded start minus addon start) that lines the addon cue starts up with the starts heard from the built-in track; null unless clearly better. */
+    fun bestOffset(emb: List<Double>, ext: List<Double>): Double? {
+        if (emb.size < 8 || ext.size < 20) return null
+        val xs = ext.sorted().toDoubleArray()
+        fun nearest(v: Double): Double {
+            var lo = 0; var hi = xs.size - 1
+            while (lo < hi) { val m = (lo + hi) / 2; if (xs[m] < v) lo = m + 1 else hi = m }
+            var best = Math.abs(xs[lo] - v); if (lo > 0) best = minOf(best, Math.abs(xs[lo - 1] - v)); return best
+        }
+        fun score(d: Double) = emb.count { nearest(it - d) <= 0.3 }
+        var bestD = 0.0; var bestS = -1
+        for (k in -1200..1200) { val d = k * 0.1; val s = score(d); if (s > bestS || (s == bestS && Math.abs(d) < Math.abs(bestD))) { bestS = s; bestD = d } }
+        var rd = bestD; var rs = bestS
+        for (k in -5..5) { val d = bestD + k * 0.02; val s = score(d); if (s > rs) { rs = s; rd = d } }
+        val base = score(0.0)
+        return if (rs.toDouble() / emb.size >= 0.6 && rs >= base + 3) rd else null
+    }
+}
+
 object SubParser {
     /** Drops "[door slams]", "(sighs)", note lines and "NAME:" speaker labels; null when nothing is left. */
     fun stripSDH(s: String): String? {
@@ -187,6 +207,14 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     }
     DisposableEffect(Unit) { onDispose { player.release() } }
 
+    var syncActive by remember { mutableStateOf(false) }; val syncStarts = remember { mutableListOf<Double>() }; var lastSeekAt by remember { mutableLongStateOf(0L) }; var syncFor by remember { mutableStateOf<String?>(null) }
+    /** "Forced only" applies when the audio plays in the language of the main subtitle. */
+    fun forcedActive(p: Prof): Boolean {
+        if (!prefs.getBoolean("sub_forced", false)) return false
+        val main = p.subPriority.firstOrNull { it != "unknown" } ?: return false
+        val a = audio.firstOrNull { it.selected }?.lang ?: return false
+        return a.isNotEmpty() && Langs.matches(a, main)
+    }
     fun refreshAudio() {
         val gs = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
         audio = gs.mapIndexed { i, g -> val f = g.mediaTrackGroup.getFormat(0)
@@ -229,6 +257,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         val p = prof ?: return
         if (userPicked) return
         if (!p.autoSubs) { subsOn = false; choose(null, null); return }
+        if (forcedActive(p)) return   // the embedded-track handler decides: forced track or nothing
         var first: SubItem? = subs.firstOrNull { it.matched } ?: (if (p.preferLooseSubs) subs.firstOrNull { !it.url.startsWith("embedded:") && isUnknownSub(it) } else null)
         for (c in p.subPriority) { if (first != null) break
             first = if (c == "unknown") subs.firstOrNull { isUnknownSub(it) } else subs.firstOrNull { !isUnknownSub(it) && Langs.matches(it.lang, c) } }
@@ -305,8 +334,15 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             override fun onIsPlayingChanged(b: Boolean) { paused = !b && player.playbackState != Player.STATE_BUFFERING }
             override fun onTracksChanged(tr: Tracks) { refreshAudio()
                 val emb = embeddedItems(); if (emb.isNotEmpty()) { subs = emb + subs.filter { !it.url.startsWith("embedded:") }
-                    val p = prof; if (p != null && !userPicked && p.autoSubs && primary == null) { val prio = p.subPriority; val best = emb.filter { rank(it, prio) < 999 }.minByOrNull { rank(it, prio) }; if (best != null) { subsOn = true; scope.launch { choose(best, null) } } } } }
-            override fun onCues(c: CueGroup) { embeddedText = c.cues.mapNotNull { it.text?.toString() }.joinToString("\n") }
+                    val p = prof
+                    if (p != null && !userPicked && p.autoSubs && forcedActive(p)) {   // forced mode: forced track in the main language, otherwise no subtitles
+                        val main = p.subPriority.firstOrNull { it != "unknown" } ?: ""
+                        val f = emb.firstOrNull { it.forced && Langs.matches(it.lang, main) }
+                        if (f != null) { subsOn = true; scope.launch { choose(f, null) } } else { subsOn = false; scope.launch { choose(null, null) } }
+                    } else if (p != null && !userPicked && p.autoSubs && primary == null) { val prio = p.subPriority; val best = emb.filter { rank(it, prio) < 999 }.minByOrNull { rank(it, prio) }; if (best != null) { subsOn = true; scope.launch { choose(best, null) } } } } }
+            override fun onCues(c: CueGroup) { embeddedText = c.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
+                if (syncActive && embeddedText.isNotEmpty() && player.isPlaying && System.currentTimeMillis() - lastSeekAt > 2000) syncStarts.add(player.currentPosition / 1000.0) }
+            override fun onPositionDiscontinuity(o: Player.PositionInfo, n: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis() }
             override fun onPlayerError(e: PlaybackException) {
                 errors += "${e.errorCodeName}: ${e.message}"; triedSources += cur.url
                 val next = sources.filter { it.playable && it.url !in triedSources }.firstOrNull()
@@ -326,6 +362,29 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         if (ready && prefs.getBoolean("autoNext", false) && nextEp != null && duration > 120 && !nextCancelled) { val rem = duration - time
             if (rem <= 10 && rem > 0.4) nextCountdown = kotlin.math.ceil(rem).toInt() else if (rem <= 0.4) { nextCountdown = null; nextCancelled = true; playEpisode(nextEp) } else nextCountdown = null } else if (nextCountdown != null) nextCountdown = null
     } }
+    // auto sync: listen (invisibly) to a built-in text track and shift the addon subtitle to match its timing, only when confident
+    LaunchedEffect(primary?.id, ready, pCues.size, subs.size) {
+        val p0 = primary ?: return@LaunchedEffect
+        if (!ready || !prefs.getBoolean("sub_autoSync", true) || subOffset != 0.0 || p0.url.startsWith("embedded:") || syncFor == p0.id || pCues.isEmpty()) return@LaunchedEffect
+        val embs = embeddedItems().filter { !it.bitmap }
+        val e = embs.firstOrNull { Langs.matches(it.lang, "en") } ?: embs.firstOrNull() ?: return@LaunchedEffect
+        val g = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.getOrNull(e.url.removePrefix("embedded:").toInt()) ?: return@LaunchedEffect
+        syncFor = p0.id; syncStarts.clear(); lastSeekAt = System.currentTimeMillis(); syncActive = true
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build()
+        var waited = 0
+        try { while (waited < 300 && syncStarts.size < 25) { delay(2000); waited += 2 } } finally {
+            syncActive = false
+            val keepEmb = primary?.url?.startsWith("embedded:") == true || secondary?.url?.startsWith("embedded:") == true
+            if (!keepEmb) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        }
+        val tol = prefs.getInt("sub_syncTol", 300) / 1000.0
+        val r = SubAlign.bestOffset(syncStarts.toList(), pCues.map { it.start })
+        if (subOffset == 0.0 && r != null && Math.abs(r) > tol) {
+            val v = Math.round(-r * 10) / 10.0   // this player adds the offset to the clock (iOS subtracts it)
+            subOffset = v
+            App.showToast(tr("Đã đồng bộ phụ đề", "Subtitles synced") + " " + (if (v > 0) "+" else "") + v + "s")
+        }
+    }
     LaunchedEffect(subOffset) { val vid = videoID; App.mutate { p -> p.subOffsets = if (subOffset == 0.0) p.subOffsets - vid else p.subOffsets + (vid to subOffset) } }
     LaunchedEffect(showControls, paused, panel, hideTick) { if (showControls && !paused && panel == null) { delay(4000); showControls = false } }
     LaunchedEffect(hudTick) { if (hudTick > 0) { delay(900); hud = null } }
