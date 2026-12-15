@@ -39,3 +39,7 @@ Chưa làm: Jellyfin/Emby/file, blur tab bar + thanh trên, tự đồng bộ ph
 - Tên catalog: fallback `App.rowLabel`, không hiện key thô `type · id`.
 Chưa đụng (đã chốt chờ lệnh khác): blur thật, auto-sync phụ đề, forced subs, zoomID, external sources, kiểm Next/Aspect/Cast.
 
+
+## 2026-12-15 tối
+Android thêm: Nguồn ngoài (Jellyfin/Emby đăng nhập + duyệt + phát file gốc + phụ đề ngoài; file/thư mục cục bộ qua SAF, phụ đề .srt/.vtt cùng tên), DetailMemo (mở lại chi tiết tức thì, tối đa 60) + dùng MetaPrefetch khi mở chi tiết, Toggle/Segmented giữ state, hàng Top 10 không bị đẩy khi bật tiêu đề, phụ đề phụ có thể là track nhúng (đổi 2 1).
+Chưa: blur tab bar/thanh trên, tự đồng bộ phụ đề, Forced, màu tự do, chọn video từ Ảnh.
