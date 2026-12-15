@@ -45,7 +45,7 @@ struct DetailView: View {
     /// Episodes shown: with "only released" on, only aired ones are hidden individually – a running season is never hidden.
     private var shownVideos: [Video] {
         let all = meta.videos ?? []
-        guard app.current?.onlyReleased ?? true else { return all }
+        guard app.current?.onlyReleased ?? false else { return all }
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
         let today = f.string(from: Date())
         return all.filter { v in
@@ -531,7 +531,12 @@ struct DetailView: View {
                     if let b = net.first(where: { Langs.matches($0.lang, code) }) { chosen.append(b) }
                 }
             }
-            downloads.start(title: title, url: u, meta: m, videoID: vid, subs: chosen)
+            var link = u
+            if u.scheme == Debrid.scheme {   // debrid entry: turn it into the real https link first
+                guard let real = await Debrid.resolve(u, videoID: vid) else { app.showToast(app.tr("Nguồn debrid không khả dụng", "Debrid source not available")); return }
+                link = real
+            }
+            downloads.start(title: title, url: link, meta: m, videoID: vid, subs: chosen)
         }
     }
 
