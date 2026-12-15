@@ -16,7 +16,7 @@ object Debrid {
     private val resolved = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
 
     fun key(svc: String): String? = Backend.secureGet("debrid.$svc")?.takeIf { it.isNotBlank() }
-    fun setKey(svc: String, k: String) { Backend.securePut("debrid.$svc", k.trim().ifEmpty { null }); StreamMemo.clear(); resolved.clear(); rev++ }
+    fun setKey(svc: String, k: String) { Backend.securePut("debrid.$svc", k.trim().ifEmpty { null }); StreamMemo.clear(); resolved.clear(); rev++; Sync.pushDebrid(svc, k.trim()) }
     val hasKeys get() = key("torbox") != null || key("rd") != null
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     private fun auth(k: String) = mapOf("Authorization" to "Bearer $k")
