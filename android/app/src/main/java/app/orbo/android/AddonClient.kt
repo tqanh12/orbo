@@ -121,7 +121,7 @@ object AddonClient {
                 }.sortedByDescending { it.matched }
                 if (extra.isNotEmpty()) subs = subs.filter { it.lang.length <= 8 && it.lang.none { c -> !c.isLetter() && c != '-' && c != '_' } }
                 StreamItem(a.name, (s.str("name") ?: a.name).replace("\n", " "), s.str("title") ?: s.str("description") ?: "", s.str("url"), s.str("infoHash"), subs + extra,
-                    bh?.str("filename"), bh?.str("videoSize")?.toLongOrNull(), bh?.str("videoHash"), hdr)
+                    bh?.str("filename"), bh?.str("videoSize")?.toLongOrNull(), bh?.str("videoHash"), hdr, s.str("nzbUrl"))
             }
         }.flatten()
     }
