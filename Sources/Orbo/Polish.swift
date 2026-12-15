@@ -68,16 +68,21 @@ enum ImageLoader {
 struct CachedImage<Placeholder: View>: View {
     let url: String?
     let maxPixel: CGFloat
+    /// Tried when `url` is empty or fails to load (e.g. metahub poster for IMDb ids).
+    var fallback: String? = nil
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var img: UIImage?
     var body: some View {
         Group {
             if let img { Image(uiImage: img).resizable().scaledToFill() } else { placeholder() }
         }
-        .task(id: url ?? "") {
-            guard let u = url, !u.isEmpty else { img = nil; return }
-            if let c = ImageLoader.cached(u, maxPixel) { img = c; return }
-            img = await ImageLoader.load(u, maxPixel: maxPixel)
+        .task(id: (url ?? "") + "|" + (fallback ?? "")) {
+            img = nil
+            for u in [url, fallback] {
+                guard let u, !u.isEmpty else { continue }
+                if let c = ImageLoader.cached(u, maxPixel) { img = c; return }
+                if let l = await ImageLoader.load(u, maxPixel: maxPixel) { img = l; return }
+            }
         }
     }
 }
