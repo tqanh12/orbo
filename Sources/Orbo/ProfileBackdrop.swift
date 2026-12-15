@@ -174,7 +174,8 @@ struct ProfileBackdrop: View {
     }
     private static func loadDisk(lang: String) -> [Slide]? {
         guard let d = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")), let m = try? JSONDecoder().decode(Manifest.self, from: d),
-              m.lang == lang, m.wide == (UIDevice.current.userInterfaceIdiom == .pad) else { return nil }
+              m.lang == lang, m.wide == (UIDevice.current.userInterfaceIdiom == .pad),
+              m.slides.allSatisfy({ $0.name != nil }) else { return nil }   // a set saved before titles were stored (no logo fallback text) is rebuilt at once
         let out = m.slides.compactMap { s -> Slide? in
             guard let img = UIImage(contentsOfFile: dir.appendingPathComponent(s.img).path) else { return nil }
             let logo = s.logo.flatMap { UIImage(contentsOfFile: dir.appendingPathComponent($0).path) }
