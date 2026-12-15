@@ -38,6 +38,13 @@ import kotlinx.coroutines.*
 // ---------------------------------------------------------------- primitives (iOS "inset grouped" look)
 private val CardBg = Color(0xFF1C1C1E)
 
+/** Verify an MDBList API key against a known title (same check as iOS). */
+suspend fun checkMdbKey(key: String): Boolean {
+    val enc = android.net.Uri.encode(key)
+    val j = Net.getJson("https://api.mdblist.com/imdb/movie/tt0111161?apikey=$enc", fresh = true) ?: return false
+    return !j.has("error") && j.has("ratings")
+}
+
 @Composable
 fun Page(title: String, back: () -> Unit, pinned: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val sc = rememberScrollState()
@@ -62,16 +69,18 @@ private fun Sect(header: String? = null, footer: String? = null, content: SectSc
     if (sc.items.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         if (header != null) Text(header, color = Theme.text.copy(alpha = 0.55f), fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardBg)) {
-            sc.items.forEachIndexed { i, r -> if (i > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = Color.White.copy(alpha = 0.09f)); r() }
+        val shape = if (sc.items.size == 1) androidx.compose.foundation.shape.CapsuleShape else RoundedCornerShape(20.dp)   // 1-row cards are pills, multi-row cards rounder (matches iOS)
+        Column(Modifier.fillMaxWidth().clip(shape).background(CardBg)) {
+            sc.items.forEachIndexed { i, r -> if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(alpha = 0.09f)); r() }
         }
         if (footer != null) Text(footer, color = Theme.text.copy(alpha = 0.5f), fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
 
 @Composable
-private fun Row2(label: String, sub: String? = null, trailing: (@Composable () -> Unit)? = null, red: Boolean = false, onClick: (() -> Unit)? = null) {
+private fun Row2(label: String, sub: String? = null, trailing: (@Composable () -> Unit)? = null, red: Boolean = false, onClick: (() -> Unit)? = null, lead: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).let { if (onClick != null) it.tap(onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        lead?.let { Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { it() } }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) { Text(label, color = if (red) Color(0xFFFF453A) else Color.White, fontSize = 16.sp); if (sub != null) Text(sub, color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp, lineHeight = 15.sp) }
         trailing?.invoke() ?: if (onClick != null && !red) Icon(Icons.Filled.ChevronRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp)) else Unit
     }
@@ -121,42 +130,65 @@ private fun HubRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
     }
 }
 
-private fun SectScope.hub(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String? = null, onClick: () -> Unit) = row { HubRow(icon, title, sub, onClick = onClick) }
+private fun SectScope.hub(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String? = null, red: Boolean = false, chevron: Boolean = true, onClick: () -> Unit) = row { HubRow(icon, title, sub, red = red, chevron = chevron, onClick = onClick) }
 
 private fun pref(k: String, d: Boolean) = App.prefs.getBoolean(k, d)
 private fun setPref(k: String, v: Boolean) { App.prefs.edit().putBoolean(k, v).apply(); App.bump() }
 
-// ---------------------------------------------------------------- Profile tab (hub)
+// ---------------------------------------------------------------- Profile tab (hub, mirrors iOS profileHome)
 @Composable
 fun ProfileTab() {
     val p = App.current ?: return; App.rev
     var confirmOut by remember { mutableStateOf(false) }
+    val linked = Trackers.linkedCount(p.id)
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 22.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
-            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 34.dp, bottom = 110.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MascotView(p.avatar, 100.dp)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(p.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text(t("switchProfile"), color = Theme.light, fontSize = 20.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, modifier = Modifier.tap { App.currentID = null })
-                }
+                Text(p.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                App.email?.takeIf { it.isNotBlank() }?.let { Text(it, color = Theme.text.copy(alpha = 0.6f), fontSize = 15.sp) }
+                Text(t("switchProfile"), color = Theme.light, fontSize = 16.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, modifier = Modifier.tap { App.currentID = null })
             }
             Sect {
-                hub(Icons.Filled.Person, t("account"), App.email ?: t("accountSub")) { Nav.page("acct") { b -> AccountPage(b) { confirmOut = true } } }
-                hub(Icons.Outlined.AccountBox, t("profile"), t("profileSub")) { Nav.page("prof") { b -> ProfilePage(p.id, b) } }
+                hub(Icons.Filled.Settings, t("settings"), tr("Hồ sơ, giao diện, phát video, theo dõi", "Profile, appearance, playback, tracking")) { Nav.page("sset") { b -> SettingsHubPage(b) } }
+                hub(Icons.Outlined.GridView, t("addons"), tr("%d addon · nguồn phim, phụ đề, danh mục".format(p.addons.size), "${p.addons.size} addon · sources, subtitles, catalogs")) { Nav.page("addons") { b -> AddonsPage(b) } }
+                hub(Icons.Filled.Sync, tr("Theo dõi và đồng bộ", "Tracking and sync"), tr("Đã kết nối %d/3 · Trakt, Simkl, MDBList".format(linked), "Connected ${linked}/3 · Trakt, Simkl, MDBList")) { Nav.page("track") { b -> TrackingPage(b) } }
             }
             Sect {
-                hub(Icons.Outlined.Explore, t("contentDiscovery"), tr("Addon, nguồn ngoài, danh mục, tìm kiếm, bộ lọc", "Addons, external sources, catalogs, search, filters")) { Nav.page("content") { b -> ContentPage(b) } }
-                hub(Icons.Outlined.Palette, tr("Giao diện", "Appearance"), tr("Cỡ poster, kiểu thẻ, điểm đánh giá", "Poster size, card style, ratings")) { Nav.page("appear") { b -> AppearancePage(b) } }
-                hub(Icons.Outlined.PlayArrow, t("playback"), t("playbackSub")) { Nav.page("play") { b -> PlaybackPage(b) } }
+                hub(Icons.Outlined.Schedule, tr("Lịch sử xem", "Watch history"), tr("%d mục".format(p.history.size), "${p.history.size} items")) { Nav.page("hist") { b -> HistoryPage(b) } }
+                hub(Icons.Outlined.VisibilityOff, t("hiddenTitles"), p.hidden.size.toString()) { Nav.page("hid2") { b -> HiddenPage(b) } }
             }
             Sect {
-                hub(Icons.Filled.Sync, tr("Theo dõi và đồng bộ", "Tracking and sync"), tr("Trakt và Simkl", "Trakt and Simkl")) { Nav.page("track") { b -> TrackingPage(b) } }
-                hub(Icons.Outlined.Notifications, t("notifications"), t("notificationsSub")) { Nav.page("notif") { b -> NotificationsPage(b) } }
+                hub(Icons.Filled.Logout, t("signOut"), App.email, red = true, chevron = false) { confirmOut = true }
             }
-            Sect {
-                hub(Icons.Outlined.ArrowCircleDown, tr("Tải xuống và bộ nhớ", "Downloads and storage"), tr("Tải xuống, xoá bộ nhớ đệm, đặt lại trang chủ", "Downloads, clear cache, reset home")) { Nav.page("adv") { b -> AdvancedPage(b) } }
-                hub(Icons.Outlined.Info, t("about")) { Nav.page("about") { b -> AboutPage(b) } }
-            }
+        }
+    }
+    if (confirmOut) AlertDialog({ confirmOut = false }, confirmButton = { TextButton({ confirmOut = false; App.scope.launch { App.signOut() } }) { Text(t("signOut"), color = Color(0xFFFF6B6B)) } },
+        dismissButton = { TextButton({ confirmOut = false }) { Text(t("cancel")) } }, title = { Text(t("signOut")) })
+}
+
+/** The full settings list behind the hub's "Settings" row (iOS settingsHub). */
+@Composable
+private fun SettingsHubPage(back: () -> Unit) {
+    val p = App.current ?: return; App.rev
+    var confirmOut by remember { mutableStateOf(false) }
+    Page(t("settings"), back) {
+        Sect {
+            hub(Icons.Filled.Person, t("account"), App.email ?: t("accountSub")) { Nav.page("acct") { b -> AccountPage(b) { confirmOut = true } } }
+            hub(Icons.Outlined.AccountBox, t("profile"), t("profileSub")) { Nav.page("prof") { b -> ProfilePage(p.id, b) } }
+        }
+        Sect {
+            hub(Icons.Outlined.Explore, t("contentDiscovery"), tr("Addon, nguồn ngoài, danh mục, tìm kiếm, bộ lọc", "Addons, external sources, catalogs, search, filters")) { Nav.page("content") { b -> ContentPage(b) } }
+            hub(Icons.Outlined.Palette, tr("Giao diện", "Appearance"), tr("Cỡ poster, kiểu thẻ, điểm đánh giá", "Poster size, card style, ratings")) { Nav.page("appear") { b -> AppearancePage(b) } }
+            hub(Icons.Outlined.PlayArrow, t("playback"), t("playbackSub")) { Nav.page("play") { b -> PlaybackPage(b) } }
+        }
+        Sect {
+            hub(Icons.Filled.Sync, tr("Theo dõi và đồng bộ", "Tracking and sync"), tr("Trakt và Simkl", "Trakt and Simkl")) { Nav.page("track") { b -> TrackingPage(b) } }
+            hub(Icons.Outlined.Notifications, t("notifications"), t("notificationsSub")) { Nav.page("notif") { b -> NotificationsPage(b) } }
+        }
+        Sect {
+            hub(Icons.Outlined.ArrowCircleDown, tr("Tải xuống và bộ nhớ", "Downloads and storage"), tr("Tải xuống, xoá bộ nhớ đệm, đặt lại trang chủ", "Downloads, clear cache, reset home")) { Nav.page("adv") { b -> AdvancedPage(b) } }
+            hub(Icons.Outlined.Info, t("about")) { Nav.page("about") { b -> AboutPage(b) } }
         }
     }
     if (confirmOut) AlertDialog({ confirmOut = false }, confirmButton = { TextButton({ confirmOut = false; App.scope.launch { App.signOut() } }) { Text(t("signOut"), color = Color(0xFFFF6B6B)) } },
@@ -227,6 +259,14 @@ private fun AppearancePage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     val key = App.prefs.getString("mdblistKey", "") ?: ""
     var mdb by remember { mutableStateOf(key) }
+    var mdbChecking by remember { mutableStateOf(false) }
+    var mdbValid by remember { mutableStateOf(false) }
+    LaunchedEffect(mdb) {
+        val k = mdb.trim()
+        if (k.isEmpty()) { mdbValid = false; mdbChecking = false; return@LaunchedEffect }
+        mdbChecking = true; kotlinx.coroutines.delay(500)   // debounce
+        mdbValid = checkMdbKey(k); mdbChecking = false
+    }
     Page(tr("Giao diện", "Appearance"), back) {
         Sect(t("posterSize")) { row { Segmented(listOf("1.05" to "S", "1.2" to "M", "1.4" to "L"), p.posterScale.toString()) { v -> App.edit(p.id) { it.posterScale = v.toDouble() } } } }
         Sect(t("continueStyle")) { row { Segmented(listOf("p" to t("portraitCard"), "l" to t("landscapeCard")), if (p.continuePortrait) "p" else "l") { v -> App.edit(p.id) { it.continuePortrait = v == "p" } } } }
@@ -239,8 +279,14 @@ private fun AppearancePage(back: () -> Unit) {
             row { Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(mdb, { mdb = it; App.prefs.edit().putString("mdblistKey", it.trim()).apply() }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White), modifier = Modifier.weight(1f), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     decorationBox = { f -> if (mdb.isEmpty()) Text("MDBList API key", color = Color.White.copy(alpha = 0.4f), fontSize = 16.sp); f() }) } }
-            val on = mdb.isNotBlank()
-            if (on) row { Row2("✓ " + tr("Đã nhập key MDBList", "MDBList key set")) }
+            val on = mdbValid   // only enable the toggles once the key is verified against MDBList
+            if (mdb.trim().isNotEmpty()) {
+                val status = when { mdbChecking -> "… " + tr("Đang kiểm tra key…", "Checking key…"); on -> "✓ " + tr("Key MDBList hợp lệ", "MDBList key valid"); else -> "✗ " + tr("Key MDBList không hợp lệ", "MDBList key not valid") }
+                row { Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (mdbChecking) CircularProgressIndicator(Modifier.size(16.dp), Color.White.copy(alpha = 0.6f), strokeWidth = 2.dp)
+                    Text(status, color = if (on) Color(0xFF34C759) else Color(0xFFFF6B6B), fontSize = 15.sp)
+                } }
+            }
             for ((k, n) in listOf("tomatoes" to "Rotten Tomatoes (critics)", "tomatoesaudience" to "Rotten Tomatoes (audience)", "metacritic" to "Metacritic", "trakt" to "Trakt", "letterboxd" to "Letterboxd", "tmdb" to "TMDB"))
                 row { Box(Modifier.alpha(if (on) 1f else 0.4f)) { Toggle(n, null, pref("rate_$k", false)) { if (on) setPref("rate_$k", it) } } }
         }
@@ -303,7 +349,7 @@ fun CatalogsPage(back: () -> Unit) {
     Page(t("catalogs"), back) {
         Sect(t("homeRows")) {
             p.homeRows.forEachIndexed { i, r ->
-                val label = when { r.key == "continue" -> t("history"); r.key == "topMovies" -> t("top10MoviesToday"); r.key == "topSeries" -> t("top10SeriesToday"); r.key.startsWith("cat:") -> App.catalogRows.firstOrNull { it.key == r.key }?.let { c -> App.catalogLabel(c.cat, p.showTypeSuffix) + "  ·  " + c.addon.name } ?: r.key.substringAfter("|").replace("|", " · "); r.key == "netflixMovies" -> t("top10Movies") + " (Netflix)"; r.key == "netflixSeries" -> t("top10Series") + " (Netflix)"; else -> r.key.removePrefix("prov:").toIntOrNull()?.let { id -> Tmdb.providers.firstOrNull { it.first == id }?.let { pv -> tr("Top 10 · ", "Top 10 · ") + pv.second } } ?: r.key }
+                val label = when { r.key == "continue" -> t("history"); r.key == "topMovies" -> t("top10MoviesToday"); r.key == "topSeries" -> t("top10SeriesToday"); r.key.startsWith("cat:") -> App.catalogRows.firstOrNull { it.key == r.key }?.let { c -> App.catalogLabel(c.cat, p.showTypeSuffix) + "  ·  " + c.addon.name } ?: App.rowLabel(r.key); r.key == "netflixMovies" -> t("top10Movies") + " (Netflix)"; r.key == "netflixSeries" -> t("top10Series") + " (Netflix)"; else -> r.key.removePrefix("prov:").toIntOrNull()?.let { id -> Tmdb.providers.firstOrNull { it.first == id }?.let { pv -> tr("Top 10 · ", "Top 10 · ") + pv.second } } ?: r.key }
                 val heroable = r.key.startsWith("cat:") || r.key in listOf("topMovies", "topSeries", "netflixMovies", "netflixSeries")
                 row { Row2(label, null, {
                     if (heroable) { val star = r.key in p.heroKeys || (p.heroKeys.isEmpty() && (r.key == "topMovies" || r.key == "topSeries"))
@@ -378,7 +424,12 @@ fun AddonsPage(back: () -> Unit) {
                                         App.mutate { x -> x.addons = x.addons.toMutableList().also { l -> l.add(to, l.removeAt(idx)) } }
                                         dy += if (to > idx) -h else h; Haptic.select()
                                     }
-                                } })
+                                }
+                            })
+                            // if this row is disposed while it owns the drag (a reorder recomposed it), clear it so the highlight can't get stuck
+                            DisposableEffect(a.base) { onDispose { if (dragBase == a.base) { dragBase = null; dy = 0f } } }
+                            // hard safety: if the profile changed (logout/switch) mid-drag, drop the highlight
+                            DisposableEffect(p.id) { onDispose { if (dragBase != null) { dragBase = null; dy = 0f } } }
                         }
                     }
                 } }
@@ -412,7 +463,7 @@ fun PlaybackPage(back: () -> Unit) {
             row { Toggle(tr("Phụ đề forced", "Forced subtitles"), tr("Khi tiếng trùng ngôn ngữ phụ đề: chỉ dùng track forced, không có thì tắt.", "When audio matches the subtitle language: forced track only, else off."), pref("sub_forced", false)) { setPref("sub_forced", it) } }
             row { Row2(tr("Nâng cao", "Advanced")) { Nav.page("subadv") { b -> Page(tr("Nâng cao", "Advanced"), b) { Sect(footer = tr("Giữ nguyên thời gian gốc nếu độ lệch không quá giá trị này.", "Keep the original timing if the shift is no more than this.")) {
                 row { var tol by remember { mutableStateOf(App.prefs.getInt("subSyncTol", 300).toFloat()) }; SliderRow(tr("Dung sai đồng bộ", "Sync tolerance"), "${tol.toInt()} ms", tol, 100f..1000f, 8) { tol = it; App.prefs.edit().putInt("subSyncTol", it.toInt()).apply() } } } } } } }
-            row { Row2(tr("Giao diện phụ đề", "Subtitle appearance")) { Nav.page("substyle") { b -> SubtitleStylePage(b) } } }
+            row { Row2(tr("Giao diện phụ đề", "Subtitle appearance"), lead = { Row(Modifier.size(26.dp), verticalAlignment = Alignment.BottomCenter) { Text("a", color = Theme.light, fontSize = 13.sp); Text("A", color = Theme.light, fontSize = 18.sp) } }) { Nav.page("substyle") { b -> SubtitleStylePage(b) } } }
         }
         Sect(t("streamSelection")) {
             row { Toggle(t("reuseLast"), t("reuseLastDesc"), s.reuseLast) { v -> set { it.copy(reuseLast = v) } } }
@@ -449,14 +500,14 @@ private fun SubtitleStylePage(back: () -> Unit) {
     fun setB(k: String, v: Boolean) { App.prefs.edit().putBoolean(k, v).apply(); tick++ }
     val swatches = listOf("FFFFFF", "FFD60A", "5AC8FA", "34C759", "FF9F0A", "FF453A")
     @Composable fun colorRow(label: String, key: String, def: String) = Row2(label, null, { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { swatches.forEach { c -> Box(Modifier.size(22.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor("#$c"))).let { if (s(key, def) == c) it.border(2.dp, Color.White, CircleShape) else it }.tap { setS(key, c) }) } } })
-    val dual = pref("sub_showDual", false)
+    val dual = pref("sub_showDual", true)
     Page(tr("Giao diện phụ đề", "Subtitle appearance"), back) {
         Sect(footer = tr("Áp dụng cho phụ đề chữ. Phụ đề dạng hình (PGS) giữ nguyên kiểu gốc.", "Applies to text subtitles. Picture subtitles (PGS) keep their original look.")) {
             row { Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.linearGradient(listOf(Color(0xFF595959), Color(0xFF1A2633)))).padding(vertical = 10.dp, horizontal = 8.dp)) {
                 Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     key(tick) { StyledCue("The name is Sherlock Holmes.", f("subSize", 20f), false)
-                    if (dual && s("sub2_pos", "below") != "top") StyledCue("And the address is 221B Baker Street.", f("sub2_size", 16f), true) } }
-                if (dual && s("sub2_pos", "below") == "top") Box(Modifier.align(Alignment.TopCenter)) { key(tick) { StyledCue("And the address is 221B Baker Street.", f("sub2_size", 16f), true) } }
+                    if (dual && s("sub2_pos", "below") != "top") StyledCue("And the address is 221B Baker Street.", f("sub2_size", 18f), true) } }
+                if (dual && s("sub2_pos", "below") == "top") Box(Modifier.align(Alignment.TopCenter)) { key(tick) { StyledCue("And the address is 221B Baker Street.", f("sub2_size", 18f), true) } }
             } }
         }
         Sect(tr("Phụ đề chính", "Main subtitle")) {
@@ -465,11 +516,11 @@ private fun SubtitleStylePage(back: () -> Unit) {
             row { Toggle(tr("In đậm", "Bold"), null, pref("sub_bold", false)) { setB("sub_bold", it) } }
             row { colorRow(tr("Màu chữ", "Text color"), "sub_color", "FFFFFF") }
             row { Toggle(tr("Viền chữ", "Outline"), null, pref("sub_outline", true)) { setB("sub_outline", it) } }
-            row { SliderRow(tr("Độ đậm màu chữ", "Text opacity"), "${(f("sub_textOp", 1f) * 100).toInt()}%", f("sub_textOp", 1f), 0.2f..1f) { setF("sub_textOp", it) } }
+            row { SliderRow(tr("Độ đậm màu chữ", "Text opacity"), "${(f("sub_textOp", 0.99f) * 100).toInt()}%", f("sub_textOp", 0.99f), 0.2f..1f) { setF("sub_textOp", it) } }
             row { colorRow(tr("Màu nền", "Background color"), "sub_bg", "000000") }
             row { SliderRow(tr("Độ mờ nền", "Background opacity"), "${(f("sub_bgOp", 0f) * 100).toInt()}%", f("sub_bgOp", 0f), 0f..1f) { setF("sub_bgOp", it) } }
             row { Toggle(tr("Bóng đổ", "Shadow"), null, pref("sub_shadow", true)) { setB("sub_shadow", it) } }
-            row { SliderRow(tr("Vị trí dọc (từ đáy)", "Vertical position (from bottom)"), "${(f("subPos", 0.04f) * 100).toInt()}%", f("subPos", 0.04f), 0f..1f) { setF("subPos", it) } }
+            row { SliderRow(tr("Vị trí dọc (từ đáy)", "Vertical position (from bottom)"), "${(f("subPos", 0.05f) * 100).toInt()}%", f("subPos", 0.05f), 0f..1f) { setF("subPos", it) } }
         }
         Sect(tr("Phụ đề thứ hai (song ngữ)", "Second subtitle (dual)")) {
             row { Toggle(tr("Hiện phụ đề song ngữ", "Show dual subtitles"), null, dual) { setB("sub_showDual", it) } }
@@ -478,7 +529,7 @@ private fun SubtitleStylePage(back: () -> Unit) {
                 row { colorRow(tr("Màu chữ", "Text color"), "sub2_color", "FFD60A") }
                 row { Toggle(tr("In đậm", "Bold"), null, pref("sub2_bold", false)) { setB("sub2_bold", it) } }
                 row { Toggle(tr("In nghiêng", "Italic"), null, pref("sub2_italic", true)) { setB("sub2_italic", it) } }
-                row { SliderRow(tr("Cỡ chữ", "Size"), "${f("sub2_size", 16f).toInt()}", f("sub2_size", 16f), 10f..40f, 29) { setF("sub2_size", it) } }
+                row { SliderRow(tr("Cỡ chữ", "Size"), "${f("sub2_size", 18f).toInt()}", f("sub2_size", 18f), 10f..40f, 29) { setF("sub2_size", it) } }
             }
         }
         Sect { row { Row2(tr("Đặt lại về mặc định", "Reset to defaults"), red = true) { App.prefs.edit().apply { listOf("sub_font", "sub_bold", "sub_color", "sub_textOp", "sub_bg", "sub_bgOp", "sub_outline", "sub_shadow", "subSize", "subPos", "sub2_pos", "sub2_color", "sub2_italic", "sub2_bold", "sub2_size", "sub_showDual").forEach { remove(it) } }.apply(); tick++; App.showToast(tr("Đã đặt lại kiểu phụ đề", "Subtitle style reset")) } } }

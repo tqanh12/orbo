@@ -620,9 +620,9 @@ struct PlayerScreen: View {
     @State private var subLang = ""
     @State private var epSeason = 1
     @AppStorage("subSize") private var subSize = 20.0
-    @AppStorage("subPos") private var subPos = 0.04
+    @AppStorage("subPos") private var subPos = 0.05
     @AppStorage("sub2_pos") private var sub2Pos = "below"
-    @AppStorage("sub2_size") private var sub2Size = 16.0
+    @AppStorage("sub2_size") private var sub2Size = 18.0
 
     init(request: PlayRequest) {
         self.request = request
