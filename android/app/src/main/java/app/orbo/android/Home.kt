@@ -428,7 +428,7 @@ fun ContinueCard(h: HistItem) {
                 if (resolving) CircularProgressIndicator(Modifier.size(22.dp), Color.White, strokeWidth = 2.dp) else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
             if (menu) HoldMenu(listOf(MenuItem(t("details")) { Nav.open(m) }, MenuItem(t(if (App.inWatchlist(m)) "removeFromList" else "addToList")) { App.toggleWatchlist(m) }, MenuItem(t("markWatched")) { App.markWatched(m) },
                 MenuItem(t("rate") + " ▸") { rate = true }, MenuItem(t("removeRow")) { App.removeFromContinue(h.imdb) }, MenuItem(t("hideTitle"), true) { App.hide(m) })) { menu = false }
-            if (rate) HoldMenu(listOf(MenuItem(t("dislike")) { App.rate(m, 1) }, MenuItem(t("like")) { App.rate(m, 2) }, MenuItem(t("love")) { App.rate(m, 3) })) { rate = false }
+            if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(m, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(m, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(m, 3) })) { rate = false }
         }
         if (portrait) ProgressBar(h.progress, Modifier.width(w))
         if (showTitles) Text(h.name, color = Theme.text.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))

@@ -101,7 +101,7 @@ fun Toast() {
 }
 
 // ---- Poster card with long-press menu
-data class MenuItem(val label: String, val destructive: Boolean = false, val onClick: () -> Unit)
+data class MenuItem(val label: String, val destructive: Boolean = false, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val onClick: () -> Unit)
 
 object MenuState { var open by mutableIntStateOf(0) }
 
@@ -121,7 +121,10 @@ fun HoldMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
     Popup(popupPositionProvider = pos, onDismissRequest = onDismiss) {
         Column(Modifier.width(230.dp).glass(RoundedCornerShape(16.dp), 0.96f).padding(vertical = 6.dp)) {
             items.forEach { it ->
-                Text(it.label, color = if (it.destructive) Color(0xFFFF6B6B) else Color.White, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().tap { onDismiss(); it.onClick() }.padding(horizontal = 18.dp, vertical = 13.dp))
+                Row(Modifier.fillMaxWidth().tap { onDismiss(); it.onClick() }.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    it.icon?.let { ic -> Icon(ic, null, tint = if (it.destructive) Color(0xFFFF6B6B) else Color.White.copy(alpha = 0.9f), modifier = Modifier.size(18.dp)) }
+                    Text(it.label, color = if (it.destructive) Color(0xFFFF6B6B) else Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                }
             }
         }
     }
