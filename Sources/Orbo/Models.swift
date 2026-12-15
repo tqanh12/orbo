@@ -47,6 +47,8 @@ struct Meta: Decodable, Hashable, Identifiable {
     var videos: [Video]?
     /// Set when the localized fields came from the Cinesense addon (it follows the profile language).
     var fromCinesense = false
+    /// Which poster instance was tapped (the same title can sit in two rows): the zoom transition must start from that one.
+    var zoomID: String?
 
     enum K: String, CodingKey { case id, type, name, poster, background, logo, description, releaseInfo, imdbRating, runtime, year, genres, cast, videos, originalName }
 
