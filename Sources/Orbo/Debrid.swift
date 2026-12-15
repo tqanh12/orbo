@@ -56,10 +56,21 @@ enum Debrid {
             if seen.insert(h).inserted { cands.append(t) }
             if cands.count >= 16 { break }
         }
-        guard !cands.isEmpty else { return items }
+        var out = items
+        // Usenet (Stremio `nzbUrl` streams): TorBox downloads the NZB for the user; no free cache check exists, so they are tried when played.
+        if !torboxKey.isEmpty {
+            var nseen = Set<String>(), added = 0
+            for t in items where t.url == nil && (t.infoHash ?? "").isEmpty && !(t.nzbUrl ?? "").isEmpty {
+                guard added < 8, let nz = t.nzbUrl, nseen.insert(nz).inserted,
+                      let b64 = nz.data(using: .utf8)?.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: ""),
+                      let u = URL(string: "\(scheme)://tbnzb/\(b64)") else { continue }
+                var n = t; n.url = u; n.name = "📰 TorBox Usenet · " + t.name
+                out.append(n); added += 1
+            }
+        }
+        guard !cands.isEmpty else { return out }
         var cached = Set<String>()
         if !torboxKey.isEmpty { cached = await torboxCached(cands.map { $0.infoHash!.lowercased() }) }
-        var out = items
         var rdLeft = rdKey.isEmpty ? 0 : (torboxKey.isEmpty ? 5 : 3)
         for c in cands {
             let h = c.infoHash!.lowercased()
@@ -90,7 +101,7 @@ enum Debrid {
         guard url.scheme == scheme, let svc = url.host, let hash = url.path.split(separator: "/").first.map(String.init) else { return nil }
         let ck = "\(svc)|\(hash)|\(videoID)"
         if let (u, t) = resolved[ck], Date().timeIntervalSince(t) < 3 * 3600 { return u }
-        let found = svc == "torbox" ? await torboxLink(hash, videoID) : await rdLink(hash, videoID)
+        let found = svc == "torbox" ? await torboxLink(hash, videoID) : svc == "tbnzb" ? await torboxNzbLink(hash, videoID) : await rdLink(hash, videoID)
         if let f = found { resolved[ck] = (f, Date()) }
         return found
     }
@@ -127,6 +138,33 @@ enum Debrid {
               let (c3, j3) = await call("GET", tb + "/torrents/requestdl?token=\(key)&torrent_id=\(tid)&file_id=\(f.id)&zip_link=false&redirect=false", key: key),
               c3 == 200, let s = (j3 as? [String: Any])?["data"] as? String else { return nil }
         return URL(string: s)
+    }
+
+    /// Usenet via TorBox: send the NZB url (path = base64url of it), wait until TorBox has downloaded it (up to ~90 s), then ask for the file's link.
+    private static func torboxNzbLink(_ b64: String, _ videoID: String) async -> URL? {
+        let key = torboxKey
+        var std = b64.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while std.count % 4 != 0 { std += "=" }
+        guard !key.isEmpty, let d = Data(base64Encoded: std), let nzb = String(data: d, encoding: .utf8),
+              let (c1, j1) = await call("POST", tb + "/usenet/createusenetdownload", key: key, form: ["link": nzb, "post_processing": "-1"], timeout: 30),
+              (200..<300).contains(c1), let d1 = (j1 as? [String: Any])?["data"] as? [String: Any],
+              let uid = (d1["usenetdownload_id"] as? Int) ?? (d1["usenetdownload_id"] as? String).flatMap({ Int($0) }) else { return nil }
+        for _ in 0..<45 {
+            guard let (c2, j2) = await call("GET", tb + "/usenet/mylist?bypass_cache=true&id=\(uid)", key: key), c2 == 200,
+                  let o = (j2 as? [String: Any])?["data"] as? [String: Any] else { try? await Task.sleep(nanoseconds: 2_000_000_000); continue }
+            if (o["download_finished"] as? Bool) == true || (o["download_present"] as? Bool) == true, let raw = o["files"] as? [[String: Any]] {
+                let files = raw.compactMap { f -> File? in
+                    guard let id = f["id"] as? Int else { return nil }
+                    return File(id: id, name: (f["name"] as? String) ?? (f["short_name"] as? String) ?? "", size: (f["size"] as? Int64) ?? Int64((f["size"] as? Int) ?? 0))
+                }
+                guard let f = pick(files, videoID: videoID),
+                      let (c3, j3) = await call("GET", tb + "/usenet/requestdl?token=\(key)&usenet_id=\(uid)&file_id=\(f.id)&zip_link=false&redirect=false", key: key),
+                      c3 == 200, let s = (j3 as? [String: Any])?["data"] as? String else { return nil }
+                return URL(string: s)
+            }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        return nil
     }
 
     private static func rdLink(_ hash: String, _ videoID: String) async -> URL? {
