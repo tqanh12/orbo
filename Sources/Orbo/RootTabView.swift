@@ -205,7 +205,7 @@ struct PosterCard: View {
     var body: some View {
         let w = width ?? 100 * app.posterScale
         VStack(alignment: .leading, spacing: 5) {
-            CachedImage(url: meta.poster, maxPixel: w * 3) {
+            CachedImage(url: meta.poster, maxPixel: w * 3, fallback: meta.id.hasPrefix("tt") ? "https://images.metahub.space/poster/medium/\(meta.imdbID)/img" : nil) {
                 ZStack { Theme.surface; Text(meta.name).font(.caption2).foregroundColor(Theme.text).padding(4) }
             }
             .frame(width: w, height: w * 1.5)

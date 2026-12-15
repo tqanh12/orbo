@@ -213,7 +213,7 @@ struct ProfileSettingsView: View {
 
     @ViewBuilder private var contentFiltersSection: some View {
         Section(app.t("contentFilters")) {
-            Toggle(isOn: Binding(get: { p?.onlyReleased ?? true }, set: { v in
+            Toggle(isOn: Binding(get: { p?.onlyReleased ?? false }, set: { v in
                 app.edit(profileID) { $0.onlyReleased = v }
                 if let pr = p, let t = pr.cinesenseToken { Task { await Cinesense.saveFlags(token: t, releasedOnly: pr.onlyReleased, streamableOnly: false) } }
             })) {
@@ -541,6 +541,7 @@ struct ProfileSettingsView: View {
 
     @ViewBuilder private func advancedSection(_ prof: Profile) -> some View {
         Section {
+            NavigationLink("Debrid") { DebridSettingsView() }
             NavigationLink(app.t("downloads")) { DownloadsView() }
             Toggle(isOn: $askDownloadSubs) {
                 VStack(alignment: .leading) { Text(app.tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download")); Text(app.tr("Bật: bấm tải sẽ hiện bảng phụ đề (theo thứ tự và ngôn ngữ trong cài đặt phụ đề) để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker (languages and order from the subtitle settings). Off: the top two languages are downloaded automatically. Downloaded subtitles work offline.")).font(.caption).foregroundColor(.secondary) }

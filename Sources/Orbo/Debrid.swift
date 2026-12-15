@@ -1,0 +1,161 @@
+import Foundation
+
+/// Debrid services (TorBox, Real-Debrid): turn the torrent (infoHash) streams that addons return into plain HTTP links.
+/// Keys live in the Keychain and are shared by every profile of the device. Logic is identical on iOS and Android (docs/APP_SPEC.md, "Debrid").
+enum Debrid {
+    /// Placeholder link of a debrid stream: orbo-debrid://<torbox|rd>/<infoHash>. It becomes a real https link only when played (resolve).
+    static let scheme = "orbo-debrid"
+    static var torboxKey: String { Keychain.get("debrid.torbox") ?? "" }
+    static var rdKey: String { Keychain.get("debrid.rd") ?? "" }
+    static var enabled: Bool { !torboxKey.isEmpty || !rdKey.isEmpty }
+
+    private static let tb = "https://api.torbox.app/v1/api"
+    private static let rd = "https://api.real-debrid.com/rest/1.0"
+    private static let videoExt: Set<String> = ["mkv", "mp4", "avi", "m4v", "mov", "ts", "webm", "wmv", "mpg", "mpeg"]
+    private static var resolved: [String: (URL, Date)] = [:]
+
+    // MARK: HTTP
+
+    private static func call(_ method: String, _ url: String, key: String, form: [String: String]? = nil, timeout: TimeInterval = 20) async -> (Int, Any?)? {
+        guard let u = URL(string: url) else { return nil }
+        var r = URLRequest(url: u)
+        r.httpMethod = method; r.timeoutInterval = timeout; r.cachePolicy = .reloadIgnoringLocalCacheData
+        r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        if let f = form {
+            r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            var cs = CharacterSet.alphanumerics; cs.insert(charactersIn: "-._~")
+            r.httpBody = f.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: cs) ?? "")" }.joined(separator: "&").data(using: .utf8)
+        }
+        guard let (d, resp) = try? await URLSession.shared.data(for: r) else { return nil }
+        return ((resp as? HTTPURLResponse)?.statusCode ?? 0, try? JSONSerialization.jsonObject(with: d))
+    }
+
+    // MARK: connection test (Settings)
+
+    /// A short line for the Settings screen: the account's plan / user name, or nil when the key is rejected.
+    static func test(service: String, key: String) async -> String? {
+        if service == "torbox" {
+            guard let (c, j) = await call("GET", tb + "/user/me", key: key), c == 200, let o = (j as? [String: Any])?["data"] as? [String: Any] else { return nil }
+            return (o["email"] as? String) ?? "TorBox"
+        }
+        guard let (c, j) = await call("GET", rd + "/user", key: key), c == 200, let o = j as? [String: Any] else { return nil }
+        let name = (o["username"] as? String) ?? "Real-Debrid"
+        return (o["type"] as? String) == "premium" ? name + " · premium" : name + " · free"
+    }
+
+    // MARK: stream list
+
+    /// Adds playable debrid entries for the torrent streams of a title. TorBox: only hashes it already has cached (one request for all hashes).
+    /// Real-Debrid has no cache check any more: its top candidates are offered and tried when played. Torrent items stay hidden themselves.
+    static func expand(_ items: [StreamItem]) async -> [StreamItem] {
+        guard enabled else { return items }
+        var seen = Set<String>()
+        var cands: [StreamItem] = []
+        for t in items.filter({ $0.url == nil && !($0.infoHash ?? "").isEmpty }).sorted(by: { $0.score > $1.score }) {
+            let h = t.infoHash!.lowercased()
+            if seen.insert(h).inserted { cands.append(t) }
+            if cands.count >= 16 { break }
+        }
+        guard !cands.isEmpty else { return items }
+        var cached = Set<String>()
+        if !torboxKey.isEmpty { cached = await torboxCached(cands.map { $0.infoHash!.lowercased() }) }
+        var out = items
+        var rdLeft = rdKey.isEmpty ? 0 : (torboxKey.isEmpty ? 5 : 3)
+        for c in cands {
+            let h = c.infoHash!.lowercased()
+            var svc: String?
+            if cached.contains(h) { svc = "torbox" } else if rdLeft > 0 { svc = "rd"; rdLeft -= 1 }
+            guard let s = svc, let u = URL(string: "\(scheme)://\(s)/\(h)") else { continue }
+            var n = c
+            n.url = u
+            n.name = (s == "torbox" ? "⚡ TorBox" : "RD") + " · " + c.name
+            out.append(n)
+        }
+        return out
+    }
+
+    private static func torboxCached(_ hashes: [String]) async -> Set<String> {
+        guard let (c, j) = await call("GET", tb + "/torrents/checkcached?format=list&hash=" + hashes.joined(separator: ","), key: torboxKey), c == 200,
+              let data = (j as? [String: Any])?["data"] else { return [] }
+        if let a = data as? [String] { return Set(a.map { $0.lowercased() }) }
+        if let a = data as? [[String: Any]] { return Set(a.compactMap { ($0["hash"] as? String)?.lowercased() }) }
+        if let o = data as? [String: Any] { return Set(o.keys.map { $0.lowercased() }) }
+        return []
+    }
+
+    // MARK: play time
+
+    /// Placeholder -> real https link (nil when the service does not have the file / the key is wrong). videoID picks the episode inside a pack.
+    static func resolve(_ url: URL, videoID: String) async -> URL? {
+        guard url.scheme == scheme, let svc = url.host, let hash = url.path.split(separator: "/").first.map(String.init) else { return nil }
+        let ck = "\(svc)|\(hash)|\(videoID)"
+        if let (u, t) = resolved[ck], Date().timeIntervalSince(t) < 3 * 3600 { return u }
+        let found = svc == "torbox" ? await torboxLink(hash, videoID) : await rdLink(hash, videoID)
+        if let f = found { resolved[ck] = (f, Date()) }
+        return found
+    }
+
+    private struct File { var id: Int; var name: String; var size: Int64 }
+
+    /// The video to play: for a series id (tt123:1:2) the file named S01E02 / 1x02, else the biggest video of the torrent.
+    private static func pick(_ files: [File], videoID: String) -> File? {
+        let vids = files.filter { videoExt.contains(($0.name as NSString).pathExtension.lowercased()) }
+        let pool = vids.isEmpty ? files : vids
+        let p = videoID.split(separator: ":")
+        if p.count >= 3, let s = Int(p[p.count - 2]), let e = Int(p[p.count - 1]) {
+            let pats = ["s0*\(s)[ ._-]*e0*\(e)(?!\\d)", "(?<!\\d)\(s)x0*\(e)(?!\\d)"]
+            let hit = pool.filter { f in pats.contains { f.name.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil } }
+            if let m = hit.max(by: { $0.size < $1.size }) { return m }
+            return pool.count == 1 ? pool[0] : nil
+        }
+        return pool.max { $0.size < $1.size }
+    }
+
+    private static func torboxLink(_ hash: String, _ videoID: String) async -> URL? {
+        let key = torboxKey
+        guard !key.isEmpty,
+              let (c1, j1) = await call("POST", tb + "/torrents/createtorrent", key: key, form: ["magnet": "magnet:?xt=urn:btih:" + hash, "seed": "3"], timeout: 30),
+              (200..<300).contains(c1), let d1 = (j1 as? [String: Any])?["data"] as? [String: Any],
+              let tid = (d1["torrent_id"] as? Int) ?? (d1["torrent_id"] as? String).flatMap({ Int($0) }) else { return nil }
+        guard let (c2, j2) = await call("GET", tb + "/torrents/mylist?bypass_cache=true&id=\(tid)", key: key), c2 == 200,
+              let d2 = (j2 as? [String: Any])?["data"] as? [String: Any], let raw = d2["files"] as? [[String: Any]] else { return nil }
+        let files = raw.compactMap { f -> File? in
+            guard let id = f["id"] as? Int else { return nil }
+            return File(id: id, name: (f["name"] as? String) ?? (f["short_name"] as? String) ?? "", size: (f["size"] as? Int64) ?? Int64((f["size"] as? Int) ?? 0))
+        }
+        guard let f = pick(files, videoID: videoID),
+              let (c3, j3) = await call("GET", tb + "/torrents/requestdl?token=\(key)&torrent_id=\(tid)&file_id=\(f.id)&zip_link=false&redirect=false", key: key),
+              c3 == 200, let s = (j3 as? [String: Any])?["data"] as? String else { return nil }
+        return URL(string: s)
+    }
+
+    private static func rdLink(_ hash: String, _ videoID: String) async -> URL? {
+        let key = rdKey
+        guard !key.isEmpty,
+              let (c1, j1) = await call("POST", rd + "/torrents/addMagnet", key: key, form: ["magnet": "magnet:?xt=urn:btih:" + hash]),
+              (200..<300).contains(c1), let id = (j1 as? [String: Any])?["id"] as? String else { return nil }
+        func info() async -> [String: Any]? {
+            guard let (c, j) = await call("GET", rd + "/torrents/info/" + id, key: key), c == 200 else { return nil }
+            return j as? [String: Any]
+        }
+        func drop() async { _ = await call("DELETE", rd + "/torrents/delete/" + id, key: key) }
+        guard let i0 = await info(), let raw = i0["files"] as? [[String: Any]] else { await drop(); return nil }
+        let files = raw.compactMap { f -> File? in
+            guard let fid = f["id"] as? Int else { return nil }
+            return File(id: fid, name: (f["path"] as? String) ?? "", size: Int64((f["bytes"] as? Int) ?? 0))
+        }
+        guard let f = pick(files, videoID: videoID), let (cs, _) = await call("POST", rd + "/torrents/selectFiles/" + id, key: key, form: ["files": "\(f.id)"]), (200..<300).contains(cs) else { await drop(); return nil }
+        for _ in 0..<10 {
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let i = await info() else { continue }
+            if (i["status"] as? String) == "downloaded", let links = i["links"] as? [String], let link = links.first {
+                guard let (cu, ju) = await call("POST", rd + "/unrestrict/link", key: key, form: ["link": link]), (200..<300).contains(cu),
+                      let s = (ju as? [String: Any])?["download"] as? String else { return nil }
+                return URL(string: s)
+            }
+            if let st = i["status"] as? String, ["magnet_error", "error", "virus", "dead"].contains(st) { break }
+        }
+        await drop()   // not cached on Real-Debrid: do not leave a pending download in the account
+        return nil
+    }
+}

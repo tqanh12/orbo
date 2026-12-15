@@ -92,6 +92,7 @@ actor StreamMemo {
     private var m: [String: (Date, [StreamItem])] = [:]
     func get(_ k: String) -> [StreamItem]? { if let e = m[k], Date().timeIntervalSince(e.0) < 600, !e.1.isEmpty { return e.1 }; return nil }
     func set(_ k: String, _ v: [StreamItem]) { if !v.isEmpty { m[k] = (Date(), v) } }
+    func clear() { m.removeAll() }
 }
 
 extension AddonClient {
@@ -110,7 +111,10 @@ extension AddonClient {
             try? await Task.sleep(nanoseconds: 150_000_000)
             let (items, done) = await col.snapshot()
             let el = Date().timeIntervalSince(start)
-            if done == list.count || (el >= wait && !items.isEmpty) || el > 25 { await StreamMemo.shared.set(memoKey, items); return items }
+            if done == list.count || (el >= wait && !items.isEmpty) || el > 25 {
+                let out = await Debrid.expand(items)   // torrent streams -> debrid entries (only when a TorBox / Real-Debrid key is set)
+                await StreamMemo.shared.set(memoKey, out); return out
+            }
         }
     }
 }

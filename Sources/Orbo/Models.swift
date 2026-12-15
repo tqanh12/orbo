@@ -158,7 +158,7 @@ struct StreamItem: Identifiable {
     var videoHash: String?
     var headers: [String: String]?
 
-    var playable: Bool { url.map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") } ?? false }
+    var playable: Bool { url.map { ["http", "https", Debrid.scheme].contains($0.scheme?.lowercased() ?? "") } ?? false }
 }
 
 struct SubItem: Identifiable, Hashable {
@@ -251,7 +251,7 @@ struct Profile: Codable, Identifiable, Hashable {
     var avatar = 0
     var pin: String?
     var showTypeSuffix = false
-    var onlyReleased = true
+    var onlyReleased = false
     var onlySourced = false   // legacy, feature removed
     var hidden: [Saved] = []
     var heroKeys: [String] = []
@@ -296,7 +296,7 @@ struct Profile: Codable, Identifiable, Hashable {
         avatar = (try? c.decode(Int.self, forKey: .avatar)) ?? Int.random(in: 12..<28)
         pin = try? c.decodeIfPresent(String.self, forKey: .pin)
         showTypeSuffix = (try? c.decode(Bool.self, forKey: .showTypeSuffix)) ?? false
-        onlyReleased = (try? c.decode(Bool.self, forKey: .onlyReleased)) ?? true
+        onlyReleased = (try? c.decode(Bool.self, forKey: .onlyReleased)) ?? false
         onlySourced = (try? c.decode(Bool.self, forKey: .onlySourced)) ?? false
         heroKeys = (try? c.decode([String].self, forKey: .heroKeys)) ?? []
         ratings = (try? c.decode([String: Int].self, forKey: .ratings)) ?? [:]

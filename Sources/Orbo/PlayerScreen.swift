@@ -204,7 +204,7 @@ final class PlayerModel: ObservableObject {
         mpv.onSubText = { [weak self] t in self?.embeddedText = t }
         mpv.onFailed = { [weak self] m in guard let self, self.useMPV else { return }; self.note("mpv: \(m)"); self.handleFailure() }
         mpv.onPause = { [weak self] p in self?.paused = p }
-        if ExternalPlayer.wants(request.url, offline: request.offline) { externalPending = true } else { load(request.url, seek: request.start) }
+        if request.url.scheme != Debrid.scheme, ExternalPlayer.wants(request.url, offline: request.offline) { externalPending = true } else { load(request.url, seek: request.start) }
     }
 
     private func tick() {
@@ -256,7 +256,20 @@ final class PlayerModel: ObservableObject {
         }
     }
 
+    /// Debrid entries (orbo-debrid://) are turned into a real link right before playback; everything else plays as is.
     func load(_ url: URL, seek: Double) {
+        guard url.scheme == Debrid.scheme else { loadResolved(url, seek: seek); return }
+        tried.insert(url)
+        mark("Debrid: resolving")
+        let vid = videoID
+        Task { [weak self] in
+            let real = await Debrid.resolve(url, videoID: vid)
+            guard let self else { return }
+            if let real { self.loadResolved(real, seek: seek) } else { self.note("Debrid: file not available"); self.handleFailure() }
+        }
+    }
+
+    private func loadResolved(_ url: URL, seek: Double) {
         tried.insert(url)
         let ext = url.pathExtension.lowercased()
         if needsMPV(url) { loadMPV(url, seek: seek); return }
@@ -305,7 +318,7 @@ final class PlayerModel: ObservableObject {
     private func handleFailure(onlyIfNotReady: Bool = false) {
         if onlyIfNotReady && ready { return }
         // AVPlayer could not play it -> try mpv at the same position before moving to another source
-        if !useMPV, !mpvTried.contains(currentURL) { loadMPV(currentURL, seek: max(time, pendingSeek)); return }
+        if !useMPV, currentURL.scheme != Debrid.scheme, !mpvTried.contains(currentURL) { loadMPV(currentURL, seek: max(time, pendingSeek)); return }
         if fallback, let next = sources.first(where: { $0.url != nil && !tried.contains($0.url!) }) {
             load(next.url!, seek: max(time, pendingSeek))
         } else if !ready { failed = true }

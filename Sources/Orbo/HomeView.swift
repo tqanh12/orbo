@@ -325,7 +325,7 @@ struct HomeView: View {
                 if let kp = app.current, kp.kid {
                     Top10Row(title: app.tr("Top 10 phim cho bé", "Top 10 movies for kids"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: kp.kidMaxAge, onlyReleased: kp.onlyReleased, lang: lang, bearer: bearer) }
                 } else if !isKid {
-                    Top10Row(title: app.t("top10MoviesToday"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? true, lang: lang, bearer: bearer) }
+                    Top10Row(title: app.t("top10MoviesToday"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? false, lang: lang, bearer: bearer) }
                 }
             }
         case "topSeries":
@@ -333,7 +333,7 @@ struct HomeView: View {
                 if let kp = app.current, kp.kid {
                     Top10Row(title: app.tr("Top 10 series cho bé", "Top 10 series for kids"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: kp.kidMaxAge, onlyReleased: kp.onlyReleased, lang: lang, bearer: bearer) }
                 } else if !isKid {
-                    Top10Row(title: app.t("top10SeriesToday"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? true, lang: lang, bearer: bearer) }
+                    Top10Row(title: app.t("top10SeriesToday"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? false, lang: lang, bearer: bearer) }
                 }
             }
         case "netflixMovies": if filter != "series", !isKid { Top10Row(series: false) }
@@ -662,7 +662,7 @@ private struct CatalogRow: View {
 
     private var taskID: String {
         let p = app.current
-        return "\(addon.id)\(cat.type)\(cat.id)\(p?.onlyReleased ?? true)\(p?.currentIDForTask ?? "")\(app.reloadTick)\(app.lang)"
+        return "\(addon.id)\(cat.type)\(cat.id)\(p?.onlyReleased ?? false)\(p?.currentIDForTask ?? "")\(app.reloadTick)\(app.lang)"
     }
 
     var body: some View {

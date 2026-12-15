@@ -37,7 +37,7 @@ export const avatarUrl = (i: number) => (i === ADMIN_AVATAR ? '/mascots/m16.jpg'
 
 export function posterCard(m: { id: string; type: string; name: string; poster?: string | null }, extra = '', rank?: number): string {
   const href = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
-  return `<a class="card-p" href="${href}" data-id="${esc(m.id)}" data-type="${esc(m.type)}" data-name="${esc(m.name)}" data-poster="${esc(m.poster ?? '')}">${m.poster ? `<img loading="lazy" decoding="async" src="${esc(thumb(m.poster))}" alt="" onload="this.classList.add('ld');this.parentNode.classList.add('has')" onerror="this.remove()">` : ''}<span class="nm">${esc(m.name)}</span>${extra}</a>`;
+  return `<a class="card-p" href="${href}" data-id="${esc(m.id)}" data-type="${esc(m.type)}" data-name="${esc(m.name)}" data-poster="${esc(m.poster ?? '')}">${(() => { const imdb = /^tt\d+/.test(m.id) ? m.id.split(':')[0] : ''; const fb = imdb ? `https://images.metahub.space/poster/medium/${imdb}/img` : ''; const src = m.poster ? thumb(m.poster) : fb; return src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="" onload="this.classList.add('ld');this.parentNode.classList.add('has')" onerror="${fb ? `if(!this.dataset.fb&&this.src!=='${fb}'){this.dataset.fb=1;this.src='${fb}'}else{this.remove()}` : 'this.remove()'}">` : ''; })()}<span class="nm">${esc(m.name)}</span>${extra}</a>`;
 }
 export function rowHTML(title: string, metas: Meta[], opts: { rank?: boolean } = {}): string {
   if (!metas.length) return '';
