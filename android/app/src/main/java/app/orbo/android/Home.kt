@@ -98,10 +98,18 @@ fun HomeScreen() {
     suspend fun loadHero(replace: Boolean = true) {
         val cur = App.current ?: return
         val cats = App.catalogRows
-        var chosen = cats.filter { it.key in cur.heroKeys }
-        if (chosen.isEmpty()) { val on = cur.homeRows.filter { it.on }.map { it.key }.toSet(); chosen = cats.filter { it.key in on }.take(2) }
-        if (chosen.isEmpty()) chosen = cats.take(2)
-        var pool = chosen.pmap { AddonClient.catalog(it.addon, it.cat).take(10) }.flatten()
+        val keys = cur.heroKeys.ifEmpty { listOf("topMovies", "topSeries") }
+        val kidAge = if (cur.kid) cur.kidMaxAge else null
+        var pool = keys.pmap { k ->
+            when (k) {
+                "topMovies" -> SharedTop10.load(false, kidAge, cur.onlyReleased, App.lang).take(10)
+                "topSeries" -> SharedTop10.load(true, kidAge, cur.onlyReleased, App.lang).take(10)
+                "netflixMovies" -> if (cur.kid) emptyList() else Top10.load(false).take(10)
+                "netflixSeries" -> if (cur.kid) emptyList() else Top10.load(true).take(10)
+                else -> cats.firstOrNull { it.key == k }?.let { AddonClient.catalog(it.addon, it.cat).take(10) } ?: emptyList()
+            }
+        }.flatten()
+        if (pool.isEmpty()) { val on = cur.homeRows.filter { it.on }.map { it.key }.toSet(); pool = cats.filter { it.key in on }.take(2).pmap { AddonClient.catalog(it.addon, it.cat).take(10) }.flatten() }
         if (pool.isEmpty()) pool = Tmdb.trending(App.lang).take(10)
         if (pool.isEmpty()) pool = AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]).take(10)
         if (cur.kid) pool = Kids.filter(pool, cur.kidMaxAge)
