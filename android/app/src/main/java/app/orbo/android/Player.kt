@@ -175,7 +175,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val c = WindowInsetsControllerCompat(act.window, act.window.decorView); c.hide(WindowInsetsCompat.Type.systemBars()); c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val origB = act.window.attributes.screenBrightness
-        onDispose { act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT; act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); c.show(WindowInsetsCompat.Type.systemBars())
+        onDispose { act.requestedOrientation = uiOrientation(act); act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); c.show(WindowInsetsCompat.Type.systemBars())
             val lp = act.window.attributes; lp.screenBrightness = origB; act.window.attributes = lp }
     }
 
@@ -518,7 +518,7 @@ fun StyledCue(text: String, size: Float, secondary: Boolean) {
     fun hex(k: String, d: String) = runCatching { Color(android.graphics.Color.parseColor("#" + (pr.getString(k, d) ?: d))) }.getOrDefault(Color.White)
     val bold = if (secondary) pr.getBoolean("sub2_bold", false) else pr.getBoolean("sub_bold", false)
     val italic = secondary && pr.getBoolean("sub2_italic", true)
-    val color = if (secondary) hex("sub2_color", "FFD60A") else hex("sub_color", "FFFFFF").copy(alpha = pr.getFloat("sub_textOp", 0.99f))
+    val color = if (secondary) hex("sub2_color", "FFD60A") else hex("sub_color", "FFFFFF").copy(alpha = pr.getFloat("sub_textOp", 1f))
     val outline = pr.getBoolean("sub_outline", true); val shadow = pr.getBoolean("sub_shadow", true)
     val family = when (pr.getString("sub_font", "default")) { "rounded" -> androidx.compose.ui.text.font.FontFamily.SansSerif; "serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace; else -> androidx.compose.ui.text.font.FontFamily.Default }
     val a = remember(text, secondary, bold, italic) { SubParser.styled(text, bold = bold, italic = italic, fill = true) }

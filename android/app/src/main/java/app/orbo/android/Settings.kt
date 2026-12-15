@@ -505,7 +505,7 @@ private fun SubtitleStylePage(back: () -> Unit) {
     fun setB(k: String, v: Boolean) { App.prefs.edit().putBoolean(k, v).apply(); tick++ }
     val swatches = listOf("FFFFFF", "FFD60A", "5AC8FA", "34C759", "FF9F0A", "FF453A")
     @Composable fun colorRow(label: String, key: String, def: String) = Row2(label, null, { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { swatches.forEach { c -> Box(Modifier.size(22.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor("#$c"))).let { if (s(key, def) == c) it.border(2.dp, Color.White, CircleShape) else it }.tap { setS(key, c) }) } } })
-    val dual = pref("sub_showDual", true)
+    val dual = pref("sub_showDual", false)
     Page(tr("Giao diện phụ đề", "Subtitle appearance"), back) {
         Sect(footer = tr("Áp dụng cho phụ đề chữ. Phụ đề dạng hình (PGS) giữ nguyên kiểu gốc.", "Applies to text subtitles. Picture subtitles (PGS) keep their original look.")) {
             row { Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.linearGradient(listOf(Color(0xFF595959), Color(0xFF1A2633)))).padding(vertical = 10.dp, horizontal = 8.dp)) {
@@ -521,7 +521,7 @@ private fun SubtitleStylePage(back: () -> Unit) {
             row { Toggle(tr("In đậm", "Bold"), null, pref("sub_bold", false)) { setB("sub_bold", it) } }
             row { colorRow(tr("Màu chữ", "Text color"), "sub_color", "FFFFFF") }
             row { Toggle(tr("Viền chữ", "Outline"), null, pref("sub_outline", true)) { setB("sub_outline", it) } }
-            row { SliderRow(tr("Độ đậm màu chữ", "Text opacity"), "${(f("sub_textOp", 0.99f) * 100).toInt()}%", f("sub_textOp", 0.99f), 0.2f..1f) { setF("sub_textOp", it) } }
+            row { SliderRow(tr("Độ đậm màu chữ", "Text opacity"), "${(f("sub_textOp", 1f) * 100).toInt()}%", f("sub_textOp", 1f), 0.2f..1f) { setF("sub_textOp", it) } }
             row { colorRow(tr("Màu nền", "Background color"), "sub_bg", "000000") }
             row { SliderRow(tr("Độ mờ nền", "Background opacity"), "${(f("sub_bgOp", 0f) * 100).toInt()}%", f("sub_bgOp", 0f), 0f..1f) { setF("sub_bgOp", it) } }
             row { Toggle(tr("Bóng đổ", "Shadow"), null, pref("sub_shadow", true)) { setB("sub_shadow", it) } }
