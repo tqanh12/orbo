@@ -45,8 +45,8 @@ export async function select(id: string) {
   const p = state.current; if (!p) return;
   await setLang(p.language); setCineLang(p.language);
   if (p.cinesenseToken) { // only tell Cinesense when the flag differs from what it was last sent (saves a request per profile pick)
-    const fk = 'orbo.flag:' + p.cinesenseToken, fv = String(p.onlyReleased !== false);
-    if (localStorage.getItem(fk) !== fv) { cine.saveFlags(p.cinesenseToken, p.onlyReleased !== false); localStorage.setItem(fk, fv); }
+    const fk = 'orbo.flag:' + p.cinesenseToken, fv = String(p.onlyReleased === true);
+    if (localStorage.getItem(fk) !== fv) { cine.saveFlags(p.cinesenseToken, p.onlyReleased === true); localStorage.setItem(fk, fv); }
   }
   if (!p.cinesenseToken && !p.cinesenseNote) void ensureLink(p);
 }
@@ -69,7 +69,7 @@ export async function createProfile(name: string, language: string, opts: { avat
     id: uuid(), name, language, primarySub: language, secondarySub: language === 'en' ? null : 'en',
     preferredSubs: language === 'en' ? ['en'] : [language, 'en'], addons: [OPENSUBTITLES], watchlist: [], favorites: [], history: [], pending: [],
     ratings: {}, avatar: opts.avatar ?? 12 + Math.floor(Math.random() * 16), pin: opts.pin?.length === 4 ? opts.pin : null,
-    kid: !!opts.kid, kidMaxAge: opts.kidMaxAge ?? 12, onlyReleased: true, hue: 0.55 + Math.random() * 0.25, homeRowsV: 3,
+    kid: !!opts.kid, kidMaxAge: opts.kidMaxAge ?? 12, onlyReleased: false, hue: 0.55 + Math.random() * 0.25, homeRowsV: 3,
   };
   if (opts.subs?.length) { p.preferredSubs = opts.subs; p.primarySub = opts.subs[0]; p.secondarySub = opts.subs[1] ?? null; p.onlyPreferredSubs = true; }
   await ensureLink(p);
