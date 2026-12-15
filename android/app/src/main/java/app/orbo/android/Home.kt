@@ -326,7 +326,7 @@ fun Top10Row(title: String, id: String, shared: Boolean = false, load: suspend (
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(w * 0.1f), verticalAlignment = Alignment.Bottom) {
             itemsIndexed(items, key = { _, m -> m.id }) { i, m ->
                 val size = w.value * 1.45f
-                Row(verticalAlignment = Alignment.Bottom) {
+                Row(verticalAlignment = Alignment.Top) {
                     RankNumber(i + 1, size, w * 1.5f, w * (if (i >= 9) 0.52f else 0.27f), showTitles)
                     PosterCard(m, w) { Nav.open(it) }
                 }
