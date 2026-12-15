@@ -83,6 +83,8 @@ struct MetaLink<Label: View>: View {
     @EnvironmentObject var app: AppState
     @Environment(\.inDetailSheet) private var inSheet
     let meta: Meta
+    @State private var uid = UUID().uuidString
+    private var tapped: Meta { var m = meta; m.zoomID = uid; return m }
     /// no press-dimming of the whole label (Top 10: only the poster reacts, never the big numeral)
     var noPressFX = false
     @ViewBuilder let label: () -> Label
@@ -98,8 +100,8 @@ struct MetaLink<Label: View>: View {
                 })
                 .accessibilityAddTraits(.isButton)
         } else {
-            if noPressFX { NavigationLink(value: meta) { label() }.buttonStyle(NoPressStyle()) }
-            else { NavigationLink(value: meta) { label() } }
+            if noPressFX { NavigationLink(value: tapped) { label().environment(\.zoomUID, uid) }.buttonStyle(NoPressStyle()) }
+            else { NavigationLink(value: tapped) { label().environment(\.zoomUID, uid) } }
         }
     }
 }
@@ -180,6 +182,9 @@ extension View {
     }
 }
 
+private struct ZoomUIDKey: EnvironmentKey { static let defaultValue: String? = nil }
+extension EnvironmentValues { var zoomUID: String? { get { self[ZoomUIDKey.self] } set { self[ZoomUIDKey.self] = newValue } } }
+
 private struct ZoomNSKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
 extension EnvironmentValues { var zoomNS: Namespace.ID? { get { self[ZoomNSKey.self] } set { self[ZoomNSKey.self] = newValue } } }
 
@@ -196,6 +201,7 @@ extension View {
 struct PosterCard: View {
     @EnvironmentObject var app: AppState
     @Environment(\.zoomNS) private var zns
+    @Environment(\.zoomUID) private var zuid
     @AppStorage("showTitles") private var showTitles = false
     let meta: Meta
     var width: CGFloat? = nil
@@ -210,7 +216,7 @@ struct PosterCard: View {
             }
             .frame(width: w, height: w * 1.5)
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            .zoomSource(meta.id, zns)
+            .zoomSource(zuid ?? meta.id, zns)
             if showTitles && !hideTitle { Text(meta.name).font(.footnote).foregroundColor(Theme.text.opacity(0.85)).lineLimit(1).frame(width: w, alignment: .leading) }
         }
         .contextMenu(menuItems: { if menu {

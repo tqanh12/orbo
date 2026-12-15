@@ -112,7 +112,7 @@ final class AppState: ObservableObject {
         profiles = remote
         persistLocal()
         syncTrackerSecrets()
-        syncDebridKeys()
+        applyDebridKeys()
         if let id = d.string(forKey: "lastProfileID"), let p = remote.first(where: { $0.id.uuidString == id }) { lastLang = p.language }
     }
 
@@ -132,25 +132,27 @@ final class AppState: ObservableObject {
     }
 
     private static let debridSlots = [("torbox", "debrid.torbox"), ("rd", "debrid.rd")]
-    /// Debrid keys travel with the account too: the key is written into every profile; after a pull the account's key is installed here
-    /// (account wins), and a key only this device has is uploaded.
+    /// Debrid keys belong to the PROFILE (Cane 15/12): saved in the profile (so they follow the account to every device) and loaded into the
+    /// Keychain slot the player reads whenever that profile is the current one.
     func shareDebridKey(_ svc: String, _ key: String) {
-        if key.isEmpty { d.removeObject(forKey: "sync.debrid." + svc) } else { d.set(key, forKey: "sync.debrid." + svc) }
-        for p in profiles { edit(p.id) { if key.isEmpty { $0.debridKeys.removeValue(forKey: svc) } else { $0.debridKeys[svc] = key } } }
+        guard let id = currentID else { return }
+        edit(id) { if key.isEmpty { $0.debridKeys.removeValue(forKey: svc) } else { $0.debridKeys[svc] = key } }
     }
-    func syncDebridKeys() {
-        for (svc, slot) in Self.debridSlots {
-            let remote = profiles.compactMap { $0.debridKeys[svc] }.first(where: { !$0.isEmpty })
-            let local = Keychain.get(slot) ?? ""
-            if let r = remote {
-                if r != local { Keychain.set(r, slot); Task { await StreamMemo.shared.clear() } }
-                d.set(r, forKey: "sync.debrid." + svc)
-            } else if !local.isEmpty {
-                if d.string(forKey: "sync.debrid." + svc) == local {   // was in step, now gone from the account: removed elsewhere
-                    Keychain.set(nil, slot); d.removeObject(forKey: "sync.debrid." + svc); Task { await StreamMemo.shared.clear() }
-                } else { shareDebridKey(svc, local) }
+    func applyDebridKeys() {
+        guard let id = currentID, profiles.contains(where: { $0.id == id }) else { return }
+        if !d.bool(forKey: "debridMigrated") {   // one time: the old device-wide keys go to the first profile used afterwards
+            d.set(true, forKey: "debridMigrated")
+            for (svc, slot) in Self.debridSlots {
+                if let k = Keychain.get(slot), !k.isEmpty, profiles.first(where: { $0.id == id })?.debridKeys[svc] == nil { edit(id) { $0.debridKeys[svc] = k } }
             }
         }
+        let keys = profiles.first(where: { $0.id == id })?.debridKeys ?? [:]
+        var changed = false
+        for (svc, slot) in Self.debridSlots {
+            let k = keys[svc] ?? ""
+            if (Keychain.get(slot) ?? "") != k { Keychain.set(k.isEmpty ? nil : k, slot); changed = true }
+        }
+        if changed { Task { await StreamMemo.shared.clear() } }
     }
 
     // MARK: profiles
@@ -190,6 +192,7 @@ final class AppState: ObservableObject {
     func select(_ id: UUID) {
         currentID = id
         d.set(id.uuidString, forKey: "lastProfileID")
+        applyDebridKeys()
         if let p = current { lastLang = p.language; AddonClient.cineLang = p.language }
         Task {
             await refreshAddons(); syncCatalogRows(); await flushHistory()
