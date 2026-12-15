@@ -634,7 +634,9 @@ private struct CatalogRow: View {
         self.addon = addon; self.cat = cat
         let m = CatalogMemo.get(addon.id + "|" + cat.type + "|" + cat.id)
         _items = State(initialValue: m ?? [])
-        _loaded = State(initialValue: m != nil)
+        // a row that was empty (< 5 titles) last time stays hidden from the first frame: no loading boxes that vanish again
+        let lastCount = UserDefaults.standard.object(forKey: "rowCount|" + addon.id + "|" + cat.type + "|" + cat.id) as? Int
+        _loaded = State(initialValue: m != nil || (lastCount ?? 99) < 5)
     }
     @State private var items: [Meta] = []
     @State private var loaded = false
@@ -694,6 +696,7 @@ private struct CatalogRow: View {
             }
             var all = await AddonClient.catalog(addon, cat)
             if all.isEmpty { try? await Task.sleep(nanoseconds: 1_500_000_000); all = await AddonClient.catalog(addon, cat) }   // cold start of the addon server
+            if Task.isCancelled { return }   // scrolled away mid-request: an aborted (empty) result must not be remembered
             rawCount = all.count; pages = 1; exhausted = false
             guard let p = app.current else { items = all; loaded = true; CatalogMemo.set(memoKey, items); return }
             if p.kid { all = await Kids.filter(all, maxAge: p.kidMaxAge) }
@@ -704,6 +707,7 @@ private struct CatalogRow: View {
             if items.map({ $0.id }) != all.map({ $0.id }) { items = all }   // an unchanged list is not re-rendered
             loaded = true
             CatalogMemo.set(memoKey, items)
+            UserDefaults.standard.set(items.count, forKey: "rowCount|" + memoKey)
             // Quietly warm the posters just past the visible part of the row (one at a time, low priority), so swiping shows them at once.
             let pw = 100 * app.posterScale * 3
             let urls = all.prefix(16).compactMap { $0.poster }
