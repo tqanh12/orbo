@@ -3,11 +3,11 @@ import Foundation
 /// "Only released titles" (TMDB release dates, cached) and "only titles with a playable source" (lazy, cached).
 enum Released {
     private static let ud = UserDefaults.standard
-    private static let key = "releaseDates"
-    private static var cache: [String: String] = (UserDefaults.standard.dictionary(forKey: "releaseDates") as? [String: String]) ?? [:]
+    private static let key = "releaseDates2"
+    private static var cache: [String: String] = (UserDefaults.standard.dictionary(forKey: "releaseDates2") as? [String: String]) ?? [:]
 
     private struct Find: Decodable {
-        struct R: Decodable { var release_date: String?; var first_air_date: String? }
+        struct R: Decodable { var id: Int?; var release_date: String?; var first_air_date: String? }
         var movie_results: [R]?
         var tv_results: [R]?
     }
@@ -16,10 +16,27 @@ enum Released {
     static func date(imdb: String) async -> String {
         if let c = cache[imdb] { return c }
         guard let d = await Tmdb.get("/find/\(imdb)", ["external_source=imdb_id"]), let f = try? JSONDecoder().decode(Find.self, from: d) else { return "" }
-        let v = f.movie_results?.first?.release_date ?? f.tv_results?.first?.first_air_date ?? ""
+        var v = f.movie_results?.first?.release_date ?? f.tv_results?.first?.first_air_date ?? ""
+        // films: the SAME date as the Top 10 (Cinesense): US theatrical release, else Germany's (TMDB's plain release_date is the earliest
+        // screening anywhere, which let unreleased titles such as Dune: Part Three through)
+        if let m = f.movie_results?.first, let tid = m.id, let rd = await theatrical(tid) { v = rd }
         cache[imdb] = v
         ud.set(cache, forKey: key)
         return v
+    }
+
+    private struct RD: Decodable {
+        struct C: Decodable { struct D: Decodable { var type: Int?; var release_date: String? }; var iso_3166_1: String?; var release_dates: [D]? }
+        var results: [C]?
+    }
+    /// yyyy-MM-dd of the US theatrical release (type 3), else the German one; nil when TMDB has neither.
+    private static func theatrical(_ tmdbID: Int) async -> String? {
+        guard let d = await Tmdb.get("/movie/\(tmdbID)/release_dates", []), let r = try? JSONDecoder().decode(RD.self, from: d) else { return nil }
+        for cc in ["US", "DE"] {
+            let ds = (r.results?.first { $0.iso_3166_1 == cc }?.release_dates ?? []).filter { $0.type == 3 }.compactMap { $0.release_date.map { String($0.prefix(10)) } }
+            if let m = ds.min() { return m }
+        }
+        return nil
     }
 
     static func filter(_ items: [Meta]) async -> [Meta] {
