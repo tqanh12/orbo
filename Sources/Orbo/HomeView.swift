@@ -212,6 +212,7 @@ struct HomeView: View {
     @State private var heroes: [Meta] = []
     @State private var heroProfile: UUID?
     @State private var heroLang = ""
+    @State private var heroSig = ""
     @State private var pageIndex = 1   // 0 and heroes.count + 1 are loop clones of the last / first hero
     private var heroIndex: Int { heroes.isEmpty ? 0 : (((pageIndex - 1) % heroes.count) + heroes.count) % heroes.count }
     @State private var showDownloads = false
@@ -259,13 +260,14 @@ struct HomeView: View {
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }
             .sheet(isPresented: $showNotifs) { NavigationStack { NotificationsSheet() } }
         }
-        .task(id: app.currentID) {
+        .task(id: (app.currentID?.uuidString ?? "") + (app.current?.heroKey(app.lang) ?? "")) {
             scroll.onRefresh = { await ResponseCache.shared.clear(); app.reloadTick += 1; await loadHero() }
             app.syncCatalogRows()
-            if heroProfile != app.currentID || heroLang != app.lang { heroes = []; heroProfile = app.currentID; heroLang = app.lang }
+            let sig = app.current?.heroKey(app.lang) ?? ""
+            if heroProfile != app.currentID || heroLang != app.lang || heroSig != sig { heroes = []; heroProfile = app.currentID; heroLang = app.lang; heroSig = sig }
             // show the hero of the last visit at once; the fresh pick is saved for next time (pull to refresh swaps it in)
             if heroes.isEmpty, let p = app.current, !p.kid {
-                let old = await Snap.load("hero-\(p.id.uuidString)-\(app.lang)")
+                let old = await Snap.load(p.heroKey(app.lang))
                 if !old.isEmpty { heroes = old; pageIndex = 1 }
             }
             await loadHero(replace: heroes.isEmpty)
@@ -383,7 +385,7 @@ struct HomeView: View {
             for await x in g { out.append(x) }
             return out.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
-        await Snap.save("hero-\(p.id.uuidString)-\(app.lang)", full)
+        await Snap.save(p.heroKey(app.lang), full)
         if replace || heroes.isEmpty { heroes = full; pageIndex = 1 }
     }
 }
@@ -733,4 +735,8 @@ private struct CatalogRow: View {
     }
 }
 
-extension Profile { var currentIDForTask: String { id.uuidString } }
+extension Profile {
+    var currentIDForTask: String { id.uuidString }
+    /// Key of the saved hero: changes with profile, language, the "Only released" switch and the ★ list, so a stale hero is never shown after those change.
+    func heroKey(_ lang: String) -> String { "hero-\(id.uuidString)-\(lang)-\(onlyReleased ? 1 : 0)-\(heroKeys.sorted().joined(separator: ","))" }
+}
