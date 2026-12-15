@@ -95,7 +95,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
 
     val hist = p?.history?.filter { it.imdb == meta.imdbID }?.maxByOrNull { it.watchedAt }
     val today = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
-    val eps = (meta.videos ?: emptyList()).filter { !(p?.onlyReleased ?: true) || it.released == null || it.released.take(10) <= today }
+    val eps = (meta.videos ?: emptyList()).filter { !(p?.onlyReleased ?: false) || it.released == null || it.released.take(10) <= today }
     val seasons = eps.map { it.season }.distinct().sortedWith(compareBy { if (it == 0) Int.MAX_VALUE else it })
     LaunchedEffect(seasons.size, hist?.videoID) {
         val s = hist?.videoID?.split(":")?.getOrNull(1)?.toIntOrNull()
