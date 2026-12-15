@@ -82,6 +82,7 @@ object App {
         if (remote == null) return
         profiles = remote.map { Prof(it) }.sortedBy { it.createdAt }
         persistLocal()
+        Sync.reconcile(profiles); current?.let { Sync.applyDebrid(it) }
         prefs.getString("lastProfileID", null)?.let { id -> profiles.firstOrNull { it.id.equals(id, true) }?.let { lastLang = it.language } }
         bump()
     }
@@ -104,6 +105,7 @@ object App {
 
     fun select(id: String) {
         currentID = id; prefs.edit().putString("lastProfileID", id).apply()
+        current?.let { Sync.applyDebrid(it) }
         current?.let { lastLang = it.language; AddonClient.cineLang = it.language; I18n.set(it.language) }
         scope.launch(Dispatchers.IO) {
             refreshAddons(); syncCatalogRows(); flushHistory()

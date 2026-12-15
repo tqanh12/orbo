@@ -303,7 +303,7 @@ fun CatalogsPage(back: () -> Unit) {
     Page(t("catalogs"), back) {
         Sect(t("homeRows")) {
             p.homeRows.forEachIndexed { i, r ->
-                val label = when { r.key == "continue" -> t("history"); r.key == "topMovies" -> t("top10MoviesToday"); r.key == "topSeries" -> t("top10SeriesToday"); r.key.startsWith("prov:") -> "Top 10 · " + r.key.removePrefix("prov:"); r.key.startsWith("cat:") -> r.key.substringAfter("|").replace("|", " · "); else -> r.key }
+                val label = when { r.key == "continue" -> t("history"); r.key == "topMovies" -> t("top10MoviesToday"); r.key == "topSeries" -> t("top10SeriesToday"); r.key.startsWith("cat:") -> App.catalogRows.firstOrNull { it.key == r.key }?.let { c -> App.catalogLabel(c.cat, p.showTypeSuffix) + "  ·  " + c.addon.name } ?: r.key.substringAfter("|").replace("|", " · "); r.key == "netflixMovies" -> t("top10Movies") + " (Netflix)"; r.key == "netflixSeries" -> t("top10Series") + " (Netflix)"; else -> r.key.removePrefix("prov:").toIntOrNull()?.let { id -> Tmdb.providers.firstOrNull { it.first == id }?.let { pv -> tr("Top 10 · ", "Top 10 · ") + pv.second } } ?: r.key }
                 val heroable = r.key.startsWith("cat:") || r.key in listOf("topMovies", "topSeries", "netflixMovies", "netflixSeries")
                 row { Row2(label, null, {
                     if (heroable) { val star = r.key in p.heroKeys || (p.heroKeys.isEmpty() && (r.key == "topMovies" || r.key == "topSeries"))
@@ -365,7 +365,7 @@ fun AddonsPage(back: () -> Unit) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Switch(!a.disabled, { v -> Haptic.select(); App.mutate { x -> x.addons = x.addons.map { if (it.base == a.base) it.copy(disabled = !v) else it } } }, colors = AccentSwitch)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (!a.isCinesense) Icon(Icons.Filled.Settings, null, tint = Theme.light, modifier = Modifier.size(22.dp).tap { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(a.base + "/configure")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } })
+                            if (a.isCinesense) Spacer(Modifier.size(22.dp)) else Icon(Icons.Filled.Settings, null, tint = Theme.light, modifier = Modifier.size(22.dp).tap { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(a.base + "/configure")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } })
                             Icon(Icons.Filled.Menu, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(24.dp).pointerInput(a.base) {
                                 detectDragGestures(onDragStart = { Haptic.select(); dragBase = a.base; dy = 0f }, onDragEnd = { dragBase = null; dy = 0f }, onDragCancel = { dragBase = null; dy = 0f }) { ch, d ->
                                     ch.consume(); dy += d.y
@@ -385,7 +385,7 @@ fun AddonsPage(back: () -> Unit) {
             }
         }
         delAddon?.let { d -> AlertDialog({ delAddon = null }, confirmButton = { TextButton({ App.mutate { x -> x.addons = x.addons.filter { it.base != d.base } }; delAddon = null }) { Text(t("delete"), color = Color(0xFFFF6B6B)) } },
-            dismissButton = { TextButton({ delAddon = null }) { Text(t("cancel")) } }, title = { Text(d.name) }) }
+            dismissButton = { TextButton({ delAddon = null }) { Text(t("cancel")) } }, title = { Text(d.name) }, text = { Text(tr("Gỡ addon này khỏi profile?", "Remove this addon from the profile?")) }) }
     }
 }
 

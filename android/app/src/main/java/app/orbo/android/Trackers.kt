@@ -35,13 +35,17 @@ object Trackers {
     fun needsReauth(s: String, pid: String) = prefs.getBoolean(k(s, pid, "reauth"), false)
     fun linkedCount(pid: String) = services.count { isLinked(it, pid) }
 
+    fun refreshToken(s: String, pid: String): String? = Backend.secureGet(k(s, pid, "refresh"))
+    fun install(s: String, pid: String, token: String, refresh: String?, user: String?) = save(s, pid, token, refresh, user)
     private fun save(s: String, pid: String, token: String, refresh: String? = null, user: String?) {
         Backend.securePut(k(s, pid, "token"), token); Backend.securePut(k(s, pid, "refresh"), refresh)
         prefs.edit().putString(k(s, pid, "user"), user).putBoolean(k(s, pid, "reauth"), false).apply(); rev++
+        Sync.pushTracker(pid, s)
     }
     fun disconnect(s: String, pid: String) {
         Backend.securePut(k(s, pid, "token"), null); Backend.securePut(k(s, pid, "refresh"), null)
         prefs.edit().remove(k(s, pid, "user")).remove(k(s, pid, "reauth")).apply(); rev++
+        Sync.pushTracker(pid, s)
     }
 
     private suspend fun clientID(s: String, p: Prof): String? {
