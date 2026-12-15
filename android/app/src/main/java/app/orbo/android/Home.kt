@@ -189,7 +189,7 @@ private fun HeroPager(heroes: List<Meta>, height: Dp) {
     if (heroes.isEmpty()) { HeroView(null, height); return }
     val n = heroes.size
     val pager = rememberPagerState(initialPage = if (n > 1) 5000 - 5000 % n else 0) { if (n > 1) 10000 else 1 }
-    LaunchedEffect(n) { if (n > 1) while (true) { delay(7000); pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(400)) } }
+    LaunchedEffect(n) { if (n > 1) while (true) { delay(7000); if (MenuState.open > 0) continue; pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(400)) } }
     Box(Modifier.fillMaxWidth().height(height)) {
         HorizontalPager(pager, Modifier.fillMaxSize().clipToBounds(), pageSpacing = 0.dp, beyondViewportPageCount = 1) { i -> HeroView(heroes[i % n], height) }
         if (n > 1) {
@@ -346,8 +346,7 @@ fun RankNumber(n: Int, size: Float, height: androidx.compose.ui.unit.Dp, overlap
     val textW = strokeP.measureText("$n")
     val wDp = with(dens) { (textW - overlap.toPx()).coerceAtLeast(0f).toDp() }
     androidx.compose.foundation.Canvas(Modifier.size(wDp, height).layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }) {
-        // iOS: text frame bottom is the line-box bottom (descent ~0.21em below the baseline), shifted down 0.17em when titles are hidden
-        val y = this.size.height - sizePx * (if (showTitles) 0.21f else 0.04f)
+        val y = this.size.height - 2.5.dp.toPx()   // outer edge of the white outline sits flush with the poster bottom
         drawContext.canvas.nativeCanvas.apply { drawText("$n", 0f, y, strokeP); drawText("$n", 0f, y, fillP) }
     }
 }
