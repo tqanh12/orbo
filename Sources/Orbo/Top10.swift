@@ -167,7 +167,7 @@ struct Top10Row: View {
             }
         }
         .padding(.bottom, items.isEmpty && loaded ? 0 : 22)
-        .task(id: title + "\(app.current?.onlyReleased ?? true)\(app.reloadTick)\(app.lang)") {
+        .task(id: title + "\(app.current?.onlyReleased ?? false)\(app.reloadTick)\(app.lang)") {
             if rowLang != app.lang { if !rowLang.isEmpty { items = []; loaded = false }; rowLang = app.lang }
             let snapKey = "top3-\(app.current?.id.uuidString ?? "")-\(app.lang)-\(title)"
             if items.isEmpty, app.current?.kid != true {
