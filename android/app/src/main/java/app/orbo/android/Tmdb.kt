@@ -82,7 +82,7 @@ object Tmdb {
 }
 
 object Released {
-    private val prefs get() = Net.ctx.getSharedPreferences("orbo-released2", 0)
+    private val prefs get() = Net.ctx.getSharedPreferences("orbo-released3", 0)
     /** yyyy-MM-dd or "" (unknown). Cached 30 days as "date|timestamp". Movies: US theatrical (type 3), else DE theatrical, else earliest of types 3-6. Series: first air date. */
     suspend fun date(imdb: String, movie: Boolean): String {
         val k = (if (movie) "m:" else "t:") + imdb
@@ -100,8 +100,7 @@ object Released {
         fun dates(cc: String, types: Set<Int>) = r.firstOrNull { it.optString("iso_3166_1") == cc }?.optJSONArray("release_dates").objs()
             .filter { it.optInt("type") in types }.mapNotNull { it.optString("release_date").take(10).takeIf { d -> d.length == 10 } }
         dates("US", setOf(3)).minOrNull()?.let { return it }
-        dates("DE", setOf(3)).minOrNull()?.let { return it }
-        return r.flatMap { x -> x.optJSONArray("release_dates").objs().filter { it.optInt("type") in 3..6 }.mapNotNull { it.optString("release_date").take(10).takeIf { d -> d.length == 10 } } }.minOrNull()
+        return dates("DE", setOf(3)).minOrNull()
     }
     suspend fun filter(items: List<Meta>): List<Meta> {
         val now = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
