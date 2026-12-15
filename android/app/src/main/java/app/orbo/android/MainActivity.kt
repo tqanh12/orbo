@@ -38,7 +38,8 @@ class MainActivity : ComponentActivity() {
             val baseD = androidx.compose.ui.platform.LocalDensity.current; val cfgM = androidx.compose.ui.platform.LocalConfiguration.current
             val shortDp = minOf(cfgM.screenWidthDp, cfgM.screenHeightDp)
             val k = if (shortDp < 600) shortDp / 440f else 1f
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseD.density * k, baseD.fontScale)) {
+            val cfgScaled = androidx.compose.runtime.remember(cfgM, k) { android.content.res.Configuration(cfgM).also { it.screenWidthDp = (cfgM.screenWidthDp / k).toInt(); it.screenHeightDp = (cfgM.screenHeightDp / k).toInt() } }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseD.density * k, baseD.fontScale), androidx.compose.ui.platform.LocalConfiguration provides cfgScaled) {
             MaterialTheme(colorScheme = darkColorScheme(primary = Theme.accent, background = Theme.bg, surface = Theme.deep, onBackground = Theme.text, onSurface = Theme.text)) {
                 Surface(Modifier.fillMaxSize(), color = Theme.bg) { OrboRoot() }
             }
