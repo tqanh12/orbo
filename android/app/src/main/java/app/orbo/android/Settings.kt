@@ -69,7 +69,7 @@ private fun Sect(header: String? = null, footer: String? = null, content: SectSc
     if (sc.items.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         if (header != null) Text(header, color = Theme.text.copy(alpha = 0.55f), fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp))
-        val shape = if (sc.items.size == 1) androidx.compose.foundation.shape.CapsuleShape else RoundedCornerShape(20.dp)   // 1-row cards are pills, multi-row cards rounder (matches iOS)
+        val shape = if (sc.items.size == 1) CircleShape else RoundedCornerShape(20.dp)   // 1-row cards are pills, multi-row cards rounder (matches iOS)
         Column(Modifier.fillMaxWidth().clip(shape).background(CardBg)) {
             sc.items.forEachIndexed { i, r -> if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(alpha = 0.09f)); r() }
         }
@@ -464,7 +464,7 @@ fun PlaybackPage(back: () -> Unit) {
                 row { var tol by remember { mutableStateOf(App.prefs.getInt("subSyncTol", 300).toFloat()) }; SliderRow(tr("Dung sai đồng bộ", "Sync tolerance"), "${tol.toInt()} ms", tol, 100f..1000f, 8) { tol = it; App.prefs.edit().putInt("subSyncTol", it.toInt()).apply() } } } } } } }
             row {
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap { Nav.page("substyle") { b -> SubtitleStylePage(b) } }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.size(26.dp), verticalAlignment = Alignment.BottomCenter) { Text("a", color = Theme.light, fontSize = 13.sp); Text("A", color = Theme.light, fontSize = 18.sp) }
+                    Row(Modifier.size(26.dp), verticalAlignment = Alignment.Bottom) { Text("a", color = Theme.light, fontSize = 13.sp); Text("A", color = Theme.light, fontSize = 18.sp) }
                     Text(tr("Giao diện phụ đề", "Subtitle appearance"), color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
                     Icon(Icons.Filled.ChevronRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp))
                 }
