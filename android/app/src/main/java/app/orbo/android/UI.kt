@@ -43,6 +43,8 @@ import java.io.File
 fun imageLoader(c: android.content.Context) = ImageLoader.Builder(c)
     .memoryCache { MemoryCache.Builder(c).maxSizePercent(0.25).build() }
     .diskCache { DiskCache.Builder().directory(File(c.cacheDir, "img")).maxSizeBytes(600L * 1024 * 1024).build() }
+    .okHttpClient { okhttp3.OkHttpClient.Builder().connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS).readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 24 }).build() }   // default is 5 per host: posters of one CDN (metahub) queued up
     .respectCacheHeaders(false).crossfade(false).build()
 
 /** Metahub small posters are upgraded to /big/ (same as String.hiRes on iOS). */
