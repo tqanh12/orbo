@@ -102,8 +102,9 @@ object SubParser {
     }
     suspend fun load(url: String, headers: Map<String, String>?): List<Cue> = withContext(Dispatchers.IO) {
         runCatching {
-            val rq = Request.Builder().url(url).apply { headers?.forEach { (k, v) -> header(k, v) } }.build()
-            val d = http.newCall(rq).execute().use { it.body?.bytes() } ?: return@runCatching emptyList()
+            val d = if (url.startsWith("content://")) Net.ctx.contentResolver.openInputStream(android.net.Uri.parse(url))?.use { it.readBytes() } ?: return@runCatching emptyList()
+            else { val rq = Request.Builder().url(url).apply { headers?.forEach { (k, v) -> header(k, v) } }.build()
+                http.newCall(rq).execute().use { it.body?.bytes() } ?: return@runCatching emptyList() }
             val s = when {
                 d.size > 1 && ((d[0] == 0xFF.toByte() && d[1] == 0xFE.toByte()) || (d[0] == 0xFE.toByte() && d[1] == 0xFF.toByte())) -> String(d, Charsets.UTF_16)
                 else -> { val u = String(d, Charsets.UTF_8); if (u.contains('�')) String(d, charset("windows-1252")) else u }
@@ -201,8 +202,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     suspend fun choose(p: SubItem?, s: SubItem?) {
         primary = p; secondary = s; embeddedText = ""
         val emb = p?.url?.startsWith("embedded:") == true
-        if (emb) {
-            val g = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.getOrNull(p!!.url.removePrefix("embedded:").toInt())
+        val embSel = if (emb) p else if (s?.url?.startsWith("embedded:") == true) s else null   // the one built-in track ExoPlayer can render, as primary or secondary line
+        if (embSel != null) {
+            val g = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.getOrNull(embSel.url.removePrefix("embedded:").toInt())
             if (g != null) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build()
         } else player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         fun clean(l: List<Cue>) = if (!prefs.getBoolean("sub_stripSDH", false)) l else l.mapNotNull { c -> SubParser.stripSDH(c.text)?.let { c.copy(text = it) } }
@@ -341,7 +343,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         // subtitles
         val bottomPad = maxOf(if (showControls && !locked) 130.dp else 0.dp, 12.dp + with(dens) { (subPos * (minOf(screenW, screenH) / dens.density - 120f)).dp })
         val pText = if (!subsOn) null else if (primary?.url?.startsWith("embedded:") == true) embeddedText.ifEmpty { null } else pCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
-        val sText = if (!subsOn || !bilingual) null else sCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
+        val secEmbedded = primary?.url?.startsWith("embedded:") != true && secondary?.url?.startsWith("embedded:") == true
+        val sText = if (!subsOn || !bilingual) null else if (secEmbedded) embeddedText.ifEmpty { null } else sCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().wrapContentHeight(Alignment.Bottom).padding(bottom = bottomPad).padding(horizontal = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
             pText?.let { StyledCue(it, subSize, false) }
             sText?.let { if (prefs.getString("sub2_pos", "below") != "top") StyledCue(it, prefs.getFloat("sub2_size", 18f), true) }

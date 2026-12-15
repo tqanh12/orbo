@@ -141,11 +141,3 @@ fun NotificationsContent() {
         Text(tr("Chưa có thông báo", "No notifications yet"), color = Theme.text.copy(alpha = 0.6f), modifier = Modifier.padding(top = 14.dp))
     }
 }
-
-@Composable
-fun SourcesContent() {
-    Column(Modifier.fillMaxWidth().padding(18.dp).padding(bottom = 24.dp)) {
-        Text(tr("Nguồn", "Sources"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text(tr("Jellyfin / Emby / tệp cục bộ: sắp có.", "Jellyfin / Emby / local files: coming soon."), color = Theme.text.copy(alpha = 0.6f), modifier = Modifier.padding(top = 14.dp))
-    }
-}
