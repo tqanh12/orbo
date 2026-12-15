@@ -44,6 +44,18 @@ fun MainShell() {
 private fun BoxScope.TabBar(tab: Int, onTab: (Int) -> Unit) {
     val items = listOf(Icons.Filled.Home to "home", BooksIcon to "library", Icons.Filled.Search to "search", Icons.Filled.AccountCircle to "profile")
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
+    if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 700) {   // tablet: floating pill, items 66 wide
+        Row(Modifier.align(Alignment.BottomCenter).zIndex(5f).navigationBarsPadding().padding(bottom = 14.dp).clip(shape)
+            .background(Color(0xFF1B1C24).copy(alpha = 0.85f)).border(0.8.dp, Color.White.copy(alpha = 0.12f), shape).padding(4.dp)) {
+            items.forEachIndexed { i, (icon, key) ->
+                Column(Modifier.width(66.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).background(if (tab == i) Color.Black.copy(alpha = 0.35f) else Color.Transparent).tap { onTab(i) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(icon, null, tint = if (tab == i) Theme.light else Color.White, modifier = Modifier.size(16.dp))
+                    Text(t(key), color = if (tab == i) Theme.light else Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        return
+    }
     Row(Modifier.align(Alignment.BottomCenter).zIndex(5f).navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 4.dp).fillMaxWidth().clip(shape)
         .background(Color(0xFF1B1C24).copy(alpha = 0.97f)).border(0.6.dp, Color.White.copy(alpha = 0.16f), shape).padding(5.dp)) {
         items.forEachIndexed { i, (icon, key) ->

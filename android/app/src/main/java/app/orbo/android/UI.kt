@@ -142,7 +142,8 @@ fun posterMenu(m: Meta, extra: List<MenuItem> = emptyList()): List<MenuItem> {
 }
 
 @Composable
-fun PosterCard(m: Meta, width: Dp = (100 * App.posterScale).dp, showTitle: Boolean = App.prefs.getBoolean("showTitles", false), onOpen: (Meta) -> Unit) {
+fun PosterCard(m: Meta, width: Dp = (100 * App.posterScale).dp, showTitle: Boolean? = null, onOpen: (Meta) -> Unit) {
+    App.rev; val showTitle = showTitle ?: App.prefs.getBoolean("showTitles", false)
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.width(width)) {
         Box(Modifier.width(width).aspectRatio(1f / 1.5f).clip(RoundedCornerShape(8.dp)).background(Theme.surface).tapOrHold({ menu = true }) { Haptic.tap(); onOpen(m) }) {
