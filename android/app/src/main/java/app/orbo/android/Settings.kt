@@ -526,6 +526,7 @@ fun AdvancedPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     Page(tr("Tải xuống và bộ nhớ", "Downloads and storage"), back) {
         Sect {
+            row { Row2("Debrid", if (Debrid.hasKeys) tr("Đã nhập key", "Key set") else null) { Nav.page("debrid") { b -> DebridPage(b) } } }
             row { Row2(t("downloads")) { Nav.page("dl") { b -> Page(t("downloads"), b) { DownloadsContent() } } } }
             row { Toggle(tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download"), tr("Bật: bấm tải sẽ hiện bảng phụ đề để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker. Off: the top two languages are downloaded automatically. Downloaded subtitles work offline."), pref("askDownloadSubs", false)) { setPref("askDownloadSubs", it) } }
             row { Row2(t("clearCache")) { App.scope.launch(Dispatchers.IO) { Net.clearAll(); withContext(Dispatchers.Main) { App.reloadTick++; App.showToast(tr("Đã xoá bộ nhớ đệm", "Cache cleared")) } } } }
@@ -538,3 +539,26 @@ val IosSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colo
 
 val AccentSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Theme.light, checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = Theme.light,
     uncheckedTrackColor = androidx.compose.ui.graphics.Color(0xFF39393D), uncheckedThumbColor = androidx.compose.ui.graphics.Color.White, uncheckedBorderColor = androidx.compose.ui.graphics.Color(0xFF39393D))
+
+@Composable
+private fun DebridPage(back: () -> Unit) {
+    Debrid.rev
+    Page("Debrid", back) {
+        DebridKeyRow("torbox", "TorBox", tr("Dán API key TorBox của bạn (torbox.app, mục Settings).", "Paste your TorBox API key (torbox.app, Settings)."))
+        DebridKeyRow("rd", "Real-Debrid", tr("Dán API token Real-Debrid của bạn (real-debrid.com/apitoken).", "Paste your Real-Debrid API token (real-debrid.com/apitoken)."))
+        Text(tr("Mỗi người dùng key của chính mình. Nguồn torrent được đổi thành link phát trực tiếp qua dịch vụ debrid. Key chỉ lưu trên máy này.", "Everyone uses their own key. Torrent sources are turned into direct links by your debrid service. The key stays on this device."), color = Theme.text.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+    }
+}
+
+@Composable
+private fun ColumnScope.DebridKeyRow(svc: String, title: String, footer: String) {
+    var k by remember { mutableStateOf(Debrid.key(svc) ?: "") }; var status by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
+    Sect(title, footer) {
+        row { BasicTextField(k, { k = it; status = null }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth().padding(16.dp, 14.dp), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            decorationBox = { f -> if (k.isEmpty()) Text("API key", color = Color.White.copy(alpha = 0.4f), fontSize = 16.sp); f() }) }
+        row { Row2(if (busy) tr("Đang kiểm tra…", "Checking…") else tr("Lưu và kiểm tra", "Save and check"), status, { }) {
+            if (busy) return@Row2
+            if (k.isBlank()) { Debrid.setKey(svc, ""); status = tr("Đã xoá key", "Key removed"); return@Row2 }
+            busy = true; App.scope.launch { val r = Debrid.verify(svc, k.trim()); if (r != null) { Debrid.setKey(svc, k); status = "✓ $r" } else status = tr("Key không hợp lệ", "Invalid key"); busy = false } } }
+    }
+}

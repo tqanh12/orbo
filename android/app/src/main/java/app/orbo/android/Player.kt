@@ -235,8 +235,26 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
 
     fun load(url: String, seek: Double) {
         ready = false; failed = null
-        val mi = MediaItem.fromUri(url)
-        player.setMediaItem(mi, (seek * 1000).toLong()); player.prepare(); player.playWhenReady = true
+        if (url.startsWith("orbo-debrid://")) {
+            scope.launch {
+                val real = Debrid.resolve(url, videoID)
+                if (real == null) {
+                    errors += "Debrid: file not available"; triedSources += url
+                    val next = sources.filter { it.playable && it.url !in triedSources }.firstOrNull()
+                    if (cur.fallback && next != null) { App.showToast(tr("Nguồn lỗi, thử nguồn khác", "Source failed, trying another")); val u = next.url!!; cur = cur.copy(url = u, extraSubs = next.subs, chosen = next); App.rememberLink(videoID, u); load(u, seek) } else failed = "Debrid: file not available"
+                } else { player.setMediaItem(MediaItem.fromUri(real), (seek * 1000).toLong()); player.prepare(); player.playWhenReady = true }
+            }
+        } else { player.setMediaItem(MediaItem.fromUri(url), (seek * 1000).toLong()); player.prepare(); player.playWhenReady = true }
+    }
+    var audioApplied by remember { mutableStateOf(false) }
+    LaunchedEffect(ready) {
+        if (!ready || audioApplied) return@LaunchedEffect
+        delay(600)
+        val want = prefs.getString("audioLang", "original") ?: "original"
+        val target = if (want == "original") (TmdbDetail.originalLanguage(cur.meta.imdbID, cur.meta.isSeries) ?: "") else want
+        if (target.isEmpty()) return@LaunchedEffect
+        refreshAudio()
+        if (audio.size > 1 && audio.none { it.selected && Langs.matches(it.lang, target) }) audio.firstOrNull { Langs.matches(it.lang, target) }?.let { selectAudio(it); audioApplied = true }
     }
     LaunchedEffect(Unit) { load(req.url, req.start) }
     LaunchedEffect(Unit) { loadSubs(req.videoID, req.extraSubs) }
