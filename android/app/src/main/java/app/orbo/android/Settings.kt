@@ -14,6 +14,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,10 +94,14 @@ private fun Segmented(options: List<Pair<String, String>>, current: String, onPi
 }
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 private fun SliderRow(label: String, valueText: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int = 0, onChange: (Float) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row { Text(label, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f)); Text(valueText, color = Theme.text.copy(alpha = 0.55f), fontSize = 15.sp) }
-        Slider(value, onChange, valueRange = range, steps = steps, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Theme.light, inactiveTrackColor = Color.White.copy(alpha = 0.2f)))
+        androidx.compose.material3.Slider(value, onChange, valueRange = range, steps = steps,
+            thumb = { Box(Modifier.size(width = 12.dp, height = 18.dp).clip(CircleShape).background(Color.White)) },
+            track = { st -> val fr = ((st.value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+                Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f))) { Box(Modifier.fillMaxWidth(fr).fillMaxHeight().background(Theme.light)) } })
     }
 }
 
@@ -168,6 +178,10 @@ private fun NotificationsPage(back: () -> Unit) {
             row { Toggle(tr("Tập mới", "New episodes"), null, pref("notifEpisodes", true)) { setPref("notifEpisodes", it) } }
             row { Toggle(tr("Phim hot", "Hot movies"), null, pref("notifHot", false)) { setPref("notifHot", it) } }
         }
+        val c = LocalContext.current
+        val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) sendTestNotification(c) }
+        Sect { row { Row2(tr("Gửi thông báo thử", "Send test notification"), null, { Icon(Icons.Outlined.Notifications, null, tint = Theme.light, modifier = Modifier.size(20.dp)) }) {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS) else sendTestNotification(c) } } }
     }
 }
 
@@ -190,6 +204,7 @@ private fun ContentPage(back: () -> Unit) {
         Sect {
             row { HubRow(Icons.Outlined.Extension, t("addons")) { Nav.page("addons") { b -> AddonsPage(b) } } }
             row { HubRow(Icons.Outlined.Storage, tr("Nguồn ngoài (Jellyfin, Emby, file)", "External sources (Jellyfin, Emby, files)")) { Nav.page("sources") { b -> Page(tr("Nguồn ngoài", "External sources"), b) { SourcesContent() } } } }
+            row { HubRow(Icons.Outlined.Bolt, "Debrid") { Nav.page("debrid") { b -> DebridPage(b) } } }
             row { HubRow(Icons.Outlined.GridView, t("catalogs")) { Nav.page("cats") { b -> CatalogsPage(b) } } }
             row { HubRow(Icons.Outlined.Search, t("searchSources")) { Nav.page("srows") { b -> SearchRowsPage(b) } } }
         }
@@ -215,12 +230,13 @@ private fun AppearancePage(back: () -> Unit) {
             row { Toggle(t("showTitles"), null, pref("showTitles", false)) { setPref("showTitles", it) } }
             row { Toggle(t("showType"), null, p.showTypeSuffix) { v -> App.edit(p.id) { it.showTypeSuffix = v }; App.reloadTick++ } }
         }
-        Sect(tr("Điểm đánh giá hiển thị", "Ratings shown"), tr("IMDb luôn miễn phí.", "IMDb is always free.")) { row { Toggle("IMDb", null, pref("rate_imdb", true)) { setPref("rate_imdb", it) } } }
+        Sect(tr("Điểm đánh giá hiển thị", "Ratings shown"), tr("Dùng được không cần key.", "Works without any key.")) { row { Toggle("IMDb", null, pref("rate_imdb", true)) { setPref("rate_imdb", it) } } }
         Sect(tr("Khoá MDBList cho điểm thêm", "MDBList key for more ratings"), tr("Thêm điểm Rotten Tomatoes, Metacritic, Trakt, Letterboxd, TMDB cần API key MDBList miễn phí.", "More ratings need a free MDBList API key.")) {
             row { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(mdb, { mdb = it; App.prefs.edit().putString("mdblistKey", it.trim()).apply() }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White), modifier = Modifier.weight(1f), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     decorationBox = { f -> if (mdb.isEmpty()) Text("MDBList API key", color = Color.White.copy(alpha = 0.4f), fontSize = 16.sp); f() }) } }
             val on = mdb.isNotBlank()
+            if (on) row { Row2("✓ " + tr("Đã nhập key MDBList", "MDBList key set")) }
             for ((k, n) in listOf("tomatoes" to "Rotten Tomatoes (critics)", "tomatoesaudience" to "Rotten Tomatoes (audience)", "metacritic" to "Metacritic", "trakt" to "Trakt", "letterboxd" to "Letterboxd", "tmdb" to "TMDB"))
                 row { Box(Modifier.alpha(if (on) 1f else 0.4f)) { Toggle(n, null, pref("rate_$k", false)) { if (on) setPref("rate_$k", it) } } }
         }
@@ -260,7 +276,7 @@ fun ProfilePage(id: String, back: () -> Unit) {
             row { Toggle(t("kidProfile"), null, p.kid) { v -> App.edit(id) { it.kid = v }; p.cinesenseToken?.let { tk -> App.scope.launch(Dispatchers.IO) { Cine.saveMaxAge(tk, if (v) p.kidMaxAge else null) } } } }
             if (p.kid) row { Choice(t("kidAge"), p.kidMaxAge.toString(), listOf("7" to t("age7"), "12" to t("age12"), "16" to t("age16"))) { v -> App.edit(id) { it.kidMaxAge = v.toInt() }; p.cinesenseToken?.let { tk -> App.scope.launch(Dispatchers.IO) { Cine.saveMaxAge(tk, v.toInt()) } } } }
         }
-        if (App.profiles.size > 1) Sect(footer = t("deleteProfileNote")) { row { Row2(t("deleteProfile"), red = true) { confirmDel = true } } }
+        Sect(footer = t("deleteProfileNote")) { row { Row2(t("deleteProfile"), red = true) { confirmDel = true } } }
     }
     if (pinSheet) PinFlowSheet(p.pin, { pinSheet = false }) { v -> App.edit(id) { it.pin = v }; pinSheet = false }
     if (avatar) AvatarPicker(p.avatar, { avatar = false }) { v -> App.edit(id) { it.avatar = v }; avatar = false }
@@ -271,7 +287,7 @@ fun ProfilePage(id: String, back: () -> Unit) {
 private fun SectScope.subLangs(p: Prof, add: Boolean, setAdd: (Boolean) -> Unit) {
     val list = p.subPriority
     list.forEachIndexed { i, c -> row { Row2("${i + 1}   " + Langs.name(c), null, {
-        if (i > 0) Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp).tap { App.edit(p.id) { x -> x.preferredSubs = list.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) } } })
+        if (i > 1) Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp).tap { App.edit(p.id) { x -> x.preferredSubs = list.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) } } })
         Icon(Icons.Filled.Close, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(20.dp).tap { App.edit(p.id) { x -> x.preferredSubs = list.filter { it != c } } }) }) } }
     row { Box { Row2(t("addLanguage"), null, { Icon(Icons.Filled.Add, null, tint = Theme.light) }) { setAdd(true) }
         if (add) HoldMenu(Langs.all.filter { it.code !in list }.map { l -> MenuItem(l.name) { App.edit(p.id) { x -> x.preferredSubs = list + l.code } } }, { setAdd(false) }) } }
@@ -284,11 +300,16 @@ fun CatalogsPage(back: () -> Unit) {
         Sect(t("homeRows")) {
             p.homeRows.forEachIndexed { i, r ->
                 val label = when { r.key == "continue" -> t("history"); r.key == "topMovies" -> t("top10MoviesToday"); r.key == "topSeries" -> t("top10SeriesToday"); r.key.startsWith("prov:") -> "Top 10 · " + r.key.removePrefix("prov:"); r.key.startsWith("cat:") -> r.key.substringAfter("|").replace("|", " · "); else -> r.key }
+                val heroable = r.key.startsWith("cat:") || r.key in listOf("topMovies", "topSeries", "netflixMovies", "netflixSeries")
                 row { Row2(label, null, {
+                    if (heroable) { val star = r.key in p.heroKeys || (p.heroKeys.isEmpty() && (r.key == "topMovies" || r.key == "topSeries"))
+                        Icon(if (star) Icons.Filled.Star else Icons.Outlined.StarBorder, null, tint = if (star) Color(0xFFFFD60A) else Color.Gray, modifier = Modifier.size(22.dp).tap {
+                            App.edit(p.id) { x -> val cur = x.heroKeys.ifEmpty { listOf("topMovies", "topSeries") }; x.heroKeys = if (r.key in cur) cur - r.key else cur + r.key }; App.reloadTick++ }) }
                     if (i > 0) Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp).tap { App.edit(p.id) { x -> x.homeRows = x.homeRows.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) } }; App.reloadTick++ })
                     Switch(r.on, { v -> Haptic.select(); App.edit(p.id) { x -> x.homeRows = x.homeRows.map { if (it.key == r.key) it.copy(on = v) else it } }; App.reloadTick++ }, colors = AccentSwitch) }) }
             }
         }
+        Text(tr("★ = hàng này đưa vào banner lớn đầu trang chủ. Mặc định: Top 10 phim và Top 10 series (theo bộ lọc “chỉ phim đã ra”).", "★ = this row feeds the big banner on Home. Default: Top 10 movies and Top 10 series (respects the released-only filter)."), color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp))
     }
 }
 
@@ -312,7 +333,7 @@ private fun SearchRowsPage(back: () -> Unit) {
 fun AddonsPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var url by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf(false) }
+    var url by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf(false) }; var delAddon by remember { mutableStateOf<Addon?>(null) }
     Page(t("addons"), back) {
         Sect {
             row { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -322,28 +343,45 @@ fun AddonsPage(back: () -> Unit) {
             } }
             if (err) row { Text(t("errGeneric"), color = Color(0xFFFF6B6B), fontSize = 12.sp, modifier = Modifier.padding(16.dp, 6.dp)) }
         }
-        Sect(footer = t("addonOrderNote").replace("Drag to reorder", "Use the arrows to reorder").replace("Kéo để sắp xếp", "Dùng mũi tên để sắp xếp")) {
+        var dragBase by remember { mutableStateOf<String?>(null) }; var dy by remember { mutableFloatStateOf(0f) }
+        val heights = remember { mutableMapOf<String, Float>() }
+        Sect(footer = t("addonOrderNote")) {
             p.addons.forEachIndexed { i, a ->
-                row { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val dragging = dragBase == a.base
+                row { Row(Modifier.fillMaxWidth().zIndex(if (dragging) 2f else 0f).graphicsLayer { translationY = if (dragging) dy else 0f }.background(if (dragging) Theme.surface else Color.Transparent).onSizeChanged { heights[a.base] = it.height.toFloat() }.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    var logoFailed by remember(a.base, a.logo) { mutableStateOf(false) }
                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)).background(Theme.surface), Alignment.Center) {
-                        if (!a.logo.isNullOrEmpty()) OImage(a.logo, Modifier.fillMaxSize(), maxPx = 120) else Text(a.name.take(1).uppercase(), color = Theme.light, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (!a.logo.isNullOrEmpty() && !logoFailed) OImage(a.logo, Modifier.fillMaxSize().padding(3.dp), maxPx = 120, scale = androidx.compose.ui.layout.ContentScale.Fit, onFailed = { logoFailed = true })
+                        else Text(a.name.take(1).uppercase(), color = Theme.light, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                    Column(Modifier.weight(1f).tapOrHold(onHold = { if (!a.builtin) delAddon = a }, onClick = {}), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(a.name, color = Theme.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(a.about?.takeIf { it.isNotEmpty() } ?: a.provides.joinToString(", "), color = Theme.text.copy(alpha = 0.65f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                         Text(a.provides.joinToString(" · "), color = Theme.text.copy(alpha = 0.4f), fontSize = 10.sp)
-                        if (!a.builtin) Text(t("delete"), color = Color(0xFFFF6B6B), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp).tap { App.mutate { x -> x.addons = x.addons.filter { it.base != a.base } } })
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Switch(!a.disabled, { v -> Haptic.select(); App.mutate { x -> x.addons = x.addons.map { if (it.base == a.base) it.copy(disabled = !v) else it } } }, colors = AccentSwitch)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (!a.isCinesense) Icon(Icons.Filled.Settings, null, tint = Theme.light, modifier = Modifier.size(22.dp).tap { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(a.base + "/configure")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } })
-                            Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White.copy(alpha = if (i > 0) 0.7f else 0.2f), modifier = Modifier.size(26.dp).tap { if (i > 0) App.mutate { x -> x.addons = x.addons.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) } } })
-                            Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White.copy(alpha = if (i < p.addons.size - 1) 0.7f else 0.2f), modifier = Modifier.size(26.dp).tap { if (i < p.addons.size - 1) App.mutate { x -> x.addons = x.addons.toMutableList().also { l -> l.add(i + 1, l.removeAt(i)) } } })
+                            Icon(Icons.Filled.Menu, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(24.dp).pointerInput(a.base) {
+                                detectDragGestures(onDragStart = { Haptic.select(); dragBase = a.base; dy = 0f }, onDragEnd = { dragBase = null; dy = 0f }, onDragCancel = { dragBase = null; dy = 0f }) { ch, d ->
+                                    ch.consume(); dy += d.y
+                                    val cur = App.current?.addons ?: return@detectDragGestures
+                                    val idx = cur.indexOfFirst { it.base == a.base }
+                                    val nb = if (dy > 0) cur.getOrNull(idx + 1) else cur.getOrNull(idx - 1)
+                                    val h = nb?.let { heights[it.base] } ?: return@detectDragGestures
+                                    if (kotlin.math.abs(dy) > h * 0.55f) {
+                                        val to = if (dy > 0) idx + 1 else idx - 1
+                                        App.mutate { x -> x.addons = x.addons.toMutableList().also { l -> l.add(to, l.removeAt(idx)) } }
+                                        dy += if (to > idx) -h else h; Haptic.select()
+                                    }
+                                } })
                         }
                     }
                 } }
             }
         }
+        delAddon?.let { d -> AlertDialog({ delAddon = null }, confirmButton = { TextButton({ App.mutate { x -> x.addons = x.addons.filter { it.base != d.base } }; delAddon = null }) { Text(t("delete"), color = Color(0xFFFF6B6B)) } },
+            dismissButton = { TextButton({ delAddon = null }) { Text(t("cancel")) } }, title = { Text(d.name) }) }
     }
 }
 
@@ -516,7 +554,7 @@ private fun MdbDialog(p: Prof, onClose: () -> Unit, onLinked: () -> Unit) {
 fun HiddenPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     Page(t("hiddenTitles"), back) {
-        if (p.hidden.isEmpty()) Text(t("noHidden"), color = Theme.text.copy(alpha = 0.6f), modifier = Modifier.padding(start = 4.dp))
+        if (p.hidden.isEmpty()) Sect { row { Row2(t("noHidden")) } }
         else Sect { p.hidden.forEach { h -> row { Row2(h.name, null, { Text(t("unhide"), color = Theme.light, fontSize = 15.sp, modifier = Modifier.tap { App.unhide(h.id) }) }) } } }
     }
 }
@@ -526,7 +564,6 @@ fun AdvancedPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev
     Page(tr("Tải xuống và bộ nhớ", "Downloads and storage"), back) {
         Sect {
-            row { Row2("Debrid", if (Debrid.hasKeys) tr("Đã nhập key", "Key set") else null) { Nav.page("debrid") { b -> DebridPage(b) } } }
             row { Row2(t("downloads")) { Nav.page("dl") { b -> Page(t("downloads"), b) { DownloadsContent() } } } }
             row { Toggle(tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download"), tr("Bật: bấm tải sẽ hiện bảng phụ đề để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker. Off: the top two languages are downloaded automatically. Downloaded subtitles work offline."), pref("askDownloadSubs", false)) { setPref("askDownloadSubs", it) } }
             row { Row2(t("clearCache")) { App.scope.launch(Dispatchers.IO) { Net.clearAll(); withContext(Dispatchers.Main) { App.reloadTick++; App.showToast(tr("Đã xoá bộ nhớ đệm", "Cache cleared")) } } } }
@@ -561,4 +598,12 @@ private fun ColumnScope.DebridKeyRow(svc: String, title: String, footer: String)
             if (k.isBlank()) { Debrid.setKey(svc, ""); status = tr("Đã xoá key", "Key removed"); return@Row2 }
             busy = true; App.scope.launch { val r = Debrid.verify(svc, k.trim()); if (r != null) { Debrid.setKey(svc, k); status = "✓ $r" } else status = tr("Key không hợp lệ", "Invalid key"); busy = false } } }
     }
+}
+
+
+private fun sendTestNotification(c: android.content.Context) {
+    val nm = c.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+    if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("orbo", "Orbo", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+    val b = if (android.os.Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, "orbo") else @Suppress("DEPRECATION") android.app.Notification.Builder(c)
+    nm.notify(1001, b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Orbo").setContentText(tr("Thông báo hoạt động.", "Notifications work.")).setAutoCancel(true).build())
 }
