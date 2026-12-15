@@ -159,7 +159,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var userPicked by remember { mutableStateOf(false) }
     var subOffset by remember { mutableDoubleStateOf(prof?.subOffsets?.get(req.videoID) ?: 0.0) }
     var subLang by remember { mutableStateOf("") }
-    var subSize by remember { mutableFloatStateOf(prefs.getFloat("subSize", 20f)) }; var subPos by remember { mutableFloatStateOf(prefs.getFloat("subPos", 0.04f)) }
+    var subSize by remember(App.rev) { mutableFloatStateOf(prefs.getFloat("subSize", 20f)) }; var subPos by remember(App.rev) { mutableFloatStateOf(prefs.getFloat("subPos", 0.04f)) }
     var audio by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var segments by remember { mutableStateOf<List<Seg>>(emptyList()) }
     var nextCountdown by remember { mutableStateOf<Int?>(null) }; var nextCancelled by remember { mutableStateOf(false) }
