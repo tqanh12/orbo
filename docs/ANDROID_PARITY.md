@@ -43,3 +43,7 @@ Chưa đụng (đã chốt chờ lệnh khác): blur thật, auto-sync phụ đ�
 ## 2026-12-15 tối
 Android thêm: Nguồn ngoài (Jellyfin/Emby đăng nhập + duyệt + phát file gốc + phụ đề ngoài; file/thư mục cục bộ qua SAF, phụ đề .srt/.vtt cùng tên), DetailMemo (mở lại chi tiết tức thì, tối đa 60) + dùng MetaPrefetch khi mở chi tiết, Toggle/Segmented giữ state, hàng Top 10 không bị đẩy khi bật tiêu đề, phụ đề phụ có thể là track nhúng (đổi 2 1).
 Chưa: blur tab bar/thanh trên, tự đồng bộ phụ đề, Forced, màu tự do, chọn video từ Ảnh.
+
+## 2026-12-15 khuya
+Thêm: blur thật cho tab bar (thư viện haze, API 31+; thấp hơn thì mờ nhẹ), tab bar phone = viên thuốc đầy đủ, mỏng hơn, mục chọn dạng viên thuốc, cùng màu tablet; kính chọn profile trên tablet ôm các profile; khung xem trước phụ đề = chữ nhật bo góc; tự đồng bộ phụ đề (SubAlign.bestOffset, nghe track nhúng, dấu offset Android ngược iOS); Forced subtitles; chọn màu tự do (ô cầu vồng trong Giao diện phụ đề → Màu chữ/Màu nền, trên iOS là ColorPicker ở cùng chỗ).
+Chưa: blur thanh trên cùng, chọn video từ Ảnh.

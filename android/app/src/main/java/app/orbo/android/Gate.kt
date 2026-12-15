@@ -343,8 +343,8 @@ fun GateScreen(onEdit: (Prof) -> Unit) {
         var sheetH by remember { mutableStateOf(0.dp) }; val dens = androidx.compose.ui.platform.LocalDensity.current
         ProfileBackdrop(sheetTop = sheetH + 30.dp + 24.dp)
         val shape = RoundedCornerShape(30.dp)
-        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 30.dp).fillMaxWidth().onSizeChanged { sheetH = with(dens) { it.height.toDp() } }.clip(shape).background(Color(0xFF22223A).copy(alpha = 0.9f)).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f))))
-            .padding(horizontal = 16.dp).padding(top = 28.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 30.dp).let { if (wide) it.wrapContentWidth() else it.fillMaxWidth() }.onSizeChanged { sheetH = with(dens) { it.height.toDp() } }.clip(shape).background(Color(0xFF22223A).copy(alpha = 0.9f)).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f))))
+            .padding(horizontal = if (wide) 36.dp else 16.dp).padding(top = 28.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(t("chooseProfile"), color = Theme.light, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             val tile = if (wide) 74.dp else minOf(90f, (cfg.screenWidthDp - 80 - 36) / 3f).dp - 10.dp
             val items = buildList<@Composable () -> Unit> {

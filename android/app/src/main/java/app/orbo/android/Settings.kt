@@ -63,13 +63,13 @@ class SectScope { val items = mutableListOf<@Composable () -> Unit>(); fun row(c
 
 /** One inset-grouped card; optional grey header above and footnote below (outside the card, sentence case). */
 @Composable
-internal fun Sect(header: String? = null, footer: String? = null, content: SectScope.() -> Unit) {
+internal fun Sect(header: String? = null, footer: String? = null, card: Boolean = false, content: SectScope.() -> Unit) {
     App.rev   // re-run the rows when any setting changes (content lambdas are memoised)
     val sc = SectScope().also(content)
     if (sc.items.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         if (header != null) Text(header, color = Theme.text.copy(alpha = 0.55f), fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp))
-        val shape = if (sc.items.size == 1) CircleShape else RoundedCornerShape(20.dp)   // 1-row cards are pills, multi-row cards rounder (matches iOS)
+        val shape = if (sc.items.size == 1 && !card) CircleShape else RoundedCornerShape(20.dp)   // 1-row cards are pills, multi-row cards rounder (matches iOS)
         Column(Modifier.fillMaxWidth().clip(shape).background(CardBg)) {
             sc.items.forEachIndexed { i, r -> if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(alpha = 0.09f)); r() }
         }
@@ -507,10 +507,19 @@ private fun SubtitleStylePage(back: () -> Unit) {
     fun setS(k: String, v: String) { App.prefs.edit().putString(k, v).apply(); tick++ }
     fun setB(k: String, v: Boolean) { App.prefs.edit().putBoolean(k, v).apply(); tick++ }
     val swatches = listOf("FFFFFF", "FFD60A", "5AC8FA", "34C759", "FF9F0A", "FF453A")
-    @Composable fun colorRow(label: String, key: String, def: String) = Row2(label, null, { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { swatches.forEach { c -> Box(Modifier.size(22.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor("#$c"))).let { if (s(key, def) == c) it.border(2.dp, Color.White, CircleShape) else it }.tap { setS(key, c) }) } } })
+    @Composable fun colorRow(label: String, key: String, def: String) {
+        var dlg by remember { mutableStateOf(false) }
+        val cur = s(key, def)
+        Row2(label, null, { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            swatches.forEach { c -> Box(Modifier.size(22.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor("#$c"))).let { if (cur == c) it.border(2.dp, Color.White, CircleShape) else it }.tap { setS(key, c) }) }
+            Box(Modifier.size(22.dp).clip(CircleShape).background(if (cur in swatches) Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)) else Brush.linearGradient(listOf(Color(android.graphics.Color.parseColor("#$cur")), Color(android.graphics.Color.parseColor("#$cur")))))
+                .let { if (cur !in swatches) it.border(2.dp, Color.White, CircleShape) else it }.tap { dlg = true })
+        } })
+        if (dlg) FreeColorDialog(label, cur, { dlg = false }) { setS(key, it) }
+    }
     val dual = pref("sub_showDual", false)
     Page(tr("Giao diện phụ đề", "Subtitle appearance"), back) {
-        Sect(footer = tr("Áp dụng cho phụ đề chữ. Phụ đề dạng hình (PGS) giữ nguyên kiểu gốc.", "Applies to text subtitles. Picture subtitles (PGS) keep their original look.")) {
+        Sect(footer = tr("Áp dụng cho phụ đề chữ. Phụ đề dạng hình (PGS) giữ nguyên kiểu gốc.", "Applies to text subtitles. Picture subtitles (PGS) keep their original look."), card = true) {
             row { Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.linearGradient(listOf(Color(0xFF595959), Color(0xFF1A2633)))).padding(vertical = 10.dp, horizontal = 8.dp)) {
                 Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     key(tick) { StyledCue("The name is Sherlock Holmes.", f("subSize", 20f), false)
@@ -669,4 +678,23 @@ private fun sendTestNotification(c: android.content.Context) {
     if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("orbo", "Orbo", android.app.NotificationManager.IMPORTANCE_DEFAULT))
     val b = if (android.os.Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, "orbo") else @Suppress("DEPRECATION") android.app.Notification.Builder(c)
     nm.notify(1001, b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Orbo").setContentText(tr("Thông báo hoạt động.", "Notifications work.")).setAutoCancel(true).build())
+}
+
+
+@Composable
+internal fun FreeColorDialog(title: String, hex: String, dismiss: () -> Unit, onPick: (String) -> Unit) {
+    val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(android.graphics.Color.parseColor("#$hex"), it) } }
+    var h by remember { mutableFloatStateOf(hsv[0]) }; var sat by remember { mutableFloatStateOf(hsv[1]) }; var v by remember { mutableFloatStateOf(hsv[2]) }
+    val argb = android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v))
+    val out = "%06X".format(argb and 0xFFFFFF)
+    AlertDialog(onDismissRequest = dismiss, containerColor = Color(0xFF1C1C1E), title = { Text(title, color = Color.White) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(argb)))
+            Text(tr("Sắc độ", "Hue"), color = Theme.text.copy(alpha = 0.6f), fontSize = 12.sp); Slider(h, { h = it }, valueRange = 0f..360f, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Theme.light))
+            Text(tr("Độ đậm", "Saturation"), color = Theme.text.copy(alpha = 0.6f), fontSize = 12.sp); Slider(sat, { sat = it }, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Theme.light))
+            Text(tr("Độ sáng", "Brightness"), color = Theme.text.copy(alpha = 0.6f), fontSize = 12.sp); Slider(v, { v = it }, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Theme.light))
+            Text("#$out", color = Theme.text.copy(alpha = 0.6f), fontSize = 13.sp)
+        } },
+        confirmButton = { TextButton({ onPick(out); dismiss() }) { Text("OK", color = Theme.light) } },
+        dismissButton = { TextButton(dismiss) { Text(t("cancel"), color = Color.White.copy(alpha = 0.6f)) } })
 }
