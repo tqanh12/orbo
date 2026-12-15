@@ -59,7 +59,7 @@ struct LibraryView: View {
             .background(Theme.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .environment(\.zoomNS, zoomNS)
-            .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.id, zoomNS) }
+            .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.zoomID ?? $0.id, zoomNS) }
             .sheet(isPresented: $showSources) { SourcesView() }
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }
         }
@@ -256,7 +256,7 @@ struct SearchView: View {
             .background(Theme.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .environment(\.zoomNS, zoomNS)
-            .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.id, zoomNS) }
+            .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.zoomID ?? $0.id, zoomNS) }
             .navigationDestination(isPresented: $showOpen) { if let m = openMeta { DetailView(meta: m) } }
             .navigationDestination(for: SearchFolder.self) { f in
                 SearchResultsList(title: f == .movies ? app.t("films") : f == .series ? app.t("series") : f == .top ? app.tr("Kết quả hàng đầu", "Top results") : app.t("searchHiddenAddons"),
