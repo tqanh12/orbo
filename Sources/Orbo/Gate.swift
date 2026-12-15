@@ -119,16 +119,16 @@ struct GateView: View {
                     }
                     Button(app.t("signOut")) { Task { await app.signOut() } }.font(.footnote).foregroundColor(.white.opacity(0.6))
                 }
-                .padding(.horizontal, 20).padding(.top, 34).padding(.bottom, 24)
-                .frame(maxWidth: .infinity)
+                // a glass card that hugs only the profiles (not the whole screen width), floating above the bottom edge
+                .padding(.horizontal, 24).padding(.vertical, 22)
+                .background(
+                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay(LinearGradient(colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom).clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous)))
+                )
+                .padding(.bottom, 30)
                 .background(GeometryReader { r in Color.clear.preference(key: SheetHeightKey.self, value: r.size.height) })
                 .onPreferenceChange(SheetHeightKey.self) { sheetH = $0 }
-                .background(
-                    UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44)
-                        .fill(.ultraThinMaterial)
-                        .overlay(LinearGradient(colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom).clipShape(UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44)))
-                        .ignoresSafeArea(edges: .bottom)
-                )
             }
         }
         .frame(width: geo.size.width, height: geo.size.height)
