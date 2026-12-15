@@ -673,3 +673,9 @@ html.desk section > .strip { cursor:grab; } html.desk section > .strip.dragging 
 .picker .hero-art .logo.dark { filter:brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
 /* Recent searches: the whole row (edge to edge) is the tap target */
 .rec { overflow:hidden; } .recrow { position:relative; } .recrow::before { content:''; position:absolute; top:0; bottom:0; left:-24px; right:-24px; }
+/* Tracking and sync: boxes inset from the screen edge on phones */
+@media (max-width:699px) { .page > div[data-g="tracking"] > .trk { margin-left:16px; margin-right:16px; } }
+/* profile picker: the glass box wraps only the profiles (not the full screen width); Sign out sits below it */
+.picker .panel { align-self:center; width:fit-content; max-width:calc(100% - 28px); border-radius:34px; padding:26px 24px 24px; border:1px solid rgba(255,255,255,.12); margin-bottom:6px; }
+.picker .so { align-self:center; padding:10px 16px calc(var(--safe-b) + 14px); }
+@media (min-width:700px) { .picker .panel { max-width:min(680px, calc(100% - 48px)); } }
