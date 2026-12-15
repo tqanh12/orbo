@@ -39,7 +39,7 @@ import kotlinx.coroutines.*
 private val CardBg = Color(0xFF1C1C1E)
 
 @Composable
-fun Page(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun Page(title: String, back: () -> Unit, pinned: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val sc = rememberScrollState()
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(44.dp), Alignment.Center) {
@@ -47,6 +47,7 @@ fun Page(title: String, back: () -> Unit, content: @Composable ColumnScope.() ->
             Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 56.dp))
         }
         HorizontalDivider(color = Color.White.copy(alpha = if (sc.value > 4) 0.12f else 0f))
+        if (pinned != null) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { pinned() }
         Column(Modifier.weight(1f).verticalScroll(sc).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(22.dp), content = content)
     }
 }
@@ -96,12 +97,14 @@ private fun Segmented(options: List<Pair<String, String>>, current: String, onPi
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 private fun SliderRow(label: String, valueText: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int = 0, onChange: (Float) -> Unit) {
+    var local by remember { mutableFloatStateOf(value) }; var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(value) { if (!dragging) local = value }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row { Text(label, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f)); Text(valueText, color = Theme.text.copy(alpha = 0.55f), fontSize = 15.sp) }
-        androidx.compose.material3.Slider(value, onChange, valueRange = range, steps = steps,
-            thumb = { Box(Modifier.size(width = 12.dp, height = 18.dp).clip(CircleShape).background(Color.White)) },
+        androidx.compose.material3.Slider(local, modifier = Modifier.padding(horizontal = 4.dp), onValueChange = { dragging = true; local = it; onChange(it) }, onValueChangeFinished = { dragging = false }, valueRange = range, steps = steps,
+            thumb = { Box(Modifier.size(width = 14.dp, height = 22.dp).clip(CircleShape).background(Color.White)) },
             track = { st -> val fr = ((st.value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
-                Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f))) { Box(Modifier.fillMaxWidth(fr).fillMaxHeight().background(Theme.light)) } })
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color(0xFF39393D))) { Box(Modifier.fillMaxWidth(fr).fillMaxHeight().background(Theme.light)) } })
     }
 }
 
