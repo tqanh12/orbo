@@ -178,7 +178,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         val r = App.rating(meta)
                         Box {
                             ActionIcon(when (r) { 1 -> Icons.Filled.ThumbDown; 3 -> Icons.Filled.Favorite; 2 -> Icons.Filled.ThumbUp; else -> Icons.Outlined.ThumbUp }, t("rate"), if (r == 3) Color(0xFFFF2D93) else Color.White) { rate = true }
-                            if (rate) HoldMenu(listOf(MenuItem(t("dislike")) { App.rate(meta, 1) }, MenuItem(t("like")) { App.rate(meta, 2) }, MenuItem(t("love")) { App.rate(meta, 3) }), { rate = false })
+                            if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(meta, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(meta, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(meta, 3) }), { rate = false })
                         }
                     }
                     val tabs = buildList { if (meta.isSeries) add(t("episodes")); add(t("detailsTab")); if (info?.trailers?.isNotEmpty() == true) add(t("trailers")); if (similar.isNotEmpty()) add(t("moreLikeThis")) }
