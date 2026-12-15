@@ -63,7 +63,7 @@ class SectScope { val items = mutableListOf<@Composable () -> Unit>(); fun row(c
 
 /** One inset-grouped card; optional grey header above and footnote below (outside the card, sentence case). */
 @Composable
-private fun Sect(header: String? = null, footer: String? = null, content: SectScope.() -> Unit) {
+internal fun Sect(header: String? = null, footer: String? = null, content: SectScope.() -> Unit) {
     App.rev   // re-run the rows when any setting changes (content lambdas are memoised)
     val sc = SectScope().also(content)
     if (sc.items.isEmpty()) return
@@ -78,7 +78,7 @@ private fun Sect(header: String? = null, footer: String? = null, content: SectSc
 }
 
 @Composable
-private fun Row2(label: String, sub: String? = null, trailing: (@Composable () -> Unit)? = null, red: Boolean = false, onClick: (() -> Unit)? = null) {
+internal fun Row2(label: String, sub: String? = null, trailing: (@Composable () -> Unit)? = null, red: Boolean = false, onClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).let { if (onClick != null) it.tap(onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) { Text(label, color = if (red) Color(0xFFFF453A) else Color.White, fontSize = 16.sp); if (sub != null) Text(sub, color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp, lineHeight = 15.sp) }
         trailing?.invoke() ?: if (onClick != null && !red) Icon(Icons.Filled.ChevronRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp)) else Unit
@@ -86,8 +86,10 @@ private fun Row2(label: String, sub: String? = null, trailing: (@Composable () -
 }
 
 @Composable
-private fun Toggle(label: String, sub: String? = null, value: Boolean, onChange: (Boolean) -> Unit) =
-    Row2(label, sub, { Switch(value, { Haptic.select(); onChange(it) }, colors = AccentSwitch) })
+private fun Toggle(label: String, sub: String? = null, value: Boolean, onChange: (Boolean) -> Unit) {
+    var v by remember(value) { mutableStateOf(value) }   // switch shows the tap immediately, whatever recomposes the page
+    Row2(label, sub, { Switch(v, { Haptic.select(); v = it; onChange(it) }, colors = AccentSwitch) })
+}
 
 @Composable
 private fun Choice(label: String, current: String, options: List<Pair<String, String>>, sub: String? = null, onPick: (String) -> Unit) {
@@ -97,9 +99,10 @@ private fun Choice(label: String, current: String, options: List<Pair<String, St
 }
 
 @Composable
-private fun Segmented(options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.08f)).padding(2.dp)) {
-        options.forEach { (k, l) -> Box(Modifier.weight(1f).clip(RoundedCornerShape(7.dp)).background(if (k == current) Color(0xFF636366) else Color.Transparent).tap { Haptic.select(); onPick(k) }.padding(vertical = 7.dp), Alignment.Center) { Text(l, color = Color.White, fontSize = 14.sp, fontWeight = if (k == current) FontWeight.SemiBold else FontWeight.Normal) } }
+private fun Segmented(options: List<Pair<String, String>>, currentIn: String, onPick: (String) -> Unit) {
+    var current by remember(currentIn) { mutableStateOf(currentIn) }
+    Row(Modifier.fillMaxWidth().padding(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(2.dp)) {
+        options.forEach { (k, l) -> Box(Modifier.weight(1f).clip(CircleShape).background(if (k == current) Color(0xFF636366) else Color.Transparent).tap { Haptic.select(); current = k; onPick(k) }.padding(vertical = 7.dp), Alignment.Center) { Text(l, color = Color.White, fontSize = 14.sp, fontWeight = if (k == current) FontWeight.SemiBold else FontWeight.Normal) } }
     }
 }
 
@@ -238,7 +241,7 @@ private fun ContentPage(back: () -> Unit) {
     Page(t("contentDiscovery"), back) {
         Sect {
             row { HubRow(Icons.Outlined.Extension, t("addons")) { Nav.page("addons") { b -> AddonsPage(b) } } }
-            row { HubRow(Icons.Outlined.Storage, tr("Nguồn ngoài (Jellyfin, Emby, file)", "External sources (Jellyfin, Emby, files)")) { Nav.page("sources") { b -> Page(tr("Nguồn ngoài", "External sources"), b) { SourcesContent() } } } }
+            row { HubRow(Icons.Outlined.Storage, tr("Nguồn ngoài (Jellyfin, Emby, file)", "External sources (Jellyfin, Emby, files)")) { Nav.page("sources") { b -> SourcesPage(b) } } }
             row { HubRow(Icons.Outlined.Bolt, "Debrid") { Nav.page("debrid") { b -> DebridPage(b) } } }
             row { HubRow(Icons.Outlined.GridView, t("catalogs")) { Nav.page("cats") { b -> CatalogsPage(b) } } }
             row { HubRow(Icons.Outlined.Search, t("searchSources")) { Nav.page("srows") { b -> SearchRowsPage(b) } } }
