@@ -581,3 +581,4 @@ Mỗi bước nên build thành APK (`latest-android`) để Cane test song song
 - Nội dung spec dựa trên code `main` tại thời điểm viết (build iOS ~b105). Nếu iOS đổi tiếp, cập nhật file này.
 
 **Poster dự phòng (mọi nền tảng, Cane 15/12)**: ô poster (PosterCard) thử `poster` của addon trước; nếu rỗng hoặc tải lỗi và id là IMDb (`tt…`) thì thử `https://images.metahub.space/poster/medium/<imdbID>/img`; cả hai lỗi mới hiện ô tên phim. Lý do: Cinemeta không trả poster (hoặc link chết) cho nhiều kết quả tìm kiếm (ví dụ "signal").
+**Kết quả tìm kiếm không có poster (Cane 15/12)**: các mục Cinemeta/Cinesense trả `poster` rỗng gần như luôn là mục thiếu metadata (bấm vào cũng không tải được chi tiết) nên **ẩn khỏi kết quả** chính (Phim/Phim bộ/Hàng đầu). Poster có nhưng link chết thì vẫn hiện, dùng poster dự phòng metahub ở trên. Giả định: không có poster = không phải title thật; nếu hay ẩn nhầm thì báo để nới lại.

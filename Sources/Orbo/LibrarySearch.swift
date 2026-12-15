@@ -366,7 +366,7 @@ struct SearchView: View {
         var notes = [String](repeating: "?", count: main.count)
         func merged(_ isSeries: Bool) -> [Meta] {
             var seen = Set<String>(), out: [Meta] = []
-            for (i, c) in main.enumerated() where (c.cat.type == "series") == isSeries { for m in slots[i] where seen.insert(m.id).inserted { out.append(m) } }
+            for (i, c) in main.enumerated() where (c.cat.type == "series") == isSeries { for m in slots[i] where !(m.poster ?? "").isEmpty && seen.insert(m.id).inserted { out.append(m) } }
             return out
         }
         await withTaskGroup(of: (Int, [Meta], String).self) { g in
