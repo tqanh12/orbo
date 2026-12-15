@@ -541,6 +541,7 @@ struct ProfileSettingsView: View {
 
     @ViewBuilder private func advancedSection(_ prof: Profile) -> some View {
         Section {
+            NavigationLink("Debrid") { DebridSettingsView() }
             NavigationLink(app.t("downloads")) { DownloadsView() }
             Toggle(isOn: $askDownloadSubs) {
                 VStack(alignment: .leading) { Text(app.tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download")); Text(app.tr("Bật: bấm tải sẽ hiện bảng phụ đề (theo thứ tự và ngôn ngữ trong cài đặt phụ đề) để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker (languages and order from the subtitle settings). Off: the top two languages are downloaded automatically. Downloaded subtitles work offline.")).font(.caption).foregroundColor(.secondary) }
