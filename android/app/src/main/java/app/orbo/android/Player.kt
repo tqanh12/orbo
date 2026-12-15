@@ -159,7 +159,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var userPicked by remember { mutableStateOf(false) }
     var subOffset by remember { mutableDoubleStateOf(prof?.subOffsets?.get(req.videoID) ?: 0.0) }
     var subLang by remember { mutableStateOf("") }
-    var subSize by remember { mutableFloatStateOf(prefs.getFloat("subSize", 20f)) }; var subPos by remember { mutableFloatStateOf(prefs.getFloat("subPos", 0.04f)) }
+    var subSize by remember(App.rev) { mutableFloatStateOf(prefs.getFloat("subSize", 20f)) }; var subPos by remember(App.rev) { mutableFloatStateOf(prefs.getFloat("subPos", 0.05f)) }
     var audio by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var segments by remember { mutableStateOf<List<Seg>>(emptyList()) }
     var nextCountdown by remember { mutableStateOf<Int?>(null) }; var nextCancelled by remember { mutableStateOf(false) }
@@ -175,7 +175,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val c = WindowInsetsControllerCompat(act.window, act.window.decorView); c.hide(WindowInsetsCompat.Type.systemBars()); c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val origB = act.window.attributes.screenBrightness
-        onDispose { act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); c.show(WindowInsetsCompat.Type.systemBars())
+        onDispose { act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT; act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); c.show(WindowInsetsCompat.Type.systemBars())
             val lp = act.window.attributes; lp.screenBrightness = origB; act.window.attributes = lp }
     }
 
@@ -344,10 +344,10 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         val sText = if (!subsOn || !bilingual) null else sCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().wrapContentHeight(Alignment.Bottom).padding(bottom = bottomPad).padding(horizontal = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
             pText?.let { StyledCue(it, subSize, false) }
-            sText?.let { if (prefs.getString("sub2_pos", "below") != "top") StyledCue(it, prefs.getFloat("sub2_size", 16f), true) }
+            sText?.let { if (prefs.getString("sub2_pos", "below") != "top") StyledCue(it, prefs.getFloat("sub2_size", 18f), true) }
         }
 
-        if (prefs.getString("sub2_pos", "below") == "top") sText?.let { Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp)) { StyledCue(it, prefs.getFloat("sub2_size", 16f), true) } }
+        if (prefs.getString("sub2_pos", "below") == "top") sText?.let { Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp)) { StyledCue(it, prefs.getFloat("sub2_size", 18f), true) } }
 
         // gestures
         if (panel == null) Box(Modifier.fillMaxSize()
@@ -518,7 +518,7 @@ fun StyledCue(text: String, size: Float, secondary: Boolean) {
     fun hex(k: String, d: String) = runCatching { Color(android.graphics.Color.parseColor("#" + (pr.getString(k, d) ?: d))) }.getOrDefault(Color.White)
     val bold = if (secondary) pr.getBoolean("sub2_bold", false) else pr.getBoolean("sub_bold", false)
     val italic = secondary && pr.getBoolean("sub2_italic", true)
-    val color = if (secondary) hex("sub2_color", "FFD60A") else hex("sub_color", "FFFFFF").copy(alpha = pr.getFloat("sub_textOp", 1f))
+    val color = if (secondary) hex("sub2_color", "FFD60A") else hex("sub_color", "FFFFFF").copy(alpha = pr.getFloat("sub_textOp", 0.99f))
     val outline = pr.getBoolean("sub_outline", true); val shadow = pr.getBoolean("sub_shadow", true)
     val family = when (pr.getString("sub_font", "default")) { "rounded" -> androidx.compose.ui.text.font.FontFamily.SansSerif; "serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace; else -> androidx.compose.ui.text.font.FontFamily.Default }
     val a = remember(text, secondary, bold, italic) { SubParser.styled(text, bold = bold, italic = italic, fill = true) }

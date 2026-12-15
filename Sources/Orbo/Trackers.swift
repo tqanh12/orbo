@@ -22,16 +22,39 @@ enum Trackers {
     static func username(_ s: String, _ pid: UUID) -> String? { UserDefaults.standard.string(forKey: k(s, pid, "user")) }
     static func needsReauth(_ s: String, _ pid: UUID) -> Bool { UserDefaults.standard.bool(forKey: k(s, pid, "reauth")) }
 
+    /// Set by AppState: every login change is also written into the profile (account sync) so other devices/platforms get it.
+    static var onChange: ((UUID, String, TrackerSecret?) -> Void)?
+
     private static func save(_ s: String, _ pid: UUID, token: String, refresh: String? = nil, user: String?) {
         Keychain.set(token, k(s, pid, "token"))
         Keychain.set(refresh, k(s, pid, "refresh"))
         UserDefaults.standard.set(user, forKey: k(s, pid, "user"))
         UserDefaults.standard.set(false, forKey: k(s, pid, "reauth"))
+        UserDefaults.standard.set(token, forKey: synced(s, pid))
+        onChange?(pid, s, TrackerSecret(token: token, refresh: refresh, user: user))
     }
 
-    static func disconnect(_ s: String, _ pid: UUID) {
+    /// The token this device last had in step with the account. Account has none + device still holds exactly this = it was removed elsewhere.
+    static func synced(_ s: String, _ pid: UUID) -> String { "sync." + k(s, pid, "token") }
+
+    /// Account -> device: a login made on another device/platform is installed here (the account copy wins when this device has none or a different one).
+    static func adopt(_ s: String, _ pid: UUID, _ x: TrackerSecret) {
+        UserDefaults.standard.set(x.token, forKey: synced(s, pid))
+        guard token(s, pid) != x.token else { return }
+        Keychain.set(x.token, k(s, pid, "token")); Keychain.set(x.refresh, k(s, pid, "refresh"))
+        UserDefaults.standard.set(x.user, forKey: k(s, pid, "user")); UserDefaults.standard.set(false, forKey: k(s, pid, "reauth"))
+        if s == "mdblist" { UserDefaults.standard.set(x.token, forKey: "mdblistKey") }
+    }
+    /// Device -> account: what this device has and the profile does not.
+    static func local(_ s: String, _ pid: UUID) -> TrackerSecret? {
+        token(s, pid).map { TrackerSecret(token: $0, refresh: Keychain.get(k(s, pid, "refresh")), user: username(s, pid)) }
+    }
+
+    static func disconnect(_ s: String, _ pid: UUID, quiet: Bool = false) {
+        UserDefaults.standard.removeObject(forKey: synced(s, pid))
         Keychain.set(nil, k(s, pid, "token")); Keychain.set(nil, k(s, pid, "refresh"))
         UserDefaults.standard.removeObject(forKey: k(s, pid, "user")); UserDefaults.standard.removeObject(forKey: k(s, pid, "reauth"))
+        if !quiet { onChange?(pid, s, nil) }
     }
 
     // MARK: client ids (public values handed out by Cinesense)
@@ -103,6 +126,7 @@ enum Trackers {
               status == 200, let access = json(d)["access_token"] as? String else { return nil }
         Keychain.set(access, k("trakt", pid, "token"))
         if let n = json(d)["refresh_token"] as? String { Keychain.set(n, k("trakt", pid, "refresh")) }
+        if let x = local("trakt", pid) { onChange?(pid, "trakt", x) }
         return access
     }
 

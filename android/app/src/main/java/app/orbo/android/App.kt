@@ -82,6 +82,7 @@ object App {
         if (remote == null) return
         profiles = remote.map { Prof(it) }.sortedBy { it.createdAt }
         persistLocal()
+        Sync.reconcile(profiles); current?.let { Sync.applyDebrid(it) }
         prefs.getString("lastProfileID", null)?.let { id -> profiles.firstOrNull { it.id.equals(id, true) }?.let { lastLang = it.language } }
         bump()
     }
@@ -104,6 +105,7 @@ object App {
 
     fun select(id: String) {
         currentID = id; prefs.edit().putString("lastProfileID", id).apply()
+        current?.let { Sync.applyDebrid(it) }
         current?.let { lastLang = it.language; AddonClient.cineLang = it.language; I18n.set(it.language) }
         scope.launch(Dispatchers.IO) {
             refreshAddons(); syncCatalogRows(); flushHistory()
@@ -272,6 +274,18 @@ object App {
     }
     fun searchEnabled(key: String) = current?.searchRows?.firstOrNull { it.key == key }?.on ?: true
     fun catalogLabel(c: CatalogDef, suffix: Boolean): String { val n = c.name ?: c.id; return if (suffix) n + " – " + t(if (c.type == "series") "series" else "films") else n }
+    /** Resolve a home/search row key to a readable label even if it is not (yet) in [catalogRows] (stale/orphan key): show the catalog name by id, never the raw `type · id` key. */
+    fun rowLabel(key: String, suffix: Boolean = false): String {
+        if (key == "continue") return t("history")
+        if (key == "topMovies") return t("top10MoviesToday"); if (key == "topSeries") return t("top10SeriesToday")
+        if (key == "netflixMovies") return t("top10Movies") + tr(" (Netflix)", " (Netflix)"); if (key == "netflixSeries") return t("top10Series") + tr(" (Netflix)", " (Netflix)")
+        if (key.startsWith("prov:")) return key.removePrefix("prov:").toIntOrNull()?.let { id -> Tmdb.providers.firstOrNull { it.first == id }?.let { pv -> tr("Top 10 · ", "Top 10 · ") + pv.second } } ?: key
+        if (key.startsWith("cat:")) {
+            val r = catalogRows.firstOrNull { it.key == key } ?: return catalogRows.firstOrNull { it.cat.id == key.substringAfterLast("|") }?.let { c -> catalogLabel(c.cat, suffix) + "  ·  " + c.addon.name } ?: tr("Danh mục", "Catalog")
+            return catalogLabel(r.cat, suffix) + "  ·  " + r.addon.name
+        }
+        return key
+    }
 
     fun arrangedKeys(p: Prof, keysIn: List<String>): List<String> {
         val keys = keysIn.toMutableList()

@@ -254,7 +254,7 @@ struct HomeView: View {
                 }
             }
             .environment(\.zoomNS, zoomNS)
-            .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.id, zoomNS) }
+            .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.zoomID ?? $0.id, zoomNS) }
             .toolbar(.hidden, for: .navigationBar)
             .task { await UpdateCheck.refresh() }
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }

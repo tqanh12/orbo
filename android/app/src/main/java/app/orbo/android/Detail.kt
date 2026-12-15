@@ -3,6 +3,7 @@ package app.orbo.android
 import androidx.compose.foundation.*
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -141,7 +142,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     } else t("play")
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
-        LazyColumn(Modifier.fillMaxSize()) {
+        val detailList = rememberLazyListState()
+        LazyColumn(Modifier.fillMaxSize(), state = detailList) {
             item {
                 Box(Modifier.fillMaxWidth().height(360.dp).background(Theme.deep).clipToBounds()) {
                     OImage(meta.background ?: meta.poster, Modifier.fillMaxSize(), 700)
@@ -176,7 +178,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         val r = App.rating(meta)
                         Box {
                             ActionIcon(when (r) { 1 -> Icons.Filled.ThumbDown; 3 -> Icons.Filled.Favorite; 2 -> Icons.Filled.ThumbUp; else -> Icons.Outlined.ThumbUp }, t("rate"), if (r == 3) Color(0xFFFF2D93) else Color.White) { rate = true }
-                            if (rate) HoldMenu(listOf(MenuItem(t("dislike")) { App.rate(meta, 1) }, MenuItem(t("like")) { App.rate(meta, 2) }, MenuItem(t("love")) { App.rate(meta, 3) }), { rate = false })
+                            if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(meta, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(meta, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(meta, 3) }), { rate = false })
                         }
                     }
                     val tabs = buildList { if (meta.isSeries) add(t("episodes")); add(t("detailsTab")); if (info?.trailers?.isNotEmpty() == true) add(t("trailers")); if (similar.isNotEmpty()) add(t("moreLikeThis")) }
@@ -253,6 +255,9 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 }
             }
         }
+        // once the page has scrolled, content must not show through the status bar / back button area
+        val scrolled by remember { derivedStateOf { detailList.firstVisibleItemIndex > 0 || detailList.firstVisibleItemScrollOffset > 200 } }
+        if (scrolled) Box(Modifier.fillMaxWidth().height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 54.dp).background(Brush.verticalGradient(0f to Theme.bg, 0.8f to Theme.bg, 1f to Color.Transparent)))
         Box(Modifier.statusBarsPadding().padding(start = 16.dp, top = 8.dp).size(36.dp).clip(CircleShape).background(Color(0xFF3A3A3C)).tap { back() }, Alignment.Center) { Icon(Icons.Filled.ChevronLeft, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
         if (resolving) Box(Modifier.align(Alignment.Center).glass(RoundedCornerShape(16.dp), 0.85f).padding(horizontal = 22.dp, vertical = 16.dp)) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(20.dp), Color.White, strokeWidth = 2.dp); Text(t("findingSources"), color = Color.White, fontSize = 14.sp) } }
     }

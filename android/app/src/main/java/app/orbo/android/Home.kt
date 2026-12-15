@@ -118,12 +118,12 @@ fun HomeScreen() {
         val picks = pool.shuffled().distinctBy { it.id }.take(8)
         val addons = App.addons
         val full = picks.pmap { m -> AddonClient.meta(addons, m.type, m.id)?.let { m.merged(it) } ?: m }
-        Snap.save("hero2-${cur.id}-${App.lang}-${cur.onlyReleased}-${cur.heroKeys.joinToString(",").hashCode()}", full)
+        Snap.save("hero3-${cur.id}-${App.lang}-${cur.onlyReleased}-${cur.heroKeys.joinToString(",").hashCode()}", full)
         if (replace || heroes.isEmpty()) heroes = full
     }
 
     LaunchedEffect(App.currentID) {
-        if (heroes.isEmpty() && !p.kid) Snap.load("hero2-${p.id}-${App.lang}-${p.onlyReleased}-${p.heroKeys.joinToString(",").hashCode()}").takeIf { it.isNotEmpty() }?.let { heroes = it }
+        if (heroes.isEmpty() && !p.kid) Snap.load("hero3-${p.id}-${App.lang}-${p.onlyReleased}-${p.heroKeys.joinToString(",").hashCode()}").takeIf { it.isNotEmpty() }?.let { heroes = it }
         withContext(Dispatchers.IO) { App.syncCatalogRows(); loadHero(heroes.isEmpty()) }
         delay(4000)
         withContext(Dispatchers.IO) { MetaPrefetch.run(heroes) }
@@ -189,7 +189,7 @@ private fun HeroPager(heroes: List<Meta>, height: Dp) {
     if (heroes.isEmpty()) { HeroView(null, height); return }
     val n = heroes.size
     val pager = rememberPagerState(initialPage = if (n > 1) 5000 - 5000 % n else 0) { if (n > 1) 10000 else 1 }
-    LaunchedEffect(n) { if (n > 1) while (true) { delay(7000); pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(400)) } }
+    LaunchedEffect(n) { if (n > 1) while (true) { delay(7000); if (MenuState.open > 0) continue; pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(400)) } }
     Box(Modifier.fillMaxWidth().height(height)) {
         HorizontalPager(pager, Modifier.fillMaxSize().clipToBounds(), pageSpacing = 0.dp, beyondViewportPageCount = 1) { i -> HeroView(heroes[i % n], height) }
         if (n > 1) {
@@ -307,12 +307,12 @@ object RowMemo { private val m = java.util.concurrent.ConcurrentHashMap<String, 
 @Composable
 fun Top10Row(title: String, id: String, shared: Boolean = false, load: suspend () -> List<Meta>) {
     val memoKey = "top|${App.currentID}|$id|${App.lang}"
-    var items by remember(memoKey) { mutableStateOf<List<Meta>>(RowMemo.get(memoKey) ?: if (App.current?.kid == true) emptyList() else Snap.load("top3-${App.currentID}-${App.lang}-$title")) }; var loaded by remember(memoKey) { mutableStateOf(items.isNotEmpty()) }
+    var items by remember(memoKey) { mutableStateOf<List<Meta>>(RowMemo.get(memoKey) ?: if (App.current?.kid == true) emptyList() else Snap.load("top4-${App.currentID}-${App.lang}-$title")) }; var loaded by remember(memoKey) { mutableStateOf(items.isNotEmpty()) }
     LaunchedEffect(items) { if (items.isNotEmpty()) RowMemo.put(memoKey, items) }
     val p = App.current ?: return
     val w = (100 * App.posterScale).dp
     LaunchedEffect(id, p.onlyReleased, App.reloadTick, App.lang, p.id) {
-        val snapKey = "top3-${p.id}-${App.lang}-$title"
+        val snapKey = "top4-${p.id}-${App.lang}-$title"
         if (items.isEmpty() && !p.kid) Snap.load(snapKey).takeIf { it.isNotEmpty() }?.let { items = it; loaded = true }
         var r = withContext(Dispatchers.IO) { load() }
         if (!shared) { if (p.kid) r = Kids.filter(r, p.kidMaxAge); if (p.onlyReleased) r = Released.filter(r) }
@@ -346,8 +346,8 @@ fun RankNumber(n: Int, size: Float, height: androidx.compose.ui.unit.Dp, overlap
     val textW = strokeP.measureText("$n")
     val wDp = with(dens) { (textW - overlap.toPx()).coerceAtLeast(0f).toDp() }
     androidx.compose.foundation.Canvas(Modifier.size(wDp, height).layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }) {
-        // iOS: text frame bottom is the line-box bottom (descent ~0.21em below the baseline), shifted down 0.17em when titles are hidden
-        val y = this.size.height - sizePx * (if (showTitles) 0.21f else 0.04f)
+        // measured on iOS: the outline's outer bottom edge sits 0.092 x poster width above the poster bottom (not flush)
+        val y = this.size.height - this.size.height * 0.0613f - 2.5.dp.toPx()
         drawContext.canvas.nativeCanvas.apply { drawText("$n", 0f, y, strokeP); drawText("$n", 0f, y, fillP) }
     }
 }
@@ -428,7 +428,7 @@ fun ContinueCard(h: HistItem) {
                 if (resolving) CircularProgressIndicator(Modifier.size(22.dp), Color.White, strokeWidth = 2.dp) else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
             if (menu) HoldMenu(listOf(MenuItem(t("details")) { Nav.open(m) }, MenuItem(t(if (App.inWatchlist(m)) "removeFromList" else "addToList")) { App.toggleWatchlist(m) }, MenuItem(t("markWatched")) { App.markWatched(m) },
                 MenuItem(t("rate") + " ▸") { rate = true }, MenuItem(t("removeRow")) { App.removeFromContinue(h.imdb) }, MenuItem(t("hideTitle"), true) { App.hide(m) })) { menu = false }
-            if (rate) HoldMenu(listOf(MenuItem(t("dislike")) { App.rate(m, 1) }, MenuItem(t("like")) { App.rate(m, 2) }, MenuItem(t("love")) { App.rate(m, 3) })) { rate = false }
+            if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(m, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(m, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(m, 3) })) { rate = false }
         }
         if (portrait) ProgressBar(h.progress, Modifier.width(w))
         if (showTitles) Text(h.name, color = Theme.text.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))

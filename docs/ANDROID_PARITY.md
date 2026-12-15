@@ -20,3 +20,22 @@ Open (not yet ported): parents guide, MDBList extra ratings, Trakt/Simkl linking
 Đã merge: #136-#146 (tab bar zIndex, Search OOM, detail/Home/Profile tweaks, density scaling, switch xanh). Nhánh có thêm: LogoTone ngưỡng spec.
 Còn lại: player (parental guide, safe margin ~8.6%, thanh seek mảnh thumb oval, nút cast, panel phụ đề 3 cột + toggle Bilingual cuộn được + lọc orderedSubs + mặc định Built-in), bilingual position đo từ đáy video (size 17, trắng/vàng nghiêng), Profile tab spacing, Search placeholder, blur thật, MDBList/Trakt/Simkl, notifications, Android TV.
 Build: gradle compileDebugKotlin với ANDROID_HOME=/home/user/asdk --max-workers=2; keystore cố định android/app/orbo-fixed.jks.
+
+
+## Trạng thái 2026-12-15 (build acef0af → mới nhất)
+Đã khớp iOS: hero Top 10 (★, mặc định topMovies+topSeries), Debrid trong Content & Discovery, Usenet qua TorBox, lọc "Chỉ phim đã ra" (TMDB release_dates US type 3 → DE → release_date; cache 30 ngày), hàng <5 phim ẩn, poster dự phòng metahub, đồng bộ trackerSecrets/debridKeys theo profile, khung kính chọn profile, menu bấm giữ neo theo poster, slider/Settings kiểu iOS, Addons kéo ≡.
+Số rank Top 10: đáy viền ngoài cao hơn đáy poster 0,092 × bề rộng poster (đo trên ảnh iOS), không khớp đáy.
+LocalConfiguration.screenWidthDp/HeightDp đã được scale cùng LocalDensity (MainActivity) để mọi phép tính bề rộng đúng.
+Chưa làm: Jellyfin/Emby/file, blur tab bar + thanh trên, tự đồng bộ phụ đề, Forced, chọn màu tự do, zoom từ poster, kiểm Next/Aspect/Cast.
+## Trạng thái 2026-12-15 (loại Cane báo trên máy thật, sau build 8ad1beb)
+Đã sửa (nhánh handoff, đợi build mới):
+- Khoá xoay: app khoá portrait, chỉ player tự xoay ngang (SENSOR_LANDSCAPE), thoát về portrait.
+- Profile tab = hub như iOS (avatar+tên+email+Switch; Settings→SettingsHubPage, Addons, Tracking, Watch history, Hidden, Sign out).
+- Bo góc: khung 1 dòng = viên thuốc (CapsuleShape), nhiều dòng 20 dp; divider thụt cả đầu+đuôi.
+- Menu rate (Detail/Continue): thêm icon thumbs down/up/heart như iOS (MenuItem.icon).
+- MDBList: verify key qua API (đúng như iOS), key sai thì không hiện "key set", khoá các toggle điểm.
+- Mặc định phụ đề = giá trị Cane đang dùng: song ngữ BẬT, chính 20/99% outline+bóng nền 0 vị trí 5%, phụ 2: below, vàng, nghiêng, không đậm, cỡ 18 (mirror iOS SubtitleStyle/PlayerScreen).
+- Kéo addon: DisposableEffect huỷ dragBase khi hàng dispose / đổi profile (lỗi "kẹt tô xanh").
+- Tên catalog: fallback `App.rowLabel`, không hiện key thô `type · id`.
+Chưa đụng (đã chốt chờ lệnh khác): blur thật, auto-sync phụ đề, forced subs, zoomID, external sources, kiểm Next/Aspect/Cast.
+
