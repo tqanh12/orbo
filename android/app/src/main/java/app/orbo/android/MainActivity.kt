@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) Nav.lastTouch = androidx.compose.ui.geometry.Offset(ev.rawX, ev.rawY); return super.dispatchTouchEvent(ev) }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
     private fun handle(i: Intent?) { val u = i?.data ?: return; if (u.scheme == "orbo" && u.host == "auth") App.handleAuthUri(u) else if (u.scheme == "orbo" && u.host == "trakt") Trackers.onCallback(u) }
     override fun onStop() { super.onStop(); App.scope.launch { App.flushSaves(); App.flushHistory() } }
