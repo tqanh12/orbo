@@ -35,6 +35,9 @@ final class AppState: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "adminSecret")
         lastLang = UserDefaults.standard.string(forKey: "lastLang") ?? Langs.deviceDefault()
         if let data = d.data(forKey: "profiles"), let p = try? JSONDecoder().decode([Profile].self, from: data) { profiles = p }
+        Trackers.onChange = { [weak self] pid, svc, secret in
+            self?.edit(pid) { if let s = secret { $0.trackerSecrets[svc] = s } else { $0.trackerSecrets.removeValue(forKey: svc) } }
+        }
     }
 
     var lang: String { current?.language ?? lastLang }
@@ -108,7 +111,18 @@ final class AppState: ObservableObject {
         guard backend.isRemote, let remote = try? await backend.loadProfiles() else { return }
         profiles = remote
         persistLocal()
+        syncTrackerSecrets()
         if let id = d.string(forKey: "lastProfileID"), let p = remote.first(where: { $0.id.uuidString == id }) { lastLang = p.language }
+    }
+
+    /// Trakt / Simkl / MDBList logins travel with the account: install the ones other devices made, upload the ones only this device has.
+    func syncTrackerSecrets() {
+        for p in profiles {
+            for svc in Trackers.services {
+                if let x = p.trackerSecrets[svc] { Trackers.adopt(svc, p.id, x); if !p.linkedServices.contains(svc) { edit(p.id) { $0.linkedServices.append(svc) } } }
+                else if let x = Trackers.local(svc, p.id) { edit(p.id) { $0.trackerSecrets[svc] = x } }
+            }
+        }
     }
 
     // MARK: profiles

@@ -226,6 +226,12 @@ extension Profile {
     }
 }
 
+struct TrackerSecret: Codable, Hashable {
+    var token: String
+    var refresh: String?
+    var user: String?
+}
+
 struct Profile: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
@@ -265,11 +271,13 @@ struct Profile: Codable, Identifiable, Hashable {
     var preferLooseSubs = true
     var searchRows: [HomeRow] = []
     var linkedServices: [String] = []
+    /// Tracker logins (trakt / simkl / mdblist) shared through the account so every device and platform uses the same link.
+    var trackerSecrets: [String: TrackerSecret] = [:]
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
         case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
-        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, preferLooseSubs, hidden
+        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, trackerSecrets, preferLooseSubs, hidden
     }
 
     init(from d: Decoder) throws {
@@ -309,6 +317,7 @@ struct Profile: Codable, Identifiable, Hashable {
         hidden = (try? c.decode([Saved].self, forKey: .hidden)) ?? []
         preferLooseSubs = (try? c.decode(Bool.self, forKey: .preferLooseSubs)) ?? true
         linkedServices = (try? c.decode([String].self, forKey: .linkedServices)) ?? []
+        trackerSecrets = (try? c.decode([String: TrackerSecret].self, forKey: .trackerSecrets)) ?? [:]
         searchRows = (try? c.decode([HomeRow].self, forKey: .searchRows)) ?? []
         let ver = (try? c.decode(Int.self, forKey: .homeRowsV)) ?? 1
         homeRows = ver < 3 ? HomeRow.defaults : HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
