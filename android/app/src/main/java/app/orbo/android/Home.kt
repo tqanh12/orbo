@@ -118,12 +118,12 @@ fun HomeScreen() {
         val picks = pool.shuffled().distinctBy { it.id }.take(8)
         val addons = App.addons
         val full = picks.pmap { m -> AddonClient.meta(addons, m.type, m.id)?.let { m.merged(it) } ?: m }
-        Snap.save("hero2-${cur.id}-${App.lang}-${cur.onlyReleased}-${cur.heroKeys.joinToString(",").hashCode()}", full)
+        Snap.save("hero3-${cur.id}-${App.lang}-${cur.onlyReleased}-${cur.heroKeys.joinToString(",").hashCode()}", full)
         if (replace || heroes.isEmpty()) heroes = full
     }
 
     LaunchedEffect(App.currentID) {
-        if (heroes.isEmpty() && !p.kid) Snap.load("hero2-${p.id}-${App.lang}-${p.onlyReleased}-${p.heroKeys.joinToString(",").hashCode()}").takeIf { it.isNotEmpty() }?.let { heroes = it }
+        if (heroes.isEmpty() && !p.kid) Snap.load("hero3-${p.id}-${App.lang}-${p.onlyReleased}-${p.heroKeys.joinToString(",").hashCode()}").takeIf { it.isNotEmpty() }?.let { heroes = it }
         withContext(Dispatchers.IO) { App.syncCatalogRows(); loadHero(heroes.isEmpty()) }
         delay(4000)
         withContext(Dispatchers.IO) { MetaPrefetch.run(heroes) }
@@ -307,12 +307,12 @@ object RowMemo { private val m = java.util.concurrent.ConcurrentHashMap<String, 
 @Composable
 fun Top10Row(title: String, id: String, shared: Boolean = false, load: suspend () -> List<Meta>) {
     val memoKey = "top|${App.currentID}|$id|${App.lang}"
-    var items by remember(memoKey) { mutableStateOf<List<Meta>>(RowMemo.get(memoKey) ?: if (App.current?.kid == true) emptyList() else Snap.load("top3-${App.currentID}-${App.lang}-$title")) }; var loaded by remember(memoKey) { mutableStateOf(items.isNotEmpty()) }
+    var items by remember(memoKey) { mutableStateOf<List<Meta>>(RowMemo.get(memoKey) ?: if (App.current?.kid == true) emptyList() else Snap.load("top4-${App.currentID}-${App.lang}-$title")) }; var loaded by remember(memoKey) { mutableStateOf(items.isNotEmpty()) }
     LaunchedEffect(items) { if (items.isNotEmpty()) RowMemo.put(memoKey, items) }
     val p = App.current ?: return
     val w = (100 * App.posterScale).dp
     LaunchedEffect(id, p.onlyReleased, App.reloadTick, App.lang, p.id) {
-        val snapKey = "top3-${p.id}-${App.lang}-$title"
+        val snapKey = "top4-${p.id}-${App.lang}-$title"
         if (items.isEmpty() && !p.kid) Snap.load(snapKey).takeIf { it.isNotEmpty() }?.let { items = it; loaded = true }
         var r = withContext(Dispatchers.IO) { load() }
         if (!shared) { if (p.kid) r = Kids.filter(r, p.kidMaxAge); if (p.onlyReleased) r = Released.filter(r) }
