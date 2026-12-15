@@ -90,7 +90,7 @@ data class SubItem(val id: String, val url: String, val lang: String, val addon:
                    val stream: Boolean = false, val bitmap: Boolean = false, val forced: Boolean = false)
 
 data class StreamItem(val addon: String, val name: String, val detail: String, val url: String?, val infoHash: String? = null, val subs: List<SubItem> = emptyList(),
-                      val filename: String? = null, val videoSize: Long? = null, val videoHash: String? = null, val headers: Map<String, String>? = null) {
+                      val filename: String? = null, val videoSize: Long? = null, val videoHash: String? = null, val headers: Map<String, String>? = null, val nzbUrl: String? = null) {
     val playable get() = url != null && (url.startsWith("http://", true) || url.startsWith("https://", true) || url.startsWith("orbo-debrid://"))
 }
 
