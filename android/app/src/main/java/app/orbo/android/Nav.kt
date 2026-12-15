@@ -7,6 +7,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -31,8 +41,10 @@ object Nav {
 
 @Composable
 fun NavHost(content: @Composable () -> Unit) {
+    val tablet = LocalConfiguration.current.screenWidthDp > 700
+    val panelOpen = tablet && Nav.stack.any { it is Route.Detail }
     Box(Modifier.fillMaxSize()) {
-        content()
+        Box(Modifier.fillMaxSize().then(if (panelOpen && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(14.dp) else Modifier)) { content() }
         Nav.stack.forEachIndexed { i, r ->
             key(r.key) { PushLayer(i == Nav.stack.lastIndex, r) }
         }
@@ -49,6 +61,18 @@ private fun PushLayer(top: Boolean, r: Route) {
     val back = { if (top) { scope.launch { p.animateTo(0f, tween(240, easing = FastOutSlowInEasing)); Nav.pop() } }; Unit }
     BackHandler(top && !isPlayer) { back() }
     val d = LocalDensity.current
+    if (r is Route.Detail && width > 700) {   // tablet: centred detail panel over a dimmed, blurred app
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f * p.value)).tap { back() }) {
+            val pw = minOf(640, width - 40).dp
+            Box(Modifier.align(Alignment.Center).width(pw).fillMaxHeight().statusBarsPadding().padding(vertical = 16.dp)
+                .graphicsLayer { val sc = 0.9f + 0.1f * p.value; scaleX = sc; scaleY = sc; alpha = p.value.coerceIn(0f, 1f) }
+                .clip(RoundedCornerShape(22.dp)).background(Theme.bg).tap { }) {
+                DetailScreen(r.meta, r.autoDownload, back)
+                Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).tap { back() }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxSize().graphicsLayer {
         if (isPlayer) alpha = p.value else {
             translationX = (1f - p.value) * width * d.density * 0.35f
