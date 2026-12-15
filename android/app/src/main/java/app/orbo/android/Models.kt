@@ -167,7 +167,7 @@ class Prof(val j: JSONObject) {
     var avatar: Int get() = j.optInt("avatar", 12); set(v) { j.put("avatar", v) }
     var pin: String? get() = j.str("pin"); set(v) { j.put("pin", v ?: JSONObject.NULL) }
     var showTypeSuffix: Boolean get() = j.optBoolean("showTypeSuffix"); set(v) { j.put("showTypeSuffix", v) }
-    var onlyReleased: Boolean get() = j.optBoolean("onlyReleased", true); set(v) { j.put("onlyReleased", v) }
+    var onlyReleased: Boolean get() = j.optBoolean("onlyReleased", false); set(v) { j.put("onlyReleased", v) }
     var heroKeys: List<String> get() = j.optJSONArray("heroKeys").strings(); set(v) { j.put("heroKeys", v.toJson()) }
     var ratings: Map<String, Int> get() = j.optJSONObject("ratings")?.let { o -> o.keys().asSequence().associateWith { o.optInt(it) } } ?: emptyMap(); set(v) { j.put("ratings", JSONObject(v)) }
     var libSort: String get() = j.optString("libSort", "added"); set(v) { j.put("libSort", v) }
@@ -183,7 +183,7 @@ class Prof(val j: JSONObject) {
         fun create(name: String, lang: String): Prof {
             val j = JSONObject().put("id", java.util.UUID.randomUUID().toString().uppercase()).put("name", name).put("language", lang).put("primarySub", lang)
                 .put("secondarySub", if (lang == "en") JSONObject.NULL else "en").put("avatar", 12 + (Math.random() * 16).toInt()).put("hue", 0.55 + Math.random() * 0.25)
-                .put("createdAt", System.currentTimeMillis()).put("kid", false).put("kidMaxAge", 12).put("onlyReleased", true).put("homeRowsV", 3)
+                .put("createdAt", System.currentTimeMillis()).put("kid", false).put("kidMaxAge", 12).put("onlyReleased", false).put("homeRowsV", 3)
             val p = Prof(j)
             p.preferredSubs = if (lang == "en") listOf("en") else listOf(lang, "en")
             p.addons = listOf(Addon.openSubtitles)
