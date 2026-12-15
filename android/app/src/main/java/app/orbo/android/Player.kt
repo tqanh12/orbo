@@ -512,7 +512,8 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                     }
                 }
             } else Text(t("subsOffNote"), color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Column(Modifier.width(240.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.width(240.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t("style"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(t("subDelay"), color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove) { onOffset(Math.round((offset - 0.1) * 10) / 10.0) }; Text("%+.3fs".format(offset), color = Color.White, fontSize = 16.sp, modifier = Modifier.width(90.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onOffset(Math.round((offset + 0.1) * 10) / 10.0) } }
@@ -521,6 +522,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove) { onSize(maxOf(12f, size - 2)) }; Text("${size.toInt()}", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(60.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onSize(minOf(40f, size + 2)) } }
                 Text(t("subPosition"), color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.ArrowDownward) { onPos(maxOf(0f, pos - 0.05f)) }; Text("${(pos * 100).toInt()}%", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(60.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.ArrowUpward) { onPos(minOf(1f, pos + 0.05f)) } }
+              }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(t("bilingual"), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f)); Switch(bilingual, onBilingual, colors = IosSwitch) }
             }
         }
