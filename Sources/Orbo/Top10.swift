@@ -90,8 +90,8 @@ enum SharedTop10 {
 
     /// Cached per language; refetched after ~6 h, the cached copy is used when the network fails.
     private static func snapshot(lang: String, bearer: String?) async -> Snapshot? {
-        let key = "top10shared-" + lang
-        let tsKey = "top10sharedAt-" + lang
+        let key = "top10shared2-" + lang   // v2: the server now sends the main (US, then DE) release date; old cached snapshots are not reused
+        let tsKey = "top10shared2At-" + lang
         var cached: Snapshot?
         if let d = await ResponseCache.shared.stale("snap:" + key) { cached = try? JSONDecoder().decode(Snapshot.self, from: d) }
         let age = Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: tsKey)
@@ -106,7 +106,7 @@ enum SharedTop10 {
     }
 
     /// kidMaxAge != nil -> kid profile: kids.* lists (movies G / PG / PG-13 by age limit, series kids.tv) and the age filter.
-    static func load(series: Bool, kidMaxAge: Int?, lang: String, bearer: String?) async -> [Meta] {
+    static func load(series: Bool, kidMaxAge: Int?, onlyReleased: Bool, lang: String, bearer: String?) async -> [Meta] {
         guard let s = await snapshot(lang: lang, bearer: bearer) else { return [] }
         var items: [Item]
         if let a = kidMaxAge {
@@ -118,7 +118,9 @@ enum SharedTop10 {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
         let today = f.string(from: Date())
         return items.compactMap { it in
-            guard let imdb = it.imdb, !imdb.isEmpty, let poster = it.poster, let date = it.date, !date.isEmpty, date <= today else { return nil }
+            guard let imdb = it.imdb, !imdb.isEmpty, let poster = it.poster else { return nil }
+            // the "only released titles" switch decides: on = date must exist and be today or earlier; off = everything stays
+            if onlyReleased { guard let date = it.date, !date.isEmpty, date <= today else { return nil } }
             if let a = kidMaxAge, it.adult == true || it.age == nil || it.age! > a { return nil }
             return Meta(id: imdb, type: series ? "series" : "movie", name: it.title ?? "", poster: "https://image.tmdb.org/t/p/w342" + poster)
         }
@@ -153,7 +155,7 @@ struct Top10Row: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .bottom, spacing: w * 0.1) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
-                            MetaLink(m) {
+                            MetaLink(m, noPressFX: true) {
                                 HStack(alignment: .bottom, spacing: -w * (i >= 9 ? 0.52 : 0.27)) {
                                     OutlinedNumber(n: i + 1, size: size).frame(height: w * 1.5, alignment: .bottom).offset(y: showTitles ? 0 : size * 0.17)
                                     PosterCard(meta: m, width: w)
@@ -167,7 +169,7 @@ struct Top10Row: View {
         .padding(.bottom, items.isEmpty && loaded ? 0 : 22)
         .task(id: title + "\(app.current?.onlyReleased ?? true)\(app.reloadTick)\(app.lang)") {
             if rowLang != app.lang { if !rowLang.isEmpty { items = []; loaded = false }; rowLang = app.lang }
-            let snapKey = "top2-\(app.current?.id.uuidString ?? "")-\(app.lang)-\(title)"
+            let snapKey = "top3-\(app.current?.id.uuidString ?? "")-\(app.lang)-\(title)"
             if items.isEmpty, app.current?.kid != true {
                 let old = await Snap.load(snapKey)
                 if !old.isEmpty { items = old; loaded = true }
