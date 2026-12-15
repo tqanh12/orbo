@@ -147,7 +147,7 @@ export async function pickerView(root: HTMLElement, done: () => void) {
       <div class="profiles">${state.profiles.map((p) => `<button class="pf" data-id="${esc(p.id)}"><span class="sq"><img src="${avatarUrl(p.avatar)}" alt="">${manage ? '<i class="bdg">✎</i>' : p.pin ? '<i class="bdg">🔒</i>' : ''}</span><span>${esc(p.name)}</span></button>`).join('')}
         ${state.profiles.length < MAX_PROFILES ? `<button class="pf" id="add"><span class="sq plus">+</span><span>${esc(t('addProfile'))}</span></button>` : ''}
         <button class="pf" id="edit"><span class="sq editsq">${manage ? '✓' : '✎'}</span><span>${esc(manage ? t('done') : t('edit'))}</span></button></div>
-      <button class="link so" id="out">${esc(t('signOut'))}</button></div>`;
+      </div><button class="link so" id="out">${esc(t('signOut'))}</button>`;
     setArt = (a) => { const h = $('#ha', wrap); if (h) h.innerHTML = (a.logo ? `<img class="logo" src="${esc(a.logo)}" alt="${esc(a.name)}">` : `<h1 style="margin:0;font-weight:700;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.6)">${esc(a.name)}</h1>`) + `<div class="sub">${esc([a.kind ? (a.kind === 'series' ? t('series') : t('films')) : '', a.year].filter(Boolean).join('  ·  '))}</div>`; if (h && a.logo) { const img = h.querySelector('img.logo'); void tone(a.logo).then((r) => { if (r.dark && img) img.classList.add('dark'); }); } };
     if (lastArt) setArt(lastArt);
     $('#edit', wrap)!.onclick = () => { manage = !manage; draw(); };
