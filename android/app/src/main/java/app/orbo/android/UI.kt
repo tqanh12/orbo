@@ -120,10 +120,10 @@ fun HoldMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
         } } }
     Popup(popupPositionProvider = pos, onDismissRequest = onDismiss) {
         Column(Modifier.width(230.dp).glass(RoundedCornerShape(16.dp), 0.96f).padding(vertical = 6.dp)) {
-            items.forEach { it ->
-                Row(Modifier.fillMaxWidth().tap { onDismiss(); it.onClick() }.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    it.icon?.let { ic -> Icon(ic, null, tint = if (it.destructive) Color(0xFFFF6B6B) else Color.White.copy(alpha = 0.9f), modifier = Modifier.size(18.dp)) }
-                    Text(it.label, color = if (it.destructive) Color(0xFFFF6B6B) else Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            items.forEach { item ->
+                Row(Modifier.fillMaxWidth().tap { onDismiss(); item.onClick() }.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item.icon?.let { ic -> Icon(ic, null, tint = if (item.destructive) Color(0xFFFF6B6B) else Color.White.copy(alpha = 0.9f), modifier = Modifier.size(18.dp)) }
+                    Text(item.label, color = if (item.destructive) Color(0xFFFF6B6B) else Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 }
             }
         }
