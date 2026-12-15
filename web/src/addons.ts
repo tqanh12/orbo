@@ -3,7 +3,7 @@ import { getJSON } from './util';
 
 export interface CatalogDef { type: string; id: string; name?: string; searchable: boolean; searchOnly: boolean; requiresExtra: boolean }
 export interface Addon { id: string; name: string; base: string; catalogs: CatalogDef[]; provides: string[]; builtin?: boolean; disabled?: boolean | null; about?: string; logo?: string }
-export interface Meta { id: string; type: string; name: string; poster?: string; background?: string; logo?: string; description?: string; releaseInfo?: string; imdbRating?: string; runtime?: string; year?: string; genres?: string[]; cast?: string[]; videos?: Video[]; fromCinesense?: boolean }
+export interface Meta { id: string; type: string; name: string; poster?: string; background?: string; logo?: string; description?: string; releaseInfo?: string; imdbRating?: string; runtime?: string; year?: string; genres?: string[]; cast?: string[]; videos?: Video[]; fromCinesense?: boolean; logoDark?: boolean }
 export interface Video { id: string; season?: number; episode?: number; title?: string; released?: string; thumbnail?: string; overview?: string }
 export interface Stream { addon: string; name: string; detail: string; url?: string; infoHash?: string; filename?: string; playable: boolean; lines?: string[]; urlName?: string; videoSize?: number; videoHash?: string }
 

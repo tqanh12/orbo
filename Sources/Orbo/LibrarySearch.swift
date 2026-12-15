@@ -162,20 +162,20 @@ struct SearchView: View {
                             Button(app.tr("Xoá", "Clear")) { recentRaw = "" }.font(.footnote).foregroundColor(Theme.light)
                         }
                         ForEach(recent, id: \.self) { t in
-                            HStack {
-                                Button { q = t; commit() } label: {
-                                    HStack(spacing: 12) {
-                                        Image(systemName: "clock.arrow.circlepath").foregroundColor(Theme.text.opacity(0.5))
-                                        Text(t).foregroundColor(Theme.text)
-                                    }.padding(.vertical, 6).contentShape(Rectangle())
-                                }.buttonStyle(.plain)
-                                Spacer(minLength: 0)
-                            }
+                            // the whole row, edge to edge, is the tap target
+                            Button { q = t; commit() } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "clock.arrow.circlepath").foregroundColor(Theme.text.opacity(0.5))
+                                    Text(t).foregroundColor(Theme.text)
+                                    Spacer(minLength: 0)
+                                }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .background(Color.black.opacity(0.001).onTapGesture { focused = false })
+                    .contentShape(Rectangle())
+                    .onTapGesture { focused = false }   // empty space below the list: close the keyboard, back to the normal page
                 } else if focused, isQuery, !AppState.isPad {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {

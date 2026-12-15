@@ -323,17 +323,17 @@ struct HomeView: View {
         case "topMovies":
             if filter != "series" {
                 if let kp = app.current, kp.kid {
-                    Top10Row(title: app.tr("Top 10 phim cho bé", "Top 10 movies for kids"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: kp.kidMaxAge, lang: lang, bearer: bearer) }
+                    Top10Row(title: app.tr("Top 10 phim cho bé", "Top 10 movies for kids"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: kp.kidMaxAge, onlyReleased: kp.onlyReleased, lang: lang, bearer: bearer) }
                 } else if !isKid {
-                    Top10Row(title: app.t("top10MoviesToday"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: nil, lang: lang, bearer: bearer) }
+                    Top10Row(title: app.t("top10MoviesToday"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? true, lang: lang, bearer: bearer) }
                 }
             }
         case "topSeries":
             if filter != "movie" {
                 if let kp = app.current, kp.kid {
-                    Top10Row(title: app.tr("Top 10 series cho bé", "Top 10 series for kids"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: kp.kidMaxAge, lang: lang, bearer: bearer) }
+                    Top10Row(title: app.tr("Top 10 series cho bé", "Top 10 series for kids"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: kp.kidMaxAge, onlyReleased: kp.onlyReleased, lang: lang, bearer: bearer) }
                 } else if !isKid {
-                    Top10Row(title: app.t("top10SeriesToday"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: nil, lang: lang, bearer: bearer) }
+                    Top10Row(title: app.t("top10SeriesToday"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? true, lang: lang, bearer: bearer) }
                 }
             }
         case "netflixMovies": if filter != "series", !isKid { Top10Row(series: false) }
@@ -464,6 +464,7 @@ struct ContinueCard: View {
     @AppStorage("showTitles") private var showTitles = false
     let h: HistItem
     @State private var goDetail = false
+    @State private var sheet = false
     @State private var play: PlayRequest?
     @State private var resolving = false
     @State private var epVideo: Video?
@@ -498,7 +499,7 @@ struct ContinueCard: View {
             Button { launch(m) } label: {
                 ZStack(alignment: .bottom) {
                     if portrait {
-                        PosterCard(meta: m, width: w, hideTitle: true)
+                        PosterCard(meta: m, width: w, hideTitle: true, menu: false)
                         // the poster already carries the title logo: nothing is drawn over it
                     } else {
                         Theme.surface
@@ -539,10 +540,20 @@ struct ContinueCard: View {
                 Button { app.removeFromContinue(h.imdb) } label: { Label(app.t("removeRow"), systemImage: "xmark.circle") }
                 Button(role: .destructive) { app.hide(m) } label: { Label(app.t("hideTitle"), systemImage: "eye.slash") }
             }
-            if portrait { bar.frame(width: w) }
+            if portrait {
+                bar.frame(width: w)
+                // portrait only: the button row stays (details | options); the landscape card has none
+                HStack(spacing: 0) {
+                    MetaLink(m) { Image(systemName: "info.circle").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
+                    Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 20)
+                    Button { sheet = true } label: { Image(systemName: "ellipsis").font(.system(size: 19)).frame(maxWidth: .infinity, minHeight: 36) }
+                }.foregroundColor(.white.opacity(0.9)).frame(width: w)
+                .background(Color(hex: 0x1A1D2E).opacity(0.9)).clipShape(RoundedRectangle(cornerRadius: 6))
+            }
             if showTitles { Text(h.name).font(.footnote).foregroundColor(Theme.text.opacity(0.85)).lineLimit(1).frame(width: w, alignment: .leading).padding(.top, 5) }
         }
         .background(NavigationLink(destination: DetailView(meta: m), isActive: $goDetail) { EmptyView() }.opacity(0))
+        .sheet(isPresented: $sheet) { optionsSheet(m).presentationDetents([.height(400)]) }
         .fullScreenCover(item: $play) { PlayerScreen(request: $0) }
         .task { await loadEpisode(m) }
     }
@@ -552,6 +563,30 @@ struct ContinueCard: View {
         if let v = Self.epCache[h.videoID] { epVideo = v; return }
         guard let full = await AddonClient.meta(app.addons, type: "series", id: m.imdbID), let v = full.videos?.first(where: { $0.id == h.videoID }) else { return }
         Self.epCache[h.videoID] = v; epVideo = v
+    }
+
+    private func optionsSheet(_ m: Meta) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(h.name).font(.headline).foregroundColor(.white).lineLimit(1)
+                Spacer()
+                Button { sheet = false } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white).padding(8).background(Circle().fill(Color.white.opacity(0.15))) }
+            }.padding(.horizontal, 20).padding(.vertical, 16)
+            row("info.circle", app.t("details")) { sheet = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if AppState.isPad { app.padDetail = m } else { goDetail = true } } }
+            row("arrow.down.to.line", app.t("download")) { app.pendingDownload = m.id; sheet = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if AppState.isPad { app.padDetail = m } else { goDetail = true } } }
+            row("hand.thumbsdown", app.t("dislike")) { app.rate(m, 1); sheet = false }
+            row("hand.thumbsup", app.t("like")) { app.rate(m, 2); sheet = false }
+            row("heart", app.t("love")) { app.rate(m, 3); sheet = false }
+            row("xmark.circle", app.t("removeRow")) { app.removeFromContinue(h.imdb); sheet = false }
+            Spacer()
+        }.background(Color(hex: 0x14172A).ignoresSafeArea())
+    }
+
+    private func row(_ icon: String, _ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 16) { Image(systemName: icon).frame(width: 26); Text(title); Spacer() }
+                .font(.body).foregroundColor(.white).padding(.horizontal, 22).padding(.vertical, 13)
+        }
     }
 
     /// Resume with the link used last time (else rank the addons' streams), keeping the saved position.
@@ -581,10 +616,26 @@ struct ContinueCard: View {
     }
 }
 
+/// What each catalog row showed last time, so a row that scrolls back into view (the lazy stack rebuilds it) never flashes its loading
+/// placeholder again, and a row that ended up empty / too short stays hidden instead of blinking. Cleared when the profile changes.
+enum CatalogMemo {
+    private static var rows: [String: [Meta]] = [:]
+    static func get(_ k: String) -> [Meta]? { rows[k] }
+    static func set(_ k: String, _ v: [Meta]) { rows[k] = v }
+    static func reset() { rows.removeAll() }
+}
+
 private struct CatalogRow: View {
     @EnvironmentObject var app: AppState
     let addon: Addon
     let cat: CatalogDef
+    private var memoKey: String { addon.id + "|" + cat.type + "|" + cat.id }
+    init(addon: Addon, cat: CatalogDef) {
+        self.addon = addon; self.cat = cat
+        let m = CatalogMemo.get(addon.id + "|" + cat.type + "|" + cat.id)
+        _items = State(initialValue: m ?? [])
+        _loaded = State(initialValue: m != nil)
+    }
     @State private var items: [Meta] = []
     @State private var loaded = false
     @State private var rawCount = 0
@@ -644,7 +695,7 @@ private struct CatalogRow: View {
             var all = await AddonClient.catalog(addon, cat)
             if all.isEmpty { try? await Task.sleep(nanoseconds: 1_500_000_000); all = await AddonClient.catalog(addon, cat) }   // cold start of the addon server
             rawCount = all.count; pages = 1; exhausted = false
-            guard let p = app.current else { items = all; loaded = true; return }
+            guard let p = app.current else { items = all; loaded = true; CatalogMemo.set(memoKey, items); return }
             if p.kid { all = await Kids.filter(all, maxAge: p.kidMaxAge) }
             if !addon.base.hasPrefix(Cinesense.base) {   // Cinesense filters server-side
                 if p.onlyReleased { all = await Released.filter(all) }
@@ -652,6 +703,7 @@ private struct CatalogRow: View {
             all = app.unhidden(all)
             if items.map({ $0.id }) != all.map({ $0.id }) { items = all }   // an unchanged list is not re-rendered
             loaded = true
+            CatalogMemo.set(memoKey, items)
             // Quietly warm the posters just past the visible part of the row (one at a time, low priority), so swiping shows them at once.
             let pw = 100 * app.posterScale * 3
             let urls = all.prefix(16).compactMap { $0.poster }

@@ -44,6 +44,13 @@ enum LogoTone {
     private static func measure(_ url: String) async -> Bool {
         if let hit = cached(url) { return hit }
         guard let img = await image(url)?.cgImage else { return false }
+        let dark = isDark(cg: img)
+        lock.lock(); cache[url] = dark; lock.unlock()
+        return dark
+    }
+
+    /// Same rule for every caller: dark = fewer than 20% of the visible pixels are readable on a dark background.
+    static func isDark(cg img: CGImage) -> Bool {
         let n = 32
         var px = [UInt8](repeating: 0, count: n * n * 4)
         guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(),
@@ -58,10 +65,9 @@ enum LogoTone {
             // readable on a dark background: bright or clearly coloured pixel
             let mx = max(r, g, b), mn = min(r, g, b)
             let sat = mx > 0 ? (mx - mn) / mx : 0
-            if mx > 0.5 || (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.4 || (sat > 0.45 && mx > 0.3) { vis += 1 }   // coloured (e.g. dark red) logos stay as they are
+            // only black / near-black / grey-dark pixels count as unreadable: any clearly coloured pixel (even deep teal, dark red) stays as it is
+            if mx > 0.5 || (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.4 || (sat > 0.35 && mx > 0.15) { vis += 1 }
         }
-        let dark = w > 0 && vis / w < 0.2
-        lock.lock(); cache[url] = dark; lock.unlock()
-        return dark
+        return w > 0 && vis / w < 0.2
     }
 }
