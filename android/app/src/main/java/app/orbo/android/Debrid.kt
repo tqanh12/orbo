@@ -34,9 +34,11 @@ object Debrid {
     suspend fun expand(streams: List<StreamItem>): List<StreamItem> {
         val tb = key("torbox"); val rd = key("rd")
         if (tb == null && rd == null) return streams
+        val nzb = if (tb == null) emptyList() else streams.filter { it.nzbUrl != null && it.url == null }.distinctBy { it.nzbUrl }.take(8).map { s ->
+            s.copy(url = "orbo-debrid://usenet/" + android.util.Base64.encodeToString(s.nzbUrl!!.toByteArray(), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING), name = "📰 TorBox Usenet · ${s.name}") }
         val tor = streams.filter { it.infoHash != null && it.url == null }.distinctBy { it.infoHash!!.lowercase() }.take(16)
-        if (tor.isEmpty()) return streams
-        val out = ArrayList<StreamItem>()
+        if (tor.isEmpty()) return streams + nzb
+        val out = ArrayList<StreamItem>(); out += nzb
         if (tb != null) {
             val hashes = tor.map { it.infoHash!!.lowercase() }
             val (c, b) = Net.send("GET", "$TB/torrents/checkcached?format=list&hash=${hashes.joinToString(",")}", null, auth(tb), 25)
@@ -72,10 +74,10 @@ object Debrid {
 
     /** Real https link for an orbo-debrid:// placeholder (cached 3 h), or null when not available. */
     suspend fun resolve(url: String, videoID: String): String? {
-        val m = Regex("orbo-debrid://(torbox|rd)/(.+)").matchEntire(url) ?: return null
+        val m = Regex("orbo-debrid://(torbox|rd|usenet)/(.+)").matchEntire(url) ?: return null
         val svc = m.groupValues[1]; val hash = m.groupValues[2]; val ck = "$svc|$hash|$videoID"
         resolved[ck]?.takeIf { System.currentTimeMillis() - it.first < 3 * 3600_000L }?.let { return it.second }
-        val link = runCatching { if (svc == "torbox") torbox(hash, videoID) else realDebrid(hash, videoID) }.getOrNull() ?: return null
+        val link = runCatching { when (svc) { "torbox" -> torbox(hash, videoID); "usenet" -> usenet(String(android.util.Base64.decode(hash, android.util.Base64.URL_SAFE), Charsets.UTF_8), videoID); else -> realDebrid(hash, videoID) } }.getOrNull() ?: return null
         resolved[ck] = System.currentTimeMillis() to link; return link
     }
 
@@ -90,6 +92,21 @@ object Debrid {
         val list = (0 until files.length()).mapNotNull { files.optJSONObject(it) }.map { Triple(it.opt("id").toString(), it.optString("name"), it.optLong("size")) }
         val fid = pick(list, videoID) ?: return null
         val (c3, b3) = Net.send("GET", "$TB/torrents/requestdl?token=${enc(k)}&torrent_id=$id&file_id=$fid&zip_link=false&redirect=false", null, auth(k), 30)
+        if (c3 !in 200..299) return null
+        return JSONObject(b3).optString("data").takeIf { it.startsWith("http") }
+    }
+
+    private suspend fun usenet(nzb: String, videoID: String): String? {
+        val k = key("torbox") ?: return null
+        val (c, b) = Net.send("POST", "$TB/usenet/createusenetdownload", "link=${enc(nzb)}", auth(k), 40, FORM)
+        if (c !in 200..299) return null
+        val id = JSONObject(b).optJSONObject("data")?.opt("usenetdownload_id")?.toString()?.takeIf { it != "null" && it.isNotEmpty() } ?: return null
+        val (c2, b2) = Net.send("GET", "$TB/usenet/mylist?bypass_cache=true&id=$id", null, auth(k), 30)
+        if (c2 !in 200..299) return null
+        val files = JSONObject(b2).optJSONObject("data")?.optJSONArray("files") ?: return null
+        val list = (0 until files.length()).mapNotNull { files.optJSONObject(it) }.map { Triple(it.opt("id").toString(), it.optString("name"), it.optLong("size")) }
+        val fid = pick(list, videoID) ?: return null
+        val (c3, b3) = Net.send("GET", "$TB/usenet/requestdl?token=${enc(k)}&usenet_id=$id&file_id=$fid&zip_link=false&redirect=false", null, auth(k), 30)
         if (c3 !in 200..299) return null
         return JSONObject(b3).optString("data").takeIf { it.startsWith("http") }
     }
