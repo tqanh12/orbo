@@ -365,7 +365,7 @@ Nền đen + backdrop (opacity 35%) + gradient đen 70% xuống đáy; ở giữ
 - **Phụ đề** – panel toàn màn nền đen 88%, **3 cột**:
   1. *Ngôn ngữ* (rộng 210): nhóm theo tên ngôn ngữ + số lượng "(n)"; mục "Unknown" (sub không có nhãn ngôn ngữ thật) xếp đầu theo vị trí trong ưu tiên.
   2. *Phụ đề*: danh sách trong nhóm; mỗi dòng: tên addon (+ " · Khớp bản" nếu `matched`), dòng phụ = id/tên file; đang chọn = nền trắng, ✓ (hoặc số 1/2 khi song ngữ).
-  3. *Kiểu* (rộng 240): **Độ trễ phụ đề** bước ±0.1 s (hiện `+0.000s`, nút Reset vàng), **Cỡ chữ** 12–40 bước 2 (mặc định 20), **Vị trí** 0–100% bước 5 (mặc định 4% từ đáy), công tắc **Song ngữ**.
+  3. *Kiểu* (rộng 240): **Độ trễ phụ đề** bước ±0.1 s (hiện `+0.000s`, nút Reset vàng), **Cỡ chữ** 12–40 bước 2 (mặc định 20), **Vị trí** 0–100% bước 5 (mặc định **5%** từ đáy), công tắc **Song ngữ**.
   Công tắc lớn bật/tắt toàn bộ phụ đề (tắt → hiện chú thích `subsOffNote`).
 - Thứ tự sub trong UI: Unknown trước, rồi theo `subPriority`, rồi còn lại **giữ thứ tự addon** (sắp ổn định bằng chỉ số gốc); "chỉ ngôn ngữ ưu tiên" (`onlyPreferredSubs`) ẩn phần còn lại.
 
@@ -378,7 +378,7 @@ Nền đen + backdrop (opacity 35%) + gradient đen 70% xuống đáy; ở giữ
 - **Tự đồng bộ** (`sub_autoSync` mặc định bật, ngưỡng `sub_syncTol` 300 ms; chỉ mpv + có track nhúng chữ): lắng nghe track nhúng (ưu tiên tiếng Anh) tối đa 300 s hoặc đủ 25 mốc, so với thời điểm bắt đầu cue của sub addon, tìm offset tốt nhất (quét ±120 s bước 0.1 rồi tinh chỉnh ±0.1 bước 0.02; chỉ nhận khi ≥60% khớp trong 0.3 s và hơn offset 0 ít nhất 3 cue; bỏ qua mốc ngay sau khi tua). Áp dụng → toast đen "Đã đồng bộ phụ đề +1.4s" 3.5 s.
 - **Làm sạch SDH** (`sub_stripSDH`): bỏ `[tiếng động]`, `(thở dài)`, dòng nốt nhạc ♪♫, nhãn người nói "NAME:".
 - **Parser**: SRT/VTT/ASS-chuyển; chuẩn hóa EOL; thời gian `hh:mm:ss,mmm` hoặc `.`; mã hóa: UTF-16 BOM, UTF-8, Windows-1252, Latin-1; bỏ BOM. Thẻ `<b> <i> <u>` và `{\b1}`/`{\i1}` được **giữ** (đậm/nghiêng/gạch chân), mọi tag/override khác bị loại, `\N` → xuống dòng.
-- **Vẽ** (`StyledCue`): nền **trong suốt** mặc định (không hộp đen: `sub_bgOp = 0`), chữ semibold (heavy nếu đậm), căn giữa, viền đen (2 lớp shadow radius 1) + bóng (radius 3, đen 90%). Cài đặt: font (default/rounded/serif/mono), đậm, màu chữ (#FFFFFF), độ đục chữ 0.2–1, màu nền (#000000), độ đục nền 0–1, viền (bật), bóng (bật). **Phụ đề thứ hai** (song ngữ): màu mặc định #FFD60A, nghiêng (bật), đậm (tắt), cỡ 16 (10–40), vị trí `below` (dưới phụ đề chính) hoặc `top` (trên cùng video, cách 24). Phụ đề chính căn đáy với padding `12 + subPos×(cạnh ngắn − 120)`; khi điều khiển đang hiện thì đẩy lên tối thiểu 130 pt (animation 0.2 s). Padding ngang 60.
+- **Vẽ** (`StyledCue`): nền **trong suốt** mặc định (không hộp đen: `sub_bgOp = 0`), chữ semibold (heavy nếu đậm), căn giữa, viền đen (2 lớp shadow radius 1) + bóng (radius 3, đen 90%). Cài đặt: font (default/rounded/serif/mono), đậm, màu chữ (#FFFFFF), độ đục chữ 0.2–1 (mặc định **0.99**), màu nền (#000000), độ đục nền 0–1, viền (bật), bóng (bật). **Phụ đề thứ hai** (song ngữ): **bật theo mặc định** (mọi nền tảng, 2026-12), màu mặc định #FFD60A, nghiêng (bật), đậm (tắt), cỡ **18** (10–40), vị trí `below` (dưới phụ đề chính) hoặc `top` (trên cùng video, cách 24). Phụ đề chính căn đáy với padding `12 + subPos×(cạnh ngắn − 120)`; khi điều khiển đang hiện thì đẩy lên tối thiểu 130 pt (animation 0.2 s). Padding ngang 60.
 - Trang cài đặt "Giao diện phụ đề" có **khung xem trước** (170 cao, gradient xám-xanh, câu mẫu "The name is Sherlock Holmes." / "And the address is 221B Baker Street.") và nút "Đặt lại mặc định" (xóa các khóa `sub_*`, `subSize`, `subPos`, `sub2_*`; toast).
 
 ### 6.7 Bỏ qua intro / Tập kế / Tự phát
@@ -594,3 +594,17 @@ Mỗi bước nên build thành APK (`latest-android`) để Cane test song song
 **Màn chọn profile (Cane 15/12)**: khung kính (`ultraThinMaterial` + gradient tối) chỉ bọc quanh phần chọn profile (bo 30, lề ngang 24, nổi cách đáy 30), không dài hết chiều ngang màn hình; logo/tên phim nằm trên khung đo thực tế.
 
 **Zoom từ poster (Cane 15/12)**: cùng một phim có thể nằm ở hai hàng; mỗi poster có mã riêng (`zoomID`) và trang chi tiết zoom ra từ **đúng poster đã bấm** rồi thu về đúng chỗ đó (không phải poster đầu tiên có cùng id).
+
+**Mặc định kiểu phụ đề (Cane 15/12, mọi nền tảng)**: phụ đề chính: font mặc định, không đậm, chữ trắng, **độ đục 99%**, outline bật, bóng bật, nền đen 0%, **vị trí 5% từ đáy**; phụ đề thứ hai (song ngữ): **hiện theo mặc định**, vị trí *below* (dưới phụ đề chính), **màu vàng #FFD60A, không đậm, nghiêng, cỡ 18**. Đổi default => các key `sub_*` chưa từng set sẽ lấy giá trị mới (đã set thì giữ giá trị user).
+
+**Khoá xoay màn hình (Android, Cane 15/12)**: toàn app khoá **portrait**; chỉ player tự xoay ngang (sensor landscape) và về portrait khi thoát. (iOS không có vấn đề này.)
+
+**Profile tab Android = hub như iOS (Cane 15/12)**: tab profile hiện hub (avatar + tên + email + Switch profile; các dòng Settings → SettingsHub, Addons, Tracking & sync, Watch history, Hidden titles, Sign out) thay vì ra thẳng Settings; danh mục settings đầy đủ nằm sau dòng "Settings".
+
+**Key MDBList phải hợp lệ (Android 15/12, như iOS)**: ô nhập key gọi thử `GET https://api.mdblist.com/imdb/movie/tt0111161?apikey=` (debounce 0.5 s); chỉ khi hợp lệ mới hiện "✓ Key MDBList hợp lệ" và cho bật các toggle điểm Rotten Tomatoes/Metacritic/Trakt/Letterboxd/TMDB (không hợp lệ thì mờ + khoá). Không được hiện "key set" khi key sai.
+
+**Bo góc khung Android (Cane 15/12, y hệt iOS)**: khung settings **1 dòng = viên thuốc (CapsuleShape)**, nhiều dòng bo **20 dp**; đường kẻ phân mục thụt **cả đầu và đuôi** (16 dp hai bên). Menu rate (Detail/Continue) có icon: dislike = thumb down, like = thumb up, love = heart (như iOS).
+
+**Tên catalog (Android 15/12)**: fallback khi key catalog không khớp `catalogRows` (chờ refresh manifest) phải dùng `App.rowLabel` (lấy tên theo id), **không bao giờ** hiện key thô dạng `type · id`.
+
+**Kéo addon (Android 15/12)**: thêm `DisposableEffect` theo base addon + theo profile để huỷ `dragBase` khi hàng bị dispose giữa chừng / đổi profile, tránh highlight bị kẹt (lỗi tester 15/12).
