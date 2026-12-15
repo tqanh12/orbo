@@ -48,7 +48,7 @@ private fun BoxScope.TabBar(tab: Int, onTab: (Int) -> Unit) {
     val items = listOf(Icons.Filled.Home to "home", BooksIcon to "library", Icons.Filled.Search to "search", Icons.Filled.AccountCircle to "profile")
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
     if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 700) {   // tablet: floating pill, items 66 wide
-        Row(Modifier.align(Alignment.BottomCenter).zIndex(5f).navigationBarsPadding().padding(bottom = 14.dp).clip(shape).hazeChild(TabHaze, shape, HazeStyle(tint = HazeTint(Color(0xFF1B1C24).copy(alpha = 0.6f)), blurRadius = 24.dp, noiseFactor = 0f))
+        Row(Modifier.align(Alignment.BottomCenter).zIndex(5f).navigationBarsPadding().padding(bottom = 14.dp).clip(shape).hazeChild(TabHaze, shape, HazeStyle(backgroundColor = Color(0xFF1B1C24), tint = HazeTint(Color(0xFF1B1C24).copy(alpha = 0.6f)), blurRadius = 24.dp, noiseFactor = 0f))
             .background(Color(0xFF1B1C24).copy(alpha = 0.35f)).border(0.8.dp, Color.White.copy(alpha = 0.12f), shape).padding(4.dp)) {
             items.forEachIndexed { i, (icon, key) ->
                 Column(Modifier.width(66.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).background(if (tab == i) Color.Black.copy(alpha = 0.35f) else Color.Transparent).tap { onTab(i) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -60,7 +60,7 @@ private fun BoxScope.TabBar(tab: Int, onTab: (Int) -> Unit) {
         return
     }
     val cap = CircleShape
-    Row(Modifier.align(Alignment.BottomCenter).zIndex(5f).navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 4.dp).fillMaxWidth().clip(cap).hazeChild(TabHaze, cap, HazeStyle(tint = HazeTint(Color(0xFF1B1C24).copy(alpha = 0.6f)), blurRadius = 24.dp, noiseFactor = 0f))
+    Row(Modifier.align(Alignment.BottomCenter).zIndex(5f).navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 4.dp).fillMaxWidth().clip(cap).hazeChild(TabHaze, cap, HazeStyle(backgroundColor = Color(0xFF1B1C24), tint = HazeTint(Color(0xFF1B1C24).copy(alpha = 0.6f)), blurRadius = 24.dp, noiseFactor = 0f))
         .background(Color(0xFF1B1C24).copy(alpha = 0.35f)).border(0.8.dp, Color.White.copy(alpha = 0.14f), cap).padding(4.dp)) {
         items.forEachIndexed { i, (icon, key) ->
             Column(Modifier.weight(1f).clip(CircleShape).background(if (tab == i) Color.Black.copy(alpha = 0.35f) else Color.Transparent).tap { onTab(i) }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
