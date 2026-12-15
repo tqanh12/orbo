@@ -105,9 +105,9 @@ object Net {
     } catch (e: Exception) { null }
 
     /** POST/PUT/DELETE with JSON. Returns (code, body). Code 0 = network failure. */
-    suspend fun send(method: String, url: String, body: String? = null, headers: Map<String, String> = emptyMap(), timeout: Long = 30): Pair<Int, String> = withContext(Dispatchers.IO) {
+    suspend fun send(method: String, url: String, body: String? = null, headers: Map<String, String> = emptyMap(), timeout: Long = 30, mediaType: String = "application/json"): Pair<Int, String> = withContext(Dispatchers.IO) {
         try {
-            val rb = if (body != null) body.toRequestBody("application/json".toMediaType()) else if (method == "GET" || method == "DELETE") null else ByteArray(0).toRequestBody()
+            val rb = if (body != null) body.toRequestBody(mediaType.toMediaType()) else if (method == "GET" || method == "DELETE") null else ByteArray(0).toRequestBody()
             val b = Request.Builder().url(url).method(method, rb).header("User-Agent", "Orbo/1.0 (Android)")
             headers.forEach { (k, v) -> b.header(k, v) }
             val c = client.newBuilder().callTimeout(timeout, TimeUnit.SECONDS).build()

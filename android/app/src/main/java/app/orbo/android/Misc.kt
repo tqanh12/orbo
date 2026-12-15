@@ -75,7 +75,12 @@ object Downloads {
     private fun save() { prefs.edit().putString("items", items.toJsonArr { JSONObject().put("id", it.id).put("title", it.title).put("meta", it.meta.toJson()).put("videoID", it.videoID).put("file", it.file).put("done", it.done) }.toString()).apply() }
 
     fun begin(meta: Meta, vid: String, title: String, s: StreamItem) {
-        val url = s.url ?: return
+        val u0 = s.url ?: return
+        if (u0.startsWith("orbo-debrid://")) {
+            App.scope.launch { val real = Debrid.resolve(u0, vid); if (real == null) App.showToast(tr("Nguồn debrid không khả dụng", "Debrid source not available")) else begin(meta, vid, title, s.copy(url = real)) }
+            return
+        }
+        val url = u0
         load()
         val dir = File(Net.ctx.filesDir, "downloads").apply { mkdirs() }
         val ext = url.substringBefore("?").substringAfterLast('.', "mp4").takeIf { it.length in 2..4 } ?: "mp4"
