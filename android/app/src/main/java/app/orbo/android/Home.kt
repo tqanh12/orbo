@@ -118,12 +118,12 @@ fun HomeScreen() {
         val picks = pool.shuffled().distinctBy { it.id }.take(8)
         val addons = App.addons
         val full = picks.pmap { m -> AddonClient.meta(addons, m.type, m.id)?.let { m.merged(it) } ?: m }
-        Snap.save("hero-${cur.id}-${App.lang}", full)
+        Snap.save("hero2-${cur.id}-${App.lang}-${cur.onlyReleased}-${cur.heroKeys.joinToString(",").hashCode()}", full)
         if (replace || heroes.isEmpty()) heroes = full
     }
 
     LaunchedEffect(App.currentID) {
-        if (heroes.isEmpty() && !p.kid) Snap.load("hero-${p.id}-${App.lang}").takeIf { it.isNotEmpty() }?.let { heroes = it }
+        if (heroes.isEmpty() && !p.kid) Snap.load("hero2-${p.id}-${App.lang}-${p.onlyReleased}-${p.heroKeys.joinToString(",").hashCode()}").takeIf { it.isNotEmpty() }?.let { heroes = it }
         withContext(Dispatchers.IO) { App.syncCatalogRows(); loadHero(heroes.isEmpty()) }
         delay(4000)
         withContext(Dispatchers.IO) { MetaPrefetch.run(heroes) }
@@ -338,16 +338,16 @@ fun Top10Row(title: String, id: String, shared: Boolean = false, load: suspend (
 /** Rank numeral: glyph baseline sits exactly on the poster's bottom edge (font metrics never shift it), tucked `overlap` under the poster. */
 @Composable
 fun RankNumber(n: Int, size: Float, height: androidx.compose.ui.unit.Dp, overlap: androidx.compose.ui.unit.Dp) {
-    val tm = androidx.compose.ui.text.rememberTextMeasurer()
     val dens = LocalDensity.current
-    val ls = if (n >= 10) (-size * 0.09f).sp else 0.sp
-    val base = TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif, fontSize = size.sp, fontWeight = FontWeight.Bold, letterSpacing = ls)
-    val lay = remember(n, size) { tm.measure(androidx.compose.ui.text.AnnotatedString("$n"), base) }
-    val wDp = with(dens) { (lay.size.width - overlap.toPx()).coerceAtLeast(0f).toDp() }
+    val sizePx = with(dens) { size.sp.toPx() }
+    val ls = if (n >= 10) -0.09f else 0f
+    val strokeP = remember(n, size) { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD); textSize = sizePx; letterSpacing = ls; style = android.graphics.Paint.Style.STROKE; strokeWidth = with(dens) { 5.dp.toPx() }; strokeJoin = android.graphics.Paint.Join.ROUND; color = android.graphics.Color.WHITE } }
+    val fillP = remember(n, size) { android.graphics.Paint(strokeP).apply { style = android.graphics.Paint.Style.FILL; strokeWidth = 0f; color = Theme.bg.toArgb() } }
+    val textW = strokeP.measureText("$n")
+    val wDp = with(dens) { (textW - overlap.toPx()).coerceAtLeast(0f).toDp() }
     androidx.compose.foundation.Canvas(Modifier.size(wDp, height).layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }) {
-        val y = this.size.height - lay.firstBaseline
-        drawText(lay, color = Color.White, topLeft = Offset(0f, y), drawStyle = Stroke(width = 5.dp.toPx(), join = StrokeJoin.Round))
-        drawText(lay, color = Theme.bg, topLeft = Offset(0f, y))
+        val y = this.size.height
+        drawContext.canvas.nativeCanvas.apply { drawText("$n", 0f, y, strokeP); drawText("$n", 0f, y, fillP) }
     }
 }
 
