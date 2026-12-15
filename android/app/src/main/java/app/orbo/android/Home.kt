@@ -246,7 +246,7 @@ fun RowTitle(s: String) = Text(s, color = Theme.text, fontSize = 17.sp, fontWeig
 fun CatalogRow(addon: Addon, cat: CatalogDef) {
     val memoKey = "${App.currentID}|${addon.id}|${cat.type}|${cat.id}|${App.lang}"
     var items by remember(memoKey) { mutableStateOf<List<Meta>>(RowMemo.get(memoKey) ?: if (App.current?.kid == true) emptyList() else App.unhidden(AddonClient.cachedCatalog(addon, cat))) }
-    var loaded by remember(memoKey) { mutableStateOf(items.isNotEmpty()) }
+    var loaded by remember(memoKey) { mutableStateOf(items.isNotEmpty() || RowMemo.isDone(memoKey)) }
     LaunchedEffect(items) { if (items.isNotEmpty()) RowMemo.put(memoKey, items) }
     var rawCount by remember { mutableIntStateOf(0) }; var pages by remember { mutableIntStateOf(1) }; var exhausted by remember { mutableStateOf(false) }
     val p = App.current ?: return
@@ -274,7 +274,7 @@ fun CatalogRow(addon: Addon, cat: CatalogDef) {
         if (!addon.isCinesense && p.onlyReleased) all = Released.filter(all)
         all = App.unhidden(all)
         if (items.map { it.id } != all.map { it.id }) items = all
-        loaded = true
+        loaded = true; RowMemo.done(memoKey)
         var g = 0
         while (items.size < 24 && !exhausted && pages < 5 && g < 5) { val b = items.size; loadMore(); g++; if (items.size == b && exhausted) break }
     }
@@ -288,7 +288,8 @@ fun CatalogRow(addon: Addon, cat: CatalogDef) {
     }
 }
 
-object RowMemo { private val m = java.util.concurrent.ConcurrentHashMap<String, List<Meta>>(); fun get(k: String) = m[k]; fun put(k: String, v: List<Meta>) { m[k] = v } }
+object RowMemo { private val m = java.util.concurrent.ConcurrentHashMap<String, List<Meta>>(); fun get(k: String) = m[k]; fun put(k: String, v: List<Meta>) { m[k] = v }
+    private val d = java.util.concurrent.ConcurrentHashMap.newKeySet<String>(); fun done(k: String) { d.add(k) }; fun isDone(k: String) = k in d }
 
 // ---------------- Top 10
 @Composable
