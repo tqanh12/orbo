@@ -57,6 +57,7 @@ class SectScope { val items = mutableListOf<@Composable () -> Unit>(); fun row(c
 /** One inset-grouped card; optional grey header above and footnote below (outside the card, sentence case). */
 @Composable
 private fun Sect(header: String? = null, footer: String? = null, content: SectScope.() -> Unit) {
+    App.rev   // re-run the rows when any setting changes (content lambdas are memoised)
     val sc = SectScope().also(content)
     if (sc.items.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
