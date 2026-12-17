@@ -45,12 +45,15 @@ object StreamMemo {
     fun clear() = m.clear()
 }
 
+/** Profile toggle "Only debrid links" (off by default): keep only streams that go through a debrid service. Applied after the memo. */
+fun debridOnly(items: List<StreamItem>): List<StreamItem> = if (App.current?.stream?.onlyDebrid == true) items.filter { it.isDebrid } else items
+
 /** Collect streams from the addons; returns after `wait` seconds if at least one is in, else keeps waiting (max 25 s). */
 suspend fun collectStreams(addons: List<Addon>, type: String, id: String, wait: Double): List<StreamItem> = coroutineScope {
     val list = addons.filter { it.has("stream") }
     if (list.isEmpty()) return@coroutineScope emptyList()
     val key = list.joinToString(",") { it.base } + "|$type|$id"
-    StreamMemo.get(key)?.let { return@coroutineScope it }
+    StreamMemo.get(key)?.let { return@coroutineScope debridOnly(it) }
     val results = ConcurrentHashMap<Int, List<StreamItem>>()
     list.forEachIndexed { i, a -> launch(Dispatchers.IO) { results[i] = AddonClient.streams(listOf(a), type, id) } }
     val start = System.currentTimeMillis()
@@ -58,7 +61,7 @@ suspend fun collectStreams(addons: List<Addon>, type: String, id: String, wait: 
         delay(150)
         val items = results.entries.sortedBy { it.key }.flatMap { it.value }
         val el = (System.currentTimeMillis() - start) / 1000.0
-        if (results.size == list.size || (el >= wait && items.isNotEmpty()) || el > 25) { val full = Debrid.expand(items); StreamMemo.set(key, full); coroutineContext.cancelChildren(); return@coroutineScope full }
+        if (results.size == list.size || (el >= wait && items.isNotEmpty()) || el > 25) { val full = Debrid.expand(items); StreamMemo.set(key, full); coroutineContext.cancelChildren(); return@coroutineScope debridOnly(full) }
     }
     @Suppress("UNREACHABLE_CODE") emptyList()
 }
