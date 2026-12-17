@@ -700,3 +700,14 @@ html.desk section > .strip { cursor:grab; } html.desk section > .strip.dragging 
 /* create profile: "copy add-ons from the first profile" checkbox */
 .npchk { flex:none; width:22px; height:22px; border-radius:6px; border:2px solid rgba(255,255,255,.55); display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; color:#000; }
 .npchk.on { background:var(--light); border-color:var(--light); }
+
+/* profile picker test (web only): pure black base, profiles float with no frosted box, fade starts lower */
+html:has(.picker) { background:#000; } .picker::after { background:#000; } .show.pickerbg:not(#toast)::before { background:#000; }
+.show.pickerbg:not(#toast) { background:#000; }
+.show.pickerbg:not(#toast) .slide { -webkit-mask-image:linear-gradient(to bottom, #000 68%, transparent 96%); mask-image:linear-gradient(to bottom, #000 68%, transparent 96%); }
+.show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 18%, rgba(0,0,0,0) 58%, rgba(0,0,0,.8) 86%, #000 97%); }
+@media (min-aspect-ratio: 4/3) {
+  .show.pickerbg:not(#toast) .slide { -webkit-mask-image:linear-gradient(to bottom, #000 64%, transparent 94%); mask-image:linear-gradient(to bottom, #000 64%, transparent 94%); }
+  .show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.4), rgba(0,0,0,0) 14%, rgba(0,0,0,0) 60%, rgba(0,0,0,.75) 86%, #000 98%); } }
+.picker .panel { background:none; -webkit-backdrop-filter:none; backdrop-filter:none; border:0; box-shadow:none; }
+.picker .panel h2, .picker .pf > span:last-child { text-shadow:0 1px 8px rgba(0,0,0,.8); }
