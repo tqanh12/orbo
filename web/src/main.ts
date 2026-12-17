@@ -5,6 +5,7 @@ import { boot, state, pull, select } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { pendingTrakt } from './tracking';
+import { pullTrackers } from './trackerpull';
 import { loginView, pickerView, preloadArt } from './auth-views';
 import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, setMenuAt, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
 
@@ -223,10 +224,15 @@ async function start() {
     shell(); bindScroll(); setTabTop();
     if (pendingTrakt) location.hash = '#/settings/tracking'; else if (!location.hash || location.hash === '#/') location.hash = '#/home';
     addEventListener('hashchange', render); render();
+    void syncTrackers();
   };
   if (!ok) loginView(app, afterLogin); else { void linkType; await gate(); }
 }
 start();
+
+/** Trakt / Simkl -> Continue watching (throttled 15 min per service); Home redraws only when history changed. */
+async function syncTrackers() { if (state.current && state.current.id !== 'DEMO' && (await pullTrackers()) && location.hash.startsWith('#/home')) dispatchEvent(new HashChangeEvent('hashchange')); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void syncTrackers(); });
 
 declare const __BUILD__: string;
 // a home-screen app resumed from the background keeps running its old JS: when a newer build is live, reload once
