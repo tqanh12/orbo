@@ -8,6 +8,8 @@ enum Debrid {
     static var torboxKey: String { Keychain.get("debrid.torbox") ?? "" }
     static var rdKey: String { Keychain.get("debrid.rd") ?? "" }
     static var enabled: Bool { !torboxKey.isEmpty || !rdKey.isEmpty }
+    /// Current profile's "Only debrid links" toggle (StreamPrefs.onlyDebrid), kept in step by AppState.
+    static var onlyDebrid = false
 
     private static let tb = "https://api.torbox.app/v1/api"
     private static let rd = "https://api.real-debrid.com/rest/1.0"
