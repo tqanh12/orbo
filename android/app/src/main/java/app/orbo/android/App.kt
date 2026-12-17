@@ -112,7 +112,7 @@ object App {
         current?.let { Sync.applyDebrid(it) }
         current?.let { lastLang = it.language; AddonClient.cineLang = it.language; I18n.set(it.language) }
         scope.launch(Dispatchers.IO) {
-            refreshAddons(); syncCatalogRows(); flushHistory()
+            refreshAddons(); syncCatalogRows(); flushHistory(); pullTrackers()
             current?.let { p -> p.cinesenseToken?.let { Cine.saveFlags(it, p.onlyReleased); Cine.saveMaxAge(it, if (p.kid) p.kidMaxAge else null) } }
         }
     }
@@ -247,6 +247,51 @@ object App {
             }
         }
     }
+    /** Trakt / Simkl -> history + Continue watching (paused or watched in other apps). Throttled per service (15 min). Port of iOS pullTrackers. */
+    private val pullLock = kotlinx.coroutines.sync.Mutex()
+    suspend fun pullTrackers(force: Boolean = false) {
+        if (pullLock.isLocked) return
+        pullLock.withLock {
+            val p = current ?: return
+            val remote = ArrayList<TrackerRemote>()
+            for (svc in listOf("trakt", "simkl")) runCatching { TrackerPull.pull(svc, p, force) }.getOrNull()?.let { remote.addAll(it) }
+            val cur = current; if (remote.isEmpty() || cur == null || cur.id != p.id) return
+            val best = HashMap<String, TrackerRemote>()
+            for (r in remote) if ((best[r.videoID]?.at ?: 0.0) < r.at) best[r.videoID] = r
+            val fresh = best.values.filter { r -> val h = cur.history.firstOrNull { it.videoID == r.videoID }; h == null || h.watchedAt + 60_000 < r.at }.sortedByDescending { it.at }
+            if (fresh.isEmpty()) return
+            val metas = HashMap<String, Meta>()
+            val t = cur.cinesenseToken; val k = cur.appKey
+            if (t != null && k != null) {
+                val ids = fresh.distinctBy { it.imdb }.take(50).map { it.type to it.imdb }
+                runCatching { Cine.metas(t, k, ids, lang) }.getOrNull()?.forEach { metas[it.id] = it }
+            }
+            val items = fresh.map { r ->
+                val m = metas[r.imdb]
+                var dur = r.runtime
+                if (dur <= 0) dur = TrackerPull.runtimeSeconds(m?.runtime)
+                if (dur <= 0) dur = if (r.type == "movie") 6000.0 else 2700.0
+                val done = r.completed || r.progress >= 0.9
+                HistItem(r.videoID, r.imdb, r.type, m?.name?.takeIf { it.isNotEmpty() } ?: r.name, m?.poster ?: "https://images.metahub.space/poster/medium/${r.imdb}/img",
+                    r.at, if (done) dur else dur * r.progress, dur, done)
+            }
+            Trackers.markPushed(items.filter { it.completed }.map { it.videoID }, p.id)
+            withContext(Dispatchers.Main) {
+                mutate { pr ->
+                    val h = pr.history.toMutableList()
+                    for (it in items) {
+                        h.removeAll { x -> x.videoID == it.videoID }
+                        val i = h.indexOfFirst { x -> x.watchedAt < it.watchedAt }.let { i -> if (i < 0) h.size else i }
+                        h.add(i, it)
+                    }
+                    pr.history = h.take(200)
+                    pr.pending = pr.pending + items
+                }
+            }
+        }
+        flushHistory()
+    }
+
     suspend fun resyncHistory() { mutate { p -> p.pending = p.pending + p.history.filter { h -> h.imdb.isNotEmpty() && p.pending.none { it.imdb == h.imdb && it.watchedAt == h.watchedAt } } }; flushHistory() }
 
     // ---- catalog rows

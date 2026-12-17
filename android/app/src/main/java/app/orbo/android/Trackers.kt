@@ -34,6 +34,14 @@ object Trackers {
     fun username(s: String, pid: String): String? = prefs.getString(k(s, pid, "user"), null)
     fun needsReauth(s: String, pid: String) = prefs.getBoolean(k(s, pid, "reauth"), false)
     fun linkedCount(pid: String) = services.count { isLinked(it, pid) }
+    fun markReauth(s: String, pid: String) { prefs.edit().putBoolean(k(s, pid, "reauth"), true).apply(); rev++ }
+    /** Titles pulled from a service are never pushed back as "watched" (would double the plays). */
+    fun markPushed(ids: List<String>, pid: String) {
+        val key = "trkDone.$pid"
+        val done = (prefs.getString(key, "") ?: "").split("\n").filter { it.isNotEmpty() }.toMutableList()
+        ids.forEach { if (it !in done) done.add(it) }
+        prefs.edit().putString(key, done.takeLast(1500).joinToString("\n")).apply()
+    }
 
     fun refreshToken(s: String, pid: String): String? = Backend.secureGet(k(s, pid, "refresh"))
     fun install(s: String, pid: String, token: String, refresh: String?, user: String?) = save(s, pid, token, refresh, user)
@@ -48,7 +56,7 @@ object Trackers {
         Sync.pushTracker(pid, s)
     }
 
-    private suspend fun clientID(s: String, p: Prof): String? {
+    suspend fun clientID(s: String, p: Prof): String? {
         prefs.getString("client.$s", null)?.takeIf { it.isNotEmpty() }?.let { return it }
         val t = p.cinesenseToken ?: return null; val a = p.appKey ?: return null
         val ids = Cine.trackingKeys(t, a) ?: return null
@@ -85,7 +93,7 @@ object Trackers {
         save("trakt", p.id, access, o.optString("refresh_token").ifEmpty { null }, user)
     }
 
-    private suspend fun refreshTrakt(pid: String, cid: String): String? {
+    suspend fun refreshTrakt(pid: String, cid: String): String? {
         val rt = Backend.secureGet(k("trakt", pid, "refresh")) ?: return null
         val (st, o) = send("https://api.trakt.tv/oauth/token", "POST", traktHeaders(cid), JSONObject().put("refresh_token", rt).put("client_id", cid).put("redirect_uri", REDIRECT).put("grant_type", "refresh_token").toString())
         val access = o.optString("access_token").takeIf { st == 200 && it.isNotEmpty() } ?: return null
