@@ -9,13 +9,13 @@ import { tone } from './logo';
 import { LANGS, deviceLang, setLang, lang } from './i18n';
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 
-interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean; kind?: string; year?: string }
+interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean; kind?: string; year?: string; ids?: string[] }
 let artCache: Art[] | null = null;
 /** Key art for the login / profile screens from Cinemeta's public top list (one request, cached for the session). */
 /** Key art set, stored for 12 h (instant on later visits; refreshed in the background when older). */
 export async function keyArt(): Promise<Art[]> {
   if (artCache) return artCache;
-  artCache = await cached('art:v3:' + lang().slice(0, 2), 12 * 3600_000, buildArt);
+  artCache = await cached('art:v4:' + lang().slice(0, 2), 12 * 3600_000, buildArt);
   return artCache ?? [];
 }
 /** Fetch the first pictures and logos ahead of time (during the intro) so the next screen shows them at once. */
@@ -37,20 +37,23 @@ async function buildArt(): Promise<Art[]> {
       const tr: any = await getJSON(`https://api.themoviedb.org/3/trending/all/day?${key}`, 6 * 3600_000, hdr);
       const items = ((tr?.results ?? []) as any[]).filter((x) => x.media_type === 'movie' || x.media_type === 'tv').slice(0, 10);
       const arts = (await Promise.all(items.map(async (x): Promise<Art | null> => {
-        const im: any = await getJSON(`https://api.themoviedb.org/3/${x.media_type}/${x.id}/images?include_image_language=${L},en,null&${key}`, 12 * 3600_000, hdr);
+        // one request: images + the IMDb id (titles hidden on a profile are left out of the picker, APP_SPEC 6.6)
+        const det: any = await getJSON(`https://api.themoviedb.org/3/${x.media_type}/${x.id}?append_to_response=images,external_ids&include_image_language=${L},en,null&${key}`, 12 * 3600_000, hdr);
+        const im: any = det?.images;
+        const ids = [`tmdb:${x.id}`, `tmdb:${x.media_type}:${x.id}`, det?.imdb_id ?? det?.external_ids?.imdb_id].filter(Boolean) as string[];
         const best = (l: any[] | undefined, nullLang: boolean) => (l ?? []).filter((i) => (nullLang ? !i.iso_639_1 : i.iso_639_1 === 'en')).sort((p, q) => Number((q.width ?? 0) >= 1920) - Number((p.width ?? 0) >= 1920) || (q.vote_average ?? 0) - (p.vote_average ?? 0))[0];
         // logo: profile language (2-letter code) first, then en, then none (app: Tmdb logos); no logo at all -> the title as bold text
         const bestLogo = (l: any[] | undefined) => { const by = (c: string | null) => (l ?? []).filter((i) => (i.iso_639_1 ?? null) === c).sort((p, q) => (q.vote_average ?? 0) - (p.vote_average ?? 0))[0]; return by(L) ?? by('en') ?? by(null); };
         const poster = best(im?.posters, true), back = best(im?.backdrops, true) ?? (im?.backdrops ?? [])[0], logo = bestLogo(im?.logos);
         if (!poster && !back) return null;
-        return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo: logo ? 'https://image.tmdb.org/t/p/w500' + logo.file_path : undefined, name: x.title ?? x.name, textless: !!poster, kind: x.media_type === 'tv' ? 'series' : 'movie', year: String(x.release_date ?? x.first_air_date ?? '').slice(0, 4) };
+        return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo: logo ? 'https://image.tmdb.org/t/p/w500' + logo.file_path : undefined, name: x.title ?? x.name, ids, textless: !!poster, kind: x.media_type === 'tv' ? 'series' : 'movie', year: String(x.release_date ?? x.first_air_date ?? '').slice(0, 4) };
       }))).filter((a): a is Art => !!a);
       if (arts.length) return arts;
     } catch { /* fall back to Cinemeta */ }
   }
   const [mv, sr]: any[] = await Promise.all([getJSON(`${CINEMETA}/catalog/movie/top.json`, 6 * 3600_000), getJSON(`${CINEMETA}/catalog/series/top.json`, 6 * 3600_000)]);
   const pick = (d: any) => ((d?.metas ?? []) as any[]).filter((m) => m.background && m.logo).slice(0, 8);
-  return [...pick(mv), ...pick(sr)].map((m) => ({ bg: m.background, poster: m.poster, logo: m.logo, name: m.name, kind: m.type, year: String(m.year ?? m.releaseInfo ?? '').slice(0, 4) }));
+  return [...pick(mv), ...pick(sr)].map((m) => ({ bg: m.background, poster: m.poster, logo: m.logo, name: m.name, ids: [m.id], kind: m.type, year: String(m.year ?? m.releaseInfo ?? '').slice(0, 4) }));
 }
 export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void): { el: HTMLElement; stop: () => void } {
   const el = document.createElement('div'); el.className = 'show' + (tint ? ' tint' : '');
@@ -148,7 +151,9 @@ export function loginView(root: HTMLElement, done: () => void) {
 export async function pickerView(root: HTMLElement, done: () => void) {
   root.innerHTML = '';
   warmHome();
-  const arts = await keyArt();
+  // titles hidden on any profile of the account never show here
+  const hid = new Set<string>(state.profiles.flatMap((p: any) => (p.hidden ?? []).flatMap((h: any) => [h.id, String(h.id).split(':')[0]])));
+  const arts = (await keyArt()).filter((a) => !(a.ids ?? []).some((i) => hid.has(i)));
   let setArt = (_a: Art) => {}; let lastArt: Art | undefined;
   const s = slideshow(arts, false, (a) => { lastArt = a; setArt(a); }); s.el.classList.add('pickerbg'); root.appendChild(s.el);
   const wrap = document.createElement('div'); wrap.className = 'picker'; root.appendChild(wrap);

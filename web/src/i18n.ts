@@ -9,6 +9,14 @@ export const LANGS: Lang[] = [
 const files = import.meta.glob('./i18n/*.json', { import: 'default' }) as Record<string, () => Promise<Record<string, string>>>;
 // Strings only the web app needs (others fall back to English).
 const WEB: Record<string, Record<string, string>> = {
+  appColor: { en: 'App colour', vi: 'Màu ứng dụng', de: 'App-Farbe' },
+  appColorDesc: { en: 'Logo, intro and highlights. Saved on this device.', vi: 'Logo, intro và các điểm nhấn. Lưu trên thiết bị này.', de: 'Logo, Intro und Akzente. Auf diesem Gerät gespeichert.' },
+  colorWhite: { en: 'White', vi: 'Trắng', de: 'Weiß' },
+  colorPurple: { en: 'Purple', vi: 'Tím', de: 'Lila' },
+  colorRed: { en: 'Red', vi: 'Đỏ', de: 'Rot' },
+  colorGreen: { en: 'Green', vi: 'Xanh lá', de: 'Grün' },
+  colorYellow: { en: 'Yellow', vi: 'Vàng', de: 'Gelb' },
+  colorBlue: { en: 'Blue', vi: 'Xanh dương', de: 'Blau' },
   recent: { en: 'Recent searches', vi: 'Tìm gần đây', de: 'Zuletzt gesucht' },
   clear: { en: 'Clear', vi: 'Xoá', de: 'Löschen' },
   showAll: { en: 'Show all results for "%@"', vi: 'Hiện tất cả kết quả cho "%@"', de: 'Alle Ergebnisse für "%@" anzeigen' },
