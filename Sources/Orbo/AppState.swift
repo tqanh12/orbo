@@ -133,7 +133,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    private static let debridSlots = [("torbox", "debrid.torbox"), ("rd", "debrid.rd")]
+    private static let debridSlots = Debrid.services.map { ($0.id, $0.slot) }
     /// Debrid keys belong to the PROFILE (Cane 15/12): saved in the profile (so they follow the account to every device) and loaded into the
     /// Keychain slot the player reads whenever that profile is the current one.
     func shareDebridKey(_ svc: String, _ key: String) {
