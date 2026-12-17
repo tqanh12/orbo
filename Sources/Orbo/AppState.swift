@@ -16,6 +16,8 @@ final class AppState: ObservableObject {
     @Published var lastLang: String { didSet { UserDefaults.standard.set(lastLang, forKey: "lastLang") } }
     @Published var booting = true
     @Published var reloadTick = 0
+    /// Bumped once a language switch has saved the new language and dropped every cache: Home reloads its hero from scratch.
+    @Published var langTick = 0
     @Published var toast: String?
     private var toastTask: Task<Void, Never>?
     func showToast(_ s: String) {
@@ -212,9 +214,14 @@ final class AppState: ObservableObject {
         Task { try? await b.remove(id) }
     }
 
-    func createProfile(name: String, language: String, kid: Bool = false, kidMaxAge: Int = 12, avatar: Int? = nil, pin: String? = nil, subs: [String]? = nil) async {
+    func createProfile(name: String, language: String, kid: Bool = false, kidMaxAge: Int = 12, avatar: Int? = nil, pin: String? = nil, subs: [String]? = nil, copyAddons: Bool = false) async {
         guard profiles.count < Self.maxProfiles else { return }
         var p = Profile(name: name, language: language)
+        // "Copy add-ons from <first profile>": same list, order and on/off state; Cinesense is personal, so the new profile gets its own link (below)
+        if copyAddons, let first = profiles.first {
+            let copied = first.addons.filter { !$0.base.hasPrefix(Cinesense.base) }
+            if !copied.isEmpty { p.addons = copied }
+        }
         p.kid = kid; p.kidMaxAge = kidMaxAge
         if let avatar { p.avatar = avatar }
         if let pin, pin.count == 4 { p.pin = pin }
@@ -272,6 +279,7 @@ final class AppState: ObservableObject {
             URLCache.shared.removeAllCachedResponses()
             if id == currentID { await refreshAddons() }
             reloadTick += 1
+            if id == currentID { langTick += 1 }
             try? await Task.sleep(nanoseconds: langError == nil ? 900_000_000 : 2_500_000_000)
             switchingLanguage = false
         }

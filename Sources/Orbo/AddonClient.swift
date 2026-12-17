@@ -94,7 +94,8 @@ enum AddonClient {
         let url = raw.hasPrefix(Cinesense.base) ? raw + (raw.contains("?") ? "&" : "?") + "lang=" + cineLang : raw
         if let d = await ResponseCache.shared.get(url) { return d }
         guard let d = await Inflight.shared.data(url, { try? await Net.data(url) }) else { return await ResponseCache.shared.stale(url) }
-        await ResponseCache.shared.set(url, d)
+        // Cinesense marks a meta whose text is still English while its translation is made: never keep that one
+        if !(url.hasPrefix(Cinesense.base) && d.range(of: Data("\"pending\":true".utf8)) != nil) { await ResponseCache.shared.set(url, d) }
         return d
     }
 
