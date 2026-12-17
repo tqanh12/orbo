@@ -90,13 +90,10 @@ final class MPVHostView: UIView {
         mpv_set_option_string(h, "sub-visibility", "no")   // embedded tracks are read through sub-text and drawn by Orbo too
         mpv_set_option_string(h, "sub-auto", "no")
         mpv_set_option_string(h, "keep-open", "yes")
-        mpv_set_option_string(h, "network-timeout", "12")
+        mpv_set_option_string(h, "network-timeout", "20")
         mpv_set_option_string(h, "demuxer-lavf-probesize", "2000000")
         mpv_set_option_string(h, "demuxer-lavf-analyzeduration", "1")
-        mpv_set_option_string(h, "cache-pause-initial", "no")
-        mpv_set_option_string(h, "demuxer-readahead-secs", "20")
-        mpv_set_option_string(h, "cache", "yes")
-        mpv_set_option_string(h, "demuxer-max-bytes", "64MiB")
+        for (k, v) in MPVCache.options() { mpv_set_option_string(h, k, v) }
         mpv_initialize(h)
         mpv_observe_property(h, 1, "time-pos", MPV_FORMAT_DOUBLE)
         mpv_observe_property(h, 2, "duration", MPV_FORMAT_DOUBLE)
@@ -227,6 +224,38 @@ final class MPVHostView: UIView {
                 }
             }
         }
+    }
+}
+
+/// Stream cache for big remote files (APP_SPEC "Streaming speed"). The old setup (64 MiB in RAM, 20 s read-ahead) is what makes a
+/// 4K remux (60-80 Mbit/s = 8-10 MB/s) buffer every few seconds on a line slower than the file: 64 MiB is only ~7 s of such a file.
+/// Now the read-ahead goes to a file on disk (up to 1 GiB, deleted by mpv when playback ends) so it can grow to minutes without using RAM,
+/// reads are done in big blocks, a dropped connection reconnects instead of failing, and after an underrun playback resumes only once a few
+/// seconds are buffered (no stop-go every 2 s).
+enum MPVCache {
+    static func options() -> [(String, String)] {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mpv-cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let free = (try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
+        let onDisk = free > 4 << 30   // keep at least ~3 GB free for the user
+        let ram = ProcessInfo.processInfo.physicalMemory
+        var o: [(String, String)] = [
+            ("cache", "yes"),
+            ("cache-pause-initial", "no"),          // start as soon as possible...
+            ("cache-pause-wait", "4"),              // ...but after an underrun wait for 4 s of data, not 1 s
+            ("demuxer-readahead-secs", "300"),
+            ("cache-secs", "300"),
+            ("demuxer-seekable-cache", "yes"),      // seeking inside what is already loaded does not download it again
+            ("stream-buffer-size", "4MiB"),         // default 128 KiB: many tiny reads on a fast link
+            ("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=8,multiple_requests=1"),
+        ]
+        if onDisk {
+            o += [("cache-on-disk", "yes"), ("demuxer-cache-dir", dir.path), ("demuxer-max-bytes", "1024MiB"), ("demuxer-max-back-bytes", "128MiB")]
+        } else {
+            let mb = ram >= 6 << 30 ? 256 : 128
+            o += [("cache-on-disk", "no"), ("demuxer-max-bytes", "\(mb)MiB"), ("demuxer-max-back-bytes", "32MiB")]
+        }
+        return o
     }
 }
 
