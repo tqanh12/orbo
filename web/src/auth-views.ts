@@ -57,7 +57,7 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
   const portrait = innerWidth < innerHeight;
   const list = arts.slice().sort(() => Math.random() - 0.5).slice(0, 6);
   const img = (a: Art) => (portrait && a.textless && a.poster ? a.poster : sharp(a.bg));
-  el.innerHTML = list.map((a) => `<div class="slide" style="background-image:url(${esc(img(a))})"></div>`).join('');
+  el.innerHTML = list.map((a) => `<div class="slide" style="background-image:url(${esc(img(a))})"><i class="refl"></i></div>`).join('');
   const slides = [...el.querySelectorAll('.slide')] as HTMLElement[];
   // the outgoing slide keeps its zoom running ('out') while it fades, so it never snaps back to scale(1) before the next poster
   let i = 0; const show = () => {
