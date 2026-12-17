@@ -6,10 +6,11 @@ import { t, lang, LANGS } from './i18n';
 import { isLinked } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
-import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isWatched, hideTitle } from './store';
+import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle } from './store';
 import * as A from './addons';
 import * as cine from './cinesense';
 import * as sb from './supabase';
+import { PRESETS, PRESET_KEYS, presetName, currentPreset, setAccent, type Preset } from './theme';
 import { CINESENSE, TMDB_KEY } from './config';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
@@ -193,7 +194,7 @@ export async function homeView(el: HTMLElement) {
   if (storedHero?.v?.length) { heroShown = true; void renderHero(storedHero.v); }
 
   // same rule as the app: genuinely in-progress titles only (2%..95% watched), newest per title, max 15
-  const cont = (() => { const seen = new Set<string>(); return (p.history ?? []).filter((h) => { const pr = h.duration > 0 ? Math.min(1, h.position / h.duration) : 0; return !h.completed && pr > 0.02 && pr < 0.95 && !seen.has(h.imdb) && seen.add(h.imdb); }).slice(0, 15); })();
+  const cont = (() => { const seen = new Set<string>(), hidC = hiddenIds(); return (p.history ?? []).filter((h) => { const pr = h.duration > 0 ? Math.min(1, h.position / h.duration) : 0; return !h.completed && pr > 0.02 && pr < 0.95 && !hidC.has(h.imdb) && !seen.has(h.imdb) && seen.add(h.imdb); }).slice(0, 15); })();
   const addCont = () => { if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => `<div class="cw ${p.continuePortrait === false ? 'land' : ''}">${p.continuePortrait === false ? `<a class="card-p lcard" href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" data-id="${esc(h.imdb)}" data-type="${esc(h.type)}" data-name="${esc(h.name)}" data-poster="${esc(h.poster ?? '')}"><img loading="lazy" src="https://images.metahub.space/background/medium/${esc(h.imdb.split(':')[0])}/img" alt="" onerror="this.src='${esc(thumb(h.poster))}'" onload="this.classList.add('ld')"><div class="cwtxt"><small class="cwse"></small><b>${esc(h.name)}</b><span class="cwep"></span></div>${h.type === 'movie' && h.duration > 0 ? `<span class="cwleft">${(() => { const m = Math.max(1, Math.round((h.duration - h.position) / 60)); return `${m >= 60 ? Math.floor(m / 60) + tr('g ', 'h ') : ''}${m % 60}${tr('p còn lại', 'm left')}`; })()}</span>` : ''}</a>` : posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })}<i class="cwplay">${I.play}</i><div class="cwbar"><i style="width:${Math.round((h.position / h.duration) * 100)}%"></i></div><div class="cwact"><a href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" aria-label="info"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg></a><b></b><button data-more aria-label="more"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>`).join('')}</div></section>`); };
   const allRows = syncRows(p);
   const catMap = new Map(catalogRows().map((x) => [x.key, x]));
@@ -420,7 +421,7 @@ export function libraryView(el: HTMLElement) {
   const p = state.current!;
   let list = ([...(p.watchlist ?? [])] as { id: string; type: string; name: string; poster?: string }[]).filter((x) => libType === 'all' || x.type === libType);
   if (libSort === 'az') list.sort((a, b) => a.name.localeCompare(b.name)); else if (libSort === 'za') list.sort((a, b) => b.name.localeCompare(a.name)); else if (libSort === 'old') list.reverse();
-  const seen = new Set<string>(); list = list.filter((x) => !seen.has(x.id) && seen.add(x.id));
+  const seen = new Set<string>(), hidL = hiddenIds(); list = list.filter((x) => !isHidden(hidL, x.id) && !seen.has(x.id) && seen.add(x.id));
   const chips: [string, string][] = [['all', t('all')], ['movie', t('films')], ['series', t('series')]];
   el.innerHTML = `<div class="page lib"><h1 class="big">${esc(t('myList'))}</h1>
     <div class="libbar"><div class="seg">${chips.map(([k, n]) => `<button class="pill ${k === libType ? 'on' : ''}" data-k="${k}">${esc(n)}</button>`).join('')}</div>
@@ -531,6 +532,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="item"><span>${esc(t('profile'))}</span><span class="v">${state.profiles.length}/${MAX_PROFILES}</span></div></div>
       <div class="list" style="margin-top:12px"><button class="item danger" id="so"><span>${esc(t('signOut'))}</span></button></div>
       </div><div data-g="appearance" ${show('appearance')}>
+      <h3 class="sec">${esc(t('appColor'))}</h3><div class="accents" id="acc">${PRESET_KEYS.map((k) => `<button data-acc="${k}" class="${currentPreset() === k ? 'on' : ''}" style="--sw:#${PRESETS[k].accent.toString(16).padStart(6, '0')}" aria-label="${esc(t(presetName(k)))}" title="${esc(t(presetName(k)))}"></button>`).join('')}</div><p class="note">${esc(t('appColorDesc'))}</p>
       <h3 class="sec">${esc(t('posterSize'))}</h3><div class="seg3" id="psz">${[[1.05, 'S'], [1.2, 'M'], [1.4, 'L']].map(([v, n]) => `<button data-v="${v}" class="${(p.posterScale ?? 1.2) === v ? 'on' : ''}">${n}</button>`).join('')}</div>
       <h3 class="sec">${esc(t('continueStyle'))}</h3><div class="seg3" id="cst">${[[1, t('portraitCard')], [0, t('landscapeCard')]].map(([v, n]) => `<button data-v="${v}" class="${(p.continuePortrait !== false ? 1 : 0) === v ? 'on' : ''}">${esc(String(n))}</button>`).join('')}</div>
       <div class="list" style="margin-top:14px">
@@ -545,6 +547,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo</span><span class="v">web (${BUILD_ID})</span></div><div class="item"><span>${esc(t('player'))}</span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}</span></div><a class="item" href="https://github.com/tqanh12/orbo" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span>GitHub</span><span class="v">›</span></a></div></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
+    el.querySelectorAll<HTMLElement>('[data-acc]').forEach((x) => (x.onclick = () => { setAccent(x.dataset.acc as Preset); haptic(); draw(); }));
     $('#sb', el)!.onclick = () => { location.hash = ['catalogs', 'searchsrc'].includes(sub) ? '#/settings/content' : '#/settings'; };
     const qsave = (f: (l: { key: string; on: boolean }[]) => void) => { edit((x) => { const l = searchCats(x).map((c) => ({ key: c.key, on: c.on })); f(l); x.searchRows = l; }); draw(); };
     { const ql = $('#qlist', el); if (ql) makeSortable(ql, '.item[data-i]', (order) => qsave((l) => { const n = order.map((i) => l[i]); l.splice(0, l.length, ...n); })); }
@@ -673,7 +676,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
         cast: (d?.credits?.cast ?? []).slice(0, 15).map((c: any) => ({ name: c.name, role: c.character ?? '', photo: img(c.profile_path) })),
         crew: (d?.credits?.crew ?? []).filter((c: any) => ['Director', 'Writer', 'Screenplay', 'Creator'].includes(c.job)).slice(0, 8).map((c: any) => ({ name: c.name, role: c.job, photo: img(c.profile_path) })),
         trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 6).map((v: any) => ({ key: v.key, name: v.name })),
-        similar: p.kid ? await kidFilter(sim.filter(Boolean) as any, p.kidMaxAge ?? 12) : sim.filter(Boolean),
+        similar: (p.kid ? await kidFilter(sim.filter(Boolean) as any, p.kidMaxAge ?? 12) : sim.filter(Boolean)).filter((x: any) => !isHidden(hiddenIds(), x.id)),
       };
     } catch { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; }
     if (!tabsList().some(([k]) => k === tab)) tab = tabsList()[0][0];
