@@ -1,3 +1,4 @@
+import { pullTrackers } from './trackerpull';
 import * as A from './addons';
 import { state } from './store';
 import * as T from './tracking';
@@ -28,6 +29,7 @@ export async function bindTracking(el: HTMLElement, redraw: () => void) {
     try { const n = await work(); toast(typeof n === 'number' ? tr(`Đã gửi ${n} mục cho Cinesense`, `Sent ${n} titles to Cinesense`) : tr('Xong', 'Done')); }
     catch (e) { toast(String((e as Error).message || e)); }
     redraw();
+    if (s !== 'mdblist' && T.isLinked(s)) void pullTrackers(true);   // paused/recent titles from other apps -> Continue watching
   };
   if (T.pendingTrakt?.code) await run('trakt', async () => { await T.finishTrakt(); return T.importOnce('trakt'); });
   el.querySelectorAll<HTMLElement>('.trk').forEach((c) => {
