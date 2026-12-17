@@ -15,7 +15,7 @@
 7. Library & Tìm kiếm
 8. Tải xuống, Thông báo, Tracking
 9. Tab Profile & Cài đặt
-10. Nguồn ngoài: Jellyfin / Emby / file
+10. Nguồn ngoài: Jellyfin / Emby / Plex / file
 11. Ngôn ngữ giao diện
 12. Gợi ý kiến trúc Android
 13. So sánh Android hiện tại vs iOS (bảng 46 mục)
@@ -498,10 +498,11 @@ Profile kid không vào được Settings; tab Profile chỉ có nút đổi pro
 
 ### 9.9 Ghi chú
 Thứ tự và vị trí các mục có thể đổi theo yêu cầu mới của Cane (vd Addon tab layout mới); khi code Android hãy đối chiếu bản iOS mới nhất.
-## 10. Nguồn ngoài: Jellyfin / Emby / file trên máy (`MediaSources.swift`)
+## 10. Nguồn ngoài: Jellyfin / Emby / Plex / file trên máy (`MediaSources.swift`, `Plex.swift`)
 
 Đã có trên iOS (ngoài Stremio addon). Màn **Nguồn ngoài** (sheet, mở từ icon `externaldrive` ở Library hoặc Cài đặt → Nội dung):
 - **Jellyfin / Emby**: nút "Thêm máy chủ Jellyfin/Emby" → `AddServerSheet` (URL, user, password). URL chuẩn hóa (`http://` nếu là IP/`.local`/có port, ngược lại `https://`; bỏ `/` cuối); đăng nhập `POST /Users/AuthenticateByName {Username,Pw}` → lưu `AccessToken` ở **Keychain** (`ext_<id>`), `userID`, tên server từ `/System/Info/Public`. Header `Authorization: MediaBrowser Client="Orbo", Device=…, DeviceId=<UUID lưu>, Version, Token` (Emby dùng `X-Emby-Authorization` và tiền tố `/emby`). Duyệt: `/Users/{id}/Views`, `/Users/{id}/Items?ParentId&SortBy=SortName&Limit=1000&Fields=Overview,MediaSources,ProductionYear,RunTimeTicks`, series → `/Shows/{id}/Episodes`; danh sách có ô tìm trong thư mục, series chia theo mùa. Phát **file gốc không chuyển mã**: `/Videos/{id}/stream.<container>?static=true&MediaSourceId&api_key&DeviceId`; phụ đề rời: `/Videos/{id}/{src}/Subtitles/{idx}/0/Stream.srt`. `PlayRequest.offline = true`, id meta `ext:jf:…` (không vào history Cinesense).
+- **Plex** (2026-12-17, iOS + Android; web không có vì web không có player nội bộ): nút "Thêm máy chủ Plex" → đăng nhập kiểu **PIN của plex.tv** (không gõ mật khẩu trong Orbo): `POST https://plex.tv/api/v2/pins?strong=true` → mở `https://app.plex.tv/auth#?clientID=<DeviceId>&code=<code>&context[device][product]=Orbo` (iOS: SFSafariViewController trong app; Android: trình duyệt) → hỏi `GET /api/v2/pins/{id}` mỗi 2 s, tối đa 5 phút (iOS: đóng trang Plex thì hỏi thêm 1 lần rồi thôi; Android: hàng đang chờ có nút ✕ huỷ). Có token tài khoản → `GET https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1`, **thêm mọi máy chủ** (`provides` có `server`, cả máy chủ được chia sẻ); token lưu Keychain/Keystore (`ext_<id>`) là `accessToken` riêng của server, `userID` = `clientIdentifier`, `alts` = mọi connection xếp **local → remote → relay**. Chọn connection: thử tất cả cùng lúc `GET {uri}/identity` (timeout 5 s), lấy cái xếp hạng tốt nhất trả lời. Đăng nhập lại thì server trùng `clientIdentifier` được thay (không nhân đôi). Gọi server mà connection đã lưu lỗi mạng (không phải 401) → thử lại các `alts` một lần, nhớ connection mới trong RAM (`PX.live`). Header: `X-Plex-Client-Identifier` (= DeviceId dùng chung với Jellyfin), `X-Plex-Product=Orbo`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Token`, `Accept: application/json`. Duyệt: `/library/sections` (chỉ thư viện `movie`/`show`) → `/library/sections/{key}/all?sort=titleSort` → show: `/library/metadata/{id}/allLeaves` (mọi tập, chia theo mùa như Jellyfin). Ảnh: `/photo/:/transcode?width=240&height=360&minSize=1&upscale=1&url=<thumb>&X-Plex-Token`. Phát **file gốc**: `{server}{Media[0].Part[0].key}?X-Plex-Token=…`; trước khi phát đọc lại `/library/metadata/{id}` (1 request) để lấy phụ đề rời (`streamType=3` có `key`, codec srt/vtt) → `{server}{key}?X-Plex-Token`. Id meta `ext:plex:<server>:<ratingKey>`, `offline = true` (không vào history Cinesense). Danh sách server hiển thị "Plex · <url>". Code dùng chung các màn Jellyfin (`ExtServer.list` / `ExtServer.play` rẽ nhánh theo `kind`).
 - **File trên máy**: mở file từ Files/iCloud Drive/USB, chọn video từ Ảnh, thêm **thư mục** (security-scoped bookmark) và duyệt; định dạng hợp lệ: mkv mp4 m4v mov avi wmv flv webm ts m2ts ogm mpg mpeg m3u8 + nhạc mp3 m4a aac flac wav ogg opus. Phụ đề `.srt/.vtt` cùng tên (tiền tố) được nạp tự động ("Unknown"). Android: Storage Access Framework (`ACTION_OPEN_DOCUMENT`/`OPEN_DOCUMENT_TREE`, persistable URI permission).
 ## 11. Ngôn ngữ giao diện & Chuỗi chữ
 
@@ -572,7 +573,7 @@ Android hiện (`android/`, ~650 dòng Kotlin, 3 file) = **phase 1 chỉ đọc*
 | 40 | Addon manager (thêm/xóa/đổi thứ tự/bật tắt/seeds) (9.4) | ✅ | ❌ | Port |
 | 41 | Danh mục Home/Search sắp xếp (9.5) | ✅ | ❌ | Port |
 | 42 | Lịch sử xem / Tựa ẩn (9.1) | ✅ | ❌ | Port |
-| 43 | Nguồn ngoài Jellyfin/Emby/file (10) | ✅ | ❌ | Port (sau) |
+| 43 | Nguồn ngoài Jellyfin/Emby/Plex/file (10) | ✅ | ✅ | Plex thêm 17/12 |
 | 44 | 18 ngôn ngữ UI (11) | ✅ | ❌ (chữ Anh cứng) | Sinh strings.xml từ bảng iOS |
 | 45 | Release channel/kill-switch/update (2.4) | ✅ | ❌ | Port |
 | 46 | Android TV (leanback, D-pad focus) | n/a | 🟡 (manifest leanback + focus border) | Để sau (ưu tiên sau phone) |
