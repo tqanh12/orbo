@@ -435,6 +435,9 @@ struct ProfileSettingsView: View {
             Toggle(isOn: bind({ $0.stream.allowP2P }, { $0.stream.allowP2P = $1 }, fallback: false)) {
                 VStack(alignment: .leading) { Text(app.t("p2p")); Text(app.t("p2pDesc")).font(.caption).foregroundColor(.secondary) }
             }
+            Toggle(isOn: bind({ $0.stream.onlyDebrid }, { $0.stream.onlyDebrid = $1 }, fallback: false)) {
+                VStack(alignment: .leading) { Text(app.tr("Chỉ hiện link debrid", "Only debrid links")); Text(app.tr("Bật: danh sách nguồn chỉ giữ link qua dịch vụ debrid (TorBox, Real-Debrid...). Tắt: hiện mọi nguồn.", "On: the stream list keeps only links that go through a debrid service (TorBox, Real-Debrid…). Off: show every source.")).font(.caption).foregroundColor(.secondary) }
+            }
             Picker(app.t("scopeOpt"), selection: bind({ $0.stream.scope }, { $0.stream.scope = $1 }, fallback: "all")) {
                 Text(app.t("scopeAll")).tag("all")
                 Text(app.t("scopeMovies")).tag("movies")
