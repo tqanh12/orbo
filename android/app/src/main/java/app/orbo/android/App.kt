@@ -120,9 +120,11 @@ object App {
         scope.launch(Dispatchers.IO) { Backend.remove(id) }
     }
 
-    suspend fun createProfile(name: String, language: String, kid: Boolean = false, kidMaxAge: Int = 12, avatar: Int? = null, pin: String? = null, subs: List<String>? = null) {
+    suspend fun createProfile(name: String, language: String, kid: Boolean = false, kidMaxAge: Int = 12, avatar: Int? = null, pin: String? = null, subs: List<String>? = null, copyAddons: Boolean = false) {
         if (profiles.size >= maxProfiles) return
         val p = Prof.create(name, language)
+        // "Copy add-ons from <first profile>": same list, order and on/off state; Cinesense is personal, link() adds the new profile's own
+        if (copyAddons) profiles.firstOrNull()?.addons?.filter { !it.isCinesense }?.takeIf { it.isNotEmpty() }?.let { p.addons = it }
         p.kid = kid; p.kidMaxAge = kidMaxAge
         avatar?.let { p.avatar = it }
         if (pin?.length == 4) p.pin = pin
