@@ -76,6 +76,8 @@ object Net {
         for (f in files.sortedBy { it.lastModified() }) { if (total <= 90L * 1024 * 1024) break; total -= f.length(); f.delete() }
     }
 
+    /** Memory trim: RAM copies go, the files stay. */
+    fun trimMemory() = ram.clear()
     fun clearAll() { DetailMemo.clear(); ram.clear(); dir.listFiles()?.forEach { it.delete() }; runCatching { client.cache?.evictAll() } }
 
     /** Cached GET. Returns fresh data when available, else network, else stale. */
@@ -84,7 +86,11 @@ object Net {
         val key = url
         val d = inflight.getOrPut(key) { scope.async { fetch(url, headers, timeout, true) } }
         val body = try { d.await() } finally { inflight.remove(key) }
-        if (body != null) { store(url, body); return body }
+        if (body != null) {
+            // Cinesense marks a meta whose text is still English while its translation is made: never keep that one
+            if (!(url.startsWith(CINESENSE) && "\"pending\":true" in body)) store(url, body)
+            return body
+        }
         return readCache(url)?.body
     }
 

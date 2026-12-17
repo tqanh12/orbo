@@ -16,6 +16,7 @@ jobs:
       - name: Inject keys
         env:
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
@@ -26,6 +27,7 @@ jobs:
             sed -i '' "s|orbo-google-placeholder|$REV|" project.yml
           fi
           if [ -n "$TMDB_KEY" ]; then sed -i '' "s|__TMDB_KEY__|$TMDB_KEY|" Sources/Orbo/Config.swift; fi
+          if [ -n "$WETRAKR_CLIENT_ID" ]; then sed -i '' "s|__WETRAKR_CLIENT_ID__|$WETRAKR_CLIENT_ID|" Sources/Orbo/Config.swift; fi
           if [ -n "$SUPABASE_URL" ]; then sed -i '' "s|__SUPABASE_URL__|$SUPABASE_URL|" Sources/Orbo/Config.swift; fi
           if [ -n "$SUPABASE_ANON_KEY" ]; then sed -i '' "s|__SUPABASE_ANON_KEY__|$SUPABASE_ANON_KEY|" Sources/Orbo/Config.swift; fi
       - name: Generate project

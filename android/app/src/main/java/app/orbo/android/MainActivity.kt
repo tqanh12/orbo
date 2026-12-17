@@ -27,6 +27,14 @@ class OrboApplication : Application(), ImageLoaderFactory {
         Net.init(this); Backend.init(this); App.init(this)
     }
     override fun newImageLoader(): ImageLoader = imageLoader(this)
+    /** Background / low memory: drop in-memory caches (images, logos, metas, responses); disk copies stay (APP_SPEC "Memory"). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
+            LogoTone.trim(); MetaPrefetch.trim(); DetailMemo.clear(); Net.trimMemory()
+        }
+    }
 }
 
 fun uiOrientation(c: android.content.Context): Int = if (c.resources.configuration.smallestScreenWidthDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -53,6 +61,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
     private fun handle(i: Intent?) { val u = i?.data ?: return; if (u.scheme == "orbo" && u.host == "auth") App.handleAuthUri(u) else if (u.scheme == "orbo" && u.host == "trakt") Trackers.onCallback(u) }
     override fun onStop() { super.onStop(); App.scope.launch { App.flushSaves(); App.flushHistory() } }
+    override fun onStart() { super.onStart(); App.scope.launch { App.pullTrackers() } }   // Trakt/Simkl -> Continue watching (throttled 15 min)
 }
 
 @Composable

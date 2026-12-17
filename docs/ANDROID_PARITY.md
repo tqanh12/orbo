@@ -47,3 +47,6 @@ Chưa: blur tab bar/thanh trên, tự đồng bộ phụ đề, Forced, màu t�
 ## 2026-12-15 khuya
 Thêm: blur thật cho tab bar (thư viện haze, API 31+; thấp hơn thì mờ nhẹ), tab bar phone = viên thuốc đầy đủ, mỏng hơn, mục chọn dạng viên thuốc, cùng màu tablet; kính chọn profile trên tablet ôm các profile; khung xem trước phụ đề = chữ nhật bo góc; tự đồng bộ phụ đề (SubAlign.bestOffset, nghe track nhúng, dấu offset Android ngược iOS); Forced subtitles; chọn màu tự do (ô cầu vồng trong Giao diện phụ đề → Màu chữ/Màu nền, trên iOS là ColorPicker ở cùng chỗ).
 Chưa: blur thanh trên cùng, chọn video từ Ảnh.
+
+## 2026-12-17
+Android thêm: Plex trong Nguồn ngoài (đăng nhập PIN plex.tv qua trình duyệt, tự thêm mọi máy chủ, chọn connection local → remote → relay, duyệt thư viện phim/series, phát file gốc + phụ đề rời srt/vtt), giống iOS `Plex.swift` (APP_SPEC mục 10).
