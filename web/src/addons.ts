@@ -127,6 +127,16 @@ export function looseSubs(all: Stream[], stream?: Stream): Sub[] {
   return subs.sort((a, b) => b.match - a.match);
 }
 
+/** Debrid link (APP_SPEC "Only debrid links"; same rule as iOS StreamItem.isDebrid): an addon http link that goes through a debrid
+ *  service ("[RD+]", "[TB download]", "[RD⚡]", "RD ⚡", or the service's host / resolve path in the URL). Web has no own debrid entries. */
+const DEBRID_NAME = /\[(rd|tb|ad|pm|dl|ed|oc|pio|pkp)[+⚡ ]|\b(rd|tb|ad|pm|dl|ed|oc)\s?(\+|⚡)|debrid|torbox|premiumize|offcloud/;
+const DEBRID_URL = /real-?debrid|torbox|alldebrid|premiumize|debrid-?link|offcloud|easydebrid|\/resolve\/|\/playback\/|\/streaming_provider\//;
+export function isDebrid(s: Stream): boolean {
+  if (!s.url) return false;
+  if (/^orbo-debrid:/i.test(s.url)) return true;
+  return DEBRID_NAME.test(s.name.toLowerCase()) || DEBRID_URL.test(s.url.toLowerCase());
+}
+
 export async function streams(addons: Addon[], type: string, id: string): Promise<Stream[]> {
   const list = addons.filter((a) => a.provides.includes('stream'));
   const res = await Promise.all(list.map(async (a) => {
