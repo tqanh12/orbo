@@ -24,6 +24,10 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 #intro .glow { position:absolute; inset:0; border-radius:50%; background:radial-gradient(circle closest-side, rgba(var(--glow-rgb),.7), rgba(var(--glow-rgb),0)); }
 #intro .ball { position:absolute; width:140px; height:140px; border-radius:50%; background:radial-gradient(circle closest-side, var(--bg) 0%, var(--orbmid) 55%, rgba(var(--glow-rgb),.9) 86%, rgb(var(--rim-rgb)) 100%); }
 #intro .rim { position:absolute; width:138px; height:138px; border-radius:50%; border:2px solid rgba(var(--rim-rgb),.6); box-sizing:border-box; }
+#intro .play { position:absolute; left:300px; top:150px; width:0; height:0; opacity:0; }
+#intro .play .halo { position:absolute; left:-46px; top:-46px; width:92px; height:92px; border-radius:50%; background:radial-gradient(circle closest-side, rgba(255,255,255,.55), rgba(255,255,255,0)); opacity:0; }
+#intro .play svg { position:absolute; left:-23px; top:-23px; width:46px; height:46px; overflow:visible; filter:drop-shadow(0 0 5px rgba(255,255,255,.55)); }
+#intro .play svg path { fill:#fff; }
 #intro .wordrow { position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); display:flex; align-items:baseline; justify-content:center; gap:8px; }
 #intro .slot { display:inline-block; width:72px; height:72px; position:relative; top:2.5px; }
 #intro .lt { font-family:'SF Pro Display',-apple-system,system-ui,'Helvetica Neue',Arial,sans-serif; font-size:96px; font-weight:100; color:var(--text); line-height:1.19; text-rendering:geometricPrecision; }
