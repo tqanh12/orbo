@@ -152,7 +152,7 @@ Timeline (giây kể từ lúc hiện):
 | 4.3 | cả màn fade out easeIn 0.4 s |
 | 4.7 | gọi `done` → vào app |
 Orb (theo preset, 1.2): Ø140; fill radial gradient (center, 0→70 pt): `bg`@0, `orbMid`@0.55, `glow` 90%@0.86, `rim`@1; viền `rim` 60% 2 pt (Ø138); halo Ø260 radial `glow` 70% → 0 bán kính 130 (preset Tím = đúng màu cũ `#05061A/#10165A/#4658F0/#CFE0FF/#6A7BFF`). Chữ: system **ultraLight 96 pt**, màu `text` (iOS thêm bóng `glow` 35% r10), 3 chữ cái R-B-O, ô trống 72×72 cách chữ 8 pt (baseline căn).
-- **Nút play trong orb (17/12, đã thử trên web rồi BỎ lại để Cane so sánh; chưa chốt, không có ở app)**: tam giác trắng 34 px (bóng trắng 60% r6) giữa orb, đi theo orb (scale cùng). 0.55 s → 0.95 s hiện dần (opacity 0→1, scale 0.8→1); 1.1 s "nhấn" (scale 0.8, sáng hơn); 1.2 s nhả (1.06) đúng lúc ripple bay ra; 1.45 s biến mất (opacity 0, scale 1.25).
+- **Nút play trong orb (17/12: thử làm intro chính trên web 2 lần, Cane thấy thô → BỎ; chỉ còn trên /intro-lab.html; KHÔNG có ở app)**: lớp riêng ở tâm orb, tam giác vector trắng 46 px, không scale > 1; một lần bấm: hiện dần 0.7–1.15 s, nảy 1.35 s, ripple 1.49 s, mờ hết 1.8 s. Intro chính: ripple 1.2 s, không có nút.
 Android: Compose `Canvas`/`Animatable`, dùng cùng timing & `CubicBezierEasing(0.2f,0.8f,0.2f,1f)` và `(0.6f,0f,0.2f,1f)`; font ultraLight (Roboto Thin/Light) 96 sp.
 
 ### 3.3 Màn đăng nhập (`GateView` khi `email == nil`)
