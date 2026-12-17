@@ -36,7 +36,7 @@
      never scaled above 1, vector path, so it stays sharp on every screen */
   .play { position:absolute; left:300px; top:150px; width:0; height:0; opacity:0; }
   .play .halo { position:absolute; left:-46px; top:-46px; width:92px; height:92px; border-radius:50%; background:radial-gradient(circle closest-side, rgba(255,255,255,.55), rgba(255,255,255,0)); opacity:0; }
-  .play svg { position:absolute; left:-19px; top:-19px; width:38px; height:38px; overflow:visible; filter:drop-shadow(0 0 5px rgba(255,255,255,.55)); }
+  .play svg { position:absolute; left:-23px; top:-23px; width:46px; height:46px; overflow:visible; filter:drop-shadow(0 0 5px rgba(255,255,255,.55)); }
   .play svg path { fill:#fff; }
 
   .purple { --bg:#02030d; --deep:#0b0f35; --mid:#10165a; --light:#8fa6ff; --text:#dfe6ff; --glow:106,123,255; --rim:207,224,255; }
@@ -69,19 +69,19 @@ function run(card) {
   orbw.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 300, duration: 150, easing: 'ease-out', ...f });
   glow.animate([{ opacity: 1 }, { opacity: .55 }], { delay: 1600, duration: 1300, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' });
   // with the play button the ripple waits for the button to be let go (1.55 s); otherwise 1.2 s as in the app
-  ripple.animate([{ transform: 'scale(1)', opacity: .7 }, { transform: 'scale(2.3)', opacity: 0 }], { delay: v === 'white-play' ? 1550 : 1200, duration: 1000, easing: 'ease-out', ...f });
+  ripple.animate([{ transform: 'scale(1)', opacity: .7 }, { transform: 'scale(2.3)', opacity: 0 }], { delay: v === 'white-play' ? 1490 : 1200, duration: 1000, easing: 'ease-out', ...f });
   if (v === 'white-play') {
-    // timed to the orb: it appears once the orb has nearly finished growing (0.7-1.2 s), is pressed 1.2-1.45 s (dips + halo),
-    // let go at 1.55 s as the ripple flies out, gone by 1.8 s (before the orb slides into ORBO at 2.0 s). Scale never goes above 1.
+    // ONE tap: the button fades in at rest (0.7-1.15 s, drawn at 80 % of its 46 px vector so the tap never scales past 100 %),
+    // at 1.35 s it pops up once (to 100 %, 0.12 s), the orb sends out the ring right after (1.49 s), then the button fades away by 1.8 s.
     const play = q('.play'), halo = q('.halo');
     play.animate([
-      { opacity: 0, transform: 'scale(.82)', offset: 0 },
-      { opacity: 1, transform: 'scale(1)', offset: .45, easing: 'ease-in-out' },
-      { opacity: 1, transform: 'scale(.86)', offset: .68, easing: 'ease-out' },
-      { opacity: 1, transform: 'scale(1)', offset: .77 },
+      { opacity: 0, transform: 'scale(.8)', offset: 0 },
+      { opacity: 1, transform: 'scale(.8)', offset: .41 },
+      { opacity: 1, transform: 'scale(.8)', offset: .59, easing: 'cubic-bezier(.2,.9,.3,1)' },
+      { opacity: 1, transform: 'scale(1)', offset: .7 },
       { opacity: 0, transform: 'scale(1)', offset: 1 },
-    ], { delay: 700, duration: 1100, easing: 'ease-out', ...f });
-    halo.animate([{ opacity: 0 }, { opacity: 1, offset: .5 }, { opacity: 0 }], { delay: 1250, duration: 600, easing: 'ease-in-out', ...f });
+    ], { delay: 700, duration: 1100, ...f });
+    halo.animate([{ opacity: 0 }, { opacity: 1, offset: .3 }, { opacity: 0 }], { delay: 1350, duration: 450, easing: 'ease-out', ...f });
   }
   setTimeout(() => {
     const kk = k(), o = orbw.getBoundingClientRect(), r = slot.getBoundingClientRect();
