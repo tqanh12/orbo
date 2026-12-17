@@ -33,19 +33,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-// Sources outside Stremio addons: Jellyfin / Emby servers and local files (mirrors iOS MediaSources.swift).
+// Sources outside Stremio addons: Jellyfin / Emby / Plex servers (Plex: Plex.kt) and local files (mirrors iOS MediaSources.swift).
 
-data class ExtServer(val id: String, val kind: String, val name: String, val url: String, val userID: String) {
+/** kind: "jellyfin" | "emby" | "plex". Plex: userID = server machine id, alts = every connection of the server, best first. */
+data class ExtServer(val id: String, val kind: String, val name: String, val url: String, val userID: String, val alts: List<String> = emptyList()) {
     val token get() = Backend.secureGet("ext_$id") ?: ""
-    val base get() = url + if (kind == "emby") "/emby" else ""
-    fun json() = JSONObject().put("id", id).put("kind", kind).put("name", name).put("url", url).put("userID", userID)
+    val base get() = if (kind == "plex") PX.live[id] ?: url else url + if (kind == "emby") "/emby" else ""
+    val kindName get() = when (kind) { "emby" -> "Emby"; "plex" -> "Plex"; else -> "Jellyfin" }
+    fun json() = JSONObject().put("id", id).put("kind", kind).put("name", name).put("url", url).put("userID", userID).put("alts", JSONArray(alts))
 }
 data class ExtFolder(val id: String, val name: String, val uri: String)
 
 object ExtStore {
     fun servers(): List<ExtServer> = runCatching {
         val a = JSONArray(App.prefs.getString("extServers", "[]")); (0 until a.length()).map { a.getJSONObject(it) }
-            .map { ExtServer(it.getString("id"), it.getString("kind"), it.getString("name"), it.getString("url"), it.getString("userID")) }
+            .map { ExtServer(it.getString("id"), it.getString("kind"), it.getString("name"), it.getString("url"), it.getString("userID"),
+                it.optJSONArray("alts")?.let { a -> (0 until a.length()).map { i -> a.getString(i) } } ?: emptyList()) }
     }.getOrDefault(emptyList())
     fun folders(): List<ExtFolder> = runCatching {
         val a = JSONArray(App.prefs.getString("extFolders", "[]")); (0 until a.length()).map { a.getJSONObject(it) }
@@ -54,14 +57,24 @@ object ExtStore {
     private fun saveS(l: List<ExtServer>) { App.prefs.edit().putString("extServers", JSONArray(l.map { it.json() }).toString()).apply() }
     private fun saveF(l: List<ExtFolder>) { App.prefs.edit().putString("extFolders", JSONArray(l.map { JSONObject().put("id", it.id).put("name", it.name).put("uri", it.uri) }).toString()).apply() }
     fun add(s: ExtServer) = saveS(servers() + s)
+    /** Plex sign-in returns every server of the account: a server already saved is replaced (new token / connections). */
+    fun addPlex(list: List<ExtServer>) {
+        var cur = servers()
+        for (s in list) {
+            cur.filter { it.kind == "plex" && s.userID.isNotEmpty() && it.userID == s.userID }.forEach { Backend.securePut("ext_${it.id}", null) }
+            cur = cur.filter { !(it.kind == "plex" && s.userID.isNotEmpty() && it.userID == s.userID) } + s
+        }
+        saveS(cur)
+    }
     fun remove(s: ExtServer) { Backend.securePut("ext_${s.id}", null); saveS(servers().filter { it.id != s.id }) }
     fun add(f: ExtFolder) = saveF(folders() + f)
     fun remove(f: ExtFolder) = saveF(folders().filter { it.id != f.id })
 }
 
-data class JFSub(val index: Int, val lang: String)
+data class JFSub(val index: Int, val lang: String, val key: String? = null)   // key: Plex sidecar path
 data class JFItem(val id: String, val name: String, val type: String, val overview: String, val year: Int?, val minutes: Int?, val index: Int?, val parentIndex: Int?,
-                  val played: Boolean, val hasImage: Boolean, val container: String, val mediaSourceID: String, val subs: List<JFSub>) {
+                  val played: Boolean, val hasImage: Boolean, val container: String, val mediaSourceID: String, val subs: List<JFSub>,
+                  val thumb: String? = null, val partKey: String? = null) {   // thumb / partKey: Plex image / file paths
     val playable get() = type in listOf("Movie", "Episode", "Video", "MusicVideo")
     companion object {
         fun parse(j: JSONObject): JFItem {
@@ -126,6 +139,16 @@ suspend fun ExtServer.views() = items("/Users/$userID/Views")
 suspend fun ExtServer.children(parent: String) = items("/Users/$userID/Items", mapOf("ParentId" to parent, "SortBy" to "SortName", "SortOrder" to "Ascending", "Limit" to "1000", "Fields" to "Overview,MediaSources,ProductionYear,RunTimeTicks"))
 suspend fun ExtServer.episodes(series: String) = items("/Shows/$series/Episodes", mapOf("UserId" to userID, "Fields" to "Overview,MediaSources,RunTimeTicks"))
 fun ExtServer.image(id: String) = "$base/Items/$id/Images/Primary?maxHeight=360"
+fun ExtServer.image(it: JFItem): String? = if (kind == "plex") it.thumb?.let { t -> plexImage(t) } else image(it.id)
+
+// One entry point per action for every server kind (Jellyfin / Emby / Plex).
+suspend fun ExtServer.list(parent: JFItem?): List<JFItem> = when {
+    kind == "plex" -> if (parent == null) plexViews() else plexChildren(parent)
+    parent == null -> views()
+    parent.type == "Series" -> episodes(parent.id)
+    else -> children(parent.id)
+}
+suspend fun ExtServer.play(it: JFItem, title: String): PlayRequest? = if (kind == "plex") plexRequest(it, title) else request(it, title)
 
 fun ExtServer.request(it: JFItem, title: String): PlayRequest {
     val url = "$base/Videos/${it.id}/stream.${it.container.lowercase()}?static=true&MediaSourceId=${it.mediaSourceID}&api_key=$token&DeviceId=${JF.deviceID}"
@@ -178,6 +201,7 @@ fun SourcesPage(back: () -> Unit) {
     var folders by remember { mutableStateOf(ExtStore.folders()) }
     var addKind by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
+    var plexJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     androidx.activity.compose.BackHandler(stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
     val ctx = Net.ctx
 
@@ -203,12 +227,28 @@ fun SourcesPage(back: () -> Unit) {
     Page(title, { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else back() }) {
         when (node) {
             null -> {
-                Sect("Jellyfin / Emby", tr("Phát trực tiếp từ máy chủ của bạn (file gốc, không chuyển mã).", "Plays straight from your own server (original file, no transcoding).")) {
-                    servers.forEach { s -> row { Row2(s.name, (if (s.kind == "emby") "Emby" else "Jellyfin") + " · " + s.url, {
+                Sect("Jellyfin / Emby / Plex", tr("Phát trực tiếp từ máy chủ của bạn (file gốc, không chuyển mã).", "Plays straight from your own server (original file, no transcoding).")) {
+                    servers.forEach { s -> row { Row2(s.name, s.kindName + " · " + s.url, {
                         Icon(Icons.Filled.Delete, null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(20.dp).tap { ExtStore.remove(s); servers = ExtStore.servers() })
                         Icon(Icons.Filled.ChevronRight, null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp)) }) { stack.add(Node.Server(s, null)) } } }
                     row { Row2(tr("Thêm máy chủ Jellyfin", "Add Jellyfin server"), trailing = { Icon(Icons.Filled.Add, null, tint = Theme.light) }) { addKind = "jellyfin" } }
                     row { Row2(tr("Thêm máy chủ Emby", "Add Emby server"), trailing = { Icon(Icons.Filled.Add, null, tint = Theme.light) }) { addKind = "emby" } }
+                    val pj = plexJob
+                    if (pj != null) row { Row2(tr("Đăng nhập trên trang Plex vừa mở…", "Sign in on the Plex page that opened…"), trailing = {
+                        CircularProgressIndicator(color = Theme.light, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Close, null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(20.dp).tap { pj.cancel(); plexJob = null }) }) }
+                    else row { Row2(tr("Thêm máy chủ Plex", "Add Plex server"), trailing = { Icon(Icons.Filled.Add, null, tint = Theme.light) }) {
+                        err = null
+                        plexJob = scope.launch {
+                            try {
+                                val list = plexLogin()
+                                if (list.isEmpty()) err = tr("Không thấy máy chủ Plex nào truy cập được từ máy này.", "No Plex server is reachable from this device.")
+                                else { ExtStore.addPlex(list); servers = ExtStore.servers() }
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                            } catch (e: Exception) { err = tr("Không kết nối được Plex. Thử lại.", "Could not connect to Plex. Try again.") }
+                            finally { plexJob = null }
+                        }
+                    } }
                 }
                 Sect(tr("File trên máy", "Local files"), tr("Chọn file hoặc thư mục từ bộ nhớ máy, thẻ nhớ hoặc USB. Phụ đề .srt cùng tên trong thư mục sẽ tự được nhận.", "Pick files or folders from device storage, SD card or USB. A .srt with the same name in a folder is picked up automatically.")) {
                     row { Row2(tr("Mở file…", "Open a file…"), trailing = { Icon(Icons.Filled.InsertDriveFile, null, tint = Theme.light) }) { pickFile.launch(arrayOf("video/*", "audio/*", "application/octet-stream", "*/*")) } }
@@ -232,7 +272,7 @@ private fun JFList(n: Node.Server, onOpen: (JFItem) -> Unit) {
     var items by remember(n) { mutableStateOf<List<JFItem>?>(null) }
     var err by remember(n) { mutableStateOf(false) }
     LaunchedEffect(n) {
-        runCatching { items = if (n.item == null) n.s.views() else if (n.item.type == "Series") n.s.episodes(n.item.id) else n.s.children(n.item.id) }.onFailure { err = true }
+        runCatching { items = n.s.list(n.item) }.onFailure { err = true }
     }
     val l = items
     if (l == null && !err) Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { CircularProgressIndicator(color = Theme.light, modifier = Modifier.size(28.dp)) }
@@ -242,7 +282,8 @@ private fun JFList(n: Node.Server, onOpen: (JFItem) -> Unit) {
         val isSeries = n.item?.type == "Series"
         fun ttl(it: JFItem) = if (it.type == "Episode" && it.index != null) "${n.item?.name ?: ""} S${it.parentIndex ?: 1}E${it.index} · ${it.name}" else it.name
         val groups = if (isSeries) l.groupBy { it.parentIndex ?: 0 }.toSortedMap().map { (s, v) -> (if (s == 0) tr("Đặc biệt", "Specials") else "${tr("Mùa", "Season")} $s") to v } else listOf<Pair<String?, List<JFItem>>>(null to l)
-        groups.forEach { (h, v) -> Sect(h) { v.forEach { it -> row { JFRow(n.s, it) { if (it.playable) startPlay(n.s.request(it, ttl(it))) else onOpen(it) } } } } }
+        val scope = rememberCoroutineScope()
+        groups.forEach { (h, v) -> Sect(h) { v.forEach { it -> row { JFRow(n.s, it) { if (it.playable) scope.launch { n.s.play(it, ttl(it))?.let { r -> startPlay(r) } } else onOpen(it) } } } } }
     }
 }
 
@@ -251,7 +292,8 @@ private fun JFRow(s: ExtServer, it: JFItem, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val wide = it.type == "Episode"
         Box(Modifier.size(if (wide) 100.dp else 56.dp, if (wide) 56.dp else 84.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.1f)), Alignment.Center) {
-            if (it.hasImage || it.type == "CollectionFolder" || it.type == "UserView") OImage(s.image(it.id), Modifier.fillMaxSize(), scale = ContentScale.Crop)
+            val img = s.image(it)
+            if (img != null && (it.hasImage || it.type == "CollectionFolder" || it.type == "UserView")) OImage(img, Modifier.fillMaxSize(), scale = ContentScale.Crop)
             else Icon(if (it.playable) Icons.Filled.Movie else Icons.Filled.Folder, null, tint = Color.White.copy(alpha = 0.5f))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

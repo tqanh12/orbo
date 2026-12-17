@@ -241,7 +241,7 @@ private fun ContentPage(back: () -> Unit) {
     Page(t("contentDiscovery"), back) {
         Sect {
             row { HubRow(Icons.Outlined.Extension, t("addons")) { Nav.page("addons") { b -> AddonsPage(b) } } }
-            row { HubRow(Icons.Outlined.Storage, tr("Nguồn ngoài (Jellyfin, Emby, file)", "External sources (Jellyfin, Emby, files)")) { Nav.page("sources") { b -> SourcesPage(b) } } }
+            row { HubRow(Icons.Outlined.Storage, tr("Nguồn ngoài (Jellyfin, Emby, Plex, file)", "External sources (Jellyfin, Emby, Plex, files)")) { Nav.page("sources") { b -> SourcesPage(b) } } }
             row { HubRow(Icons.Outlined.Bolt, "Debrid") { Nav.page("debrid") { b -> DebridPage(b) } } }
             row { HubRow(Icons.Outlined.GridView, t("catalogs")) { Nav.page("cats") { b -> CatalogsPage(b) } } }
             row { HubRow(Icons.Outlined.Search, t("searchSources")) { Nav.page("srows") { b -> SearchRowsPage(b) } } }
