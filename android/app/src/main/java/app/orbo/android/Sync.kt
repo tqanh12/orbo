@@ -63,11 +63,11 @@ object Sync {
         try {
             var d = debridKeys(p)
             if (d.length() == 0 && !App.prefs.getBoolean("debridMigrated", false)) {   // first run after the update: the device keys go into the first selected profile
-                val m = JSONObject(); listOf("torbox", "rd").forEach { s -> Debrid.key(s)?.let { m.put(s, it) } }
+                val m = JSONObject(); Debrid.services.map { it.first }.forEach { s -> Debrid.key(s)?.let { m.put(s, it) } }
                 App.prefs.edit().putBoolean("debridMigrated", true).apply()
                 if (m.length() > 0) { App.edit(p.id) { it.j.put("debridKeys", m) }; d = m }
             }
-            for (svc in listOf("torbox", "rd")) {
+            for (svc in Debrid.services.map { it.first }) {
                 val v = d.optString(svc).ifEmpty { null }
                 if (Debrid.key(svc) != v) Debrid.setKey(svc, v ?: "")
             }

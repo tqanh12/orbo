@@ -40,5 +40,6 @@ export async function top10(kind: 'movie' | 'tv', o: { kid: boolean; maxAge: num
     .filter((x) => !o.hidden.has(x.imdb))
     .filter((x) => !o.kid || (!x.adult && x.age !== null && x.age <= o.maxAge))
     .slice(0, 10)
-    .map((x) => ({ id: x.imdb, type: x.type, name: x.title, poster: 'https://image.tmdb.org/t/p/w342' + x.poster, year: x.date?.slice(0, 4) }) as unknown as Meta);
+    // background: the snapshot's own TMDB backdrop at w1280 (hero art, same size Cinesense catalogs give; spec 4.8)
+    .map((x) => ({ id: x.imdb, type: x.type, name: x.title, poster: 'https://image.tmdb.org/t/p/w342' + x.poster, background: x.backdrop ? 'https://image.tmdb.org/t/p/w1280' + x.backdrop : undefined, year: x.date?.slice(0, 4) }) as unknown as Meta);
 }

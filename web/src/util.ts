@@ -51,7 +51,7 @@ export async function getJSON<T = any>(url: string, ttl = 15 * 60_000, init?: Re
 }
 /** Forget stored Home rows / hero data (after hiding a title, changing language, clearing cache …). */
 export async function clearRowCache(all = false): Promise<void> {
-  try { const d = await db(); await new Promise<void>((res) => { const tx = d.transaction('kv', 'readwrite'); const st = tx.objectStore('kv'); const q = st.openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return; if (all || String(c.key).startsWith('row:') || String(c.key).startsWith('hero:')) c.delete(); c.continue(); }; tx.oncomplete = () => res(); tx.onerror = () => res(); }); } catch { /* ignore */ }
+  try { const d = await db(); await new Promise<void>((res) => { const tx = d.transaction('kv', 'readwrite'); const st = tx.objectStore('kv'); const q = st.openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return; if (all || /^(row|hero|top)/.test(String(c.key))) c.delete(); /* every versioned prefix (row7:, hero3…), not only the old row:/hero: */ c.continue(); }; tx.oncomplete = () => res(); tx.onerror = () => res(); }); } catch { /* ignore */ }
 }
 export function clearCache() { void clearRowCache(true); mem.clear(); inflight.clear(); for (const k of Object.keys(sessionStorage)) if (k.startsWith('c:')) sessionStorage.removeItem(k); }
 

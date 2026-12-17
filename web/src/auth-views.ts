@@ -7,6 +7,7 @@ import { state, createProfile, select, MAX_PROFILES, edit, changeLanguage, delet
 import { warmHome, warmProfile } from './views';
 import { tone } from './logo';
 import { LANGS, deviceLang, setLang, lang } from './i18n';
+const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 
 interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean; kind?: string; year?: string }
 let artCache: Art[] | null = null;
@@ -186,7 +187,7 @@ function pinFlow(existing: string | null): Promise<string | null> {
 async function newProfile(redraw: () => void) {
   const admin = await isAdmin(sb.email());
   const ids = Array.from({ length: 16 }, (_, k) => 12 + k); if (admin) ids.push(ADMIN_AVATAR);
-  const st = { avatar: ids[Math.floor(Math.random() * 16)], lang: deviceLang(), subs: [] as string[], kid: false, age: 12, pin: '', busy: false };
+  const st = { avatar: ids[Math.floor(Math.random() * 16)], lang: deviceLang(), subs: [] as string[], kid: false, age: 12, pin: '', busy: false, copy: false };
   const root = document.createElement('div'); root.className = 'np'; document.body.appendChild(root);
   const close = () => { root.remove(); };
   const langName = (c: string) => LANGS.find((l) => l.code === c)?.name ?? c;
@@ -202,6 +203,7 @@ async function newProfile(redraw: () => void) {
         ${st.subs.length < LANGS.length ? `<label class="npplus"><span>+</span><select id="nps"><option value=""></option>${LANGS.filter((l) => !st.subs.includes(l.code)).map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('')}</select></label>` : ''}</div>
       <div class="npcard"><h4>${esc(t('kidProfile'))}</h4><button class="nprow" id="npk"><span>${esc(t('kidProfile'))}</span>${sw(st.kid)}</button>
         ${st.kid ? `<div class="npseg">${[[7, 'age7'], [12, 'age12'], [16, 'age16']].map(([n, k]) => `<button data-age="${n}" class="${st.age === n ? 'on' : ''}">${esc(t(k as string))}</button>`).join('')}</div>` : ''}</div>
+      ${state.profiles[0] ? `<div class="npcard"><button class="nprow" id="npcp"><span>${esc(tr('Sao chép add-on từ ' + state.profiles[0].name, 'Copy add-ons from ' + state.profiles[0].name))}</span><span class="npchk${st.copy ? ' on' : ''}">${st.copy ? '✓' : ''}</span></button></div>` : ''}
       <div class="npcard"><h4>${esc(t('setPin'))}</h4>${st.pin.length === 4 ? `<div class="nprow"><span>🔒 ${esc(t('pinSet'))}</span><button class="npchg" id="npp">${esc(t('change'))}</button></div>` : `<button class="npwide" id="npp">🔒 ${esc(t('setPin'))}</button>`}</div>
       <button class="npcreate" id="npok" ${name.trim() && !st.busy ? '' : 'disabled'}>${esc(t('create'))}</button>
     </div>`;
@@ -216,11 +218,12 @@ async function newProfile(redraw: () => void) {
     const ns = $('#nps', root) as HTMLSelectElement | null; if (ns) ns.onchange = () => { if (ns.value) { st.subs.push(ns.value); draw(); } };
     root.querySelectorAll<HTMLElement>('[data-rm]').forEach((b) => (b.onclick = () => { st.subs.splice(+b.dataset.rm!, 1); draw(); }));
     $('#npk', root)!.onclick = () => { st.kid = !st.kid; draw(); };
+    const cp = $('#npcp', root); if (cp) cp.onclick = () => { st.copy = !st.copy; draw(); };
     root.querySelectorAll<HTMLElement>('[data-age]').forEach((b) => (b.onclick = () => { st.age = +b.dataset.age!; draw(); }));
     $('#npp', root)!.onclick = async () => { const p = await pinFlow(st.pin.length === 4 ? st.pin : null); if (p) st.pin = p; draw(); };
     $('#npok', root)!.onclick = async () => {
       if (!name.trim() || st.busy) return; st.busy = true; draw();
-      await createProfile(name.trim(), st.lang, { avatar: st.avatar, kid: st.kid, kidMaxAge: st.age, pin: st.pin.length === 4 ? st.pin : undefined, subs: st.subs.length ? st.subs : [st.lang] });
+      await createProfile(name.trim(), st.lang, { avatar: st.avatar, kid: st.kid, kidMaxAge: st.age, pin: st.pin.length === 4 ? st.pin : undefined, subs: st.subs.length ? st.subs : [st.lang], copyAddons: st.copy });
       close(); redraw();
     };
   };
