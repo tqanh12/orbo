@@ -276,8 +276,7 @@ struct HomeView: View {
             if !Task.isCancelled { await MetaPrefetch.run(app, heroes: heroes) }
         }
         .onChange(of: app.current?.addons) { _ in app.syncCatalogRows() }
-        .onChange(of: app.reloadTick) { _ in   // language switch: the hero must follow too (other reloads keep it)
-            guard heroLang != app.lang, heroLang != "" else { return }
+        .onChange(of: app.langTick) { _ in   // language switch done (new language saved, caches dropped): rebuild the hero in the new language
             heroLang = app.lang; heroes = []
             Task { await loadHero() }
         }

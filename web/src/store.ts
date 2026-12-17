@@ -63,7 +63,7 @@ export async function ensureLink(p: Profile): Promise<boolean> {
   persist(p); return true;
 }
 
-export async function createProfile(name: string, language: string, opts: { avatar?: number; kid?: boolean; kidMaxAge?: number; pin?: string; subs?: string[] } = {}) {
+export async function createProfile(name: string, language: string, opts: { avatar?: number; kid?: boolean; kidMaxAge?: number; pin?: string; subs?: string[]; copyAddons?: boolean } = {}) {
   if (state.profiles.length >= MAX_PROFILES) return;
   const p: Profile = {
     id: uuid(), name, language, primarySub: language, secondarySub: language === 'en' ? null : 'en',
@@ -72,6 +72,8 @@ export async function createProfile(name: string, language: string, opts: { avat
     kid: !!opts.kid, kidMaxAge: opts.kidMaxAge ?? 12, onlyReleased: false, hue: 0.55 + Math.random() * 0.25, homeRowsV: 3,
   };
   if (opts.subs?.length) { p.preferredSubs = opts.subs; p.primarySub = opts.subs[0]; p.secondarySub = opts.subs[1] ?? null; p.onlyPreferredSubs = true; }
+  // "Copy add-ons from <first profile>": same list, order and on/off state; Cinesense is personal, ensureLink adds the new profile's own
+  if (opts.copyAddons && state.profiles[0]) { const c = (state.profiles[0].addons ?? []).filter((a) => !a.base.startsWith(CINESENSE)); if (c.length) p.addons = JSON.parse(JSON.stringify(c)); }
   await ensureLink(p);
   if (p.kid && p.cinesenseToken) fetch(`${CINESENSE}/api/${p.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: p.kidMaxAge }) }).catch(() => {});
   state.profiles.push(p);
