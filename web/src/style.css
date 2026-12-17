@@ -29,7 +29,8 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 /* poster slideshow backdrop */
 .show:not(#toast) { position:fixed; inset:0; z-index:0; overflow:hidden; background:var(--bg); }
 .show:not(#toast) .slide { position:absolute; inset:0; background-size:cover; background-position:center 25%; opacity:0; transition:opacity 1.6s; transform:scale(1); }
-.show:not(#toast) .slide.on { opacity:1; animation:kb 14s linear forwards; }
+.show:not(#toast) .slide.on { opacity:1; }
+.show:not(#toast) .slide.on, .show:not(#toast) .slide.out { animation:kb 14s linear forwards; }
 @keyframes kb { to { transform:scale(1.12); } }
 .show:not(#toast)::after { content:''; position:absolute; inset:0; background:linear-gradient(to bottom, rgba(2,3,13,.55), rgba(2,3,13,.2) 35%, rgba(2,3,13,.92) 85%, var(--bg)); }
 .show:not(#toast).tint::after { background:radial-gradient(ellipse at center, rgba(2,3,13,.55), rgba(2,3,13,.88)); }
@@ -199,7 +200,7 @@ select, select option { color:var(--text); background:#0b0f35; }
 
 /* profile picker backdrop like the app: art in the top ~82%, subject framed around y=34%, slow zoom (max 16%), fading to the base colour */
 .show.pickerbg:not(#toast) { background:#0e0b24; } .show.pickerbg:not(#toast) .slide { bottom:18%; background-position:50% 34%; transform-origin:50% 34%; }
-.show.pickerbg:not(#toast) .slide.on { animation:kbp 10.4s linear forwards; } @keyframes kbp { to { transform:scale(1.16); } }
+.show.pickerbg:not(#toast) .slide.on, .show.pickerbg:not(#toast) .slide.out { animation:kbp 10.4s linear forwards; } @keyframes kbp { to { transform:scale(1.16); } }
 .show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 18%, rgba(14,11,36,0) 45%, rgba(14,11,36,.85) 78%, #0e0b24 90%); }
 
 /* profile picker like the app: frosted bottom panel, rounded-square avatars, logo + "Series · 2025" above */

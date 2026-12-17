@@ -55,7 +55,15 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
   const img = (a: Art) => (portrait && a.textless && a.poster ? a.poster : a.bg);
   el.innerHTML = list.map((a) => `<div class="slide" style="background-image:url(${esc(img(a))})"></div>`).join('');
   const slides = [...el.querySelectorAll('.slide')] as HTMLElement[];
-  let i = 0; const show = () => { slides.forEach((s, k) => s.classList.toggle('on', k === i)); onShow?.(list[i]); i = (i + 1) % slides.length; };
+  // the outgoing slide keeps its zoom running ('out') while it fades, so it never snaps back to scale(1) before the next poster
+  let i = 0; const show = () => {
+    const prev = slides.find((s) => s.classList.contains('on'));
+    slides.forEach((s) => s.classList.remove('out'));
+    if (prev && prev !== slides[i]) { prev.classList.remove('on'); prev.classList.add('out'); }
+    const cur = slides[i];
+    if (!cur.classList.contains('on')) { cur.style.animation = 'none'; void cur.offsetWidth; cur.style.animation = ''; cur.classList.add('on'); }
+    onShow?.(list[i]); i = (i + 1) % slides.length;
+  };
   if (slides.length) show();
   const timer = setInterval(() => slides.length && show(), 7000);
   return { el, stop: () => clearInterval(timer) };
