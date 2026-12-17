@@ -19,7 +19,6 @@ function intro(): Promise<void> {
   void document.fonts?.load('100 96px OrboThin', 'ORBO'); // thin face for browsers without SF (Windows/Android): same ultra-light look as the app
   const el = document.createElement('div'); el.id = 'intro';
   el.innerHTML = `<div class="cv"><div class="ripple"></div><div class="orbw"><div class="glow"></div><div class="ball"></div><div class="rim"></div></div>
-    <div class="play"><div class="halo"></div><svg viewBox="0 0 38 38" aria-hidden="true"><path d="M12.5 8.6c0-1.6 1.7-2.5 3-1.7l16.2 10.4c1.2.8 1.2 2.6 0 3.4L15.5 31.1c-1.3.8-3-.1-3-1.7z"/></svg></div>
     <div class="wordrow"><span class="slot"></span><span class="lt">R</span><span class="lt">B</span><span class="lt">O</span></div></div>`;
   document.body.appendChild(el);
   const cv = el.querySelector<HTMLElement>('.cv')!;
@@ -33,18 +32,7 @@ function intro(): Promise<void> {
   orbw.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 300, duration: 150, easing: 'ease-out', ...f });
   orbw.style.opacity = '0';
   glow.animate([{ opacity: 1 }, { opacity: .55 }], { delay: 1600, duration: 1300, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' });
-  ripple.animate([{ transform: 'scale(1)', opacity: .7 }, { transform: 'scale(2.3)', opacity: 0 }], { delay: 1490, duration: 1000, easing: 'ease-out', ...f });
-  // play button (same as /intro-lab.html "white + play"): ONE tap. Fades in at rest (0.7-1.15 s, 80 % of its 46 px vector so it never scales past 100 %
-  // and stays sharp), pops once at 1.35 s, the orb sends out the ring right after (1.49 s), the button fades away by 1.8 s
-  const play = el.querySelector<HTMLElement>('.play')!, halo = el.querySelector<HTMLElement>('.play .halo')!;
-  play.animate([
-    { opacity: 0, transform: 'scale(.8)', offset: 0 },
-    { opacity: 1, transform: 'scale(.8)', offset: .41 },
-    { opacity: 1, transform: 'scale(.8)', offset: .59, easing: 'cubic-bezier(.2,.9,.3,1)' },
-    { opacity: 1, transform: 'scale(1)', offset: .7 },
-    { opacity: 0, transform: 'scale(1)', offset: 1 },
-  ], { delay: 700, duration: 1100, ...f });
-  halo.animate([{ opacity: 0 }, { opacity: 1, offset: .3 }, { opacity: 0 }], { delay: 1350, duration: 450, easing: 'ease-out', ...f });
+  ripple.animate([{ transform: 'scale(1)', opacity: .7 }, { transform: 'scale(2.3)', opacity: 0 }], { delay: 1200, duration: 1000, easing: 'ease-out', ...f });
   // measure the real slot position (viewport rects, after fonts are ready) right before the orb moves, so Safari's own layout decides
   setTimeout(() => {
     const k = Math.min(innerWidth * 0.96 / 600, innerHeight / 300, 1);
