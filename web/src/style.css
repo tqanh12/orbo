@@ -693,8 +693,10 @@ html.desk section > .strip { cursor:grab; } html.desk section > .strip.dragging 
 /* (17/12) detail page, phones: the art starts 44px lower (top edge kept, never centre-cropped) so faces are not lost
    under the status bar; a blurred copy fills the strip above it (APP_SPEC 5.1). */
 @media (max-width:699px) {
-  .dhero { height:404px; background-size:auto 360px; background-position:center bottom; background-repeat:no-repeat; background-color:var(--deep); }
-  .dhero::before { content:''; position:absolute; left:0; right:0; top:0; height:96px; background:inherit; background-size:cover; background-position:center top; filter:blur(22px); opacity:.6; -webkit-mask-image:linear-gradient(#000 46%, transparent); mask-image:linear-gradient(#000 46%, transparent); pointer-events:none; }
+  .dhero { height:404px; background-size:auto 360px; background-position:center bottom; background-repeat:no-repeat; background-color:var(--deep); overflow:hidden; }
+  /* (17/12 late) the strip above is the art's own top edge mirrored upwards + blurred: 56px tall (reaches 12px over the art and fades out
+     there), so the picture simply continues with no line. The mask is written in the element's own (flipped) coordinates. */
+  .dhero::before { content:''; position:absolute; left:-24px; right:-24px; top:-24px; height:80px; background-image:inherit; background-size:auto 360px; background-position:center top; background-repeat:no-repeat; transform:scaleY(-1); filter:blur(12px); -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 12px); mask-image:linear-gradient(to bottom, transparent 0, #000 12px); pointer-events:none; }
 }
 /* no pull-down past the top of the detail page (it showed an empty black area above the art) */
 #dview, #dcard { overscroll-behavior-y:none; }
