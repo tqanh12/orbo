@@ -44,7 +44,9 @@ struct ToastOverlay: View {
 /// Poster loader: disk-cached (URLCache, even when the server asks to revalidate), decoded off the main thread and
 /// downsampled to the size it is shown at, kept in memory. Much lighter than AsyncImage for long rows of posters.
 enum ImageLoader {
-    private static let mem: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 300; return c }()
+    // bounded by count AND decoded bytes: 300 hero backdrops at 2000 px would otherwise be several GB of bitmaps
+    private static let mem: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 300; c.totalCostLimit = 160 << 20; return c }()
+    static func trim() { mem.removeAllObjects() }
 
     static func cached(_ url: String, _ maxPixel: CGFloat) -> UIImage? { mem.object(forKey: key(url, maxPixel)) }
     private static func key(_ u: String, _ m: CGFloat) -> NSString { "\(u)|\(Int(m))" as NSString }
@@ -60,7 +62,7 @@ enum ImageLoader {
             guard let src = CGImageSourceCreateWithData(d as CFData, nil), let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return UIImage(data: d) }
             return UIImage(cgImage: cg)
         }.value
-        if let img { mem.setObject(img, forKey: key(url, maxPixel)) }
+        if let img { mem.setObject(img, forKey: key(url, maxPixel), cost: Int(img.size.width * img.scale * img.size.height * img.scale * 4)) }
         return img
     }
 }
@@ -129,6 +131,7 @@ enum DetailMemo {
     private static var store: [String: (meta: Meta, info: TmdbInfo?, similar: [Meta])] = [:]
     private static func key(_ id: String) -> String { id + "|" + AddonClient.cineLang }
     static func get(_ id: String) -> (meta: Meta, info: TmdbInfo?, similar: [Meta])? { store[key(id)] }
+    static func trim() { store.removeAll() }
     static func set(_ id: String, meta: Meta, info: TmdbInfo?, similar: [Meta]) {
         if store.count > 60 { store.removeAll() }
         store[key(id)] = (meta, info, similar)
@@ -139,6 +142,7 @@ enum DetailMemo {
 /// Runs after Home is on screen; cached for the session and on disk.
 enum MetaPrefetch {
     private static var mem: [String: Meta] = [:]
+    static func trim() { mem.removeAll() }
     private static var disabled = false
     private static func key(_ id: String) -> String { id + "|" + AddonClient.cineLang }
 
@@ -147,6 +151,7 @@ enum MetaPrefetch {
         if let m = mem[key(id)] { return m }
         guard let d = await ResponseCache.shared.stale("metasnap|" + key(id)), let s = try? JSONDecoder().decode(MetaSnap.self, from: d) else { return nil }
         var m = s.meta; m.fromCinesense = true
+        if mem.count > 500 { mem.removeAll() }
         mem[key(id)] = m
         return m
     }
@@ -167,6 +172,7 @@ enum MetaPrefetch {
         guard let metas = await Cinesense.metas(token: t, appKey: k, items: Array(ids.prefix(50)), lang: lang) else { disabled = true; return }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: stamp)
         for m in metas {
+            if mem.count > 500 { mem.removeAll() }
             mem[key(m.id)] = m
             if let d = try? JSONEncoder().encode(MetaSnap(m)) { await ResponseCache.shared.set("metasnap|" + key(m.id), d) }
         }

@@ -479,7 +479,9 @@ object SharedTop10 {
             if (imdb.isEmpty() || poster.isEmpty()) continue
             if (onlyReleased) { val d = it.optString("date"); if (d.isEmpty() || d > today) continue }
             if (kidMaxAge != null && (it.optBoolean("adult") || !it.has("age") || it.optInt("age") > kidMaxAge)) continue
-            out.add(Meta(imdb, if (series) "series" else "movie", it.optString("title"), "https://image.tmdb.org/t/p/w342$poster"))
+            // hero art: the snapshot's own TMDB backdrop at w1280, the same image and size Cinesense catalogs give (spec 4.8)
+            val bd = it.optString("backdrop").takeIf { b -> b.isNotEmpty() && b != "null" }
+            out.add(Meta(imdb, if (series) "series" else "movie", it.optString("title"), "https://image.tmdb.org/t/p/w342$poster", background = bd?.let { b -> "https://image.tmdb.org/t/p/w1280$b" }))
         }
         return out
     }

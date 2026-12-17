@@ -123,15 +123,19 @@ struct PullIndicator: View {
 }
 
 /// Ring of spokes like UIRefreshControl: `progress` lights them one at a time, `spinning` turns the ring.
+/// The tick only runs while spinning (it used to fire 12x a second for the whole session, even with Home idle).
 struct SpokeSpinner: View {
     let progress: CGFloat
     let spinning: Bool
     private let n = 12
-    @State private var step = 0
-    private let timer = Timer.publish(every: 0.083, on: .main, in: .common).autoconnect()
     var body: some View {
+        if spinning {
+            TimelineView(.periodic(from: .now, by: 0.083)) { ctx in ring(step: Int(ctx.date.timeIntervalSinceReferenceDate / 0.083) % n) }
+        } else { ring(step: 0) }
+    }
+    private func ring(step: Int) -> some View {
         let lit = spinning ? n : Int(progress * CGFloat(n))
-        ZStack {
+        return ZStack {
             ForEach(0..<n, id: \.self) { i in
                 let on = i < lit
                 // while spinning: a bright head with a fading tail, moving one spoke per tick
@@ -143,7 +147,6 @@ struct SpokeSpinner: View {
                     .rotationEffect(.degrees(Double(i) * 360 / Double(n)))
             }
         }
-        .onReceive(timer) { _ in if spinning { step = (step + 1) % n } }
     }
 }
 
@@ -276,8 +279,7 @@ struct HomeView: View {
             if !Task.isCancelled { await MetaPrefetch.run(app, heroes: heroes) }
         }
         .onChange(of: app.current?.addons) { _ in app.syncCatalogRows() }
-        .onChange(of: app.reloadTick) { _ in   // language switch: the hero must follow too (other reloads keep it)
-            guard heroLang != app.lang, heroLang != "" else { return }
+        .onChange(of: app.langTick) { _ in   // language switch done (new language saved, caches dropped): rebuild the hero in the new language
             heroLang = app.lang; heroes = []
             Task { await loadHero() }
         }
@@ -573,6 +575,7 @@ struct ContinueCard: View {
         guard isEpisode else { return }
         if let v = Self.epCache[h.videoID] { epVideo = v; return }
         guard let full = await AddonClient.meta(app.addons, type: "series", id: m.imdbID), let v = full.videos?.first(where: { $0.id == h.videoID }) else { return }
+        if Self.epCache.count > 200 { Self.epCache.removeAll() }
         Self.epCache[h.videoID] = v; epVideo = v
     }
 

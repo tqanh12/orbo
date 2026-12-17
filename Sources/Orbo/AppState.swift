@@ -3,8 +3,8 @@ import SwiftUI
 @MainActor
 final class AppState: ObservableObject {
     @Published var email: String?
-    @Published var profiles: [Profile] = []
-    @Published var currentID: UUID? { didSet { if oldValue != currentID { CatalogMemo.reset() } } }
+    @Published var profiles: [Profile] = [] { didSet { Debrid.onlyDebrid = current?.stream.onlyDebrid ?? false } }
+    @Published var currentID: UUID? { didSet { if oldValue != currentID { CatalogMemo.reset() }; Debrid.onlyDebrid = current?.stream.onlyDebrid ?? false } }
     /// iPad: the title shown in the centred detail sheet (nil = closed).
     @Published var padDetail: Meta?
     /// Where the tapped poster was (screen coordinates), so the iPad detail panel can fly out of it and shrink back into it.
@@ -16,6 +16,8 @@ final class AppState: ObservableObject {
     @Published var lastLang: String { didSet { UserDefaults.standard.set(lastLang, forKey: "lastLang") } }
     @Published var booting = true
     @Published var reloadTick = 0
+    /// Bumped once a language switch has saved the new language and dropped every cache: Home reloads its hero from scratch.
+    @Published var langTick = 0
     @Published var toast: String?
     private var toastTask: Task<Void, Never>?
     func showToast(_ s: String) {
@@ -131,7 +133,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    private static let debridSlots = [("torbox", "debrid.torbox"), ("rd", "debrid.rd")]
+    private static let debridSlots = Debrid.services.map { ($0.id, $0.slot) }
     /// Debrid keys belong to the PROFILE (Cane 15/12): saved in the profile (so they follow the account to every device) and loaded into the
     /// Keychain slot the player reads whenever that profile is the current one.
     func shareDebridKey(_ svc: String, _ key: String) {
@@ -195,7 +197,7 @@ final class AppState: ObservableObject {
         applyDebridKeys()
         if let p = current { lastLang = p.language; AddonClient.cineLang = p.language }
         Task {
-            await refreshAddons(); syncCatalogRows(); await flushHistory()
+            await refreshAddons(); syncCatalogRows(); await flushHistory(); await pullTrackers()
             if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: false); await Cinesense.saveMaxAge(token: t, age: p.kid ? p.kidMaxAge : nil) }
         }
     }
@@ -212,9 +214,14 @@ final class AppState: ObservableObject {
         Task { try? await b.remove(id) }
     }
 
-    func createProfile(name: String, language: String, kid: Bool = false, kidMaxAge: Int = 12, avatar: Int? = nil, pin: String? = nil, subs: [String]? = nil) async {
+    func createProfile(name: String, language: String, kid: Bool = false, kidMaxAge: Int = 12, avatar: Int? = nil, pin: String? = nil, subs: [String]? = nil, copyAddons: Bool = false) async {
         guard profiles.count < Self.maxProfiles else { return }
         var p = Profile(name: name, language: language)
+        // "Copy add-ons from <first profile>": same list, order and on/off state; Cinesense is personal, so the new profile gets its own link (below)
+        if copyAddons, let first = profiles.first {
+            let copied = first.addons.filter { !$0.base.hasPrefix(Cinesense.base) }
+            if !copied.isEmpty { p.addons = copied }
+        }
         p.kid = kid; p.kidMaxAge = kidMaxAge
         if let avatar { p.avatar = avatar }
         if let pin, pin.count == 4 { p.pin = pin }
@@ -272,6 +279,7 @@ final class AppState: ObservableObject {
             URLCache.shared.removeAllCachedResponses()
             if id == currentID { await refreshAddons() }
             reloadTick += 1
+            if id == currentID { langTick += 1 }
             try? await Task.sleep(nanoseconds: langError == nil ? 900_000_000 : 2_500_000_000)
             switchingLanguage = false
         }
@@ -487,6 +495,52 @@ final class AppState: ObservableObject {
             p.pending.removeAll { $0.imdb == item.imdb && $0.favorite == nil && $0.rating == nil }
             p.pending.append(item)
         }
+    }
+
+    /// Trakt / Simkl -> history + Continue watching (what was paused or watched in other apps). Throttled per service (15 min).
+    private var pullingTrackers = false
+    func pullTrackers(force: Bool = false) async {
+        guard !pullingTrackers, let p = current else { return }
+        pullingTrackers = true; defer { pullingTrackers = false }
+        var remote: [TrackerRemote] = []
+        for svc in ["trakt", "simkl"] { remote += await Trackers.pull(svc, p, force: force) ?? [] }
+        guard !remote.isEmpty, let cur = current, cur.id == p.id else { return }
+        // newest per episode/film, and only what is newer than what this profile already has
+        var best: [String: TrackerRemote] = [:]
+        for r in remote where (best[r.videoID]?.at ?? 0) < r.at { best[r.videoID] = r }
+        let fresh = best.values.filter { r in
+            guard let h = cur.history.first(where: { $0.videoID == r.videoID }) else { return true }
+            return h.watchedAt + 60_000 < r.at
+        }.sorted { $0.at > $1.at }
+        guard !fresh.isEmpty else { return }
+        // names, posters and runtimes in one batch from Cinesense (runtime turns the service's % into a resume position)
+        var metas: [String: Meta] = [:]
+        if let t = cur.cinesenseToken, let k = cur.appKey {
+            var seen = Set<String>()
+            let ids = fresh.filter { seen.insert($0.imdb).inserted }.prefix(50).map { (type: $0.type, id: $0.imdb) }
+            for m in await Cinesense.metas(token: t, appKey: k, items: Array(ids), lang: lang) ?? [] { metas[m.id] = m }
+        }
+        let items: [HistItem] = fresh.map { r in
+            let m = metas[r.imdb]
+            var dur = r.runtime
+            if dur <= 0 { dur = Trackers.runtimeSeconds(m?.runtime) }
+            if dur <= 0 { dur = r.type == "movie" ? 6000 : 2700 }
+            let done = r.completed || r.progress >= 0.9
+            return HistItem(videoID: r.videoID, imdb: r.imdb, type: r.type, name: m?.name ?? r.name,
+                            poster: m?.poster ?? "https://images.metahub.space/poster/medium/\(r.imdb)/img",
+                            watchedAt: r.at, position: done ? dur : dur * r.progress, duration: dur, completed: done)
+        }
+        Trackers.markPushed(items.filter { $0.completed }.map { $0.videoID }, p.id)
+        mutateCurrent { p in
+            for it in items {
+                p.history.removeAll { $0.videoID == it.videoID }
+                let i = p.history.firstIndex { $0.watchedAt < it.watchedAt } ?? p.history.count
+                p.history.insert(it, at: i)
+                p.pending.append(it)
+            }
+            if p.history.count > 200 { p.history = Array(p.history.prefix(200)) }
+        }
+        await flushHistory()
     }
 
     /// "Sync now": queue the whole local history again and send it.
