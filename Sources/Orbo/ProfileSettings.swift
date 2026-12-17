@@ -862,6 +862,7 @@ struct TrackingView: View {
             message[svc] = p.cinesenseToken == nil ? nil : String(format: app.tr("Đã gửi %@ mục cho Cinesense", "Sent %@ titles to Cinesense"), "\(n)")
         } catch { message[svc] = error.localizedDescription }
         busy = nil; tick += 1
+        if p.id == app.current?.id { await app.pullTrackers(force: true) }   // paused/recent titles from other apps -> Continue watching
     }
 
     private func connect(_ svc: String) {

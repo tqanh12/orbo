@@ -197,7 +197,7 @@ final class AppState: ObservableObject {
         applyDebridKeys()
         if let p = current { lastLang = p.language; AddonClient.cineLang = p.language }
         Task {
-            await refreshAddons(); syncCatalogRows(); await flushHistory()
+            await refreshAddons(); syncCatalogRows(); await flushHistory(); await pullTrackers()
             if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: false); await Cinesense.saveMaxAge(token: t, age: p.kid ? p.kidMaxAge : nil) }
         }
     }
@@ -495,6 +495,52 @@ final class AppState: ObservableObject {
             p.pending.removeAll { $0.imdb == item.imdb && $0.favorite == nil && $0.rating == nil }
             p.pending.append(item)
         }
+    }
+
+    /// Trakt / Simkl -> history + Continue watching (what was paused or watched in other apps). Throttled per service (15 min).
+    private var pullingTrackers = false
+    func pullTrackers(force: Bool = false) async {
+        guard !pullingTrackers, let p = current else { return }
+        pullingTrackers = true; defer { pullingTrackers = false }
+        var remote: [TrackerRemote] = []
+        for svc in ["trakt", "simkl"] { remote += await Trackers.pull(svc, p, force: force) ?? [] }
+        guard !remote.isEmpty, let cur = current, cur.id == p.id else { return }
+        // newest per episode/film, and only what is newer than what this profile already has
+        var best: [String: TrackerRemote] = [:]
+        for r in remote where (best[r.videoID]?.at ?? 0) < r.at { best[r.videoID] = r }
+        let fresh = best.values.filter { r in
+            guard let h = cur.history.first(where: { $0.videoID == r.videoID }) else { return true }
+            return h.watchedAt + 60_000 < r.at
+        }.sorted { $0.at > $1.at }
+        guard !fresh.isEmpty else { return }
+        // names, posters and runtimes in one batch from Cinesense (runtime turns the service's % into a resume position)
+        var metas: [String: Meta] = [:]
+        if let t = cur.cinesenseToken, let k = cur.appKey {
+            var seen = Set<String>()
+            let ids = fresh.filter { seen.insert($0.imdb).inserted }.prefix(50).map { (type: $0.type, id: $0.imdb) }
+            for m in await Cinesense.metas(token: t, appKey: k, items: Array(ids), lang: lang) ?? [] { metas[m.id] = m }
+        }
+        let items: [HistItem] = fresh.map { r in
+            let m = metas[r.imdb]
+            var dur = r.runtime
+            if dur <= 0 { dur = Trackers.runtimeSeconds(m?.runtime) }
+            if dur <= 0 { dur = r.type == "movie" ? 6000 : 2700 }
+            let done = r.completed || r.progress >= 0.9
+            return HistItem(videoID: r.videoID, imdb: r.imdb, type: r.type, name: m?.name ?? r.name,
+                            poster: m?.poster ?? "https://images.metahub.space/poster/medium/\(r.imdb)/img",
+                            watchedAt: r.at, position: done ? dur : dur * r.progress, duration: dur, completed: done)
+        }
+        Trackers.markPushed(items.filter { $0.completed }.map { $0.videoID }, p.id)
+        mutateCurrent { p in
+            for it in items {
+                p.history.removeAll { $0.videoID == it.videoID }
+                let i = p.history.firstIndex { $0.watchedAt < it.watchedAt } ?? p.history.count
+                p.history.insert(it, at: i)
+                p.pending.append(it)
+            }
+            if p.history.count > 200 { p.history = Array(p.history.prefix(200)) }
+        }
+        await flushHistory()
     }
 
     /// "Sync now": queue the whole local history again and send it.
