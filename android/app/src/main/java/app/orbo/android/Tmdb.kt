@@ -87,6 +87,7 @@ object Released {
     suspend fun date(imdb: String, movie: Boolean): String {
         val k = (if (movie) "m:" else "t:") + imdb
         prefs.getString(k, null)?.let { c -> val p = c.split("|"); if (p.size == 2 && System.currentTimeMillis() - (p[1].toLongOrNull() ?: 0L) < 30L * 86400_000L) return p[0] }
+        if (prefs.all.size > 3000) prefs.edit().clear().apply()   // bounded (the whole file lives in RAM)
         val f = Tmdb.getObj("/find/$imdb", listOf("external_source=imdb_id")) ?: return ""
         var v = ""
         if (movie) {

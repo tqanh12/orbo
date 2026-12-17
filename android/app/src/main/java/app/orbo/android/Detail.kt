@@ -17,6 +17,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -60,7 +65,7 @@ object DetailMemo {
     fun clear() = store.clear()
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -152,11 +157,20 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         val detailList = rememberLazyListState()
+        // no pull-down past the top (spec 5.1): the stretch/glow overscroll is switched off on this page
+        CompositionLocalProvider(androidx.compose.foundation.LocalOverscrollConfiguration provides null) {
         LazyColumn(Modifier.fillMaxSize(), state = detailList) {
             item {
-                Box(Modifier.fillMaxWidth().height(360.dp).background(Theme.deep).clipToBounds()) {
-                    OImage(meta.background ?: meta.poster, Modifier.fillMaxSize(), 700)
-                    OImage((meta.background ?: meta.poster)?.hiRes(), Modifier.fillMaxSize(), 1500)
+                // the art starts 44 dp lower (top edge kept, never centre-cropped) so faces are not lost under the status bar;
+                // a blurred copy fills the strip above it (spec 5.1)
+                Box(Modifier.fillMaxWidth().height(404.dp).background(Theme.deep).clipToBounds()) {
+                    OImage(meta.background ?: meta.poster, Modifier.fillMaxSize().blur(24.dp).alpha(0.55f), 300)
+                    Box(Modifier.fillMaxWidth().padding(top = 44.dp).height(360.dp)
+                        .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+                        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.09f to Color.Black), blendMode = BlendMode.DstIn) }) {
+                        OImage(meta.background ?: meta.poster, Modifier.fillMaxSize(), 700, alignment = Alignment.TopCenter)
+                        OImage((meta.background ?: meta.poster)?.hiRes(), Modifier.fillMaxSize(), 1500, alignment = Alignment.TopCenter)
+                    }
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to Theme.bg)))
                     Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp).padding(bottom = 8.dp)) { LogoView(meta, maxWidth = 240.dp, maxHeight = 80.dp) }
                 }
@@ -263,6 +277,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     Spacer(Modifier.height(80.dp))
                 }
             }
+        }
         }
         // once the page has scrolled, content must not show through the status bar / back button area
         val scrolled by remember { derivedStateOf { detailList.firstVisibleItemIndex > 0 || detailList.firstVisibleItemScrollOffset > 200 } }

@@ -20,6 +20,7 @@ enum Released {
         // films: the SAME date as the Top 10 (Cinesense): US theatrical release, else Germany's (TMDB's plain release_date is the earliest
         // screening anywhere, which let unreleased titles such as Dune: Part Three through)
         if let m = f.movie_results?.first, let tid = m.id, let rd = await theatrical(tid) { v = rd }
+        if cache.count > 3000 { cache.removeAll() }   // the whole dictionary lives in RAM and is rewritten on every save: keep it bounded
         cache[imdb] = v
         ud.set(cache, forKey: key)
         return v

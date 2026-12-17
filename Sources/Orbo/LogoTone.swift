@@ -7,7 +7,7 @@ enum LogoTone {
 
     private static var images: [String: UIImage] = [:]
     private static var missing = Set<String>()          // urls that answered 4xx: never ask again this session
-    private static let resolvedKey = "resolvedLogos"
+    private static let resolvedKey = "resolvedLogos2"   // v2: drop logos remembered from Cinesense answers in the wrong language (server ignored ?lang= before)
     /// Which logo url worked for a title (+ language), remembered across launches so the next show is instant.
     static func resolved(_ key: String) -> String? { (UserDefaults.standard.dictionary(forKey: resolvedKey) as? [String: String])?[key] }
     static func remember(_ key: String, _ url: String) {
@@ -15,6 +15,8 @@ enum LogoTone {
         if d.count > 400 { d.removeAll() }
         d[key] = url; UserDefaults.standard.set(d, forKey: resolvedKey)
     }
+    /// Memory trim (background / memory warning): decoded logos are dropped; they come back from the URL cache on disk.
+    static func trim() { lock.lock(); images.removeAll(); lock.unlock() }
     static func cachedImage(_ url: String) -> UIImage? { lock.lock(); defer { lock.unlock() }; return images[url] }
 
     /// Downloads a logo once (retrying, so a request cancelled by a view rebuild does not leave the title as plain text).
@@ -26,7 +28,7 @@ enum LogoTone {
         var req = URLRequest(url: u); req.cachePolicy = .returnCacheDataElseLoad
         for _ in 0..<3 {
             if let (d, r) = try? await URLSession.shared.data(for: req) {
-                if let i = UIImage(data: d) { lock.lock(); images[url] = i; lock.unlock(); return i }
+                if let i = UIImage(data: d) { lock.lock(); if images.count >= 120 { images.removeAll() }; images[url] = i; lock.unlock(); return i }   // bounded (long sessions)
                 if let c = (r as? HTTPURLResponse)?.statusCode, (400..<500).contains(c) { lock.lock(); missing.insert(url); lock.unlock(); return nil }   // no such logo: don't retry
             }
             try? await Task.sleep(nanoseconds: 400_000_000)
