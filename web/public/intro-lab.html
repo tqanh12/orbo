@@ -21,7 +21,7 @@
   .all { grid-column:1 / -1; justify-self:center; }
 
   /* the intro, same numbers as the app (600 x 300 canvas, scaled to fit) */
-  .intro { position:absolute; inset:0; background:radial-gradient(circle at center, var(--deep), var(--bg) 70%); }
+  .intro { position:absolute; inset:0; background:radial-gradient(circle at center, var(--ambient), var(--bg) 70%); }
   .cv { position:absolute; left:50%; top:50%; width:600px; height:300px; transform-origin:center; }
   .ripple { position:absolute; left:230px; top:80px; width:140px; height:140px; border-radius:50%; border:3px solid var(--light); opacity:0; box-sizing:border-box; }
   .orbw { position:absolute; left:170px; top:20px; width:260px; height:260px; display:flex; align-items:center; justify-content:center; opacity:0; }
@@ -39,9 +39,9 @@
   .play svg { position:absolute; left:-23px; top:-23px; width:46px; height:46px; overflow:visible; filter:drop-shadow(0 0 5px rgba(255,255,255,.55)); }
   .play svg path { fill:#fff; }
 
-  .purple { --bg:#02030d; --deep:#0b0f35; --mid:#10165a; --light:#8fa6ff; --text:#dfe6ff; --glow:106,123,255; --rim:207,224,255; }
+  .purple { --ambient:#0b0f35; --bg:#02030d; --deep:#0b0f35; --mid:#10165a; --light:#8fa6ff; --text:#dfe6ff; --glow:106,123,255; --rim:207,224,255; }
   .purple .ball { background:radial-gradient(circle closest-side, #05061a 0%, #10165a 55%, #4658f0 86%, #cfe0ff 100%); }
-  .white { --bg:#000; --deep:#0e0e10; --mid:#1a1a1a; --light:#d9d9d9; --text:#f5f5f5; --glow:255,255,255; --rim:255,255,255; }
+  .white { --ambient:#2a2a2e; --bg:#000; --deep:#0e0e10; --mid:#1a1a1a; --light:#d9d9d9; --text:#f5f5f5; --glow:255,255,255; --rim:255,255,255; }
 </style>
 </head>
 <body>
