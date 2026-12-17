@@ -11,4 +11,6 @@ enum Config {
     /// iOS OAuth client ID from Google Cloud (public identifier). Empty = Google button falls back to the Supabase web flow.
     static var googleIOSClientID: String { let c = clean("__GOOGLE_IOS_CLIENT_ID__"); return c.isEmpty ? "139353072678-lkg3e6m82rkbtsjhku9lhhikf7rrltms.apps.googleusercontent.com" : c }
     static var tmdbKey: String { clean("__TMDB_KEY__") }
+    /// WeTrakr app key (public client id, made in WeTrakr Settings > API). CI fills it from the WETRAKR_CLIENT_ID secret.
+    static var wetrakrClientID: String { clean("__WETRAKR_CLIENT_ID__") }
 }

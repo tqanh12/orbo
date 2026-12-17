@@ -27,6 +27,14 @@ class OrboApplication : Application(), ImageLoaderFactory {
         Net.init(this); Backend.init(this); App.init(this)
     }
     override fun newImageLoader(): ImageLoader = imageLoader(this)
+    /** Background / low memory: drop in-memory caches (images, logos, metas, responses); disk copies stay (APP_SPEC "Memory"). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
+            LogoTone.trim(); MetaPrefetch.trim(); DetailMemo.clear(); Net.trimMemory()
+        }
+    }
 }
 
 fun uiOrientation(c: android.content.Context): Int = if (c.resources.configuration.smallestScreenWidthDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT

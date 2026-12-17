@@ -1,18 +1,26 @@
 import Foundation
 
-/// Debrid services (TorBox, Real-Debrid): turn the torrent (infoHash) streams that addons return into plain HTTP links.
+/// Debrid services (TorBox, Real-Debrid, AllDebrid, Premiumize): turn the torrent (infoHash) streams that addons return into plain HTTP links.
 /// Keys live in the Keychain and are shared by every profile of the device. Logic is identical on iOS and Android (docs/APP_SPEC.md, "Debrid").
 enum Debrid {
-    /// Placeholder link of a debrid stream: orbo-debrid://<torbox|rd>/<infoHash>. It becomes a real https link only when played (resolve).
+    /// Placeholder link of a debrid stream: orbo-debrid://<torbox|rd|ad|pm>/<infoHash>. It becomes a real https link only when played (resolve).
     static let scheme = "orbo-debrid"
     static var torboxKey: String { Keychain.get("debrid.torbox") ?? "" }
     static var rdKey: String { Keychain.get("debrid.rd") ?? "" }
-    static var enabled: Bool { !torboxKey.isEmpty || !rdKey.isEmpty }
+    static var adKey: String { Keychain.get("debrid.ad") ?? "" }
+    static var pmKey: String { Keychain.get("debrid.pm") ?? "" }
+    static var enabled: Bool { !torboxKey.isEmpty || !rdKey.isEmpty || !adKey.isEmpty || !pmKey.isEmpty }
+    /// Every supported service: (id, Keychain slot, display name). Same ids on Android and in profiles.data.debridKeys.
+    static let services: [(id: String, slot: String, name: String)] = [("torbox", "debrid.torbox", "TorBox"), ("rd", "debrid.rd", "Real-Debrid"),
+                                                                        ("ad", "debrid.ad", "AllDebrid"), ("pm", "debrid.pm", "Premiumize")]
 
     private static let tb = "https://api.torbox.app/v1/api"
     private static let rd = "https://api.real-debrid.com/rest/1.0"
+    private static let ad = "https://api.alldebrid.com"
+    private static let pm = "https://www.premiumize.me/api"
     private static let videoExt: Set<String> = ["mkv", "mp4", "avi", "m4v", "mov", "ts", "webm", "wmv", "mpg", "mpeg"]
     private static var resolved: [String: (URL, Date)] = [:]
+    private static let resolvedLock = NSLock()
 
     // MARK: HTTP
 
@@ -20,7 +28,7 @@ enum Debrid {
         guard let u = URL(string: url) else { return nil }
         var r = URLRequest(url: u)
         r.httpMethod = method; r.timeoutInterval = timeout; r.cachePolicy = .reloadIgnoringLocalCacheData
-        r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        if !key.isEmpty { r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }   // Premiumize takes its key as ?apikey= instead
         if let f = form {
             r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             var cs = CharacterSet.alphanumerics; cs.insert(charactersIn: "-._~")
@@ -34,6 +42,18 @@ enum Debrid {
 
     /// A short line for the Settings screen: the account's plan / user name, or nil when the key is rejected.
     static func test(service: String, key: String) async -> String? {
+        if service == "ad" {
+            guard let (c, j) = await call("GET", ad + "/v4/user", key: key), c == 200, let o = (j as? [String: Any])?["data"] as? [String: Any],
+                  let u = o["user"] as? [String: Any] else { return nil }
+            let name = (u["username"] as? String) ?? "AllDebrid"
+            return (u["isPremium"] as? Bool) == true ? name + " · premium" : name + " · free"
+        }
+        if service == "pm" {
+            guard let (c, j) = await call("GET", pm + "/account/info?apikey=" + q(key), key: ""), c == 200, let o = j as? [String: Any],
+                  (o["status"] as? String) == "success" else { return nil }
+            let until = (o["premium_until"] as? Double).map { Date(timeIntervalSince1970: $0) }
+            return "Premiumize" + (until.map { $0 > Date() ? " · premium" : " · free" } ?? "")
+        }
         if service == "torbox" {
             guard let (c, j) = await call("GET", tb + "/user/me", key: key), c == 200, let o = (j as? [String: Any])?["data"] as? [String: Any] else { return nil }
             return (o["email"] as? String) ?? "TorBox"
@@ -46,7 +66,8 @@ enum Debrid {
     // MARK: stream list
 
     /// Adds playable debrid entries for the torrent streams of a title. TorBox: only hashes it already has cached (one request for all hashes).
-    /// Real-Debrid has no cache check any more: its top candidates are offered and tried when played. Torrent items stay hidden themselves.
+    /// Real-Debrid / AllDebrid have no cache check any more: their top candidates are offered and tried when played. Premiumize is checked like TorBox.
+    /// Torrent items stay hidden themselves.
     static func expand(_ items: [StreamItem]) async -> [StreamItem] {
         guard enabled else { return items }
         var seen = Set<String>()
@@ -69,23 +90,53 @@ enum Debrid {
             }
         }
         guard !cands.isEmpty else { return out }
-        var cached = Set<String>()
-        if !torboxKey.isEmpty { cached = await torboxCached(cands.map { $0.infoHash!.lowercased() }) }
-        var rdLeft = rdKey.isEmpty ? 0 : (torboxKey.isEmpty ? 5 : 3)
+        let hashes = cands.map { $0.infoHash!.lowercased() }
+        // the cache checks of TorBox and Premiumize run at the same time (one request each for all hashes)
+        async let tbC = torboxCached(hashes)
+        async let pmC = premiumizeCached(hashes)
+        let (tbCached, pmCached) = await (tbC, pmC)
+        // services with no cache check (Real-Debrid, AllDebrid): their top candidates are offered and tried when played
+        let hasCacheCheck = !torboxKey.isEmpty || !pmKey.isEmpty
+        var left: [String: Int] = [:]
+        if !rdKey.isEmpty { left["rd"] = hasCacheCheck ? 3 : 5 }
+        if !adKey.isEmpty { left["ad"] = hasCacheCheck || !rdKey.isEmpty ? 3 : 5 }
         for c in cands {
             let h = c.infoHash!.lowercased()
-            var svc: String?
-            if cached.contains(h) { svc = "torbox" } else if rdLeft > 0 { svc = "rd"; rdLeft -= 1 }
-            guard let s = svc, let u = URL(string: "\(scheme)://\(s)/\(h)") else { continue }
-            var n = c
-            n.url = u
-            n.name = (s == "torbox" ? "⚡ TorBox" : "RD") + " · " + c.name
-            out.append(n)
+            var svcs: [String] = []
+            if tbCached.contains(h) { svcs.append("torbox") }
+            if pmCached.contains(h) { svcs.append("pm") }
+            if svcs.isEmpty { for s in ["rd", "ad"] where (left[s] ?? 0) > 0 { svcs.append(s); left[s]! -= 1 } }
+            for s in svcs {
+                guard let u = URL(string: "\(scheme)://\(s)/\(h)") else { continue }
+                var n = c
+                n.url = u
+                n.name = label(s) + " · " + c.name
+                out.append(n)
+            }
         }
         return out
     }
 
+    /// ⚡ = the service already has the file (instant). RD / AD have no cache check any more.
+    static func label(_ s: String) -> String {
+        switch s { case "torbox": return "⚡ TorBox"; case "pm": return "⚡ Premiumize"; case "ad": return "AD"; default: return "RD" }
+    }
+
+    private static func q(_ s: String) -> String {
+        var cs = CharacterSet.alphanumerics; cs.insert(charactersIn: "-._~")
+        return s.addingPercentEncoding(withAllowedCharacters: cs) ?? s
+    }
+
+    private static func premiumizeCached(_ hashes: [String]) async -> Set<String> {
+        guard !pmKey.isEmpty else { return [] }
+        let items = hashes.map { "items[]=" + $0 }.joined(separator: "&")
+        guard let (c, j) = await call("GET", pm + "/cache/check?apikey=\(q(pmKey))&" + items, key: ""), c == 200,
+              let flags = (j as? [String: Any])?["response"] as? [Bool] else { return [] }
+        return Set(zip(hashes, flags).filter { $0.1 }.map { $0.0 })
+    }
+
     private static func torboxCached(_ hashes: [String]) async -> Set<String> {
+        guard !torboxKey.isEmpty else { return [] }
         guard let (c, j) = await call("GET", tb + "/torrents/checkcached?format=list&hash=" + hashes.joined(separator: ","), key: torboxKey), c == 200,
               let data = (j as? [String: Any])?["data"] else { return [] }
         if let a = data as? [String] { return Set(a.map { $0.lowercased() }) }
@@ -100,10 +151,29 @@ enum Debrid {
     static func resolve(_ url: URL, videoID: String) async -> URL? {
         guard url.scheme == scheme, let svc = url.host, let hash = url.path.split(separator: "/").first.map(String.init) else { return nil }
         let ck = "\(svc)|\(hash)|\(videoID)"
-        if let (u, t) = resolved[ck], Date().timeIntervalSince(t) < 3 * 3600 { return u }
-        let found = svc == "torbox" ? await torboxLink(hash, videoID) : svc == "tbnzb" ? await torboxNzbLink(hash, videoID) : await rdLink(hash, videoID)
-        if let f = found { resolved[ck] = (f, Date()) }
+        if let u = cachedLink(ck) { return u }
+        let found: URL?
+        switch svc {
+        case "torbox": found = await torboxLink(hash, videoID)
+        case "tbnzb": found = await torboxNzbLink(hash, videoID)
+        case "ad": found = await adLink(hash, videoID)
+        case "pm": found = await pmLink(hash, videoID)
+        default: found = await rdLink(hash, videoID)
+        }
+        if let f = found { remember(ck, f) }
         return found
+    }
+
+    // synchronous helpers: the lock is never held across an await
+    private static func cachedLink(_ ck: String) -> URL? {
+        resolvedLock.lock(); defer { resolvedLock.unlock() }
+        guard let (u, t) = resolved[ck], Date().timeIntervalSince(t) < 3 * 3600 else { return nil }
+        return u
+    }
+    private static func remember(_ ck: String, _ u: URL) {
+        resolvedLock.lock(); defer { resolvedLock.unlock() }
+        resolved = resolved.filter { Date().timeIntervalSince($0.value.1) < 3 * 3600 }   // expired links are dropped (long sessions)
+        resolved[ck] = (u, Date())
     }
 
     private struct File { var id: Int; var name: String; var size: Int64 }
@@ -165,6 +235,53 @@ enum Debrid {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
         }
         return nil
+    }
+
+    /// AllDebrid: upload the magnet; when it is ready at once (cached) list its files, pick the video and unlock its link.
+    /// Not ready within ~12 s = not cached: the magnet is removed again so nothing is left downloading in the account.
+    private static func adLink(_ hash: String, _ videoID: String) async -> URL? {
+        let key = adKey
+        guard !key.isEmpty,
+              let (c1, j1) = await call("POST", ad + "/v4/magnet/upload", key: key, form: ["magnets[]": hash], timeout: 30), c1 == 200,
+              let m = (((j1 as? [String: Any])?["data"] as? [String: Any])?["magnets"] as? [[String: Any]])?.first,
+              let id = (m["id"] as? Int) ?? (m["id"] as? String).flatMap({ Int($0) }) else { return nil }
+        func drop() async { _ = await call("POST", ad + "/v4/magnet/delete", key: key, form: ["id": "\(id)"]) }
+        var ready = (m["ready"] as? Bool) == true
+        for _ in 0..<10 where !ready {
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let (c, j) = await call("POST", ad + "/v4.1/magnet/status", key: key, form: ["id": "\(id)"]), c == 200,
+                  let d = (j as? [String: Any])?["data"] as? [String: Any] else { continue }
+            let mm = (d["magnets"] as? [String: Any]) ?? (d["magnets"] as? [[String: Any]])?.first
+            let code = (mm?["statusCode"] as? Int) ?? -1
+            if code == 4 { ready = true } else if code >= 5 { break }
+        }
+        guard ready else { await drop(); return nil }
+        guard let (c2, j2) = await call("POST", ad + "/v4/magnet/files", key: key, form: ["id[]": "\(id)"]), c2 == 200,
+              let tree = ((((j2 as? [String: Any])?["data"] as? [String: Any])?["magnets"] as? [[String: Any]])?.first)?["files"] as? [[String: Any]] else { return nil }
+        var flat: [(name: String, size: Int64, link: String)] = []
+        func walk(_ nodes: [[String: Any]], _ prefix: String) {
+            for n in nodes {
+                let name = prefix + ((n["n"] as? String) ?? "")
+                if let kids = n["e"] as? [[String: Any]] { walk(kids, name + "/") }
+                else if let l = n["l"] as? String { flat.append((name, (n["s"] as? Int64) ?? Int64((n["s"] as? Int) ?? 0), l)) }
+            }
+        }
+        walk(tree, "")
+        guard let f = pick(flat.enumerated().map { File(id: $0.offset, name: $0.element.name, size: $0.element.size) }, videoID: videoID),
+              let (c3, j3) = await call("POST", ad + "/v4/link/unlock", key: key, form: ["link": flat[f.id].link]), c3 == 200,
+              let s = ((j3 as? [String: Any])?["data"] as? [String: Any])?["link"] as? String, !s.isEmpty else { return nil }
+        return URL(string: s)
+    }
+
+    /// Premiumize: one call (transfer/directdl) returns every file of a cached torrent with its direct link.
+    private static func pmLink(_ hash: String, _ videoID: String) async -> URL? {
+        let key = pmKey
+        guard !key.isEmpty,
+              let (c, j) = await call("POST", pm + "/transfer/directdl?apikey=" + q(key), key: "", form: ["src": "magnet:?xt=urn:btih:" + hash], timeout: 30), c == 200,
+              let o = j as? [String: Any], (o["status"] as? String) == "success", let content = o["content"] as? [[String: Any]] else { return nil }
+        let files = content.enumerated().map { File(id: $0.offset, name: ($0.element["path"] as? String) ?? "", size: ($0.element["size"] as? Int64) ?? Int64(($0.element["size"] as? Int) ?? 0)) }
+        guard let f = pick(files, videoID: videoID), let s = content[f.id]["link"] as? String else { return nil }
+        return URL(string: s)
     }
 
     private static func rdLink(_ hash: String, _ videoID: String) async -> URL? {
