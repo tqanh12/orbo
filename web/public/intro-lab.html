@@ -68,18 +68,20 @@ function run(card) {
   orbw.animate([{ transform: 'scale(.03)' }, { transform: 'scale(1)' }], { delay: 300, duration: 1000, easing: 'cubic-bezier(.2,.8,.2,1)', ...f });
   orbw.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 300, duration: 150, easing: 'ease-out', ...f });
   glow.animate([{ opacity: 1 }, { opacity: .55 }], { delay: 1600, duration: 1300, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' });
-  ripple.animate([{ transform: 'scale(1)', opacity: .7 }, { transform: 'scale(2.3)', opacity: 0 }], { delay: 1200, duration: 1000, easing: 'ease-out', ...f });
+  // with the play button the ripple waits for the button to be let go (1.55 s); otherwise 1.2 s as in the app
+  ripple.animate([{ transform: 'scale(1)', opacity: .7 }, { transform: 'scale(2.3)', opacity: 0 }], { delay: v === 'white-play' ? 1550 : 1200, duration: 1000, easing: 'ease-out', ...f });
   if (v === 'white-play') {
-    // 0.55-0.95 s fade in, 1.1 s pressed (dips + halo), 1.2 s released as the ripple flies out, gone by 1.45 s. Scale never goes above 1.
+    // timed to the orb: it appears once the orb has nearly finished growing (0.7-1.2 s), is pressed 1.2-1.45 s (dips + halo),
+    // let go at 1.55 s as the ripple flies out, gone by 1.8 s (before the orb slides into ORBO at 2.0 s). Scale never goes above 1.
     const play = q('.play'), halo = q('.halo');
     play.animate([
       { opacity: 0, transform: 'scale(.82)', offset: 0 },
-      { opacity: 1, transform: 'scale(1)', offset: .44 },
-      { opacity: 1, transform: 'scale(.86)', offset: .61 },
-      { opacity: 1, transform: 'scale(1)', offset: .72 },
+      { opacity: 1, transform: 'scale(1)', offset: .45, easing: 'ease-in-out' },
+      { opacity: 1, transform: 'scale(.86)', offset: .68, easing: 'ease-out' },
+      { opacity: 1, transform: 'scale(1)', offset: .77 },
       { opacity: 0, transform: 'scale(1)', offset: 1 },
-    ], { delay: 550, duration: 900, easing: 'ease-out', ...f });
-    halo.animate([{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }], { delay: 950, duration: 450, easing: 'ease-out', ...f });
+    ], { delay: 700, duration: 1100, easing: 'ease-out', ...f });
+    halo.animate([{ opacity: 0 }, { opacity: 1, offset: .5 }, { opacity: 0 }], { delay: 1250, duration: 600, easing: 'ease-in-out', ...f });
   }
   setTimeout(() => {
     const kk = k(), o = orbw.getBoundingClientRect(), r = slot.getBoundingClientRect();
