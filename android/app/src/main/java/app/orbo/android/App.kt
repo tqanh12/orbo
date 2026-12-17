@@ -55,12 +55,12 @@ object App {
         }
         booting = false
     }
-    suspend fun signIn(e: String, pw: String) { email = Backend.signIn(e, pw); prefs.edit().putString("email", email).apply(); pull() }
-    suspend fun signUp(e: String, pw: String): Boolean { val ok = Backend.signUp(e, pw); if (ok) { email = Backend.email; prefs.edit().putString("email", email).apply(); pull() }; return ok }
-    suspend fun google(idToken: String) { email = Backend.signInWithIdToken(idToken); prefs.edit().putString("email", email).apply(); pull() }
+    suspend fun signIn(e: String, pw: String) { email = Backend.signIn(e, pw); prefs.edit().putString("email", email).apply(); pullDetached() }
+    suspend fun signUp(e: String, pw: String): Boolean { val ok = Backend.signUp(e, pw); if (ok) { email = Backend.email; prefs.edit().putString("email", email).apply(); pullDetached() }; return ok }
+    suspend fun google(idToken: String) { email = Backend.signInWithIdToken(idToken); prefs.edit().putString("email", email).apply(); pullDetached() }
     suspend fun updatePassword(pw: String) {
         val tk = recoveryToken ?: return
-        Backend.updatePassword(tk, pw); email = Backend.adoptTokens(tk, null); recoveryToken = null; pull()
+        Backend.updatePassword(tk, pw); email = Backend.adoptTokens(tk, null); recoveryToken = null; pullDetached()
     }
     fun handleAuthUri(u: android.net.Uri) {
         val frag = u.fragment ?: return
@@ -75,6 +75,10 @@ object App {
     }
     suspend fun signOut() { flushSaves(); Backend.signOut(); email = null; currentID = null; prefs.edit().remove("email").remove("profiles").apply(); profiles = emptyList() }
     suspend fun refreshFromAccount() { if (saveJobs.isEmpty()) pull() }
+
+    /** Setting `email` swaps the login card for the profile picker, which cancels the login card's coroutine scope.
+     *  Run the profile fetch in the app scope so it survives that (first login used to show an empty picker). */
+    private suspend fun pullDetached() { scope.launch { pull() }.join() }
 
     private suspend fun pull() {
         var remote = Backend.loadProfiles()
