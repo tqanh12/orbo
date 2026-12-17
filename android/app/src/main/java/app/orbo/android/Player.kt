@@ -201,11 +201,17 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     }
 
     val player = remember {
-        val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("Orbo/1.0").setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
-        ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(http)).build().apply {
+        // decoder fallback: a 4K HDR / Dolby Vision track the first decoder refuses is tried on the next one (DV falls back to its HDR10/HEVC base layer)
+        ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl()).build().apply {
             playWhenReady = true; trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() }
     }
     DisposableEffect(Unit) { onDispose { player.release() } }
+    // app in the background with the player open: pause (same as iOS). A player left running for hours keeps downloading and holding its buffer.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) player.pause() }
+        owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
+    }
 
     var syncActive by remember { mutableStateOf(false) }; val syncStarts = remember { mutableListOf<Double>() }; var lastSeekAt by remember { mutableLongStateOf(0L) }; var syncFor by remember { mutableStateOf<String?>(null) }
     /** "Forced only" applies when the audio plays in the language of the main subtitle. */
@@ -661,4 +667,35 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
 @Composable
 private fun Stepper(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Box(Modifier.size(44.dp, 40.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.12f)).tap { Haptic.select(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White) }
+}
+
+
+/** Streaming speed for big debrid files (APP_SPEC "Streaming speed", same goals as MPVCache on iOS).
+ *  ExoPlayer's defaults keep only 50 s and at most ~13 MB per video track in flight with HttpURLConnection; a 4K remux (8-10 MB/s) then
+ *  stalls every few seconds on a line slower than the file. Here: a byte budget sized to the app heap (largeHeap), up to 5 min read-ahead,
+ *  resume after an underrun only with 6 s buffered, one shared OkHttp connection pool (keep-alive, HTTP/2, no disk cache for video),
+ *  and more retries on network errors instead of failing over to another source. */
+@androidx.annotation.OptIn(UnstableApi::class)
+object StreamTuning {
+    private val client by lazy {
+        okhttp3.OkHttpClient.Builder().connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS).readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(true).followSslRedirects(true).retryOnConnectionFailure(true)
+            .connectionPool(okhttp3.ConnectionPool(4, 5, java.util.concurrent.TimeUnit.MINUTES)).build()
+    }
+    fun mediaSourceFactory(ctx: android.content.Context): DefaultMediaSourceFactory {
+        val http = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(client).setUserAgent("Orbo/1.0")
+        val ds = androidx.media3.datasource.DefaultDataSource.Factory(ctx, http)   // file:// (downloads) and content:// still work
+        return DefaultMediaSourceFactory(ds).setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(8))
+    }
+    fun loadControl(): androidx.media3.exoplayer.DefaultLoadControl {
+        // ExoPlayer keeps buffered media on the Java heap: use at most ~40 % of it (largeHeap is usually 256-512 MB)
+        val heap = Runtime.getRuntime().maxMemory()
+        val bytes = (heap * 0.4).toLong().coerceIn(48L shl 20, 320L shl 20).toInt()
+        return androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(20_000, 300_000, 2_000, 6_000)
+            .setTargetBufferBytes(bytes)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .setBackBuffer(20_000, true)
+            .build()
+    }
 }

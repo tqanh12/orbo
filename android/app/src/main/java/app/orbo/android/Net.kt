@@ -76,6 +76,8 @@ object Net {
         for (f in files.sortedBy { it.lastModified() }) { if (total <= 90L * 1024 * 1024) break; total -= f.length(); f.delete() }
     }
 
+    /** Memory trim: RAM copies go, the files stay. */
+    fun trimMemory() = ram.clear()
     fun clearAll() { DetailMemo.clear(); ram.clear(); dir.listFiles()?.forEach { it.delete() }; runCatching { client.cache?.evictAll() } }
 
     /** Cached GET. Returns fresh data when available, else network, else stale. */
