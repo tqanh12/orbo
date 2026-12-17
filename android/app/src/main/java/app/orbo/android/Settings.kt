@@ -154,7 +154,7 @@ fun ProfileTab() {
             Sect {
                 hub(Icons.Filled.Settings, t("settings"), tr("Hồ sơ, giao diện, phát video, theo dõi", "Profile, appearance, playback, tracking")) { Nav.page("sset") { b -> SettingsHubPage(b) } }
                 hub(Icons.Outlined.GridView, t("addons"), tr("%d addon · nguồn phim, phụ đề, danh mục".format(p.addons.size), "${p.addons.size} addon · sources, subtitles, catalogs")) { Nav.page("addons") { b -> AddonsPage(b) } }
-                hub(Icons.Filled.Sync, tr("Theo dõi và đồng bộ", "Tracking and sync"), tr("Đã kết nối %d/3 · Trakt, Simkl, MDBList".format(linked), "Connected ${linked}/3 · Trakt, Simkl, MDBList")) { Nav.page("track") { b -> TrackingPage(b) } }
+                hub(Icons.Filled.Sync, tr("Theo dõi và đồng bộ", "Tracking and sync"), tr("Đã kết nối %d/4 · Trakt, Simkl, MDBList, WeTrakr".format(linked), "Connected ${linked}/4 · Trakt, Simkl, MDBList, WeTrakr")) { Nav.page("track") { b -> TrackingPage(b) } }
             }
             Sect {
                 hub(Icons.Outlined.Schedule, tr("Lịch sử xem", "Watch history"), tr("%d mục".format(p.history.size), "${p.history.size} items")) { Nav.page("hist") { b -> HistoryPage(b) } }
@@ -558,7 +558,7 @@ fun TrackingPage(back: () -> Unit) {
     val p = App.current ?: return; App.rev; Trackers.rev
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var busy by remember { mutableStateOf<String?>(null) }; val msg = remember { mutableStateMapOf<String, String>() }
-    var simkl by remember { mutableStateOf(false) }; var mdb by remember { mutableStateOf(false) }
+    var simkl by remember { mutableStateOf<String?>(null) }; var mdb by remember { mutableStateOf(false) }
     suspend fun finish(svc: String) {
         busy = svc; msg.remove(svc)
         try { val n = Trackers.importOnce(svc, p); if (p.cinesenseToken != null) msg[svc] = tr("Đã gửi $n mục cho Cinesense", "Sent $n titles to Cinesense") } catch (e: Exception) { msg[svc] = e.message ?: "Error" }
@@ -567,42 +567,43 @@ fun TrackingPage(back: () -> Unit) {
     fun connect(svc: String) {
         when (svc) {
             "trakt" -> { busy = svc; msg.remove(svc); App.scope.launch { try { Trackers.connectTrakt(p); finish(svc) } catch (e: Exception) { msg[svc] = e.message ?: "Error"; busy = null } } }
-            "simkl" -> simkl = true
+            "simkl", "wetrakr" -> simkl = svc   // both device-code logins: same dialog
             else -> mdb = true
         }
     }
     Page(t("tracking"), back) {
         if (p.cinesenseToken == null) Text(tr("Chưa liên kết Cinesense.", "Cinesense is not linked."), color = Theme.text.copy(alpha = 0.6f))
-        listOf(Triple("trakt", "trakt", listOf(Color(0xFF8C2B99), Color(0xFFED1F33))), Triple("simkl", "SIMKL", listOf(Color(0xFF1F1F1F), Color(0xFF2E2E2E))), Triple("mdblist", "MDBList", listOf(Color(0xFF1A4D8C), Color(0xFF1F66B3)))).forEach { (svc, title, cols) ->
+        listOf(Triple("trakt", "trakt", listOf(Color(0xFF8C2B99), Color(0xFFED1F33))), Triple("simkl", "SIMKL", listOf(Color(0xFF1F1F1F), Color(0xFF2E2E2E))), Triple("wetrakr", "WeTrakr", listOf(Color(0xFF0D6B66), Color(0xFF1A9E80))), Triple("mdblist", "MDBList", listOf(Color(0xFF1A4D8C), Color(0xFF1F66B3)))).forEach { (svc, title, cols) ->
             val on = Trackers.isLinked(svc, p.id); val reauth = Trackers.needsReauth(svc, p.id)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(cols)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(title, color = Color.White, fontSize = if (svc == "trakt") 40.sp else if (svc == "simkl") 36.sp else 26.sp, fontWeight = FontWeight.ExtraBold)
+                Text(title, color = Color.White, fontSize = when (svc) { "trakt" -> 40.sp; "simkl" -> 36.sp; "wetrakr" -> 34.sp; else -> 26.sp }, fontWeight = FontWeight.ExtraBold)
                 Text(if (on) (if (reauth) tr("Hết phiên đăng nhập – hãy liên kết lại", "Sign-in expired – link again") else (Trackers.username(svc, p.id)?.let { tr("Đã kết nối: ", "Connected as ") + it } ?: tr("Đã kết nối", "Connected"))) else tr("Chưa kết nối", "Not connected"), color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp)
-                Text(when (svc) { "trakt" -> tr("Phim xem trong Orbo được ghi vào Trakt: lịch sử, tiến độ và gợi ý.", "Track what you watch in Orbo on Trakt: history, progress and recommendations."); "simkl" -> tr("Phim xem trong Orbo được ghi vào Simkl: lịch sử, tiến độ và danh sách.", "Track what you watch in Orbo on Simkl: history, progress and lists."); else -> tr("Dùng các danh sách MDBList của bạn.", "Use your MDBList lists.") }, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                Text(when (svc) { "trakt" -> tr("Phim xem trong Orbo được ghi vào Trakt: lịch sử, tiến độ và gợi ý.", "Track what you watch in Orbo on Trakt: history, progress and recommendations."); "simkl" -> tr("Phim xem trong Orbo được ghi vào Simkl: lịch sử, tiến độ và danh sách.", "Track what you watch in Orbo on Simkl: history, progress and lists."); "wetrakr" -> tr("Phim xem trong Orbo được ghi vào WeTrakr: lịch sử và điểm đánh giá.", "Track what you watch in Orbo on WeTrakr: history and ratings."); else -> tr("Dùng các danh sách MDBList của bạn.", "Use your MDBList lists.") }, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
                 msg[svc]?.let { Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                 val label = when { busy == svc -> tr("Đang xử lý…", "Working…"); on && !reauth -> tr("Ngắt kết nối", "Disconnect"); on -> tr("Liên kết lại", "Link again"); else -> tr("Kết nối", "Connect") }
                 Box(Modifier.fillMaxWidth().clip(CircleShape).background(Color.White).tap { if (busy != svc) { if (on && !reauth) { Trackers.disconnect(svc, p.id); msg.remove(svc) } else connect(svc) } }.padding(vertical = 13.dp), Alignment.Center) { Text(label, color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
-    if (simkl) SimklDialog(p, onClose = { simkl = false }) { simkl = false; App.scope.launch { finish("simkl") } }
+    simkl?.let { svc -> SimklDialog(p, svc, onClose = { simkl = null }) { simkl = null; App.scope.launch { finish(svc) } } }
     if (mdb) MdbDialog(p, onClose = { mdb = false }) { mdb = false; App.scope.launch { finish("mdblist") } }
 }
 
 @Composable
-private fun SimklDialog(p: Prof, onClose: () -> Unit, onLinked: () -> Unit) {
+private fun SimklDialog(p: Prof, svc: String, onClose: () -> Unit, onLinked: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val name = if (svc == "wetrakr") "WeTrakr" else "Simkl"
     var pin by remember { mutableStateOf<Trackers.SimklPin?>(null) }; var status by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         try {
-            val pn = Trackers.simklStart(p); pin = pn; status = tr("Đang chờ…", "Waiting…")
-            repeat(150) { delay(maxOf(3, pn.interval) * 1000L); if (Trackers.simklCheck(p, pn)) { onLinked(); return@LaunchedEffect } }
+            val pn = if (svc == "wetrakr") Trackers.wetrakrStart(p) else Trackers.simklStart(p); pin = pn; status = tr("Đang chờ…", "Waiting…")
+            repeat(150) { delay(maxOf(3, pn.interval) * 1000L); if (if (svc == "wetrakr") Trackers.wetrakrCheck(p, pn) else Trackers.simklCheck(p, pn)) { onLinked(); return@LaunchedEffect } }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { status = e.message ?: "Error" }
     }
-    AlertDialog(onClose, confirmButton = { TextButton(onClose) { Text(t("done")) } }, title = { Text("Simkl") }, text = {
+    AlertDialog(onClose, confirmButton = { TextButton(onClose) { Text(t("done")) } }, title = { Text(name) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             pin?.let { pn -> Text(pn.userCode, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                Capsule(tr("Mở Simkl", "Open Simkl")) { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(pn.url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } } } ?: CircularProgressIndicator()
+                Capsule(tr("Mở $name", "Open $name")) { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(pn.url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } } } ?: CircularProgressIndicator()
             Text(status, fontSize = 13.sp)
         }
     })
@@ -655,7 +656,9 @@ private fun DebridPage(back: () -> Unit) {
     Page("Debrid", back) {
         DebridKeyRow("torbox", "TorBox", tr("Dán API key TorBox của bạn (torbox.app, mục Settings).", "Paste your TorBox API key (torbox.app, Settings)."))
         DebridKeyRow("rd", "Real-Debrid", tr("Dán API token Real-Debrid của bạn (real-debrid.com/apitoken).", "Paste your Real-Debrid API token (real-debrid.com/apitoken)."))
-        Text(tr("Mỗi người dùng key của chính mình. Nguồn torrent được đổi thành link phát trực tiếp qua dịch vụ debrid. Key chỉ lưu trên máy này.", "Everyone uses their own key. Torrent sources are turned into direct links by your debrid service. The key stays on this device."), color = Theme.text.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+        DebridKeyRow("ad", "AllDebrid", tr("Dán API key AllDebrid của bạn (alldebrid.com/apikeys).", "Paste your AllDebrid API key (alldebrid.com/apikeys)."))
+        DebridKeyRow("pm", "Premiumize", tr("Dán API key Premiumize của bạn (premiumize.me/account).", "Paste your Premiumize API key (premiumize.me/account)."))
+        Text(tr("Mỗi người dùng key của chính mình. Nguồn torrent được đổi thành link phát trực tiếp qua dịch vụ debrid. ⚡ (TorBox, Premiumize) = file đã có sẵn.", "Everyone uses their own key. Torrent sources are turned into direct links by your debrid service. ⚡ (TorBox, Premiumize) = already cached."), color = Theme.text.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
 

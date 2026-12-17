@@ -73,6 +73,7 @@ extension Strings {
         "connected": ["en": "Connected", "vi": "Đã kết nối", "de": "Verbunden"],
         "traktDesc": ["en": "Track what you watch in Orbo on Trakt: history, progress and recommendations.", "vi": "Phim xem trong Orbo được ghi vào Trakt: lịch sử, tiến độ và gợi ý.", "de": "Was du in Orbo schaust, wird bei Trakt erfasst."],
         "simklDesc": ["en": "Track what you watch in Orbo on Simkl: history, progress and lists.", "vi": "Phim xem trong Orbo được ghi vào Simkl: lịch sử, tiến độ và danh sách.", "de": "Was du in Orbo schaust, wird bei Simkl erfasst."],
+        "wetrakrDesc": ["en": "Track what you watch in Orbo on WeTrakr: history and ratings.", "vi": "Phim xem trong Orbo được ghi vào WeTrakr: lịch sử và điểm đánh giá.", "de": "Was du in Orbo schaust, wird bei WeTrakr erfasst."],
         "mdblistDesc": ["en": "Use your MDBList lists.", "vi": "Dùng các danh sách MDBList của bạn.", "de": "Nutze deine MDBList-Listen."],
         "comingSoon": ["en": "Coming soon", "vi": "Sắp có", "de": "Demnächst"],
         "syncNow": ["en": "Sync now", "vi": "Đồng bộ ngay", "de": "Jetzt synchronisieren"],

@@ -23,6 +23,8 @@ import java.util.concurrent.ConcurrentHashMap
 /** Title logos: loaded once, "is it readable on dark?" measured on a 32x32 sample (port of LogoTone.swift). */
 object LogoTone {
     private val images = ConcurrentHashMap<String, Bitmap>()
+    /** Memory trim (background / low memory): decoded logos go, they come back from the disk cache. */
+    fun trim() = images.clear()
     private val dark = ConcurrentHashMap<String, Boolean>()
     private val missing = ConcurrentHashMap.newKeySet<String>()
     private val prefs get() = Net.ctx.getSharedPreferences("orbo-logos", 0)
@@ -34,7 +36,7 @@ object LogoTone {
         if (url in missing) return null
         repeat(3) {
             val b = Backdrop.loadBitmap(url, 600)
-            if (b != null) { images[url] = b; return b }
+            if (b != null) { if (images.size >= 120) images.clear(); images[url] = b; return b }   // bounded: long sessions
             delay(400)
         }
         return null

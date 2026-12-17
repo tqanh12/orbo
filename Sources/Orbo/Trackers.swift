@@ -8,12 +8,12 @@ struct TrackerError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Trakt / Simkl / MDBList links done by Orbo itself, per profile. Tokens live in the Keychain. When a service is linked the
+/// Trakt / Simkl / MDBList / WeTrakr links done by Orbo itself, per profile. Tokens live in the Keychain. When a service is linked the
 /// history is read once and sent to Cinesense (nothing is pulled again later); from then on Orbo pushes watched titles and
 /// ratings to the linked services.
 @MainActor
 enum Trackers {
-    static let services = ["trakt", "simkl", "mdblist"]
+    static let services = ["trakt", "simkl", "mdblist", "wetrakr"]
     static let redirect = "orbo://trakt"
 
     private static func k(_ s: String, _ pid: UUID, _ f: String) -> String { "trk.\(s).\(pid.uuidString).\(f)" }
@@ -59,6 +59,7 @@ enum Trackers {
 
     // MARK: client ids (public values handed out by Cinesense)
     static func clientID(_ s: String, profile p: Profile?) async -> String? {
+        if s == "wetrakr" { let c = Config.wetrakrClientID; return c.isEmpty ? nil : c }
         let key = "trkClient.\(s)"
         if let v = UserDefaults.standard.string(forKey: key), !v.isEmpty { return v }
         guard let t = p?.cinesenseToken, let a = p?.appKey, let ids = await Cinesense.trackingKeys(token: t, appKey: a) else { return nil }
@@ -178,6 +179,119 @@ enum Trackers {
         return true
     }
 
+    // MARK: WeTrakr (device flow; access token 7 days, rotating refresh token 180 days)
+    private static let wtr = "https://api.wetrakr.com"
+    private static func wtrHeaders(_ cid: String, _ token: String? = nil) -> [String: String] {
+        var h = ["Content-Type": "application/json", "wetrakr-api-version": "1", "wetrakr-api-key": cid, "User-Agent": "orbo/1.0"]
+        if let token { h["Authorization"] = "Bearer \(token)" }
+        return h
+    }
+
+    static func wetrakrStart(_ p: Profile) async throws -> SimklPin {
+        guard let cid = await clientID("wetrakr", profile: p) else { throw TrackerError(message: "WeTrakr: app key missing (WETRAKR_CLIENT_ID)") }
+        let (st, d) = try await send(wtr + "/oauth/device/code", method: "POST", headers: wtrHeaders(cid), body: try JSONSerialization.data(withJSONObject: ["client_id": cid]))
+        let o = json(d)
+        guard st == 200, let code = o["device_code"] as? String, let uc = o["user_code"] as? String else {
+            throw TrackerError(message: "WeTrakr: \(o["message"] as? String ?? o["error"] as? String ?? "HTTP \(st)")")
+        }
+        let u = (o["verification_url"] as? String) ?? (o["verification_uri"] as? String) ?? "https://wetrakr.com/activate"
+        return SimklPin(flow: "wetrakr", code: code, userCode: uc, url: URL(string: u) ?? URL(string: "https://wetrakr.com/activate")!, interval: o["interval"] as? Int ?? 5)
+    }
+
+    /// true = linked, false = still waiting.
+    static func wetrakrCheck(_ p: Profile, _ pin: SimklPin) async throws -> Bool {
+        guard let cid = await clientID("wetrakr", profile: p) else { return false }
+        let (st, d) = try await send(wtr + "/oauth/device/token", method: "POST", headers: wtrHeaders(cid),
+                                     body: try JSONSerialization.data(withJSONObject: ["code": pin.code, "client_id": cid]))
+        let o = json(d)
+        if st == 400 || st == 429 { return false }   // authorization_pending / slow down
+        guard st == 200, let access = o["access_token"] as? String else {
+            throw TrackerError(message: st == 410 ? "WeTrakr: code expired" : st == 418 ? "WeTrakr: access denied" : "WeTrakr: HTTP \(st)")
+        }
+        var user: String?
+        if let (_, sd) = try? await send(wtr + "/account/settings", headers: wtrHeaders(cid, access)) {
+            let j = json(sd), u = (j["user"] as? [String: Any]) ?? j
+            user = (u["username"] as? String) ?? (u["slug"] as? String) ?? (u["name"] as? String)
+        }
+        save("wetrakr", p.id, token: access, refresh: o["refresh_token"] as? String, user: user)
+        return true
+    }
+
+    private static func refreshWetrakr(_ pid: UUID, cid: String) async -> String? {
+        guard let rt = Keychain.get(k("wetrakr", pid, "refresh")),
+              let body = try? JSONSerialization.data(withJSONObject: ["refresh_token": rt]),
+              let (status, d) = try? await send(wtr + "/oauth/token/refresh", method: "POST", headers: wtrHeaders(cid), body: body),
+              status == 200, let access = json(d)["access_token"] as? String else { return nil }
+        Keychain.set(access, k("wetrakr", pid, "token"))
+        if let n = json(d)["refresh_token"] as? String { Keychain.set(n, k("wetrakr", pid, "refresh")) }   // rotated: the old one dies
+        if let x = local("wetrakr", pid) { onChange?(pid, "wetrakr", x) }
+        return access
+    }
+
+    /// Every play WeTrakr has (compact pages, cursor in X-Pagination-Next), sent to Cinesense in chunks of 500.
+    private static func importWetrakr(_ p: Profile, token: String, appKey: String) async throws -> Int {
+        guard let cid = await clientID("wetrakr", profile: p), var tok = self.token("wetrakr", p.id) else { return 0 }
+        let iso = ISO8601DateFormatter()
+        let isoFrac = ISO8601DateFormatter(); isoFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        func when(_ x: [String: Any]) -> Double {
+            let s = (x["watched_at"] ?? x["tracked_at"]) as? String
+            return ((s.flatMap { iso.date(from: $0) ?? isoFrac.date(from: $0) })?.timeIntervalSince1970 ?? Date().timeIntervalSince1970) * 1000
+        }
+        func imdb(_ o: Any?) -> String? { ((o as? [String: Any])?["imdb"]) as? String }
+        var events: [HistItem] = []
+        for target in ["movies", "episodes"] {
+            var after: String?
+            for _ in 0..<40 {
+                var url = wtr + "/sync/tracking/watched/history/\(target)?compact=true&limit=5000"
+                if let a = after { url += "&after=" + (a.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? a) }
+                guard let u = URL(string: url) else { break }
+                var r = URLRequest(url: u); r.timeoutInterval = 60
+                for (a, b) in wtrHeaders(cid, tok) { r.setValue(b, forHTTPHeaderField: a) }
+                let (d, resp) = try await URLSession.shared.data(for: r)
+                let http = resp as? HTTPURLResponse
+                if http?.statusCode == 401, let n = await refreshWetrakr(p.id, cid: cid) { tok = n; continue }
+                guard http?.statusCode == 200 else { throw TrackerError(message: "WeTrakr: HTTP \(http?.statusCode ?? 0)") }
+                let rows = ((try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]]) ?? []
+                for x in rows {
+                    if target == "movies" {
+                        guard let id = imdb(x["ids"]) ?? imdb((x["movie"] as? [String: Any])?["ids"]) else { continue }
+                        events.append(HistItem(videoID: id, imdb: id, type: "movie", name: "", poster: nil, watchedAt: when(x), position: 1, duration: 1, completed: true))
+                    } else {
+                        guard let id = imdb(x["show_ids"]) ?? imdb(((x["episode"] as? [String: Any])?["show"] as? [String: Any])?["ids"]),
+                              let s = (x["season_number"] as? Int) ?? ((x["episode"] as? [String: Any])?["season_number"] as? Int),
+                              let n = (x["number"] as? Int) ?? ((x["episode"] as? [String: Any])?["number"] as? Int) else { continue }
+                        events.append(HistItem(videoID: "\(id):\(s):\(n)", imdb: id, type: "series", name: "", poster: nil, watchedAt: when(x), position: 1, duration: 1, completed: true))
+                    }
+                }
+                after = http?.value(forHTTPHeaderField: "X-Pagination-Next")
+                if after == nil || after?.isEmpty == true || rows.isEmpty { break }
+            }
+        }
+        var i = 0
+        while i < events.count {
+            let chunk = Array(events[i..<min(i + 500, events.count)]); i += 500
+            try await Cinesense.postHistory(token: token, appKey: appKey, events: chunk, sync: i >= events.count)
+        }
+        return events.count
+    }
+
+    /// Same history as Trakt's, in WeTrakr's shape: status "watched" + tracked_at on every item.
+    private static func wetrakrHistoryBody(_ ev: [HistItem]) -> [String: Any] {
+        var movies: [[String: Any]] = []
+        var shows: [String: [Int: [[String: Any]]]] = [:]
+        for e in ev {
+            let at = iso.string(from: Date(timeIntervalSince1970: e.watchedAt / 1000))
+            if e.type == "movie" { movies.append(["ids": ["imdb": e.imdb], "status": "watched", "tracked_at": at]); continue }
+            let parts = e.videoID.split(separator: ":")
+            guard parts.count >= 3, let s = Int(parts[parts.count - 2]), let n = Int(parts[parts.count - 1]) else { continue }
+            shows[e.imdb, default: [:]][s, default: []].append(["number": n, "status": "watched", "tracked_at": at])
+        }
+        let sh = shows.map { (imdb, seasons) -> [String: Any] in
+            ["ids": ["imdb": imdb], "seasons": seasons.map { ["number": $0.key, "episodes": $0.value] as [String: Any] }]
+        }
+        return ["movies": movies, "shows": sh]
+    }
+
     // MARK: MDBList (API key)
     static func connectMDB(_ p: Profile, key: String) async throws {
         let k0 = key.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -197,6 +311,8 @@ enum Trackers {
         switch svc {
         case "mdblist":
             return try await importMDB(tok, token: t, appKey: a)
+        case "wetrakr":
+            return try await importWetrakr(p, token: t, appKey: a)
         default:
             guard let cid = await clientID(svc, profile: p) else { throw TrackerError(message: "Missing client ID") }
             return try await Cinesense.importToken(service: svc, token: t, appKey: a, accessToken: tok, clientId: cid)
@@ -257,7 +373,10 @@ enum Trackers {
             UserDefaults.standard.set(Array(done.suffix(1500)), forKey: doneKey)
         }
         for svc in services where isLinked(svc, p.id) {
-            if !watched.isEmpty { await push(svc, p, path: "/sync/history", body: historyBody(watched)) }
+            if !watched.isEmpty {
+                if svc == "wetrakr" { await push(svc, p, path: "/sync/tracking", body: wetrakrHistoryBody(watched)) }
+                else { await push(svc, p, path: "/sync/history", body: historyBody(watched)) }
+            }
             let set = rated.filter { ($0.rating ?? 0) > 0 }, clear = rated.filter { $0.rating == 0 }
             if !set.isEmpty { await push(svc, p, path: "/sync/ratings", body: ratingBody(set)) }
             if !clear.isEmpty { await push(svc, p, path: "/sync/ratings/remove", body: ratingBody(clear)) }
@@ -304,6 +423,9 @@ enum Trackers {
                 guard let cid = await clientID("simkl", profile: p) else { return }
                 url = "https://api.simkl.com" + path + "?\(simklQS(cid))"; h.merge(simklUA) { a, _ in a }
                 h["Authorization"] = "Bearer \(tok)"; h["simkl-api-key"] = cid
+            case "wetrakr":
+                guard let cid = await clientID("wetrakr", profile: p) else { return }
+                url = wtr + path; h = wtrHeaders(cid, tok)
             default:
                 let enc = tok.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? tok
                 url = "https://api.mdblist.com" + path + "?apikey=\(enc)"
@@ -311,6 +433,7 @@ enum Trackers {
             guard let (st, _) = try? await send(url, method: "POST", headers: h, body: data) else { return }
             if st == 401 || st == 403 {
                 if svc == "trakt", attempt == 0, let cid = await clientID("trakt", profile: p), let n = await refreshTrakt(p.id, cid: cid) { tok = n; continue }
+                if svc == "wetrakr", attempt == 0, let cid = await clientID("wetrakr", profile: p), let n = await refreshWetrakr(p.id, cid: cid) { tok = n; continue }
                 UserDefaults.standard.set(true, forKey: k(svc, p.id, "reauth")); return
             }
             return

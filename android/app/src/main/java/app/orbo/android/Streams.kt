@@ -3,12 +3,13 @@ package app.orbo.android
 import kotlinx.coroutines.*
 import java.util.concurrent.ConcurrentHashMap
 
-data class StreamInfo(val res: Int = 0, val hdr: Boolean = false, val dv: Boolean = false, val codec: String = "", val sizeGB: Double = 0.0, val likelyPlayable: Boolean = true) {
+data class StreamInfo(val res: Int = 0, val hdr: Boolean = false, val dv: Boolean = false, val codec: String = "", val sizeGB: Double = 0.0, val likelyPlayable: Boolean = true, val audio: String = "") {
     val label: String get() {
         val p = mutableListOf<String>()
         if (res >= 2160) p += "4K" else if (res > 0) p += "${res}p"
         if (dv) p += "Dolby Vision" else if (hdr) p += "HDR"
         if (codec.isNotEmpty()) p += codec
+        if (audio.isNotEmpty()) p += audio
         if (sizeGB > 0) p += String.format(java.util.Locale.US, "%.1f GB", sizeGB)
         return p.joinToString(" · ")
     }
@@ -22,10 +23,12 @@ val StreamItem.info: StreamInfo get() {
     val codec = when { has("av1") -> "AV1"; has("hevc|x265|h\\.?265") -> "HEVC"; has("x264|h\\.?264|\\bavc\\b") -> "H.264"; else -> "" }
     val m = Regex("(\\d+(?:[.,]\\d+)?)\\s?(gb|gib|mb|mib)").find(t)
     val gb = m?.let { val n = it.groupValues[1].replace(",", ".").toDoubleOrNull() ?: 0.0; if (it.groupValues[2].startsWith("m")) n / 1024 else n } ?: 0.0
+    val au = listOfNotNull(when { has("truehd") -> "TrueHD"; has("dts.?x\\b") -> "DTS:X"; has("dts.?hd|dts.?ma") -> "DTS-HD"; has("\\bddp|dd\\+|e-?ac-?3|dolby digital plus") -> "DD+"; else -> null },
+        if (has("atmos")) "Atmos" else null).joinToString(" ")   // same rules as iOS
     val ext = url?.substringBefore("?")?.substringAfterLast('.', "")?.lowercase() ?: ""
-    return StreamInfo(res, has("hdr"), has("dolby.?vision|\\bdovi\\b|\\bdv\\b"), codec, gb, !(ext in listOf("mkv", "avi", "wmv", "flv", "webm", "ts") || codec == "AV1"))
+    return StreamInfo(res, has("hdr"), has("dolby.?vision|\\bdovi\\b|\\bdv\\b"), codec, gb, !(ext in listOf("mkv", "avi", "wmv", "flv", "webm", "ts") || codec == "AV1"), au)
 }
-val StreamItem.score: Double get() { val i = info; return (if (i.likelyPlayable) 1_000_000 else 0) + i.res * 100.0 + (if (i.dv) 30 else 0) + (if (i.hdr) 20 else 0) + (if (i.codec == "HEVC") 5 else 0) + minOf(i.sizeGB, 99.0) * 0.01 }
+val StreamItem.score: Double get() { val i = info; return (if (i.likelyPlayable) 1_000_000 else 0) + i.res * 100.0 + (if (i.dv) 30 else 0) + (if (i.hdr) 20 else 0) + (if (i.codec == "HEVC") 5 else 0) + (if ("Atmos" in i.audio) 3 else 0) + minOf(i.sizeGB, 99.0) * 0.01 }
 
 object StreamPicker {
     fun order(all: List<StreamItem>, prefs: StreamPrefs): List<StreamItem> {
@@ -41,7 +44,7 @@ object StreamPicker {
 object StreamMemo {
     private val m = ConcurrentHashMap<String, Pair<Long, List<StreamItem>>>()
     fun get(k: String): List<StreamItem>? = m[k]?.takeIf { System.currentTimeMillis() - it.first < 600_000 && it.second.isNotEmpty() }?.second
-    fun set(k: String, v: List<StreamItem>) { if (v.isNotEmpty()) m[k] = System.currentTimeMillis() to v }
+    fun set(k: String, v: List<StreamItem>) { if (v.isEmpty()) return; val now = System.currentTimeMillis(); m.entries.removeIf { now - it.value.first > 600_000 }; m[k] = now to v }   // expired lists used to stay all session
     fun clear() = m.clear()
 }
 
@@ -67,7 +70,10 @@ suspend fun collectStreams(addons: List<Addon>, type: String, id: String, wait: 
 object Snap {
     fun save(key: String, metas: List<Meta>) {
         if (metas.isEmpty()) return
-        Net.ctx.getSharedPreferences("orbo-snap", 0).edit().putString(key, metas.toJsonArr { it.toJson() }.toString()).apply()
+        val sp = Net.ctx.getSharedPreferences("orbo-snap", 0)
+        // SharedPreferences keep the whole file in RAM and rewrite it on each save: old keys (renamed rows, other languages) must not pile up
+        if (sp.all.size > 120) sp.edit().clear().apply()
+        sp.edit().putString(key, metas.toJsonArr { it.toJson() }.toString()).apply()
     }
     fun load(key: String): List<Meta> = runCatching {
         Net.ctx.getSharedPreferences("orbo-snap", 0).getString(key, null)?.let { s -> org.json.JSONArray(s).objs().mapNotNull { Meta.parse(it) } }

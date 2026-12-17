@@ -17,6 +17,7 @@ struct OrboApp: App {
         try? session.setSupportsMultichannelContent(true)
         UNUserNotificationCenter.current().delegate = NotifDelegate.shared
         Notifier.register()
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in MemoryTrim.run() }
     }
 
     var body: some Scene {
@@ -55,6 +56,7 @@ struct OrboApp: App {
             .sheet(isPresented: Binding(get: { app.recoveryToken != nil }, set: { if !$0 { app.recoveryToken = nil } })) { NewPasswordSheet() }
             .onChange(of: phase) { p in
                 if p != .active { Task { await app.flushSaves(); await app.flushHistory() }; Notifier.schedule() }
+                if p == .background { MemoryTrim.run() }   // a long stay in the background must not keep hundreds of MB of decoded images
                 else if app.remote == nil || Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastRemote") > 600 {
                     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastRemote"); Task { await app.refreshRemote() }
                 }
@@ -65,4 +67,20 @@ struct OrboApp: App {
             }
         }
     }
+}
+
+
+/// Drops the in-memory caches (decoded images, prefetched metas, response copies). Everything is still on disk (URLCache / ResponseCache),
+/// so nothing is downloaded again. Runs when the app goes to the background and on a memory warning (APP_SPEC "Memory").
+enum MemoryTrim {
+    static func run() {
+        ImageLoader.trim(); LogoTone.trim(); DetailMemo.trim(); MetaPrefetch.trim()
+        URLCache.shared.removeAllCachedResponses(onlyMemory: ())
+        Task { await ResponseCache.shared.trimMemory() }
+    }
+}
+
+private extension URLCache {
+    /// Empties the RAM part only: setting the memory capacity to 0 and back releases it without touching the disk cache.
+    func removeAllCachedResponses(onlyMemory: Void) { let c = memoryCapacity; memoryCapacity = 0; memoryCapacity = c }
 }
