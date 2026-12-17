@@ -64,7 +64,7 @@ fun IntroScreen(done: () -> Unit) {
         delay(4700); done()
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Theme.deep, Theme.bg)))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Theme.ambient, Theme.bg)))) {
         val k = minOf(maxWidth.value * 0.96f / 600f, maxHeight.value / 300f, 1f)
         Box(Modifier.align(Alignment.Center).size(600.dp, 300.dp).graphicsLayer { scaleX = k; scaleY = k; alpha = fade.value }.onSizeChanged { boxSize = it }.onGloballyPositioned { boxCoords = it }) {
             // ripple

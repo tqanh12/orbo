@@ -41,7 +41,7 @@ struct IntroView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                RadialGradient(colors: [Theme.deep, Theme.bg], center: .center, startRadius: 0, endRadius: max(geo.size.width, geo.size.height) * 0.7)
+                RadialGradient(colors: [Theme.ambient, Theme.bg], center: .center, startRadius: 0, endRadius: max(geo.size.width, geo.size.height) * 0.7)
                     .ignoresSafeArea()
                 ZStack {
                     Circle().stroke(Theme.light, lineWidth: 3).frame(width: 140, height: 140)

@@ -44,6 +44,7 @@ Mọi chỗ có màu đều đọc **token** `Theme.*` (iOS `Theme`/`AccentPrese
 | green | `#000000` | `#06140B` | `#10291A` | `#2FBF71` | `#8FE3B5` | `#E4FFEF` | `#3DDC84` | `#0B3A1F` | `#D6FFE8` | `#22C3A6` | đen |
 | yellow | `#000000` | `#141106` | `#2A2410` | `#F2C94C` | `#FFE08A` | `#FFF8E1` | `#FFD54F` | `#3A300B` | `#FFF4CC` | `#FF9F1C` | đen |
 | blue | `#000000` | `#06101C` | `#0F2236` | `#2F80ED` | `#8CC3FF` | `#E3F1FF` | `#4DA3FF` | `#0B2547` | `#D6ECFF` | `#00C2FF` | trắng |
+- **ambient** (ánh sáng orb hắt ra nền intro, tâm của radial nền): white `#2A2A2E`, purple `#0B0F35` (= deep cũ), red `#2E0C0F`, green `#0C2E19`, yellow `#2E270C`, blue `#0C2140` (Cane 17/12: orb trắng cũng phải sáng ra xung quanh như orb tím, không đen xì).
 - Chữ/icon nằm trên nền `accent` (nút chính, viên lọc đang chọn, dấu ✓ tập đã xem, công tắc web) dùng **onAccent** (đen với trắng/xanh lá/vàng).
 - **Di sản**: thanh tiến độ "Xem tiếp" (và thanh tiến độ tập ở trang chi tiết) **giữ gradient cũ `#4658F0 → #8A4DFF` ở mọi preset, mọi nền tảng** (Cane 17/12).
 - Icon app (iOS AppIcon, Android launcher + `ic_orb`, web icon-180/192/512): quả cầu tâm đen, viền **trắng phát sáng**, nền xám rất tối → đen (không đổi theo preset). Nền cửa sổ Android / theme-color web: đen.
@@ -139,7 +140,7 @@ Nền `Theme.bg`. Thứ tự màn: **IntroView** (khi `!introDone` hoặc `booti
 - Khi `scenePhase != active`: flush lưu profile + flush history gửi Cinesense + lên lịch thông báo. Khi active lại: làm tươi remote config (nếu >10 phút) và quét thông báo (nếu >3 giờ từ lần quét trước).
 
 ### 3.2 Intro logo (`IntroView.swift`) – khớp đúng bản artifact đã duyệt
-Canvas thiết kế **600×300**, scale đều để vừa màn: `min(width*0.96/600, height/300, 1.0)`; nền radial gradient `deep → bg` bán kính 0.7×cạnh dài.
+Canvas thiết kế **600×300**, scale đều để vừa màn: `min(width*0.96/600, height/300, 1.0)`; nền radial gradient `ambient → bg` bán kính 0.7×cạnh dài.
 Timeline (giây kể từ lúc hiện):
 | t | sự kiện |
 |---|---|
