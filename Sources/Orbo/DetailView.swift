@@ -230,10 +230,10 @@ struct DetailView: View {
     private func loadSimilar() async {
         var r = await TmdbDetail.similar(imdb: meta.imdbID, series: meta.isSeries, lang: app.lang)
         if let p = app.current, p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
-        r = r.filter { $0.id != meta.id }
+        r = app.unhidden(r.filter { $0.id != meta.id })
         if !r.isEmpty { similar = r; return }
         if let g = meta.genres?.first, let cat = Addon.cinemeta.catalogs.first(where: { $0.type == meta.type }) {
-            similar = await AddonClient.catalog(Addon.cinemeta, cat, genre: g).filter { $0.id != meta.id }
+            similar = app.unhidden(await AddonClient.catalog(Addon.cinemeta, cat, genre: g).filter { $0.id != meta.id })
         }
     }
 
@@ -340,14 +340,14 @@ struct DetailView: View {
                                     GeometryReader { g in
                                         ZStack(alignment: .leading) {
                                             Rectangle().fill(Color.black.opacity(0.55))
-                                            Rectangle().fill(Theme.accent).frame(width: g.size.width * hi.progress)
+                                            Rectangle().fill(LinearGradient(colors: Theme.heritageBar, startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width * hi.progress)
                                         }
                                     }.frame(height: 4)
                                 }
                             }
                             .overlay(alignment: .topTrailing) {
                                 if app.current?.history.contains(where: { $0.videoID == v.id && $0.completed }) == true {
-                                    Image(systemName: "checkmark.circle.fill").font(.callout).foregroundColor(.white).background(Circle().fill(Theme.accent)).padding(5)
+                                    Image(systemName: "checkmark.circle.fill").font(.callout).foregroundColor(Theme.onAccent).background(Circle().fill(Theme.accent)).padding(5)
                                 }
                             }
                         VStack(alignment: .leading, spacing: 3) {
@@ -697,13 +697,13 @@ struct PersonView: View {
             if ref.company {
                 var r = await TmdbDetail.known(for: ref, lang: app.lang)
                 if let p = app.current, p.kid { r = await Kids.filter(r, maxAge: p.kidMaxAge) }
-                items = r.map { KnownItem(meta: $0, role: "", year: "", rating: nil) }
+                items = app.unhidden(r).map { KnownItem(meta: $0, role: "", year: "", rating: nil) }
             } else {
                 let (i, its) = await TmdbDetail.person(ref, lang: app.lang)
                 info = i
                 var metas = its.map { $0.meta }
                 if let p = app.current, p.kid { metas = await Kids.filter(metas, maxAge: p.kidMaxAge) }
-                let keep = Set(metas.map { $0.id })
+                let keep = Set(app.unhidden(metas).map { $0.id })
                 items = its.filter { keep.contains($0.id) }
             }
             loading = false

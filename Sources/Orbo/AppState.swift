@@ -26,6 +26,9 @@ final class AppState: ObservableObject {
         toastTask = Task { try? await Task.sleep(nanoseconds: 2_200_000_000); if !Task.isCancelled { toast = nil } }
     }
     @Published var switchingLanguage = false
+    /// App colour preset (per device). Publishing it re-renders every view that reads Theme.*.
+    @Published var accent: AccentPreset = Theme.preset
+    func setAccent(_ a: AccentPreset) { Theme.set(a); accent = a }
     @Published var langError: String?
     @Published var pendingDownload: String?
 
@@ -473,10 +476,16 @@ final class AppState: ObservableObject {
     // MARK: hidden titles & watched
     func hide(_ m: Meta) { mutateCurrent { p in if !p.hidden.contains(where: { $0.id == m.id }) { p.hidden.insert(Saved(id: m.id, type: m.type, name: m.name, poster: m.poster), at: 0) } }; reloadTick += 1 }
     func unhide(_ id: String) { mutateCurrent { p in p.hidden.removeAll { $0.id == id } }; reloadTick += 1 }
+    /// A hidden title is left out everywhere it could show (APP_SPEC 6.6): hero, every row, Top 10, Continue watching, My List,
+    /// search, similar, person / company pages and the profile-picker backdrop. Matched by id or by its IMDb id.
     func unhidden(_ metas: [Meta]) -> [Meta] {
-        guard let h = current?.hidden, !h.isEmpty else { return metas }
-        let ids = Set(h.map { $0.id }); return metas.filter { !ids.contains($0.id) }
+        let ids = hiddenIDs
+        guard !ids.isEmpty else { return metas }
+        return metas.filter { !ids.contains($0.id) && !ids.contains($0.imdbID) }
     }
+    var hiddenIDs: Set<String> { Set((current?.hidden ?? []).flatMap { [$0.id, String($0.id.split(separator: ":").first ?? "")] }) }
+    /// Profile picker (no profile chosen yet): titles hidden on any profile of the account.
+    var hiddenAnyProfile: Set<String> { Set(profiles.flatMap { $0.hidden }.flatMap { [$0.id, String($0.id.split(separator: ":").first ?? "")] }) }
     func isWatched(_ m: Meta) -> Bool { current?.history.contains { $0.imdb == m.imdbID && $0.completed } ?? false }
     func markWatched(_ m: Meta) { record(meta: m, videoID: m.id, position: 1, duration: 1) }
 

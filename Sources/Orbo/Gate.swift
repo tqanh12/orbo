@@ -107,7 +107,7 @@ struct GateView: View {
                 .onTapGesture { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
             } else {
                 VStack(spacing: 16) {
-                    Text(app.t("chooseProfile")).font(.headline).foregroundColor(Theme.light)
+                    Text(app.t("chooseProfile")).font(.headline).foregroundColor(.white).shadow(color: .black.opacity(0.8), radius: 8, y: 1)
                     let tile: CGFloat = wide ? 74 : min(90, (geo.size.width - 40 - 36) / 3) - 10
                     let items = tiles()
                     if wide {
@@ -119,14 +119,9 @@ struct GateView: View {
                     }
                     Button(app.t("signOut")) { Task { await app.signOut() } }.font(.footnote).foregroundColor(.white.opacity(0.6))
                 }
-                // a glass card that hugs only the profiles (not the whole screen width), floating above the bottom edge
+                // profiles float over the black fade, no glass box (17/12); iPad sits lower
                 .padding(.horizontal, 24).padding(.vertical, 22)
-                .background(
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                        .overlay(LinearGradient(colors: [Color.black.opacity(0.15), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom).clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous)))
-                )
-                .padding(.bottom, 30)
+                .padding(.bottom, UIDevice.current.userInterfaceIdiom == .pad ? 4 : 30)
                 .background(GeometryReader { r in Color.clear.preference(key: SheetHeightKey.self, value: r.size.height) })
                 .onPreferenceChange(SheetHeightKey.self) { sheetH = $0 }
             }
@@ -157,7 +152,7 @@ struct GateView: View {
                                 if editing { Image(systemName: "pencil.circle.fill").foregroundColor(.white).padding(6) }
                                 else if p.pin != nil { Image(systemName: "lock.fill").font(.caption2).padding(5).background(Circle().fill(Theme.bg)).foregroundColor(.white).padding(4) }
                             }
-                        Text(p.name).font(.footnote).foregroundColor(.white).lineLimit(1)
+                        Text(p.name).font(.footnote).foregroundColor(.white).lineLimit(1).shadow(color: .black.opacity(0.8), radius: 8, y: 1)
                     }.frame(width: size)
                 }.buttonStyle(.plain)) }
         }
@@ -174,7 +169,7 @@ struct GateView: View {
         out.append(Tile { size in AnyView(
             Button { editing.toggle() } label: {
                 VStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).fill(Color(hex: 0x3A3A66)).frame(width: size, height: size)
+                    RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).fill(Color.white.opacity(0.12)).frame(width: size, height: size)
                         .overlay(Image(systemName: editing ? "checkmark" : "pencil").font(.system(size: size * 0.32, weight: .semibold)).foregroundColor(.white))
                     Text(editing ? app.t("done") : app.t("edit")).font(.footnote).foregroundColor(.white).lineLimit(1)
                 }.frame(width: size)
@@ -230,7 +225,7 @@ struct LoginCard: View {
             if let m = message { Text(m).font(.footnote).foregroundColor(isError ? .red : Theme.light).multilineTextAlignment(.center) }
             Button(action: submit) {
                 Group { if busy { ProgressView() } else { Text(title).bold() } }
-                    .frame(maxWidth: .infinity).padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10)
+                    .frame(maxWidth: .infinity).padding().background(Theme.accent).foregroundColor(Theme.onAccent).cornerRadius(10)
             }.disabled(!valid || busy)
             if mode != .forgot && app.backend.isRemote {
                 Button {
@@ -570,7 +565,7 @@ struct PinGate: View {
                         Text(p).font(.system(size: 44, weight: .bold, design: .monospaced)).foregroundColor(.white).tracking(8)
                     } else {
                         Button { busy = true; Task { if await app.verifyPassword(password) { shown = profile.pin; wrong = false } else { wrong = true }; busy = false } } label: {
-                            Text(app.t("showPin")).bold().frame(maxWidth: 260).padding().background(Theme.accent).foregroundColor(.white).clipShape(Capsule())
+                            Text(app.t("showPin")).bold().frame(maxWidth: 260).padding().background(Theme.accent).foregroundColor(Theme.onAccent).clipShape(Capsule())
                         }.disabled(password.isEmpty || busy)
                     }
                     Button(app.t("back")) { forgot = false; shown = nil; password = "" }.foregroundColor(Theme.light)

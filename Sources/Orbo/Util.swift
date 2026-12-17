@@ -6,13 +6,53 @@ extension Color {
     }
 }
 
+/// App colour presets (APP_SPEC 1.4 "App colour"). White is the default; "purple" is the original blue-violet look.
+/// Every coloured UI piece reads Theme.*, so a later theme feature only adds presets / fields here.
+struct Palette {
+    var bg: UInt32, deep: UInt32, surface: UInt32, accent: UInt32, light: UInt32, text: UInt32
+    /// intro orb: halo glow, mid ring, bright rim; second = the second stop of accent gradients (poster wall glow)
+    var glow: UInt32, orbMid: UInt32, rim: UInt32, second: UInt32
+    /// text / icons drawn on an accent-filled background
+    var onAccentDark: Bool
+}
+
+enum AccentPreset: String, CaseIterable, Identifiable {
+    case white, purple, red, green, yellow, blue
+    var id: String { rawValue }
+    static let key = "orbo.accent"
+    static var current: AccentPreset { AccentPreset(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .white }
+    var nameKey: String { "color" + rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    var palette: Palette {
+        switch self {
+        case .white:  return Palette(bg: 0x000000, deep: 0x0E0E10, surface: 0x1C1C20, accent: 0xF2F2F2, light: 0xD9D9D9, text: 0xF5F5F5, glow: 0xFFFFFF, orbMid: 0x1A1A1A, rim: 0xFFFFFF, second: 0x9A9A9A, onAccentDark: true)
+        case .purple: return Palette(bg: 0x02030D, deep: 0x0B0F35, surface: 0x10165A, accent: 0x4658F0, light: 0x8FA6FF, text: 0xDFE6FF, glow: 0x6A7BFF, orbMid: 0x10165A, rim: 0xCFE0FF, second: 0x8A4DFF, onAccentDark: false)
+        case .red:    return Palette(bg: 0x000000, deep: 0x140607, surface: 0x2A1012, accent: 0xE5484D, light: 0xFF9A9A, text: 0xFFE8E8, glow: 0xFF5A5F, orbMid: 0x3A0B0E, rim: 0xFFD6D6, second: 0xFF7A45, onAccentDark: false)
+        case .green:  return Palette(bg: 0x000000, deep: 0x06140B, surface: 0x10291A, accent: 0x2FBF71, light: 0x8FE3B5, text: 0xE4FFEF, glow: 0x3DDC84, orbMid: 0x0B3A1F, rim: 0xD6FFE8, second: 0x22C3A6, onAccentDark: true)
+        case .yellow: return Palette(bg: 0x000000, deep: 0x141106, surface: 0x2A2410, accent: 0xF2C94C, light: 0xFFE08A, text: 0xFFF8E1, glow: 0xFFD54F, orbMid: 0x3A300B, rim: 0xFFF4CC, second: 0xFF9F1C, onAccentDark: true)
+        case .blue:   return Palette(bg: 0x000000, deep: 0x06101C, surface: 0x0F2236, accent: 0x2F80ED, light: 0x8CC3FF, text: 0xE3F1FF, glow: 0x4DA3FF, orbMid: 0x0B2547, rim: 0xD6ECFF, second: 0x00C2FF, onAccentDark: false)
+        }
+    }
+    var swatch: Color { Color(hex: palette.accent) }
+}
+
 enum Theme {
-    static let bg = Color(hex: 0x02030D)
-    static let deep = Color(hex: 0x0B0F35)
-    static let surface = Color(hex: 0x10165A)
-    static let accent = Color(hex: 0x4658F0)
-    static let light = Color(hex: 0x8FA6FF)
-    static let text = Color(hex: 0xDFE6FF)
+    private(set) static var preset = AccentPreset.current
+    private static var p = preset.palette
+    /// Changes the app colour (stored per device). Views re-read Theme.* on their next render (AppState publishes the change).
+    static func set(_ a: AccentPreset) { UserDefaults.standard.set(a.rawValue, forKey: AccentPreset.key); preset = a; p = a.palette }
+    static var bg: Color { Color(hex: p.bg) }
+    static var deep: Color { Color(hex: p.deep) }
+    static var surface: Color { Color(hex: p.surface) }
+    static var accent: Color { Color(hex: p.accent) }
+    static var light: Color { Color(hex: p.light) }
+    static var text: Color { Color(hex: p.text) }
+    static var glow: Color { Color(hex: p.glow) }
+    static var orbMid: Color { Color(hex: p.orbMid) }
+    static var rim: Color { Color(hex: p.rim) }
+    static var second: Color { Color(hex: p.second) }
+    static var onAccent: Color { p.onAccentDark ? .black : .white }
+    /// Continue-watching progress bar keeps the original blue -> violet gradient in every preset ("heritage", Cane 17/12).
+    static let heritageBar = [Color(hex: 0x4658F0), Color(hex: 0x8A4DFF)]
 }
 
 extension KeyedDecodingContainer {

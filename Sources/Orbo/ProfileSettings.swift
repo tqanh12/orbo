@@ -196,6 +196,21 @@ struct ProfileSettingsView: View {
     }
 
     @ViewBuilder private var appearanceSection: some View {
+        Section(footer: Text(app.t("appColorDesc"))) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(app.t("appColor"))
+                HStack(spacing: 14) {
+                    ForEach(AccentPreset.allCases) { a in
+                        Button { app.setAccent(a); Haptic.select() } label: {
+                            Circle().fill(a.swatch).frame(width: 34, height: 34)
+                                .shadow(color: a.swatch.opacity(0.7), radius: app.accent == a ? 8 : 0)
+                                .overlay(Circle().stroke(Color.white, lineWidth: app.accent == a ? 2.5 : 0).padding(-5))
+                                .accessibilityLabel(app.t(a.nameKey))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.vertical, 6).padding(.leading, 5)
+            }
+        }
         Section(app.t("posterSize")) {
             Picker(app.t("posterSize"), selection: Binding(get: { p?.posterScale ?? 1.2 }, set: { v in app.edit(profileID) { $0.posterScale = v } })) {
                 Text("S").tag(1.05); Text("M").tag(1.2); Text("L").tag(1.4)
@@ -601,7 +616,7 @@ struct LinkServiceView: View {
         VStack(spacing: 16) {
             Text(service.capitalized).font(.title2.bold())
             if !userCode.isEmpty { Text(userCode).font(.system(size: 34, weight: .bold, design: .monospaced)) }
-            if let u = url { Link(destination: u) { Text(String(format: app.t("openService"), service.capitalized)).bold().padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10) } }
+            if let u = url { Link(destination: u) { Text(String(format: app.t("openService"), service.capitalized)).bold().padding().background(Theme.accent).foregroundColor(Theme.onAccent).cornerRadius(10) } }
             if !finished { ProgressView() }
             Text(status).font(.footnote).multilineTextAlignment(.center)
         }
@@ -927,7 +942,7 @@ struct SimklLinkView: View {
             Text(title).font(.title2.bold())
             if let pin {
                 Text(pin.userCode).font(.system(size: 34, weight: .bold, design: .monospaced))
-                Link(destination: pin.url) { Text(String(format: app.t("openService"), title)).bold().padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10) }
+                Link(destination: pin.url) { Text(String(format: app.t("openService"), title)).bold().padding().background(Theme.accent).foregroundColor(Theme.onAccent).cornerRadius(10) }
             } else { ProgressView() }
             Text(status).font(.footnote).multilineTextAlignment(.center)
         }

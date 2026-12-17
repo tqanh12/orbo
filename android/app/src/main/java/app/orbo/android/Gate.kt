@@ -30,6 +30,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
@@ -174,7 +178,7 @@ fun LoginCard() {
                 busy = false
             }
         }.padding(16.dp), Alignment.Center) {
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp), Color.White, strokeWidth = 2.dp) else Text(t(when (mode) { "in" -> "signIn"; "up" -> "signUp"; else -> "sendReset" }), color = Color.White, fontWeight = FontWeight.Bold)
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp), Theme.onAccent, strokeWidth = 2.dp) else Text(t(when (mode) { "in" -> "signIn"; "up" -> "signUp"; else -> "sendReset" }), color = Theme.onAccent, fontWeight = FontWeight.Bold)
         }
         if (mode != "forgot" && Backend.configured) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.14f)).tap(!busy) {
@@ -223,15 +227,16 @@ fun NewPasswordSheet(onDone: () -> Unit) {
 }
 
 // ---------------- profile backdrop (Netflix-style key art)
-class Slide(val url: String, val logo: String?, val subtitle: String, val name: String = "", var focalX: Float = 0.5f, var focalY: Float = 0.4f, var bmp: ImageBitmap? = null)
+/** ids = "tmdb:…" + IMDb id, used to leave out titles hidden on any profile (APP_SPEC 6.6). */
+class Slide(val url: String, val logo: String?, val subtitle: String, val name: String = "", var focalX: Float = 0.5f, var focalY: Float = 0.4f, var bmp: ImageBitmap? = null, val ids: List<String> = emptyList())
 
 object Backdrop {
     private val file get() = File(Net.ctx.filesDir, "orbo-backdrop.json")
     fun load(lang: String, wide: Boolean): List<Slide>? = runCatching {
         val o = JSONObject(file.readText()); if (o.optString("lang") != lang || o.optBoolean("wide") != wide) return null
-        o.optJSONArray("slides").objs().map { Slide(it.optString("url"), it.str("logo"), it.optString("sub"), it.optString("name"), it.optDouble("fx", .5).toFloat(), it.optDouble("fy", .4).toFloat()) }.takeIf { it.isNotEmpty() }
+        o.optJSONArray("slides").objs().map { Slide(it.optString("url"), it.str("logo"), it.optString("sub"), it.optString("name"), it.optDouble("fx", .5).toFloat(), it.optDouble("fy", .4).toFloat(), ids = it.optJSONArray("ids")?.let { a -> (0 until a.length()).map { i -> a.optString(i) } } ?: return null) }.takeIf { it.isNotEmpty() }
     }.getOrNull()
-    fun save(lang: String, wide: Boolean, s: List<Slide>) { runCatching { file.writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()) }).toString()) } }
+    fun save(lang: String, wide: Boolean, s: List<Slide>) { runCatching { file.writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()).put("ids", org.json.JSONArray(it.ids)) }).toString()) } }
 
     /** Faces first (platform FaceDetector), else the default (0.5, 0.4). */
     fun focal(b: Bitmap): Pair<Float, Float> {
@@ -253,16 +258,19 @@ object Backdrop {
     }
 
     suspend fun build(lang: String, wide: Boolean): List<Slide> = withContext(Dispatchers.IO) {
-        val trend = Tmdb.getObj("/trending/all/week", listOf("language=$lang"))?.optJSONArray("results").objs().filter { it.optString("media_type") in listOf("movie", "tv") }.take(12).shuffled().take(5)
+        val trend = Tmdb.getObj("/trending/all/week", listOf("language=$lang"))?.optJSONArray("results").objs().filter { it.optString("media_type") in listOf("movie", "tv") }.take(12).shuffled().take(6)   // 6: one spare for titles hidden on a profile
         trend.pmap { it ->
             val kind = it.optString("media_type"); val id = it.optInt("id")
-            val im = Tmdb.getObj("/$kind/$id/images", listOf("include_image_language=$lang,en,null")) ?: return@pmap null
+            // one request: images + the IMDb id (to leave out hidden titles)
+            val det = Tmdb.getObj("/$kind/$id", listOf("append_to_response=images,external_ids", "include_image_language=$lang,en,null")) ?: return@pmap null
+            val im = det.optJSONObject("images") ?: return@pmap null
+            val ids = listOfNotNull("tmdb:$id", "tmdb:$kind:$id", (det.str("imdb_id") ?: det.optJSONObject("external_ids")?.str("imdb_id"))?.takeIf { x -> x.isNotEmpty() })
             fun best(key: String): JSONObject? { val a = im.optJSONArray(key).objs(); return a.filter { x -> x.isNull("iso_639_1") }.maxByOrNull { x -> x.optDouble("vote_average") } ?: a.maxByOrNull { x -> x.optDouble("vote_average") } }
             val art = best(if (wide) "backdrops" else "posters") ?: return@pmap null
             val logos = im.optJSONArray("logos").objs()
             val logo = (logos.firstOrNull { x -> x.optString("iso_639_1") == lang } ?: logos.firstOrNull { x -> x.optString("iso_639_1") == "en" } ?: logos.firstOrNull { x -> x.isNull("iso_639_1") })?.str("file_path")
             val year = (it.str("release_date") ?: it.str("first_air_date") ?: "").take(4)
-            val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $year", it.str("title") ?: it.str("name") ?: "")
+            val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $year", it.str("title") ?: it.str("name") ?: "", ids = ids)
             val bmp = loadBitmap(s.url, 780) ?: return@pmap null
             val (fx, fy) = focal(bmp); s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap(); s
         }.filterNotNull()
@@ -297,25 +305,37 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
         val fresh = Backdrop.build(lang, wide)
         if (fresh.isNotEmpty()) { Backdrop.save(lang, wide, fresh); if (slides.isEmpty()) slides = fresh }
     }
+    val hid = remember(App.profiles) { App.hiddenAnyProfile() }
+    val shown = remember(slides, hid) { if (hid.isEmpty()) slides else slides.filter { s -> s.ids.none { it in hid } } }
     val period = 9f; val fade = 1.4f
     var time by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(slides.size) { if (slides.isEmpty()) return@LaunchedEffect; val t0 = withFrameNanos { it }; while (true) { withFrameNanos { time = (it - t0) / 1e9f } } }
-    BoxWithConstraints(modifier.fillMaxSize().background(Color(0xFF0E0B24))) {
-        val ty = if (wide) 0.38f else 0.34f; val frameH = maxHeight * (if (wide) 0.78f else 0.82f)
-        if (slides.isNotEmpty()) {
-            val n = slides.size; val k = (time / period).toInt()
+    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black)) {
+        val ty = if (wide) 0.38f else 0.34f; val frameH = maxHeight * (if (wide) 0.80f else 0.82f)
+        if (shown.isNotEmpty()) {
+            val n = shown.size; val k = (time / period).toInt()
             fun layer(j: Int, a: Float) {}
             @Composable fun L(j: Int, alpha: Float) {
-                val s = slides[((j % n) + n) % n]; val local = time - j * period
+                val s = shown[((j % n) + n) % n]; val local = time - j * period
                 val z = 1f + 0.16f * (local / (period + fade)).coerceIn(0f, 1f)
-                s.bmp?.let { FocusCanvas(it, s.focalX, s.focalY, ty, z, Modifier.fillMaxWidth().height(frameH).alpha(alpha)) }
+                s.bmp?.let { b -> Column(Modifier.fillMaxWidth().alpha(alpha)) {
+                    FocusCanvas(b, s.focalX, s.focalY, ty, z, Modifier.fillMaxWidth().height(frameH))
+                    // upside-down, blurred copy of the art's foot (APP_SPEC 3.8): the picture never ends in a hard edge
+                    Box(Modifier.fillMaxWidth().height(frameH * 0.5f).offset(y = (-1).dp).clipToBounds()
+                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Black, 0.16f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }) {
+                        FocusCanvas(b, s.focalX, s.focalY, ty, z, Modifier.fillMaxWidth().requiredHeight(frameH).align(Alignment.TopCenter)
+                            .graphicsLayer { scaleY = -1f; translationY = frameH.toPx() * 0.25f }.blur(6.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle))
+                    }
+                } }
             }
             if (k >= 1) L(k - 1, 1f)
             L(k, if (k == 0) 1f else ((time - k * period) / fade).coerceIn(0f, 1f))
             val logoIdx = ((time - fade) / period).toInt().coerceAtLeast(0)
-            val cur = slides[logoIdx % n]
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.78f to Color(0xFF0E0B24).copy(alpha = 0.85f), 0.9f to Color(0xFF0E0B24))))
-            Box(Modifier.fillMaxWidth().height(maxHeight * 0.18f).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
+            val cur = shown[logoIdx % n]
+            // black fade: phone starts ~62 %, tablet a little higher (~56 %), same numbers as iOS / web
+            Box(Modifier.fillMaxSize().background(if (wide) Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.14f to Color.Transparent, 0.56f to Color.Transparent, 0.84f to Color.Black.copy(alpha = 0.8f), 0.96f to Color.Black)
+                else Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.18f to Color.Transparent, 0.62f to Color.Transparent, 0.86f to Color.Black.copy(alpha = 0.8f), 0.97f to Color.Black)))
             Crossfade(cur, animationSpec = tween(600), label = "logo") { s ->
                 Column(Modifier.fillMaxSize().padding(bottom = maxOf(maxHeight * 0.30f, sheetTop + 18.dp)), Arrangement.Bottom, Alignment.CenterHorizontally) {
                     if (s.logo != null) OImage(s.logo, Modifier.size(260.dp, 84.dp), maxPx = 500, scale = ContentScale.Fit) else Text(s.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 30.dp))
@@ -343,9 +363,9 @@ fun GateScreen(onEdit: (Prof) -> Unit) {
         var sheetH by remember { mutableStateOf(0.dp) }; val dens = androidx.compose.ui.platform.LocalDensity.current
         ProfileBackdrop(sheetTop = sheetH + 30.dp + 24.dp)
         val shape = RoundedCornerShape(30.dp)
-        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 30.dp).let { if (wide) it.wrapContentWidth() else it.fillMaxWidth() }.onSizeChanged { sheetH = with(dens) { it.height.toDp() } }.clip(shape).background(Color(0xFF22223A).copy(alpha = 0.9f)).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f))))
+        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = if (wide) 4.dp else 30.dp).let { if (wide) it.wrapContentWidth() else it.fillMaxWidth() }.onSizeChanged { sheetH = with(dens) { it.height.toDp() } }
             .padding(horizontal = if (wide) 36.dp else 16.dp).padding(top = 28.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(t("chooseProfile"), color = Theme.light, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(t("chooseProfile"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 16f)))
             val tile = if (wide) 74.dp else minOf(90f, (cfg.screenWidthDp - 80 - 36) / 3f).dp - 10.dp
             val items = buildList<@Composable () -> Unit> {
                 App.profiles.forEach { p ->
@@ -366,7 +386,7 @@ fun GateScreen(onEdit: (Prof) -> Unit) {
                 }
                 add {
                     Column(Modifier.width(tile).tap { editing = !editing }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(tile).clip(RoundedCornerShape(tile * 0.2f)).background(Color(0xFF3A3A66)), Alignment.Center) { Icon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, null, tint = Color.White, modifier = Modifier.size(tile * 0.4f)) }
+                        Box(Modifier.size(tile).clip(RoundedCornerShape(tile * 0.2f)).background(Color.White.copy(alpha = 0.12f)), Alignment.Center) { Icon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, null, tint = Color.White, modifier = Modifier.size(tile * 0.4f)) }
                         Text(if (editing) t("done") else t("edit"), color = Color.White, fontSize = 13.sp, maxLines = 1)
                     }
                 }

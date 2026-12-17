@@ -22,10 +22,10 @@ struct IntroView: View {
 
     private var orbGradient: RadialGradient {
         RadialGradient(stops: [
-            .init(color: Color(hex: 0x05061A), location: 0),
-            .init(color: Color(hex: 0x10165A), location: 0.55),
-            .init(color: Color(hex: 0x4658F0), location: 0.86),
-            .init(color: Color(hex: 0xCFE0FF), location: 1),
+            .init(color: Theme.bg, location: 0),
+            .init(color: Theme.orbMid, location: 0.55),
+            .init(color: Theme.glow.opacity(0.9), location: 0.86),
+            .init(color: Theme.rim, location: 1),
         ], center: .center, startRadius: 0, endRadius: 70)
     }
 
@@ -33,6 +33,7 @@ struct IntroView: View {
         Text(s)
             .font(.system(size: 96, weight: .ultraLight))
             .foregroundColor(Theme.text)
+            .shadow(color: Theme.glow.opacity(0.35), radius: 10)
             .opacity(letters[i] ? 1 : 0)
             .offset(x: letters[i] ? 0 : -14)
     }
@@ -49,11 +50,11 @@ struct IntroView: View {
                         .position(x: 300, y: 150)
                     ZStack {
                         Circle()
-                            .fill(RadialGradient(colors: [Color(hex: 0x6A7BFF).opacity(0.7), Color(hex: 0x6A7BFF).opacity(0)], center: .center, startRadius: 0, endRadius: 130))
+                            .fill(RadialGradient(colors: [Theme.glow.opacity(0.7), Theme.glow.opacity(0)], center: .center, startRadius: 0, endRadius: 130))
                             .frame(width: 260, height: 260)
                             .opacity(pulse ? 0.55 : 1)
                         Circle().fill(orbGradient).frame(width: 140, height: 140)
-                        Circle().stroke(Color(hex: 0xCFE0FF).opacity(0.6), lineWidth: 2).frame(width: 138, height: 138)
+                        Circle().stroke(Theme.rim.opacity(0.6), lineWidth: 2).frame(width: 138, height: 138)
                     }
                     .scaleEffect(orbScale)
                     .opacity(orbOpacity)

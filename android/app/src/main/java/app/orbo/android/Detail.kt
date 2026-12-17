@@ -94,7 +94,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
             if (full != null) meta = meta.merged(full)
             val seasons = meta.videos?.map { it.season }?.distinct() ?: emptyList()
             info = TmdbDetail.load(base.imdbID, base.isSeries, lang, seasons)
-            similar = TmdbDetail.similar(base.imdbID, base.isSeries, lang)
+            similar = App.unhidden(TmdbDetail.similar(base.imdbID, base.isSeries, lang))
         }
         DetailMemo.set(base.id, lang, meta, info, similar)
         info?.let { i ->
@@ -227,8 +227,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                         Box(Modifier.size(134.dp, 76.dp).clip(RoundedCornerShape(8.dp)).background(Theme.surface)) {
                                             OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
                                             Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
-                                            if (h != null && !h.completed && h.progress > 0.01) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.55f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(h.progress.toFloat()).background(Theme.accent)) }
-                                            if (h?.completed == true) Icon(Icons.Filled.CheckCircle, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(Theme.accent, CircleShape))
+                                            if (h != null && !h.completed && h.progress > 0.01) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.55f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(h.progress.toFloat()).background(Brush.horizontalGradient(Theme.heritageBar))) }
+                                            if (h?.completed == true) Icon(Icons.Filled.CheckCircle, null, tint = Theme.onAccent, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(Theme.accent, CircleShape))
                                         }
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -346,8 +346,8 @@ fun PersonScreen(ref: PersonRef, back: () -> Unit) {
     var bioOpen by remember { mutableStateOf(false) }
     val lang = App.lang
     LaunchedEffect(ref.id) {
-        if (ref.company) { items = withContext(Dispatchers.IO) { TmdbDetail.known(ref, lang) }.map { KnownItem(it, "", it.yearText?.take(4) ?: "", null) } }
-        else withContext(Dispatchers.IO) { TmdbDetail.person(ref, lang) }.let { info = it.first; items = it.second }
+        if (ref.company) { items = withContext(Dispatchers.IO) { TmdbDetail.known(ref, lang) }.let { App.unhidden(it) }.map { KnownItem(it, "", it.yearText?.take(4) ?: "", null) } }
+        else withContext(Dispatchers.IO) { TmdbDetail.person(ref, lang) }.let { info = it.first; val keep = App.unhidden(it.second.map { k -> k.meta }).map { m -> m.id }.toSet(); items = it.second.filter { k -> k.meta.id in keep } }
         loading = false
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {

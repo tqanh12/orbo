@@ -24,6 +24,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -270,6 +272,10 @@ private fun AppearancePage(back: () -> Unit) {
         mdbValid = checkMdbKey(k); mdbChecking = false
     }
     Page(tr("Giao diện", "Appearance"), back) {
+        Sect(t("appColor"), t("appColorDesc")) { row { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            AccentPreset.values().forEach { a -> val on = Theme.preset == a
+                Box(Modifier.size(42.dp).border(2.5.dp, if (on) Color.White else Color.Transparent, CircleShape).padding(5.dp).clip(CircleShape).background(a.swatch).tap { Haptic.select(); Theme.set(a) }.semantics { contentDescription = t(a.nameKey) })
+            } } } }
         Sect(t("posterSize")) { row { Segmented(listOf("1.05" to "S", "1.2" to "M", "1.4" to "L"), p.posterScale.toString()) { v -> App.edit(p.id) { it.posterScale = v.toDouble() } } } }
         Sect(t("continueStyle")) { row { Segmented(listOf("p" to t("portraitCard"), "l" to t("landscapeCard")), if (p.continuePortrait) "p" else "l") { v -> App.edit(p.id) { it.continuePortrait = v == "p" } } } }
         Sect {

@@ -222,7 +222,12 @@ object App {
     fun removeFromContinue(imdb: String) { mutate { p -> p.history = p.history.map { if (it.imdb == imdb) it.copy(completed = true) else it } } }
     fun hide(m: Meta) { mutate { p -> if (p.hidden.none { it.id == m.id }) p.hidden = listOf(Saved(m.id, m.type, m.name, m.poster)) + p.hidden }; reloadTick++ }
     fun unhide(id: String) { mutate { p -> p.hidden = p.hidden.filter { it.id != id } }; reloadTick++ }
-    fun unhidden(l: List<Meta>): List<Meta> { val h = current?.hidden ?: return l; if (h.isEmpty()) return l; val ids = h.map { it.id }.toSet(); return l.filter { it.id !in ids } }
+    /** A hidden title is left out everywhere it could show (APP_SPEC 6.6): hero, rows, Top 10, Continue watching, My List, search, similar,
+     *  person / company pages and the profile-picker backdrop. Matched by id or by its IMDb id. */
+    fun unhidden(l: List<Meta>): List<Meta> { val ids = hiddenIds(); if (ids.isEmpty()) return l; return l.filter { it.id !in ids && it.imdbID !in ids } }
+    fun hiddenIds(): Set<String> = (current?.hidden ?: emptyList()).flatMap { listOf(it.id, it.id.substringBefore(":")) }.toSet()
+    /** Profile picker (no profile chosen yet): titles hidden on any profile of the account. */
+    fun hiddenAnyProfile(): Set<String> = profiles.flatMap { it.hidden }.flatMap { listOf(it.id, it.id.substringBefore(":")) }.toSet()
     fun isWatched(m: Meta) = current?.history?.any { it.imdb == m.imdbID && it.completed } ?: false
     fun markWatched(m: Meta) = record(m, m.id, 1.0, 1.0)
 
