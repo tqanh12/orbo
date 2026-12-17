@@ -451,6 +451,7 @@ fun NewProfileSheet(onDismiss: () -> Unit) {
     var avatar by remember { mutableIntStateOf(Mascot.picker(App.email).first()) }; var pickAvatar by remember { mutableStateOf(false) }; var pin by remember { mutableStateOf("") }
     var subs by remember { mutableStateOf<List<String>>(emptyList()) }; var busy by remember { mutableStateOf(false) }; var pinFlow by remember { mutableStateOf(false) }
     var langMenu by remember { mutableStateOf(false) }; var subMenu by remember { mutableStateOf(false) }
+    var copyAddons by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     @Composable fun Card(title: String, c: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.07f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title.uppercase(), color = Theme.text.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold); c() }
@@ -459,7 +460,7 @@ fun NewProfileSheet(onDismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(t("addProfile"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold); Text(t("cancel"), color = Theme.light, modifier = Modifier.tap(onClick = onDismiss)) }
             Box(Modifier.tap { pickAvatar = true }) { MascotView(avatar, 104.dp); Icon(Icons.Filled.Edit, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).size(30.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(6.dp)) }
             FieldBox(t("name"), name, { name = it }, center = true, size = 20)
-            Card(t("language")) { Box { Row(Modifier.tap { langMenu = true }, verticalAlignment = Alignment.CenterVertically) { Text(Langs.name(lang), color = Color.White, fontSize = 16.sp); Icon(Icons.Filled.ArrowDropDown, null, tint = Color.White) }
+            Card(t("language")) { Box(Modifier.fillMaxWidth()) { Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).tap { langMenu = true }, verticalAlignment = Alignment.CenterVertically) { Text(Langs.name(lang), color = Color.White, fontSize = 16.sp); Icon(Icons.Filled.ArrowDropDown, null, tint = Color.White) }
                 DropdownMenu(langMenu, { langMenu = false }) { Langs.all.forEach { l -> DropdownMenuItem({ Text(l.name) }, { lang = l.code; langMenu = false }) } } } }
             Card(t("subLanguages")) {
                 subs.forEachIndexed { i, s -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(22.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Text("${i + 1}", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
@@ -469,9 +470,16 @@ fun NewProfileSheet(onDismiss: () -> Unit) {
             }
             Card(t("kidProfile")) { Row(verticalAlignment = Alignment.CenterVertically) { Text(t("kidProfile"), color = Color.White, modifier = Modifier.weight(1f)); Switch(kid, { kid = it }) }
                 if (kid) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(7, 12, 16).forEach { a -> Pill("$a+", age == a) { age = a } } } }
+            // copies the add-on list (order, on/off) of the first profile; Cinesense stays personal
+            App.profiles.firstOrNull()?.let { first ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.07f)).tap { copyAddons = !copyAddons }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(copyAddons, null, colors = CheckboxDefaults.colors(checkedColor = Theme.light, uncheckedColor = Color.White.copy(alpha = 0.6f), checkmarkColor = Color.Black))
+                    Spacer(Modifier.width(12.dp)); Text(tr("Sao chép add-on từ ${first.name}", "Copy add-ons from ${first.name}"), color = Color.White)
+                }
+            }
             Card("PIN") { if (pin.isEmpty()) Text(t("setPin"), color = Theme.light, modifier = Modifier.tap { pinFlow = true }) else Row { Text(t("pinSet"), color = Color.White, modifier = Modifier.weight(1f)); Text(t("changePin"), color = Theme.light, modifier = Modifier.tap { pinFlow = true }) } }
             Box(Modifier.fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = if (name.isBlank() || busy) 0.4f else 1f)).tap(name.isNotBlank() && !busy) {
-                busy = true; scope.launch { App.createProfile(name.trim(), lang, kid, age, avatar, pin.ifEmpty { null }, subs.ifEmpty { null }); onDismiss() } }.padding(14.dp), Alignment.Center) {
+                busy = true; scope.launch { App.createProfile(name.trim(), lang, kid, age, avatar, pin.ifEmpty { null }, subs.ifEmpty { null }, copyAddons); onDismiss() } }.padding(14.dp), Alignment.Center) {
                 if (busy) CircularProgressIndicator(Modifier.size(20.dp), Color.Black, strokeWidth = 2.dp) else Text(t("create"), color = Color.Black, fontWeight = FontWeight.Bold) }
         }
     }

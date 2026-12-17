@@ -92,6 +92,16 @@ data class SubItem(val id: String, val url: String, val lang: String, val addon:
 data class StreamItem(val addon: String, val name: String, val detail: String, val url: String?, val infoHash: String? = null, val subs: List<SubItem> = emptyList(),
                       val filename: String? = null, val videoSize: Long? = null, val videoHash: String? = null, val headers: Map<String, String>? = null, val nzbUrl: String? = null) {
     val playable get() = url != null && (url.startsWith("http://", true) || url.startsWith("https://", true) || url.startsWith("orbo-debrid://"))
+    /** Debrid link (APP_SPEC "Only debrid links"; same rule as iOS StreamItem.isDebrid). */
+    val isDebrid: Boolean get() {
+        val u = url ?: return false
+        if (u.startsWith("orbo-debrid://")) return true
+        return DEBRID_NAME.containsMatchIn(name.lowercase()) || DEBRID_URL.containsMatchIn(u.lowercase())
+    }
+    companion object {
+        val DEBRID_NAME = Regex("""\[(rd|tb|ad|pm|dl|ed|oc|pio|pkp)[+⚡ ]|\b(rd|tb|ad|pm|dl|ed|oc)\s?(\+|⚡)|debrid|torbox|premiumize|offcloud""")
+        val DEBRID_URL = Regex("""real-?debrid|torbox|alldebrid|premiumize|debrid-?link|offcloud|easydebrid|/resolve/|/playback/|/streaming_provider/""")
+    }
 }
 
 data class Saved(val id: String, val type: String, val name: String, val poster: String?) {
@@ -128,12 +138,13 @@ data class HomeRow(val key: String, val on: Boolean) {
 }
 
 data class StreamPrefs(val mode: String = "highest", val regex: String = "", val fallback: Boolean = true, val timeout: Double = 3.0, val scope: String = "all",
-                       val allowedAddons: List<String> = emptyList(), val reuseLast: Boolean = false, val allowP2P: Boolean = false) {
+                       val allowedAddons: List<String> = emptyList(), val reuseLast: Boolean = false, val allowP2P: Boolean = false,
+                       val onlyDebrid: Boolean = false) {
     fun toJson(): JSONObject = JSONObject().put("mode", mode).put("regex", regex).put("fallback", fallback).put("timeout", timeout).put("scope", scope)
-        .put("allowedAddons", allowedAddons.toJson()).put("reuseLast", reuseLast).put("allowP2P", allowP2P)
+        .put("allowedAddons", allowedAddons.toJson()).put("reuseLast", reuseLast).put("allowP2P", allowP2P).put("onlyDebrid", onlyDebrid)
     companion object {
         fun parse(o: JSONObject?) = if (o == null) StreamPrefs() else StreamPrefs(o.optString("mode", "highest"), o.optString("regex"), o.optBoolean("fallback", true),
-            o.optDouble("timeout", 3.0), o.optString("scope", "all"), o.optJSONArray("allowedAddons").strings(), o.optBoolean("reuseLast", false), o.optBoolean("allowP2P", false))
+            o.optDouble("timeout", 3.0), o.optString("scope", "all"), o.optJSONArray("allowedAddons").strings(), o.optBoolean("reuseLast", false), o.optBoolean("allowP2P", false), o.optBoolean("onlyDebrid", false))
     }
 }
 

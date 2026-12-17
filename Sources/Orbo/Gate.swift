@@ -331,6 +331,7 @@ struct NewProfileSheet: View {
     @State private var showLangPicker = false
     @State private var showPinFlow = false
     @State private var busy = false
+    @State private var copyAddons = false
 
     private var chipItems: [String] {
         var out: [String] = [lang]
@@ -365,6 +366,7 @@ struct NewProfileSheet: View {
                             ForEach(Langs.sorted) { l in Button(l.name) { lang = l.code } }
                         } label: {
                             HStack { Text(Langs.name(lang)).foregroundColor(.white); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundColor(.white.opacity(0.6)) }
+                                .frame(maxWidth: .infinity, minHeight: 36).contentShape(Rectangle())   // the whole row opens the menu
                         }
                     }
                     card(app.t("subLanguage")) {
@@ -392,6 +394,17 @@ struct NewProfileSheet: View {
                             }.pickerStyle(.segmented)
                         }
                     }
+                    if let first = app.profiles.first {
+                        // copies the add-on list (order, on/off) of the first profile; Cinesense stays personal
+                        Button { copyAddons.toggle() } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: copyAddons ? "checkmark.square.fill" : "square").font(.title3).foregroundColor(copyAddons ? Theme.light : .white.opacity(0.6))
+                                Text(app.tr("Sao chép add-on từ \(first.name)", "Copy add-ons from \(first.name)")).foregroundColor(.white)
+                                Spacer()
+                            }.padding(16).frame(maxWidth: .infinity).contentShape(Rectangle())
+                                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+                        }.buttonStyle(.plain)
+                    }
                     card(app.t("setPin")) {
                         if pin.count == 4 {
                             HStack {
@@ -408,7 +421,7 @@ struct NewProfileSheet: View {
                     }
                     Button {
                         busy = true
-                        Task { await app.createProfile(name: name, language: lang, kid: kid, kidMaxAge: age, avatar: avatar, pin: pin.count == 4 ? pin : nil, subs: effectiveSubs); dismiss() }
+                        Task { await app.createProfile(name: name, language: lang, kid: kid, kidMaxAge: age, avatar: avatar, pin: pin.count == 4 ? pin : nil, subs: effectiveSubs, copyAddons: copyAddons); dismiss() }
                     } label: {
                         Text(app.t("create")).font(.headline).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(Color.white.opacity(name.isEmpty || busy ? 0.4 : 1), in: Capsule())

@@ -105,7 +105,7 @@ struct ProfileSettingsView: View {
                     SettingsRow(icon: "square.grid.2x2.fill", title: app.t("addons"), subtitle: "\(prof.addons.count) addon · " + app.tr("nguồn phim, phụ đề, danh mục", "sources, subtitles, catalogs"))
                 }
                 NavigationLink { TrackingView(profileID: profileID) } label: {
-                    SettingsRow(icon: "arrow.triangle.2.circlepath", title: app.tr("Theo dõi và đồng bộ", "Tracking and sync"), subtitle: app.tr("Đã kết nối \(linked)/3", "Connected \(linked)/3") + " · Trakt, Simkl, MDBList")
+                    SettingsRow(icon: "arrow.triangle.2.circlepath", title: app.tr("Theo dõi và đồng bộ", "Tracking and sync"), subtitle: app.tr("Đã kết nối \(linked)/\(Trackers.services.count)", "Connected \(linked)/\(Trackers.services.count)") + " · Trakt, Simkl, MDBList, WeTrakr")
                 }
             }
             Section {
@@ -184,7 +184,7 @@ struct ProfileSettingsView: View {
         Form {
             Section {
                 NavigationLink { AddonsView(profileID: profileID) } label: { Label(app.t("addons"), systemImage: "puzzlepiece.extension") }
-                Button { showSources = true } label: { Label(app.tr("Nguồn ngoài (Jellyfin, Emby, file)", "External sources (Jellyfin, Emby, files)"), systemImage: "externaldrive.connected.to.line.below") }
+                Button { showSources = true } label: { Label(app.tr("Nguồn ngoài (Jellyfin, Emby, Plex, file)", "External sources (Jellyfin, Emby, Plex, files)"), systemImage: "externaldrive.connected.to.line.below") }
                 NavigationLink { DebridSettingsView() } label: { Label("Debrid", systemImage: "bolt.horizontal.circle") }
                 NavigationLink { HomeRowsView(profileID: profileID) } label: { Label(app.t("catalogs"), systemImage: "square.grid.2x2") }
                 NavigationLink { SearchRowsView(profileID: profileID) } label: { Label(app.t("searchSources"), systemImage: "magnifyingglass") }
@@ -434,6 +434,9 @@ struct ProfileSettingsView: View {
             Text(app.tr("Orbo là trình phát tích hợp. Chọn ứng dụng khác thì link http(s) sẽ mở bằng ứng dụng đó (không ghi lịch sử xem, không dùng phụ đề của Orbo). File trên máy luôn dùng Orbo.", "Orbo is the built-in player. Pick another app and http(s) links open there (no watch history, Orbo subtitles not used). Local files always use Orbo.")).font(.caption).foregroundColor(.secondary)
             Toggle(isOn: bind({ $0.stream.allowP2P }, { $0.stream.allowP2P = $1 }, fallback: false)) {
                 VStack(alignment: .leading) { Text(app.t("p2p")); Text(app.t("p2pDesc")).font(.caption).foregroundColor(.secondary) }
+            }
+            Toggle(isOn: bind({ $0.stream.onlyDebrid }, { $0.stream.onlyDebrid = $1 }, fallback: false)) {
+                VStack(alignment: .leading) { Text(app.tr("Chỉ hiện link debrid", "Only debrid links")); Text(app.tr("Bật: danh sách nguồn chỉ giữ link qua dịch vụ debrid (TorBox, Real-Debrid...). Tắt: hiện mọi nguồn.", "On: the stream list keeps only links that go through a debrid service (TorBox, Real-Debrid…). Off: show every source.")).font(.caption).foregroundColor(.secondary) }
             }
             Picker(app.t("scopeOpt"), selection: bind({ $0.stream.scope }, { $0.stream.scope = $1 }, fallback: "all")) {
                 Text(app.t("scopeAll")).tag("all")
@@ -839,6 +842,7 @@ struct TrackingView: View {
                 if prof?.cinesenseToken == nil { Text(app.t("cinesenseMissing")).foregroundColor(.secondary) }
                 card("trakt", title: "trakt", colors: [Color(red: 0.55, green: 0.17, blue: 0.6), Color(red: 0.93, green: 0.12, blue: 0.2)], font: .system(size: 40, weight: .heavy, design: .rounded))
                 card("simkl", title: "SIMKL", colors: [Color(white: 0.12), Color(white: 0.18)], font: .system(size: 36, weight: .black))
+                card("wetrakr", title: "WeTrakr", colors: [Color(red: 0.05, green: 0.42, blue: 0.4), Color(red: 0.1, green: 0.62, blue: 0.5)], font: .system(size: 34, weight: .heavy, design: .rounded))
                 card("mdblist", title: "MDBList", colors: [Color(red: 0.1, green: 0.3, blue: 0.55), Color(red: 0.12, green: 0.4, blue: 0.7)], font: .system(size: 26, weight: .bold))
             }.padding()
         }
@@ -846,7 +850,7 @@ struct TrackingView: View {
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(app.t("tracking"))
         .sheet(item: Binding(get: { simklFor.map { SheetID(id: $0) } }, set: { if $0 == nil { simklFor = nil } })) { _ in
-            NavigationStack { if let p = prof { SimklLinkView(profile: p) { Task { await finish("simkl") } } } }
+            NavigationStack { if let p = prof, let svc = simklFor { SimklLinkView(profile: p, service: svc) { Task { await finish(svc) } } } }
         }
         .sheet(item: Binding(get: { mdbFor.map { SheetID(id: $0) } }, set: { if $0 == nil { mdbFor = nil } })) { _ in
             NavigationStack { if let p = prof { MDBLinkView(profile: p) { Task { await finish("mdblist") } } } }
@@ -862,6 +866,7 @@ struct TrackingView: View {
             message[svc] = p.cinesenseToken == nil ? nil : String(format: app.tr("Đã gửi %@ mục cho Cinesense", "Sent %@ titles to Cinesense"), "\(n)")
         } catch { message[svc] = error.localizedDescription }
         busy = nil; tick += 1
+        if p.id == app.current?.id { await app.pullTrackers(force: true) }   // paused/recent titles from other apps -> Continue watching
     }
 
     private func connect(_ svc: String) {
@@ -873,7 +878,7 @@ struct TrackingView: View {
                 do { try await Trackers.connectTrakt(p); await finish(svc) }
                 catch { if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin { message[svc] = error.localizedDescription }; busy = nil; tick += 1 }
             }
-        case "simkl": simklFor = svc
+        case "simkl", "wetrakr": simklFor = svc   // both are device-code logins (same sheet)
         default: mdbFor = svc
         }
     }
@@ -885,7 +890,7 @@ struct TrackingView: View {
             Text(title).font(font).foregroundColor(.white)
             Text(on ? (reauth ? app.t("needsReauth") : (Trackers.username(svc, profileID).map { app.t("connectedAs") + " " + $0 } ?? app.t("connected"))) : app.t("notConnected"))
                 .font(.subheadline).foregroundColor(.white.opacity(0.9))
-            Text(app.t(svc == "trakt" ? "traktDesc" : (svc == "simkl" ? "simklDesc" : "mdblistDesc"))).font(.footnote).foregroundColor(.white.opacity(0.8))
+            Text(app.t(svc + "Desc")).font(.footnote).foregroundColor(.white.opacity(0.8))
             if let m = message[svc] { Text(m).font(.footnote.weight(.semibold)).foregroundColor(.white) }
             if busy == svc {
                 HStack { ProgressView().tint(.black); Text(app.tr("Đang xử lý…", "Working…")) }
@@ -907,19 +912,22 @@ struct TrackingView: View {
     }
 }
 
+/// Device-code login (Simkl, WeTrakr): shows the code + a button to the service's page, polls until approved.
 struct SimklLinkView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss
     let profile: Profile
+    var service = "simkl"
     let onLinked: () -> Void
+    private var title: String { service == "wetrakr" ? "WeTrakr" : "Simkl" }
     @State private var pin: Trackers.SimklPin?
     @State private var status = ""
     var body: some View {
         VStack(spacing: 16) {
-            Text("Simkl").font(.title2.bold())
+            Text(title).font(.title2.bold())
             if let pin {
                 Text(pin.userCode).font(.system(size: 34, weight: .bold, design: .monospaced))
-                Link(destination: pin.url) { Text(String(format: app.t("openService"), "Simkl")).bold().padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10) }
+                Link(destination: pin.url) { Text(String(format: app.t("openService"), title)).bold().padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10) }
             } else { ProgressView() }
             Text(status).font(.footnote).multilineTextAlignment(.center)
         }
@@ -927,11 +935,12 @@ struct SimklLinkView: View {
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("done")) { dismiss() } } }
         .task {
             do {
-                let p = try await Trackers.simklStart(profile)
+                let p = try await (service == "wetrakr" ? Trackers.wetrakrStart(profile) : Trackers.simklStart(profile))
                 pin = p; status = app.t("waiting")
                 for _ in 0..<150 {
                     try await Task.sleep(nanoseconds: UInt64(max(3, p.interval)) * 1_000_000_000)
-                    if try await Trackers.simklCheck(profile, p) { dismiss(); onLinked(); return }
+                    let ok = try await (service == "wetrakr" ? Trackers.wetrakrCheck(profile, p) : Trackers.simklCheck(profile, p))
+                    if ok { dismiss(); onLinked(); return }
                 }
             } catch is CancellationError {
             } catch { status = error.localizedDescription }

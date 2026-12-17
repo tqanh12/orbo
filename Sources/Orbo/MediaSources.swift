@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import PhotosUI
 
-// Sources outside the Stremio addons: Jellyfin / Emby servers and local files (Files app, iCloud Drive, folders).
+// Sources outside the Stremio addons: Jellyfin / Emby / Plex servers (Plex: Plex.swift) and local files (Files app, iCloud Drive, folders).
 
 extension AppState {
     /// Tiny inline translation for the new screens (Vietnamese or English).
@@ -14,12 +14,14 @@ extension AppState {
 
 struct ExtServer: Codable, Identifiable, Hashable {
     var id: String = UUID().uuidString
-    var kind: String          // "jellyfin" | "emby"
+    var kind: String          // "jellyfin" | "emby" | "plex"
     var name: String
     var url: String
-    var userID: String
+    var userID: String        // Plex: server machine id
+    var alts: [String]? = nil // Plex: every connection of the server, best first
     var token: String { Keychain.get("ext_" + id) ?? "" }
-    var base: String { url + (kind == "emby" ? "/emby" : "") }
+    var base: String { kind == "plex" ? (PX.live[id] ?? url) : url + (kind == "emby" ? "/emby" : "") }
+    var kindName: String { kind == "emby" ? "Emby" : kind == "plex" ? "Plex" : "Jellyfin" }
 }
 
 struct ExtFolder: Codable, Identifiable, Hashable {
@@ -43,6 +45,14 @@ final class ExtStore: ObservableObject {
         if let d = try? JSONEncoder().encode(folders) { UserDefaults.standard.set(d, forKey: "extFolders") }
     }
     func add(_ s: ExtServer) { servers.append(s); save() }
+    /// Plex sign-in returns every server of the account: a server already saved is replaced (new token / connections).
+    func addPlex(_ list: [ExtServer]) {
+        for s in list {
+            if let old = servers.first(where: { $0.kind == "plex" && $0.userID == s.userID && !s.userID.isEmpty }) { Keychain.set(nil, "ext_" + old.id); servers.removeAll { $0.id == old.id } }
+            servers.append(s)
+        }
+        save()
+    }
     func remove(_ s: ExtServer) { Keychain.set(nil, "ext_" + s.id); servers.removeAll { $0.id == s.id }; save() }
     func add(_ f: ExtFolder) { folders.append(f); save() }
     func remove(_ f: ExtFolder) { folders.removeAll { $0.id == f.id }; save() }
@@ -123,6 +133,7 @@ struct JFSub: Hashable {
     var index: Int
     var lang: String
     var title: String
+    var key: String? = nil    // Plex: path of the sidecar file
 }
 
 struct JFItem: Identifiable, Hashable {
@@ -140,6 +151,10 @@ struct JFItem: Identifiable, Hashable {
     var container = "mkv"
     var mediaSourceID = ""
     var subs: [JFSub] = []
+    var thumb: String?        // Plex: image path
+    var partKey: String?      // Plex: path of the file to play
+
+    init() {}
 
     static func == (a: JFItem, b: JFItem) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
@@ -192,6 +207,21 @@ extension ExtServer {
         try await items("/Shows/\(series)/Episodes", ["UserId": userID, "Fields": "Overview,MediaSources,RunTimeTicks"])
     }
     func image(_ id: String) -> URL? { URL(string: "\(base)/Items/\(id)/Images/Primary?maxHeight=360") }
+    func image(_ it: JFItem) -> URL? { kind == "plex" ? it.thumb.flatMap { plexImage($0) } : image(it.id) }
+
+    // One entry point per action for every server kind (Jellyfin / Emby / Plex).
+    func list(_ parent: JFItem?) async throws -> [JFItem] {
+        if kind == "plex" {
+            if let p = parent { return try await plexChildren(p) }
+            return try await plexViews()
+        }
+        guard let p = parent else { return try await views() }
+        return p.type == "Series" ? try await episodes(p.id) : try await children(p.id)
+    }
+    func play(_ it: JFItem, title: String) async -> PlayRequest? {
+        if kind == "plex" { return await plexRequest(for: it, title: title) }
+        return request(for: it, title: title)
+    }
 
     func request(for it: JFItem, title: String) -> PlayRequest? {
         let ext = it.container.lowercased()
@@ -249,7 +279,23 @@ struct SourcesView: View {
     @StateObject private var player = ExtPlayer()
     @State private var addKind: String?
     @State private var err: String?
+    @State private var plexBusy = false
     @Environment(\.dismiss) private var dismiss
+
+    private func addPlex() {
+        plexBusy = true; err = nil
+        Task {
+            do {
+                let list = try await PlexLogin.run()
+                if list.isEmpty { err = app.tr("Không thấy máy chủ Plex nào truy cập được từ máy này.", "No Plex server is reachable from this device.") }
+                else { store.addPlex(list) }
+            } catch is CancellationError {
+            } catch {
+                err = app.tr("Không kết nối được Plex. Thử lại.", "Could not connect to Plex. Try again.")
+            }
+            plexBusy = false
+        }
+    }
 
     /// A picked file/folder/video. The picker is still closing, so the player is presented a moment later (otherwise the request is dropped).
     private func handle(_ u: URL?, folder: Bool) {
@@ -268,17 +314,22 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section(header: Text("Jellyfin / Emby"), footer: Text(app.tr("Phát trực tiếp từ máy chủ của bạn (file gốc, không chuyển mã).", "Plays straight from your own server (original file, no transcoding)."))) {
+                Section(header: Text("Jellyfin / Emby / Plex"), footer: Text(app.tr("Phát trực tiếp từ máy chủ của bạn (file gốc, không chuyển mã).", "Plays straight from your own server (original file, no transcoding)."))) {
                     ForEach(store.servers) { s in
                         NavigationLink(value: JFNode(server: s, item: nil)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(s.name)
-                                Text("\(s.kind == "emby" ? "Emby" : "Jellyfin") · \(s.url)").font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                Text("\(s.kindName) · \(s.url)").font(.caption).foregroundColor(.secondary).lineLimit(1)
                             }
                         }
                     }.onDelete { idx in for i in idx { store.remove(store.servers[i]) } }
                     Button { addKind = "jellyfin" } label: { Label(app.tr("Thêm máy chủ Jellyfin", "Add Jellyfin server"), systemImage: "plus.circle") }
                     Button { addKind = "emby" } label: { Label(app.tr("Thêm máy chủ Emby", "Add Emby server"), systemImage: "plus.circle") }
+                    if plexBusy {
+                        HStack(spacing: 10) { ProgressView(); Text(app.tr("Đăng nhập trên trang Plex vừa mở…", "Sign in on the Plex page that opened…")).foregroundColor(.secondary) }
+                    } else {
+                        Button { addPlex() } label: { Label(app.tr("Thêm máy chủ Plex", "Add Plex server"), systemImage: "plus.circle") }
+                    }
                 }
                 Section(header: Text(app.tr("File trên máy", "Local files")), footer: Text(app.tr("Chọn file từ ứng dụng Tệp (Files), iCloud Drive hoặc ổ USB. Phụ đề .srt cùng tên sẽ tự được nhận.", "Pick files from the Files app, iCloud Drive or a USB drive. A .srt with the same name is picked up automatically."))) {
                     Button { ExtPickers.files(folder: false) { handle($0, folder: false) } } label: { Label(app.tr("Mở file từ Tệp…", "Open from Files…"), systemImage: "doc.badge.plus") }
@@ -407,7 +458,7 @@ struct JFListView: View {
 
     @ViewBuilder private func row(_ it: JFItem) -> some View {
         if it.playable {
-            Button { if let r = node.server.request(for: it, title: title(it)) { player.request = r } } label: { JFRow(server: node.server, item: it) }
+            Button { Task { if let r = await node.server.play(it, title: title(it)) { player.request = r } } } label: { JFRow(server: node.server, item: it) }
                 .buttonStyle(.plain)
         } else {
             NavigationLink(value: JFNode(server: node.server, item: it)) { JFRow(server: node.server, item: it) }
@@ -422,8 +473,7 @@ struct JFListView: View {
     private func load() async {
         loading = true; err = nil
         do {
-            if let it = node.item { items = isSeries ? try await node.server.episodes(it.id) : try await node.server.children(it.id) }
-            else { items = try await node.server.views() }
+            items = try await node.server.list(node.item)
         } catch {
             err = app.tr("Không tải được. Kiểm tra kết nối tới máy chủ.", "Could not load. Check the connection to the server.")
         }
@@ -448,7 +498,7 @@ struct JFRow: View {
             let wide = item.type == "Episode"
             Group {
                 if item.hasImage || item.type == "CollectionFolder" || item.type == "UserView" {
-                    AsyncImage(url: server.image(item.id)) { $0.resizable().scaledToFill() } placeholder: { Color.gray.opacity(0.2) }
+                    AsyncImage(url: server.image(item)) { $0.resizable().scaledToFill() } placeholder: { Color.gray.opacity(0.2) }
                 } else {
                     ZStack { Color.gray.opacity(0.2); Image(systemName: item.playable ? "film" : "folder").foregroundColor(.secondary) }
                 }
@@ -508,6 +558,8 @@ struct LocalFolderView: View {
 @MainActor
 enum ExtPickers {
     private static var holder: AnyObject?
+
+    static func present(_ vc: UIViewController) { top()?.present(vc, animated: true) }
 
     private static func top() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
