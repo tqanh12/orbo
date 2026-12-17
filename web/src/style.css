@@ -204,7 +204,9 @@ select, select option { color:var(--text); background:#0b0f35; }
 .show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 18%, rgba(14,11,36,0) 45%, rgba(14,11,36,.85) 78%, #0e0b24 90%); }
 /* wide PC windows: a 16:9 backdrop in a much wider box is cropped top and bottom, which cut off heads while the bottom sat empty.
    Use the full height, keep the top of the art in frame and zoom from the top edge so faces never slide out. */
-@media (min-aspect-ratio: 4/3) { .show.pickerbg:not(#toast) .slide { bottom:0; background-position:50% 6%; transform-origin:50% 0%; }
+/* the picture itself fades to fully transparent at its foot, so no edge line shows through the dark overlay */
+.show.pickerbg:not(#toast) .slide { -webkit-mask-image:linear-gradient(to bottom, #000 55%, transparent 88%); mask-image:linear-gradient(to bottom, #000 55%, transparent 88%); }
+@media (min-aspect-ratio: 4/3) { .show.pickerbg:not(#toast) .slide { bottom:0; background-position:50% 6%; transform-origin:50% 0%; -webkit-mask-image:linear-gradient(to bottom, #000 50%, transparent 82%); mask-image:linear-gradient(to bottom, #000 50%, transparent 82%); }
   .show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.4), rgba(0,0,0,0) 14%, rgba(14,11,36,0) 50%, rgba(14,11,36,.8) 80%, #0e0b24 95%); } }
 
 /* profile picker like the app: frosted bottom panel, rounded-square avatars, logo + "Series · 2025" above */
