@@ -701,13 +701,26 @@ html.desk section > .strip { cursor:grab; } html.desk section > .strip.dragging 
 .npchk { flex:none; width:22px; height:22px; border-radius:6px; border:2px solid rgba(255,255,255,.55); display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; color:#000; }
 .npchk.on { background:var(--light); border-color:var(--light); }
 
-/* profile picker test (web only): pure black base, profiles float with no frosted box, fade starts lower */
+/* profile picker (web only, 17/12 round 2): pure black base, profiles float with no frosted box.
+   Under the art a blurred, upside-down copy of its bottom edge continues the picture, so the art never visibly ends;
+   the black overlay fade starts at a per-device height (phone / iPad / PC). */
 html:has(.picker) { background:#000; } .picker::after { background:#000; } .show.pickerbg:not(#toast)::before { background:#000; }
 .show.pickerbg:not(#toast) { background:#000; }
-.show.pickerbg:not(#toast) .slide { -webkit-mask-image:linear-gradient(to bottom, #000 68%, transparent 96%); mask-image:linear-gradient(to bottom, #000 68%, transparent 96%); }
-.show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 18%, rgba(0,0,0,0) 58%, rgba(0,0,0,.8) 86%, #000 97%); }
-@media (min-aspect-ratio: 4/3) {
-  .show.pickerbg:not(#toast) .slide { -webkit-mask-image:linear-gradient(to bottom, #000 64%, transparent 94%); mask-image:linear-gradient(to bottom, #000 64%, transparent 94%); }
-  .show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.4), rgba(0,0,0,0) 14%, rgba(0,0,0,0) 60%, rgba(0,0,0,.75) 86%, #000 98%); } }
+.show:not(#toast) .slide .refl { display:none; }
+.show.pickerbg:not(#toast) .slide { -webkit-mask-image:none; mask-image:none; bottom:18%; }
+.show.pickerbg:not(#toast) .slide .refl { display:block; position:absolute; left:0; right:0; top:calc(100% - 2px); height:100%; background-image:inherit; background-size:inherit; background-position:inherit; background-repeat:inherit; transform:scaleY(-1); filter:blur(6px); -webkit-mask-image:linear-gradient(to top, #000 0, #000 8%, transparent 50%); mask-image:linear-gradient(to top, #000 0, #000 8%, transparent 50%); }
+/* phone (unchanged look): fade from ~64% to black at 96% */
+.show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 18%, rgba(0,0,0,0) 62%, rgba(0,0,0,.8) 86%, #000 97%); }
+/* iPad: fade starts a little higher; profile picker sits lower */
+@media (min-width:700px) and (max-aspect-ratio:8/5) {
+  .show.pickerbg:not(#toast) .slide { bottom:20%; background-position:50% 10%; transform-origin:50% 0%; }
+  .show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.4), rgba(0,0,0,0) 14%, rgba(0,0,0,0) 56%, rgba(0,0,0,.8) 84%, #000 96%); }
+  .picker .panel { padding-bottom:12px; margin-bottom:0; } .picker .so { padding-top:4px; padding-bottom:calc(var(--safe-b) + 6px); } }
+/* PC / wide: fade starts higher than iPad (but lower than before 17/12) */
+@media (min-width:700px) and (min-aspect-ratio:8/5) {
+  .show.pickerbg:not(#toast) .slide { bottom:16%; background-position:50% 6%; transform-origin:50% 0%; }
+  .show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.4), rgba(0,0,0,0) 14%, rgba(0,0,0,0) 52%, rgba(0,0,0,.78) 82%, #000 95%); } }
 .picker .panel { background:none; -webkit-backdrop-filter:none; backdrop-filter:none; border:0; box-shadow:none; }
+.picker .panel h2 { color:#fff; }
 .picker .panel h2, .picker .pf > span:last-child { text-shadow:0 1px 8px rgba(0,0,0,.8); }
+.pf .sq.editsq { background:rgba(255,255,255,.12); }
