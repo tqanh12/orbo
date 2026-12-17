@@ -184,7 +184,7 @@ struct ProfileSettingsView: View {
         Form {
             Section {
                 NavigationLink { AddonsView(profileID: profileID) } label: { Label(app.t("addons"), systemImage: "puzzlepiece.extension") }
-                Button { showSources = true } label: { Label(app.tr("Nguồn ngoài (Jellyfin, Emby, file)", "External sources (Jellyfin, Emby, files)"), systemImage: "externaldrive.connected.to.line.below") }
+                Button { showSources = true } label: { Label(app.tr("Nguồn ngoài (Jellyfin, Emby, Plex, file)", "External sources (Jellyfin, Emby, Plex, files)"), systemImage: "externaldrive.connected.to.line.below") }
                 NavigationLink { DebridSettingsView() } label: { Label("Debrid", systemImage: "bolt.horizontal.circle") }
                 NavigationLink { HomeRowsView(profileID: profileID) } label: { Label(app.t("catalogs"), systemImage: "square.grid.2x2") }
                 NavigationLink { SearchRowsView(profileID: profileID) } label: { Label(app.t("searchSources"), systemImage: "magnifyingglass") }
