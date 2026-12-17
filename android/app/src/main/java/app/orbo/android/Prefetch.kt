@@ -5,6 +5,7 @@ import kotlinx.coroutines.delay
 /** One batched POST /api/:token/metas for the first titles of Home so detail pages open instantly (port of MetaPrefetch). */
 object MetaPrefetch {
     private val mem = java.util.concurrent.ConcurrentHashMap<String, Meta>()
+    fun trim() = mem.clear()
     private var disabled = false
     private val prefs get() = Net.ctx.getSharedPreferences("orbo-prefetch", 0)
     fun get(id: String, lang: String): Meta? = mem["$id|$lang"] ?: prefs.getString("metasnap|$id|$lang", null)?.let { s -> runCatching { Meta.parse(org.json.JSONObject(s), true)?.also { mem["$id|$lang"] = it } }.getOrNull() }
@@ -21,6 +22,7 @@ object MetaPrefetch {
         val res = Cine.metas(tok, key, ids.entries.take(50).map { it.value to it.key }, lang)
         if (res == null) { disabled = true; return }
         val ed = prefs.edit()
+        if (prefs.all.size > 600) ed.clear()   // whole file is held in RAM: bounded
         for (m in res) { mem["${m.id}|$lang"] = m; ed.putString("metasnap|${m.id}|$lang", m.toJson().toString()) }
         ed.putLong(stamp, System.currentTimeMillis()).apply()
         for (m in res.take(8)) { m.bgURL?.let { Backdrop.loadBitmap(it, 1500) }; delay(50) }

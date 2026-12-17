@@ -232,6 +232,13 @@ final class PlayerModel: ObservableObject {
         ["mkv", "avi", "wmv", "flv", "webm", "ts", "m2ts", "ogm"].contains(url.pathExtension.lowercased())
     }
 
+    /// App goes to the background with the player open: pause (AirPlay keeps going). A player left running for hours in the background
+    /// keeps downloading and holding its buffers, which is how other players end up using GBs of memory.
+    func pauseForBackground() {
+        if useMPV { mpv.setPaused(true) } else if !player.isExternalPlaybackActive { player.pause() }
+        onProgress?(time, duration)
+    }
+
     func togglePause() {
         if useMPV { mpv.setPaused(!paused) } else if player.timeControlStatus == .paused { player.play() } else { player.pause() }
     }
@@ -290,6 +297,9 @@ final class PlayerModel: ObservableObject {
         if let h = headers(for: url), !h.isEmpty { asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": h]) } else { asset = AVURLAsset(url: url) }
         let item = AVPlayerItem(asset: asset)
         item.allowedAudioSpatializationFormats = .monoStereoAndMultichannel
+        // Big remote files (debrid 4K): let AVPlayer read further ahead than its default (a few seconds) so a slow line
+        // fills a long buffer instead of stalling every few seconds. Local files need none.
+        if !url.isFileURL { item.preferredForwardBufferDuration = 120 }
         statusSub = item.publisher(for: \.status).receive(on: DispatchQueue.main).sink { [weak self] s in
             guard let self else { return }
             if s == .failed {
@@ -726,6 +736,7 @@ struct PlayerScreen: View {
                 model.fallback = prefs.fallback
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in model.pauseForBackground() }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             if let b = origBrightness { UIScreen.main.brightness = b }   // give the screen its brightness back
