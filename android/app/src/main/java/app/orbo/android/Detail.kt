@@ -162,14 +162,18 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize(), state = detailList) {
             item {
                 // the art starts 44 dp lower (top edge kept, never centre-cropped) so faces are not lost under the status bar;
-                // a blurred copy fills the strip above it (spec 5.1)
+                // the strip above it is the art's own top edge mirrored upwards and blurred, so it continues the picture with no line (spec 5.1, 17/12)
                 Box(Modifier.fillMaxWidth().height(404.dp).background(Theme.deep).clipToBounds()) {
-                    OImage(meta.background ?: meta.poster, Modifier.fillMaxSize().blur(24.dp).alpha(0.55f), 300)
-                    Box(Modifier.fillMaxWidth().padding(top = 44.dp).height(360.dp)
-                        .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
-                        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.09f to Color.Black), blendMode = BlendMode.DstIn) }) {
+                    Box(Modifier.fillMaxWidth().padding(top = 44.dp).height(360.dp)) {
                         OImage(meta.background ?: meta.poster, Modifier.fillMaxSize(), 700, alignment = Alignment.TopCenter)
                         OImage((meta.background ?: meta.poster)?.hiRes(), Modifier.fillMaxSize(), 1500, alignment = Alignment.TopCenter)
+                    }
+                    // mirror: 56 dp tall (12 dp over the art, fading out there), flipped, blur 12
+                    Box(Modifier.fillMaxWidth().height(56.dp).clipToBounds()
+                        .graphicsLayer { scaleY = -1f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black), blendMode = BlendMode.DstIn) }) {
+                        OImage(meta.background ?: meta.poster, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(360.dp)
+                            .blur(12.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), 700, alignment = Alignment.TopCenter)
                     }
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to Theme.bg)))
                     Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp).padding(bottom = 8.dp)) { LogoView(meta, maxWidth = 240.dp, maxHeight = 80.dp) }

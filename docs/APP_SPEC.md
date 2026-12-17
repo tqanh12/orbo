@@ -286,6 +286,7 @@ Loại hàng:
 7. **Thanh tab ngang** (cuộn): Tập (chỉ series có tập), Chi tiết, Trailer (nếu có), Tương tự (nếu có). Tab chọn: chữ trắng + gạch chân trắng 3 pt bo; không chọn: trắng 55%.
 8. Đệm đáy 100.
 
+- **(17/12 khuya, mọi nền tảng)** Dải 44 pt phía trên ảnh (sau khi hạ ảnh) không còn là bản blur mờ cả ảnh (lộ đường kẻ): giờ là **chính mép trên của ảnh lật ngược lên** (gương), blur 12, cao 56 pt (lấn 12 pt xuống ảnh và mờ dần ở đó) nên ảnh liền mạch, không có đường line. Web: `.dhero::before` (scaleY(-1), mask theo toạ độ đã lật).
 ### 5.2 Nạp dữ liệu (thứ tự & cache)
 - Khởi tạo: nếu `DetailMemo` có (cùng ngôn ngữ) → hiện **toàn bộ tức thì** rồi làm tươi ngầm; else nếu `MetaPrefetch` có → merge ngay; không thì chỉ có Meta từ thẻ.
 - `.task`: (1) profile kid: kiểm tra tuổi, nếu không biết/vượt → phủ màn "bị chặn" (`blockedKid`). (2) nạp `metasnap` từ đĩa. (3) `AddonClient.meta` (mọi addon + Cinemeta cho series) ghép. (4) Chọn mùa đầu. (5) **Làm ấm danh sách stream** (movie / tập sẽ phát, timeout 20 s, ưu tiên thấp) để bấm Phát là có ngay (`StreamMemo` giữ 10 phút). (6) Nếu `pendingDownload == id` thì mở luôn luồng tải. (7) Song song: **similar** (TMDB `/recommendations`, 16 title; kid thì lọc; rỗng thì Cinemeta cùng thể loại đầu) và **TMDB info**. (8) Lưu `DetailMemo`.
