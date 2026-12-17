@@ -119,7 +119,7 @@ enum Trackers {
         save("trakt", p.id, token: access, refresh: o["refresh_token"] as? String, user: user)
     }
 
-    private static func refreshTrakt(_ pid: UUID, cid: String) async -> String? {
+    static func refreshTrakt(_ pid: UUID, cid: String) async -> String? {
         guard let rt = Keychain.get(k("trakt", pid, "refresh")),
               let body = try? JSONSerialization.data(withJSONObject: ["refresh_token": rt, "client_id": cid, "redirect_uri": redirect, "grant_type": "refresh_token"]),
               let (status, d) = try? await send("https://api.trakt.tv/oauth/token", method: "POST", headers: traktHeaders(cid), body: body),
