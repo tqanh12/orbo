@@ -48,7 +48,7 @@ struct OrboApp: App {
             .environmentObject(app)
             .environmentObject(downloads)
             .preferredColorScheme(.dark)
-            .task { await app.boot(); await Prefetch.run(app) }
+            .task { await app.boot(); await Prefetch.run(app); await app.pullTrackers() }
             .overlay { if let r = app.remote, r.blocked { BlockedView(cfg: r).transition(.opacity) } }
             .sheet(item: $app.showNotice) { n in NoticeSheet(notice: n) }
             .onOpenURL { app.handleAuthURL($0) }
@@ -58,6 +58,7 @@ struct OrboApp: App {
                 else if app.remote == nil || Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastRemote") > 600 {
                     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastRemote"); Task { await app.refreshRemote() }
                 }
+                if p == .active { Task { await app.pullTrackers() } }
                 if p == .active, let cur = app.current, Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastScan") > 3 * 3600 {
                     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastScan")
                     Task { await Notifier.scan(cur) }

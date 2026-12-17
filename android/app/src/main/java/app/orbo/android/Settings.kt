@@ -563,6 +563,7 @@ fun TrackingPage(back: () -> Unit) {
         busy = svc; msg.remove(svc)
         try { val n = Trackers.importOnce(svc, p); if (p.cinesenseToken != null) msg[svc] = tr("Đã gửi $n mục cho Cinesense", "Sent $n titles to Cinesense") } catch (e: Exception) { msg[svc] = e.message ?: "Error" }
         busy = null
+        if (p.id == App.current?.id) App.pullTrackers(force = true)   // paused/recent titles from other apps -> Continue watching
     }
     fun connect(svc: String) {
         when (svc) {
