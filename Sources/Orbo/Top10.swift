@@ -81,6 +81,7 @@ enum SharedTop10 {
         var type: String?
         var title: String?
         var poster: String?
+        var backdrop: String?
         var date: String?
         var age: Int?
         var adult: Bool?
@@ -122,7 +123,10 @@ enum SharedTop10 {
             // the "only released titles" switch decides: on = date must exist and be today or earlier; off = everything stays
             if onlyReleased { guard let date = it.date, !date.isEmpty, date <= today else { return nil } }
             if let a = kidMaxAge, it.adult == true || it.age == nil || it.age! > a { return nil }
-            return Meta(id: imdb, type: series ? "series" : "movie", name: it.title ?? "", poster: "https://image.tmdb.org/t/p/w342" + poster)
+            var m = Meta(id: imdb, type: series ? "series" : "movie", name: it.title ?? "", poster: "https://image.tmdb.org/t/p/w342" + poster)
+            // hero art: the snapshot's own TMDB backdrop at w1280, the same image and size Cinesense catalogs give (spec 4.8)
+            if let b = it.backdrop, !b.isEmpty { m.background = "https://image.tmdb.org/t/p/w1280" + b }
+            return m
         }
     }
 }

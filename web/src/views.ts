@@ -242,7 +242,7 @@ export async function homeView(el: HTMLElement) {
     // fill the gaps only (app: Meta.merged): Cinesense's localized logo / text must not be replaced by Cinemeta's
     heads = await Promise.all(heads.map(async (m) => { if (m.background && m.logo && m.description) return m; const cm = await A.meta([A.CINEMETA_ADDON], m.type, m.id); if (!cm) return m; const r: any = { ...cm }; for (const [k, val] of Object.entries(m)) if (val !== undefined && val !== null && val !== '' && !(Array.isArray(val) && !val.length)) r[k] = val; return r as A.Meta; }));
     heads = await Promise.all(heads.map((m) => withLogo(m))); // same logo choice as the app: readable one first, dark one drawn white
-    if (!p.kid) void idbSet(hk, heads);
+    if (!p.kid && !heads.some((h: any) => h.pending)) void idbSet(hk, heads); // never keep English text that Cinesense is still translating
     if (heroShown) return; heroShown = true;
     await renderHero(heads);
   }

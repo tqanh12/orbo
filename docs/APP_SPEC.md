@@ -189,6 +189,7 @@ Sheet cuộn, nền `bg`; tiêu đề "Thêm profile"; nút Hủy. Thứ tự:
 4. Thẻ **Ngôn ngữ phụ đề**: danh sách đánh số theo thứ tự ưu tiên (chấm tròn trắng số 1,2,…, nút ✕), nút "+" mở danh sách chọn; để trống = [ngôn ngữ profile].
 5. Thẻ **Profile trẻ em**: toggle; bật → segmented tuổi **7 / 12 / 16**.
 6. Thẻ **PIN**: nút đặt PIN → `PinFlowSheet` (nhập PIN 4 số mới → xác nhận; đổi PIN cần PIN cũ hoặc "quên" → nhập mật khẩu tài khoản); đã có thì "Đã đặt PIN" + nút Đổi.
+6b. (Cane 17/12, mọi nền tảng) Khi đã có ít nhất 1 profile: ô tích **"Sao chép add-on từ <tên profile đầu tiên>"** (mặc định bỏ tích). Tích → profile mới nhận danh sách addon của profile đầu (cùng thứ tự, bật/tắt), **trừ Cinesense** (profile mới vẫn tạo link Cinesense riêng, chèn đầu danh sách).
 7. Nút **Tạo** (viên thuốc trắng, chữ đen; mờ 40% khi tên rỗng/busy). Tạo: `createProfile` (tối đa 5) → tạo link Cinesense → nếu kid thì gửi `maxAge` → lưu. Nếu `subs` có → `preferredSubs=subs`, `primarySub=subs[0]`, `secondarySub=subs[1]`, `onlyPreferredSubs=true`.
 Thẻ: tiêu đề footnote semibold viết HOA, màu `text` 60%, nền trắng 7%, bo 18.
 
@@ -267,7 +268,7 @@ Loại hàng:
 ## 5. Trang chi tiết, Người/Công ty, Chọn stream
 
 ### 5.1 DetailView – bố cục (cuộn dọc, full-bleed, `ignoresSafeArea(top)`)
-1. **Header ảnh** cao 360, nền `deep`: ảnh `background ?? poster` (hiRes, maxPixel 1500), gradient từ giữa → `bg` ở đáy; **logo title (ảnh)** góc dưới-trái (tối đa 240×80, padding 16/8). Fallback chữ title.bold khi không có logo.
+1. **Header ảnh** cao **404** (360 + 44), nền `deep`: ảnh `background ?? poster` (hiRes, maxPixel 1500) cao 360, **bắt đầu thấp hơn 44 pt và neo mép TRÊN** (không cắt giữa, để mặt nhân vật không bị thanh trạng thái che; Cane 17/12), dải 44 pt phía trên là bản mờ (blur 24, 55%) của cùng ảnh, ảnh nét mờ dần vào dải đó; **không cho kéo xuống quá đỉnh** trang (không còn khoảng đen phía trên; iOS kẹp contentOffset, Android tắt overscroll, web `overscroll-behavior-y:none`); gradient từ giữa → `bg` ở đáy; **logo title (ảnh)** góc dưới-trái (tối đa 240×80, padding 16/8). Fallback chữ title.bold khi không có logo.
 2. Hàng meta (layout **tự xuống dòng**, `MetaFlow`: không bao giờ cắt giữa 1 badge): năm, runtime, badge **IMDb** (nhãn vàng `#F5C518` đen, 11 black; ẩn nếu tắt cài đặt `rate_imdb`), rating phụ từ MDBList (🍅 RT, 🍿, MC, Trakt, LB, TMDB; chỉ những cái bật `rate_*` và có `mdblistKey`; API `https://api.mdblist.com/imdb/{movie|show}/{imdb}?apikey=` cache 24 h; RT/audience/trakt/metacritic hiện kèm %, letterboxd/tmdb 1 số lẻ).
 3. Thể loại (nối " · ", `light`): ưu tiên Cinesense (đã dịch) → TMDB → addon.
 4. **Nút Phát** (viên thuốc trắng, rộng full; iPad: 2 nút nằm ngang). Nhãn: "Phát", hoặc "Tiếp tục từ 43:40" / "Tiếp tục S1 E2 · 43:40" khi lịch sử có mục dở dang (position>30 s, progress<0.95). **Chạm** = phát (tự chọn stream); **Bấm giữ 0.5 s** = chọn stream thủ công. Phim lẻ có thêm nút **Tải xuống** (nền trắng 20%) kèm `DownloadRing` 20 pt (vòng tiến độ; chạm khi đang tải = tạm dừng/tiếp tục; chưa có thì bắt đầu chọn nguồn tải).
@@ -618,3 +619,11 @@ Mỗi bước nên build thành APK (`latest-android`) để Cane test song song
 **Tên catalog (Android 15/12)**: fallback khi key catalog không khớp `catalogRows` (chờ refresh manifest) phải dùng `App.rowLabel` (lấy tên theo id), **không bao giờ** hiện key thô dạng `type · id`.
 
 **Kéo addon (Android 15/12)**: thêm `DisposableEffect` theo base addon + theo profile để huỷ `dragBase` khi hàng bị dispose giữa chừng / đổi profile, tránh highlight bị kẹt (lỗi tester 15/12).
+
+
+**Cane 17/12 (mọi nền tảng + Cinesense)**:
+- **Ngôn ngữ của Cinesense theo `?lang=`**: app gửi `?lang=<ngôn ngữ profile>` ở mọi request Cinesense. Server (`askedLang`) dùng ngôn ngữ đó cho **meta** và **catalog công khai** khi nó khác ngôn ngữ đã lưu (lưu ngôn ngữ đang chạy hoặc bị lỗi) → profile tiếng Anh không bao giờ nhận logo/mô tả tiếng Việt nữa. `POST /metas` vốn đã theo `lang` trong body.
+- **Mô tả chưa dịch không được giữ**: khi tựa thiếu mô tả ở ngôn ngữ profile, server đợi bản dịch Google tối đa ~2,5 s; chậm hơn thì trả tiếng Anh kèm `pending:true` (meta và `/metas`), chỉ cache 120 s ở server và `max-age=60`. Client **không lưu** phản hồi Cinesense có `"pending":true` (iOS `ResponseCache`, Android `Net`, web không lưu hero vào IndexedDB). Trước đây `metl1` (meta nhẹ cho hero) bị cache 6 giờ bằng tiếng Anh → hero tiếng Anh trên profile tiếng Việt.
+- **Đổi ngôn ngữ profile**: sau khi lưu ngôn ngữ + xoá mọi cache, iOS tăng `langTick` và Home tải lại hero từ đầu (trước đây hero tải trong lúc đổi, dùng cache cũ, rồi không tải lại). iOS bỏ bộ nhớ logo đã chọn cũ (`resolvedLogos2`). Web xoá đúng các khoá IndexedDB có phiên bản (`row7:`, `hero3…`, `top…`), không chỉ `row:`/`hero:`. Android vốn tải lại hero theo `reloadTick`.
+- **Hero từ Top 10**: mục của snapshot Top 10 mang `background = https://image.tmdb.org/t/p/w1280<backdrop>` (cùng ảnh, cùng cỡ catalog Cinesense trả), không còn lấy ảnh gốc `original` từ meta → hero Top 10 giống hệt khi phim đó đến từ catalog Cinesense.
+- **Hàng có bộ chọn (web)**: cả hàng mở bộ chọn (ngôn ngữ, tuổi kid, thêm ngôn ngữ phụ đề, ngôn ngữ ở màn tạo/sửa profile): `select` không nhận chạm (`pointer-events:none`), hàng có `cursor:pointer` để iOS gửi chạm. iOS/Android: hàng Ngôn ngữ ở màn tạo profile cũng bấm được cả hàng.
