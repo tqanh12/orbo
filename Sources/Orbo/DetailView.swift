@@ -96,9 +96,17 @@ struct DetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Theme.deep.frame(height: 360).frame(maxWidth: .infinity)
+                // the art starts ~44 pt lower (top edge kept, never centre-cropped) so faces are not lost under the status bar;
+                // a blurred copy fills the strip above it (spec 6.1)
+                Theme.deep.frame(height: 404).frame(maxWidth: .infinity)
                     .overlay {
+                        CachedImage(url: (meta.background ?? meta.poster ?? "").hiRes, maxPixel: 400) { Color.clear }
+                            .blur(radius: 24).opacity(0.55)
+                    }
+                    .overlay(alignment: .top) {
                         CachedImage(url: (meta.background ?? meta.poster ?? "").hiRes, maxPixel: 1500) { Color.clear }
+                            .frame(height: 360).padding(.top, 44)
+                            .mask(LinearGradient(stops: [.init(color: .clear, location: 0.06), .init(color: .black, location: 0.2)], startPoint: .top, endPoint: .bottom))
                     }
                     .clipped()
                     .overlay { LinearGradient(colors: [.clear, Theme.bg], startPoint: .center, endPoint: .bottom) }
@@ -172,6 +180,7 @@ struct DetailView: View {
                 }.padding(.horizontal)
             }
             .frame(maxWidth: .infinity)
+            .background(NoTopBounce())   // no pull-down past the top (it showed an empty black area above the art)
         }
         .background(Theme.bg.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
@@ -783,5 +792,27 @@ struct DownloadSubsSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { done(nil) } } }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+
+/// Stops the enclosing scroll view from being pulled down past its top (the bottom keeps its bounce).
+struct NoTopBounce: UIViewRepresentable {
+    func makeUIView(context: Context) -> V { V() }
+    func updateUIView(_ v: V, context: Context) {}
+    final class V: UIView {
+        private var obs: NSKeyValueObservation?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { obs = nil; return }
+            var v: UIView? = superview
+            while let s = v, !(s is UIScrollView) { v = s.superview }
+            guard let sv = v as? UIScrollView else { return }
+            sv.alwaysBounceVertical = false
+            obs = sv.observe(\.contentOffset, options: [.new]) { s, _ in
+                let top = -s.adjustedContentInset.top
+                if s.contentOffset.y < top { s.contentOffset.y = top }
+            }
+        }
     }
 }

@@ -84,7 +84,11 @@ object Net {
         val key = url
         val d = inflight.getOrPut(key) { scope.async { fetch(url, headers, timeout, true) } }
         val body = try { d.await() } finally { inflight.remove(key) }
-        if (body != null) { store(url, body); return body }
+        if (body != null) {
+            // Cinesense marks a meta whose text is still English while its translation is made: never keep that one
+            if (!(url.startsWith(CINESENSE) && "\"pending\":true" in body)) store(url, body)
+            return body
+        }
         return readCache(url)?.body
     }
 
