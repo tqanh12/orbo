@@ -15,14 +15,18 @@ let artCache: Art[] | null = null;
 /** Key art set, stored for 12 h (instant on later visits; refreshed in the background when older). */
 export async function keyArt(): Promise<Art[]> {
   if (artCache) return artCache;
-  artCache = await cached('art:v2:' + lang().slice(0, 2), 12 * 3600_000, buildArt);
+  artCache = await cached('art:v3:' + lang().slice(0, 2), 12 * 3600_000, buildArt);
   return artCache ?? [];
 }
 /** Fetch the first pictures and logos ahead of time (during the intro) so the next screen shows them at once. */
 export async function preloadArt() {
   const arts = await keyArt();
   const portrait = innerWidth < innerHeight;
-  arts.slice(0, 4).forEach((a) => { [portrait && a.textless && a.poster ? a.poster : a.bg, a.logo].forEach((u) => { if (u) new Image().src = u; }); });
+  arts.slice(0, 4).forEach((a) => { [portrait && a.textless && a.poster ? a.poster : sharp(a.bg), a.logo].forEach((u) => { if (u) new Image().src = u; }); });
+}
+/** Backdrop at a size that stays sharp on this screen: w1280 is upscaled (and blurry) on a PC / retina window, so use TMDB's original there. */
+function sharp(u: string): string {
+  return innerWidth * (devicePixelRatio || 1) > 1100 ? u.replace('/t/p/w1280/', '/t/p/original/') : u;
 }
 async function buildArt(): Promise<Art[]> {
   // like the app: trending titles with TEXTLESS art (portrait poster on phones, backdrop on wide screens) + the title logo
@@ -34,7 +38,7 @@ async function buildArt(): Promise<Art[]> {
       const items = ((tr?.results ?? []) as any[]).filter((x) => x.media_type === 'movie' || x.media_type === 'tv').slice(0, 10);
       const arts = (await Promise.all(items.map(async (x): Promise<Art | null> => {
         const im: any = await getJSON(`https://api.themoviedb.org/3/${x.media_type}/${x.id}/images?include_image_language=${L},en,null&${key}`, 12 * 3600_000, hdr);
-        const best = (l: any[] | undefined, nullLang: boolean) => (l ?? []).filter((i) => (nullLang ? !i.iso_639_1 : i.iso_639_1 === 'en')).sort((p, q) => (q.vote_average ?? 0) - (p.vote_average ?? 0))[0];
+        const best = (l: any[] | undefined, nullLang: boolean) => (l ?? []).filter((i) => (nullLang ? !i.iso_639_1 : i.iso_639_1 === 'en')).sort((p, q) => Number((q.width ?? 0) >= 1920) - Number((p.width ?? 0) >= 1920) || (q.vote_average ?? 0) - (p.vote_average ?? 0))[0];
         // logo: profile language (2-letter code) first, then en, then none (app: Tmdb logos); no logo at all -> the title as bold text
         const bestLogo = (l: any[] | undefined) => { const by = (c: string | null) => (l ?? []).filter((i) => (i.iso_639_1 ?? null) === c).sort((p, q) => (q.vote_average ?? 0) - (p.vote_average ?? 0))[0]; return by(L) ?? by('en') ?? by(null); };
         const poster = best(im?.posters, true), back = best(im?.backdrops, true) ?? (im?.backdrops ?? [])[0], logo = bestLogo(im?.logos);
@@ -52,7 +56,7 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
   const el = document.createElement('div'); el.className = 'show' + (tint ? ' tint' : '');
   const portrait = innerWidth < innerHeight;
   const list = arts.slice().sort(() => Math.random() - 0.5).slice(0, 6);
-  const img = (a: Art) => (portrait && a.textless && a.poster ? a.poster : a.bg);
+  const img = (a: Art) => (portrait && a.textless && a.poster ? a.poster : sharp(a.bg));
   el.innerHTML = list.map((a) => `<div class="slide" style="background-image:url(${esc(img(a))})"></div>`).join('');
   const slides = [...el.querySelectorAll('.slide')] as HTMLElement[];
   // the outgoing slide keeps its zoom running ('out') while it fades, so it never snaps back to scale(1) before the next poster
