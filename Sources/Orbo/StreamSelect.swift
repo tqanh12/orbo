@@ -18,12 +18,14 @@ struct StreamInfo {
     var codec = ""
     var sizeGB = 0.0
     var likelyPlayable = true
+    var audio = ""   // "TrueHD Atmos", "DD+ Atmos", "DTS-HD", "Atmos"...
 
     var label: String {
         var p: [String] = []
         if res >= 2160 { p.append("4K") } else if res > 0 { p.append("\(res)p") }
         if dv { p.append("Dolby Vision") } else if hdr { p.append("HDR") }
         if !codec.isEmpty { p.append(codec) }
+        if !audio.isEmpty { p.append(audio) }
         if sizeGB > 0 { p.append(String(format: "%.1f GB", sizeGB)) }
         return p.joined(separator: " · ")
     }
@@ -46,6 +48,14 @@ extension StreamItem {
         if has("av1") { i.codec = "AV1" }
         else if has("hevc|x265|h\\.?265") { i.codec = "HEVC" }
         else if has("x264|h\\.?264|\\bavc\\b") { i.codec = "H.264" }
+        // audio format (same rules on Android): base codec + Atmos
+        var au: [String] = []
+        if has("truehd") { au.append("TrueHD") }
+        else if has("dts.?x\\b") { au.append("DTS:X") }
+        else if has("dts.?hd|dts.?ma") { au.append("DTS-HD") }
+        else if has("\\bddp|dd\\+|e-?ac-?3|dolby digital plus") { au.append("DD+") }
+        if has("atmos") { au.append("Atmos") }
+        i.audio = au.joined(separator: " ")
         if let r = t.range(of: "(\\d+(?:[.,]\\d+)?)\\s?(gb|gib|mb|mib)", options: .regularExpression) {
             let s = String(t[r])
             let num = Double(s.components(separatedBy: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz ")).first!.replacingOccurrences(of: ",", with: ".")) ?? 0
@@ -59,7 +69,7 @@ extension StreamItem {
     var score: Double {
         let i = info
         return (i.likelyPlayable ? 1_000_000 : 0) + Double(i.res) * 100 + (i.dv ? 30 : 0) + (i.hdr ? 20 : 0)
-            + (i.codec == "HEVC" ? 5 : 0) + min(i.sizeGB, 99) * 0.01
+            + (i.codec == "HEVC" ? 5 : 0) + (i.audio.contains("Atmos") ? 3 : 0) + min(i.sizeGB, 99) * 0.01
     }
 }
 
@@ -91,7 +101,11 @@ actor StreamMemo {
     static let shared = StreamMemo()
     private var m: [String: (Date, [StreamItem])] = [:]
     func get(_ k: String) -> [StreamItem]? { if let e = m[k], Date().timeIntervalSince(e.0) < 600, !e.1.isEmpty { return e.1 }; return nil }
-    func set(_ k: String, _ v: [StreamItem]) { if !v.isEmpty { m[k] = (Date(), v) } }
+    func set(_ k: String, _ v: [StreamItem]) {
+        guard !v.isEmpty else { return }
+        m = m.filter { Date().timeIntervalSince($0.value.0) < 600 }   // expired lists were never removed: grew all session long
+        m[k] = (Date(), v)
+    }
     func clear() { m.removeAll() }
 }
 

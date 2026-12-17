@@ -136,8 +136,10 @@ actor ResponseCache {
         try? d.write(to: file(k), options: .atomic)
         writes += 1
         if writes % 60 == 0 { prune() }
-        if store.count > 400 { store = store.filter { _ in Bool.random() } }   // keep memory bounded; disk still has them
+        if store.count > 400 || store.values.reduce(0, { $0 + $1.0.count }) > 48 << 20 { store = store.filter { _ in Bool.random() } }   // keep memory bounded (count + bytes); disk still has them
     }
+    /// Memory trim: the RAM copies go, the disk copies stay.
+    func trimMemory() { store.removeAll() }
     func clear() {
         store.removeAll()
         try? FileManager.default.removeItem(at: dir)
