@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import kotlinx.coroutines.*
 
 /**
@@ -188,7 +189,7 @@ fun TvMain() {
 
 /** Avatar menu (top-left, like Netflix): switch profile, exit the app. Back closes it. */
 @Composable
-private fun TvAvatarMenu(p: Prof, onClose: () -> Unit) {
+fun TvAvatarMenu(p: Prof, onClose: () -> Unit) {
     BackHandler { onClose() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val fr = remember { FocusRequester() }
@@ -234,7 +235,9 @@ private class LeadSpec(private val lead: Float) : BringIntoViewSpec {
 private object TvHeroMemo { val m = HashMap<String, Meta>() }
 
 private const val ROW_PAD = 48
-private val POSTER_W = 140.dp
+private val POSTER_W = 150.dp
+/** Focused card grows this much (Cane 18/12: a bit bigger), growing to the right so it never covers the card before it. */
+private const val FOCUS_GROW = 0.06f
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -262,16 +265,20 @@ fun TvHomePage(filter: String?) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val playFr = remember { FocusRequester() }
+    // which row shows its info line: switched only after the scroll ends, so rows never jump while it moves (Cane 18/12)
+    var infoRow by remember { mutableIntStateOf(-1) }
+    var snap by remember { mutableStateOf<Job?>(null) }
+    fun goTo(item: Int, info: Int) { snap?.cancel(); snap = scope.launch { list.animateScrollToItem(item); infoRow = info } }
     LaunchedEffect(hero != null) { if (hero != null && TvFocusMemo.last == null) { delay(150); runCatching { playFr.requestFocus() } } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroH = maxHeight - 58.dp
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoScrollSpec) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = maxHeight)) {
                 item(key = "hero") {
-                    TvHero(hero, heroH, playFr) { scope.launch { list.animateScrollToItem(0) } }
+                    TvHero(hero, heroH, playFr) { goTo(0, -1) }
                 }
                 itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
-                    TvHomeRow(k, filter) { scope.launch { list.animateScrollToItem(i + 1) } }
+                    TvHomeRow(k, filter, infoRow == i) { goTo(i + 1, i) }
                 }
             }
         }
@@ -306,7 +313,8 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
         Column(Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 28.dp).widthIn(max = 470.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LogoView(m, 360.dp, 120.dp, fontSize = 36)
             TvInfoLine(m)
-            AnimatedVisibility(!hideDesc, enter = fadeIn(tween(400)), exit = fadeOut(tween(600))) {
+            AnimatedVisibility(!hideDesc, enter = fadeIn(tween(400)) + androidx.compose.animation.expandVertically(tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
+                exit = fadeOut(tween(450)) + androidx.compose.animation.shrinkVertically(tween(800, easing = androidx.compose.animation.core.FastOutSlowInEasing))) {   // logo glides down (ease in-out), no jump
                 m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             }
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -352,22 +360,22 @@ private fun RowHead(s: String) = Text(s, color = Color.White, fontSize = 19.sp, 
 
 /** One home row, same keys, sources and filters as the phone (APP_SPEC 4.5): continue, Top 10s, add-on catalogs, providers. */
 @Composable
-fun TvHomeRow(key: String, filter: String?, onRowFocus: () -> Unit) {
+fun TvHomeRow(key: String, filter: String?, info: Boolean, onRowFocus: () -> Unit) {
     val p = App.current ?: return
     val lang = App.lang; val kid = p.kid
     when {
-        key == "continue" -> TvContinueRow(onRowFocus)
-        key == "topMovies" -> if (filter != "series") TvMetaRow(if (kid) tr("Top 10 phim cho bé", "Top 10 movies for kids") else t("top10MoviesToday"), "top|m|$kid|$lang", true, onRowFocus) { SharedTop10.load(false, if (kid) p.kidMaxAge else null, p.onlyReleased, lang) }
-        key == "topSeries" -> if (filter != "movie") TvMetaRow(if (kid) tr("Top 10 series cho bé", "Top 10 series for kids") else t("top10SeriesToday"), "top|s|$kid|$lang", true, onRowFocus) { SharedTop10.load(true, if (kid) p.kidMaxAge else null, p.onlyReleased, lang) }
-        key == "netflixMovies" -> if (filter != "series" && !kid) TvMetaRow(t("top10Movies"), "nf|m", true, onRowFocus) { filtered(Top10.load(false), p, false) }
-        key == "netflixSeries" -> if (filter != "movie" && !kid) TvMetaRow(t("top10Series"), "nf|s", true, onRowFocus) { filtered(Top10.load(true), p, false) }
+        key == "continue" -> if (filter == null) TvContinueRow(info, onRowFocus)   // not on the Series / Films tabs (Cane 18/12)
+        key == "topMovies" -> if (filter != "series") TvMetaRow(if (kid) tr("Top 10 phim cho bé", "Top 10 movies for kids") else t("top10MoviesToday"), "top|m|$kid|$lang", true, info, onRowFocus) { SharedTop10.load(false, if (kid) p.kidMaxAge else null, p.onlyReleased, lang) }
+        key == "topSeries" -> if (filter != "movie") TvMetaRow(if (kid) tr("Top 10 series cho bé", "Top 10 series for kids") else t("top10SeriesToday"), "top|s|$kid|$lang", true, info, onRowFocus) { SharedTop10.load(true, if (kid) p.kidMaxAge else null, p.onlyReleased, lang) }
+        key == "netflixMovies" -> if (filter != "series" && !kid) TvMetaRow(t("top10Movies"), "nf|m", true, info, onRowFocus) { filtered(Top10.load(false), p, false) }
+        key == "netflixSeries" -> if (filter != "movie" && !kid) TvMetaRow(t("top10Series"), "nf|s", true, info, onRowFocus) { filtered(Top10.load(true), p, false) }
         key.startsWith("prov:") -> if (Tmdb.key.isNotEmpty() && !kid) key.drop(5).toIntOrNull()?.let { id -> Tmdb.providers.firstOrNull { it.first == id }?.let { pv ->
-            TvMetaRow(t("topOn", pv.second), "prov|$id|$lang", true, onRowFocus) { filtered(Tmdb.topOn(id, lang), p, false) } } }
+            TvMetaRow(t("topOn", pv.second), "prov|$id|$lang", true, info, onRowFocus) { filtered(Tmdb.topOn(id, lang), p, false) } } }
         key.startsWith("cat:") -> App.catalogRows.firstOrNull { it.key == key }?.let { c ->
             val label = ((c.cat.name ?: "") + " " + c.cat.id).lowercase()
             val isTop = listOf("top", "rank", "hạng", "netflix", "trending", "popular", "thịnh hành", "phổ biến").any { it in label }
             if ((filter == null || filter == c.cat.type) && !(kid && isTop))
-                TvMetaRow(App.catalogLabel(c.cat, p.showTypeSuffix), "${p.id}|$key|$lang", false, onRowFocus, cached = { App.unhidden(AddonClient.cachedCatalog(c.addon, c.cat)) }) {
+                TvMetaRow(App.catalogLabel(c.cat, p.showTypeSuffix), "${p.id}|$key|$lang", false, info, onRowFocus, cached = { App.unhidden(AddonClient.cachedCatalog(c.addon, c.cat)) }) {
                     var all = AddonClient.catalog(c.addon, c.cat)
                     if (all.size in 1..23) all = all + AddonClient.catalog(c.addon, c.cat, skip = all.size).filter { n -> all.none { it.id == n.id } }
                     filtered(all, p, c.addon.isCinesense)
@@ -385,11 +393,11 @@ private suspend fun filtered(l: List<Meta>, p: Prof, cinesense: Boolean): List<M
 
 private object TvRowMemo { val m = java.util.concurrent.ConcurrentHashMap<String, List<Meta>>() }
 
-/** Width of the part of a Top 10 number that shows left of its poster (the rest sits behind the poster). */
-private val RANK_SLOT = 62.dp
+/** Typical visible part of a Top 10 number (for where the focus box sits in that row); each number is measured, see [RankedSlot]. */
+private val RANK_SLOT = 56.dp
 
 @Composable
-fun TvMetaRow(title: String, memo: String, ranked: Boolean, onRowFocus: () -> Unit, cached: (() -> List<Meta>)? = null, load: suspend () -> List<Meta>) {
+fun TvMetaRow(title: String, memo: String, ranked: Boolean, info: Boolean, onRowFocus: () -> Unit, cached: (() -> List<Meta>)? = null, load: suspend () -> List<Meta>) {
     var items by remember(memo) { mutableStateOf(TvRowMemo.m[memo] ?: (if (App.current?.kid == true) null else cached?.invoke()) ?: emptyList()) }
     var loaded by remember(memo) { mutableStateOf(items.isNotEmpty()) }
     LaunchedEffect(memo, App.reloadTick) {
@@ -400,7 +408,7 @@ fun TvMetaRow(title: String, memo: String, ranked: Boolean, onRowFocus: () -> Un
     }
     if (items.isEmpty() && loaded) return
     if (!ranked && loaded && items.size < 5) return
-    TvCardRow(title, items.size, ranked, onRowFocus, skeleton = items.isEmpty()) { i, mod, onFocused ->
+    TvCardRow(title, items.size, ranked, onRowFocus, skeleton = items.isEmpty(), info = info) { i, mod, onFocused ->
         val m = items[i]
         TvRowCard(m, mod, rank = if (ranked) i + 1 else null, onFocused = onFocused)
     }
@@ -428,7 +436,7 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
         if (skeleton) Row(Modifier.padding(start = ROW_PAD.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(7) { SkeletonCard(POSTER_W) } }
         else CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
             LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } },
-                contentPadding = PaddingValues(start = ROW_PAD.dp, end = 400.dp, top = 6.dp, bottom = 6.dp),
+                contentPadding = PaddingValues(start = ROW_PAD.dp, end = 400.dp, top = 10.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (ranked) 10.dp else 12.dp)) {
                 items(count) { i ->
                     val mod = if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier
@@ -436,7 +444,7 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
                 }
             }
         }
-        if (info && rowFocus && !skeleton) {
+        if (info && !skeleton) {
             val m = TvFeature.meta
             Column(Modifier.padding(start = ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp, top = 4.dp, end = ROW_PAD.dp).widthIn(max = 640.dp).heightIn(min = 70.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (m != null) {
@@ -458,10 +466,13 @@ private fun TvRowCard(m: Meta, modifier: Modifier, rank: Int? = null, progress: 
     var f by remember { mutableStateOf(false) }
     val h = POSTER_W * 1.5f
     val open = f && TvFeature.expandOn
-    val width by animateDpAsState(if (open) h * 16f / 9f else POSTER_W, tween(220), label = "card")
+    val width = if (open) h * 16f / 9f else POSTER_W   // instant: the card is wide the moment it has focus, neighbours never shift twice
     val fb = if (m.id.startsWith("tt")) "https://images.metahub.space/poster/medium/${m.imdbID}/img" else null
     val shape = RoundedCornerShape(10.dp)
-    val cardMod = modifier.memoFocus().width(width).height(h).onFocusChanged { f = it.isFocused }
+    val grow by animateFloatAsState(if (f) 1f + FOCUS_GROW else 1f, tween(160), label = "grow")
+    val cardMod = Modifier.padding(end = if (f) width * FOCUS_GROW else 0.dp)
+        .graphicsLayer { scaleX = grow; scaleY = grow; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
+        .then(modifier).memoFocus().width(width).height(h).onFocusChanged { f = it.isFocused }
         .tvClick(shape, 1.0f, onFocus = { onFocused(); TvFeature.focus(m, withTrailer = TvFeature.expandOn) }) { onClick?.invoke() ?: TvNav.open(m) }
         .background(Theme.surface)
     val content: @Composable () -> Unit = {
@@ -491,13 +502,22 @@ private fun TvRowCard(m: Meta, modifier: Modifier, rank: Int? = null, progress: 
     else RankedSlot(rank, content)
 }
 
-/** Top 10 number (hollow, white outline, Cinesense font) behind the poster: only [RANK_SLOT] of it shows left of the card. */
+/**
+ * Top 10 number (hollow, white outline, Cinesense font) behind the poster, like the phone's RankNumber: each number is
+ * measured, so thin ones (1) sit close and the rest tuck the same share under the poster; "10" has its digits pulled
+ * together (-0.09 em) and shows most of the 0 (Cane 18/12).
+ */
 @Composable
 private fun RankedSlot(rank: Int, card: @Composable () -> Unit) {
-    val slot = with(LocalDensity.current) { RANK_SLOT.roundToPx() }
+    val dens = LocalDensity.current
+    val style = TextStyle(fontFamily = RankFont, fontSize = 118.sp, color = Color.White, letterSpacing = if (rank >= 10) (-0.09).em else 0.em,
+        drawStyle = Stroke(width = with(dens) { 2.5.dp.toPx() }))
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val textW = remember(rank) { measurer.measure("$rank", style).size.width }
+    val tuck = with(dens) { (POSTER_W * (if (rank >= 10) 0.40f else 0.32f)).roundToPx() }
+    val slot = (textW - tuck).coerceAtLeast(with(dens) { 14.dp.roundToPx() })
     Layout({
-        Text("$rank", fontFamily = RankFont, fontSize = 118.sp, color = Color.White, maxLines = 1, softWrap = false,
-            style = TextStyle(drawStyle = Stroke(width = with(LocalDensity.current) { 2.5.dp.toPx() })), modifier = Modifier.offset(y = 18.dp))
+        Text("$rank", maxLines = 1, softWrap = false, style = style, modifier = Modifier.offset(y = 18.dp))
         card()
     }) { ms, c ->
         val cardP = ms[1].measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
@@ -510,12 +530,12 @@ private fun RankedSlot(rank: Int, card: @Composable () -> Unit) {
 }
 
 @Composable
-private fun TvContinueRow(onRowFocus: () -> Unit) {
+private fun TvContinueRow(info: Boolean, onRowFocus: () -> Unit) {
     val p = App.current ?: return
     val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
     if (items.isEmpty()) return
     var busy by remember { mutableStateOf<String?>(null) }
-    TvCardRow(t("history"), items.size, false, onRowFocus) { i, mod, onFocused ->
+    TvCardRow(t("history"), items.size, false, onRowFocus, info = info) { i, mod, onFocused ->
         val h = items[i]
         val m = Meta(h.imdb, h.type, h.name, h.poster)
         val ep = if (h.type == "series") h.videoID.split(":").takeIf { it.size >= 3 }?.let { "S${it[1]} E${it[2]}" } else null
