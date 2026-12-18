@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -30,7 +31,7 @@ import kotlinx.coroutines.*
 @Composable
 fun TvSettings() {
     var sec by remember { mutableIntStateOf(0) }
-    val sections = listOf(tr("Tài khoản", "Account"), tr("Profile & ngôn ngữ", "Profile & language"), t("playback"), t("tracking"), t("addons"), "Debrid", t("about"))
+    val sections = listOf(tr("Tài khoản", "Account"), tr("Hồ sơ & ngôn ngữ", "Profile & language"), t("playback"), tr("Phụ đề", "Subtitles"), t("tracking"), t("addons"), "Debrid", t("about"))
     Row(Modifier.fillMaxSize().padding(top = 8.dp)) {
         val secFr = remember { List(sections.size) { androidx.compose.ui.focus.FocusRequester() } }
         // coming back from the right side (◀) always lands on the open section, never the item at the same height (Cane 18/12)
@@ -46,7 +47,7 @@ fun TvSettings() {
         Box(Modifier.weight(1f).fillMaxHeight().padding(start = 30.dp, end = 50.dp)) {
             CompositionLocalProvider(LocalSecFocus provides { runCatching { secFr[sec].requestFocus() } }) {
                 when (sec) {
-                    0 -> AccountSec(); 1 -> ProfileSec(); 2 -> PlaybackSec(); 3 -> TrackingSec(); 4 -> AddonsSec(); 5 -> DebridSec(); else -> AboutSec()
+                    0 -> AccountSec(); 1 -> ProfileSec(); 2 -> PlaybackSec(); 3 -> SubtitleSec(); 4 -> TrackingSec(); 5 -> AddonsSec(); 6 -> DebridSec(); else -> AboutSec()
                 }
             }
         }
@@ -89,7 +90,7 @@ private fun AccountSec() {
             TvRow(tr("Bảo vệ màn hình Orbo", "Orbo screen saver"), null, tr("Ảnh nền + logo phim từ Top 10 và Danh sách. OK để mở cài đặt Android TV và chọn \"Orbo\".", "Backdrops + title logos from Top 10 and My List. OK opens Android TV settings: pick \"Orbo\".")) {
                 runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     .onFailure { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } } } }
-        item { Note(tr("Profile, danh sách, lịch sử, add-on và key được đồng bộ với điện thoại qua tài khoản Orbo.", "Profiles, lists, history, add-ons and keys sync with your phone through the Orbo account.")) }
+        item { Note(tr("Hồ sơ, danh sách, lịch sử, add-on và key được đồng bộ với điện thoại qua tài khoản Orbo.", "Profiles, lists, history, add-ons and keys sync with your phone through the Orbo account.")) }
     }
 }
 
@@ -139,12 +140,12 @@ private fun ProfileSec() {
         return
     }
     SecList(grab = back.takeIf { it > 0 }) {
-        item { TvRow(tr("Sửa profile", "Edit profile"), p.name + if (p.kid) "  ·  " + t("kidProfile") else "", tr("Tên, avatar, ngôn ngữ, PIN, trẻ em, xoá", "Name, avatar, language, PIN, kids, delete")) { val pid = p.id; TvNav.push { TvProfileEditor(pid, null) { TvNav.pop() } } } }
+        item { TvRow(tr("Sửa hồ sơ", "Edit profile"), p.name + if (p.kid) "  ·  " + t("kidProfile") else "", tr("Tên, ảnh đại diện, ngôn ngữ, mã PIN, trẻ em, xoá", "Name, avatar, language, PIN, kids, delete")) { val pid = p.id; TvNav.push { TvProfileEditor(pid, null) { TvNav.pop() } } } }
         item { TvRow(t("language"), name(p.language)) { langPick = "ui" } }
         item { TvRow(t("hiddenTitles"), "${p.hidden.size}") { sub = "hidden" } }
         item { TvRow(tr("Lịch sử xem", "Watch history"), "${p.history.size}") { sub = "history" } }
         item { TvToggleRow(tr("Chỉ hiện phim đã ra", "Released titles only"), p.onlyReleased) { on -> App.mutate { it.onlyReleased = on }; p.cinesenseToken?.let { tk -> App.scope.launch(Dispatchers.IO) { Cine.saveFlags(tk, on) } }; App.reloadTick++ } }
-        item { Note(tr("Phụ đề, hàng Home và nguồn tìm kiếm: chỉnh trên điện thoại.", "Subtitles, home rows and search sources: edit them on your phone.")) }
+        item { Note(tr("Hàng trang chủ và nguồn tìm kiếm: chỉnh trên điện thoại.", "Home rows and search sources: edit them on your phone.")) }
     }
 }
 
@@ -154,8 +155,6 @@ private fun PlaybackSec() {
     val pr = App.prefs
     var autoNext by remember { mutableStateOf(pr.getBoolean("autoNext", false)) }
     var autoSkip by remember { mutableStateOf(pr.getBoolean("autoSkipIntro", false)) }
-    var bilingual by remember { mutableStateOf(pr.getBoolean("bilingual", false)) }
-    var subSize by remember { mutableFloatStateOf(pr.getFloat("subSize", 20f)) }
     val sp = p.stream
     SecList {
         item { TvRow(tr("Chọn nguồn", "Source choice"), if (sp.mode == "manual") tr("Tự chọn", "Manual") else tr("Tự động (tốt nhất)", "Automatic (best)")) {
@@ -163,15 +162,66 @@ private fun PlaybackSec() {
         item { TvToggleRow(tr("Chỉ link debrid", "Only debrid links"), sp.onlyDebrid) { on -> App.mutate { it.stream = it.stream.copy(onlyDebrid = on) }; StreamMemo.clear() } }
         item { TvToggleRow(tr("Dùng lại link lần trước", "Reuse last link"), sp.reuseLast) { on -> App.mutate { it.stream = it.stream.copy(reuseLast = on) } } }
         item { var tr0 by remember { mutableStateOf(TvFeature.trailersOn) }
-            TvToggleRow(tr("Tự phát trailer", "Autoplay trailers"), tr0, tr("Dừng ở một phim khoảng 3 giây thì trailer phát trong thẻ đang chọn và ở ảnh lớn đầu trang", "Rest on a title ~3 s and its trailer plays inside the card and in the big Home banner")) { tr0 = it; App.prefs.edit().putBoolean("tvTrailers", it).apply(); if (!it) TvFeature.stop() } }
+            TvToggleRow(tr("Tự phát trailer", "Autoplay trailers"), tr0, tr("Dừng ở một phim khoảng 1 giây thì trailer phát trong thẻ đang chọn và ở ảnh lớn đầu trang", "Rest on a title ~1 s and its trailer plays inside the card and in the big Home banner")) { tr0 = it; App.prefs.edit().putBoolean("tvTrailers", it).apply(); if (!it) TvFeature.stop() } }
         item { var ex by remember { mutableStateOf(TvFeature.expandOn) }
-            TvToggleRow(tr("Mở thẻ ngang khi chọn", "Open the card wide on focus"), ex, tr("Poster đang chọn nở thành thẻ ngang (ảnh nền + logo)", "The focused poster opens into a wide card (backdrop + logo)")) { ex = it; App.prefs.edit().putBoolean("tvExpand", it).apply(); if (!it) TvFeature.stop() } }
+            TvToggleRow(tr("Mở thẻ ngang khi chọn", "Open the card wide on focus"), ex, tr("Poster đang chọn nở thành thẻ ngang (ảnh nền + logo)", "The focused poster opens into a wide card (backdrop + logo)")) { ex = it; App.prefs.edit().putBoolean("tvExpand", it).apply(); TvFeature.expandOn = it; if (!it) TvFeature.stop() } }
         item { TvToggleRow(t("autoNext"), autoNext) { autoNext = it; pr.edit().putBoolean("autoNext", it).apply() } }
         item { TvToggleRow(t("autoSkipIntro"), autoSkip) { autoSkip = it; pr.edit().putBoolean("autoSkipIntro", it).apply() } }
-        item { TvToggleRow(t("bilingual"), bilingual) { bilingual = it; pr.edit().putBoolean("bilingual", it).apply() } }
+        item { Note(tr("Trong lúc xem: OK = dừng/tiếp, ◀ ▶ = lùi/tới 10 giây (giữ = tua nhanh), ▲ ▼ = hiện nút. Trên thanh tiến độ: ◀ ▶ = 10 giây, giữ = tua nhanh.", "While playing: OK = pause/play, ◀ ▶ = 10 s back/forward (hold = fast seek), ▲ ▼ = controls. On the progress bar: ◀ ▶ = 10 s, hold = fast seek.")) }
+    }
+}
+
+// ---------------- Subtitles (Cane 18/12): the profile's subtitle settings, the same fields as the phone (synced with the profile)
+
+@Composable
+private fun SubtitleSec() {
+    val p = App.current ?: return; App.rev
+    val pr = App.prefs
+    var bilingual by remember { mutableStateOf(pr.getBoolean("bilingual", false)) }
+    var subSize by remember { mutableFloatStateOf(pr.getFloat("subSize", 20f)) }
+    var autoSync by remember { mutableStateOf(pr.getBoolean("sub_autoSync", true)) }
+    var sdh by remember { mutableStateOf(pr.getBoolean("sub_stripSDH", false)) }
+    var forced by remember { mutableStateOf(pr.getBoolean("sub_forced", false)) }
+    var adding by remember { mutableStateOf(false) }
+    var act by remember { mutableStateOf<String?>(null) }   // language code whose actions (move up / remove) are open
+    var back by remember { mutableIntStateOf(0) }
+    val list = p.subPriority
+    // same rule as the phone: keep the legacy main/second fields in step, an empty list = every language (APP_SPEC 3.8)
+    fun save(l: List<String>) = App.mutate { x -> x.preferredSubs = l; x.primarySub = l.firstOrNull() ?: ""; x.secondarySub = l.getOrNull(1) }
+    if (adding) {
+        BackHandler { adding = false; back++ }
+        SecList(grab = "add") {
+            items(Langs.all.filter { it.code !in list }) { l -> TvRow(l.name) { save(list + l.code); adding = false; back++ } }
+        }
+        return
+    }
+    act?.let { c ->
+        BackHandler { act = null; back++ }
+        val i = list.indexOf(c)
+        SecList(grab = "act") {
+            item { TvTitle(Langs.name(c), Modifier.padding(bottom = 6.dp)) }
+            if (i > 0) item { TvRow(tr("Đưa lên đầu", "Move to the top")) { save(listOf(c) + list.filter { it != c }); act = null; back++ } }
+            if (i > 0) item { TvRow(tr("Lên một bậc", "Move up one")) { save(list.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }); act = null; back++ } }
+            if (i in 0 until list.size - 1) item { TvRow(tr("Xuống một bậc", "Move down one")) { save(list.toMutableList().also { l -> l.add(i + 1, l.removeAt(i)) }); act = null; back++ } }
+            item { TvRow(tr("Xoá khỏi danh sách", "Remove from the list")) { save(list.filter { it != c }); act = null; back++ } }
+        }
+        return
+    }
+    SecList(grab = back.takeIf { it > 0 }) {
+        item { TvDim(tr("Ngôn ngữ phụ đề ưu tiên (trên cùng = cao nhất)", "Preferred subtitle languages (top = highest)"), Modifier.padding(start = 6.dp, top = 2.dp), 15) }
+        if (list.isEmpty()) item { Note(tr("Chưa chọn ngôn ngữ nào: trình phát hiện mọi ngôn ngữ.", "No language picked: the player lists every language.")) }
+        itemsIndexed(list) { i, c -> TvRow("${i + 1}.  " + if (c == "unknown") t("unknown") else Langs.name(c), tr("OK: sắp xếp / xoá", "OK: reorder / remove")) { act = c } }
+        item { TvRow("+  " + t("addLanguage")) { adding = true } }
+        item { TvToggleRow(t("onlyPreferredSubs"), p.onlyPreferredSubs, tr("Danh sách phụ đề trong trình phát chỉ có các ngôn ngữ ưu tiên (và phụ đề kèm theo nguồn).", "The player's subtitle list shows only your preferred languages (and subtitles that come with the stream).")) { on -> App.mutate { it.onlyPreferredSubs = on } } }
+        item { TvToggleRow(t("autoSubs"), p.autoSubs, tr("Chọn ngôn ngữ ưu tiên cao nhất có phụ đề.", "Picks the top-priority language that has subtitles.")) { on -> App.mutate { it.autoSubs = on } } }
+        item { TvToggleRow(t("preferLoose"), p.preferLooseSubs, tr("Tự chọn phụ đề do addon của luồng cung cấp.", "Use subtitles supplied by the stream's addon.")) { on -> App.mutate { it.preferLooseSubs = on } } }
+        item { TvToggleRow(t("bilingual"), bilingual, tr("Trong bảng phụ đề: chọn phụ đề 1 rồi phụ đề 2.", "In the subtitle panel: pick subtitle 1, then subtitle 2.")) { bilingual = it; pr.edit().putBoolean("bilingual", it).apply() } }
         item { TvRow(t("subSize"), "${subSize.toInt()}", tr("OK để đổi: 16 → 20 → 24 → 28 → 32", "OK cycles 16 → 20 → 24 → 28 → 32")) {
             subSize = if (subSize >= 32f) 16f else subSize + 4f; pr.edit().putFloat("subSize", subSize).apply(); App.bump() } }
-        item { Note(tr("Trong lúc xem: OK = dừng/tiếp, ◀ ▶ = lùi/tới 10 giây, ▲ ▼ = hiện nút (phụ đề, âm thanh, nguồn, tập).", "While playing: OK = pause/play, ◀ ▶ = 10 s back/forward, ▲ ▼ = controls (subtitles, audio, sources, episodes).")) }
+        item { TvToggleRow(tr("Tự đồng bộ", "Auto sync"), autoSync, tr("Khớp thời gian phụ đề rời với phụ đề trong file.", "Match addon subtitle timing to the file's own track.")) { autoSync = it; pr.edit().putBoolean("sub_autoSync", it).apply() } }
+        item { TvToggleRow(tr("Ẩn mô tả âm thanh (SDH)", "Hide sound descriptions (SDH)"), sdh, tr("Bỏ [tiếng động], (thở dài) và nhãn người nói.", "Removes [noises], (sighs) and speaker labels.")) { sdh = it; pr.edit().putBoolean("sub_stripSDH", it).apply() } }
+        item { TvToggleRow(tr("Phụ đề forced", "Forced subtitles"), forced, tr("Khi tiếng trùng ngôn ngữ phụ đề: chỉ dùng track forced, không có thì tắt.", "When audio matches the subtitle language: forced track only, else off.")) { forced = it; pr.edit().putBoolean("sub_forced", it).apply() } }
+        item { Note(tr("Ngôn ngữ ưu tiên và các lựa chọn trên thuộc hồ sơ này, đồng bộ với điện thoại. Kiểu chữ phụ đề: chỉnh trên điện thoại.", "Preferred languages and these choices belong to this profile and sync with your phone. Subtitle font style: edit it on your phone.")) }
     }
 }
 
@@ -192,7 +242,7 @@ private fun TrackingSec() {
                 if (linked) Trackers.disconnect(svc, p.id) else linking = svc
             }
         }
-        item { Note(tr("Kết nối bằng mã QR: quét bằng điện thoại, đăng nhập dịch vụ ở đó. Kết nối trên điện thoại cũng tự có trên TV (cùng profile).", "Connect with a QR code: scan with your phone and sign in there. Services linked on the phone show up here too (same profile).")) }
+        item { Note(tr("Kết nối bằng mã QR: quét bằng điện thoại, đăng nhập dịch vụ ở đó. Kết nối trên điện thoại cũng tự có trên TV (cùng hồ sơ).", "Connect with a QR code: scan with your phone and sign in there. Services linked on the phone show up here too (same profile).")) }
     }
 }
 
@@ -285,7 +335,7 @@ private fun AddonsSec() {
     SecList(grab = back.takeIf { it > 0 }) {
         item { TvRow("+ " + tr("Thêm add-on (QR)", "Add add-on (QR)")) { status = null; adding = true } }
         items(p.addons, key = { it.base }) { a ->
-            TvRow(a.name, if (a.disabled) tr("Tắt", "Off") else tr("Bật", "On"), if (a.isCinesense) tr("Add-on cá nhân của profile", "This profile's personal add-on") else a.base.removePrefix("https://").take(60)) {
+            TvRow(a.name, if (a.disabled) tr("Tắt", "Off") else tr("Bật", "On"), if (a.isCinesense) tr("Add-on cá nhân của hồ sơ", "This profile's personal add-on") else a.base.removePrefix("https://").take(60)) {
                 App.mutate { pr -> pr.addons = pr.addons.map { if (it.base == a.base) it.copy(disabled = !it.disabled) else it } }
                 App.scope.launch(Dispatchers.IO) { App.syncCatalogRows() }
             }
@@ -324,7 +374,7 @@ private fun DebridSec() {
                 if (k != null) Debrid.setKey(id, "") else { status = null; adding = id }
             }
         }
-        item { Note(tr("Key theo từng profile và đồng bộ với điện thoại.", "Keys belong to the profile and sync with your phone.")) }
+        item { Note(tr("Key theo từng hồ sơ và đồng bộ với điện thoại.", "Keys belong to the profile and sync with your phone.")) }
     }
 }
 

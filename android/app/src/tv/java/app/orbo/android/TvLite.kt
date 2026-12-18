@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -172,7 +173,15 @@ fun LiteFeatureArea(modifier: Modifier) {
     Box(modifier) {
         Crossfade(m?.bgURL, animationSpec = tween(400), label = "bg") { url ->
             Box(Modifier.fillMaxSize()) {
-                if (url != null) OImage(url, Modifier.fillMaxHeight().fillMaxWidth(0.78f).align(Alignment.TopEnd), maxPx = 1600, alignment = Alignment.TopCenter)
+                // the picture itself fades to fully transparent at its left and bottom edges (alpha mask on the image), so there is
+                // never a visible edge where it ends, whatever the page colour behind it (Cane 18/12, real TV)
+                if (url != null) OImage(url, Modifier.fillMaxHeight().fillMaxWidth(0.78f).align(Alignment.TopEnd)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.12f to Color.Black.copy(alpha = 0.25f), 0.5f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        drawRect(Brush.verticalGradient(0.55f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    }, maxPx = 1600, alignment = Alignment.TopCenter)
             }
         }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.18f to Theme.bg, 0.55f to Theme.bg.copy(alpha = 0.35f), 1f to Color.Transparent)))

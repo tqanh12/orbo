@@ -64,6 +64,9 @@ import kotlinx.coroutines.*
  * videos (cached by TmdbDetail, no Orbo server request). Only one trailer plays at a time.
  */
 /** A tab's page is only being previewed from the bar: it must not take focus (Cane 18/12). */
+/** Height of the info block under a Home row: info line (20) + gap (5) + 3 description lines (60) (Cane 18/12: fixed). */
+private const val INFO_H = 85
+
 object TvBarPreview { var active by mutableStateOf(false) }
 
 object TvFeature {
@@ -78,7 +81,7 @@ object TvFeature {
     /** Settings > Playback "Autoplay trailers" (key tvTrailers, default on). */
     val trailersOn get() = App.prefs.getBoolean("tvTrailers", true)
     /** Settings > Playback "Open the card wide on focus" (key tvExpand, default on). */
-    val expandOn get() = App.prefs.getBoolean("tvExpand", true)
+    var expandOn by mutableStateOf(App.prefs.getBoolean("tvExpand", true))   // a state, not a prefs read in every card on every frame (smoothness)
     fun known(id: String) = full[id]
     fun focus(m: Meta, withTrailer: Boolean = true) {
         if (meta?.id == m.id && (trailerFor == m.id || job?.isActive == true)) return
@@ -101,6 +104,20 @@ object TvFeature {
             if (meta?.id == m.id && Nav.stack.isEmpty() && TvNav.stack.isEmpty()) { trailer = k; trailerFor = m.id }
         }
     }
+    /** Home hero (Cane 18/12: its trailer felt ~3 s late): look the YouTube key up as soon as the hero title is known, before focus. */
+    fun prefetchKey(m: Meta) {
+        if (!trailersOn || !m.imdbID.startsWith("tt") || trailers.containsKey(m.id)) return
+        App.scope.launch(Dispatchers.IO) {
+            val k = runCatching { TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
+                ?: if (App.lang == "en") null else runCatching { TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
+            if (k != null) withContext(Dispatchers.Main) {
+                trailers[m.id] = k
+                // the hero already has focus and was waiting for this key
+                if (meta?.id == m.id && trailerFor == null && Nav.stack.isEmpty() && TvNav.stack.isEmpty() && heroFocused == m.id) { trailer = k; trailerFor = m.id }
+            }
+        }
+    }
+    var heroFocused: String? = null
     fun stop() { job?.cancel(); trailer = null; trailerFor = null }
     /** the trailer finished: back to the picture (never YouTube's end screen); refocusing the title plays it again */
     fun ended(k: String) { App.scope.launch(Dispatchers.Main) { delay(600); if (trailer == k) { trailer = null; trailerFor = null } } }   // after the fade back to the picture
@@ -364,6 +381,8 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
         .onFocusChanged { inHero = it.hasFocus; if (it.hasFocus) { onFocus(); m?.let { x -> TvFeature.focus(x) } } }
         .clip(shape).background(Theme.surface)) {
         if (m == null) return@Box
+        LaunchedEffect(m.id) { TvFeature.prefetchKey(m) }
+        LaunchedEffect(inHero, m.id) { TvFeature.heroFocused = if (inHero) m.id else null }
         TvFocalImage(m.bgURL?.tvHQ(), Modifier.fillMaxSize())
         val playing = inHero && TvFeature.playing(m.id)
         if (playing) key(TvFeature.trailer) {
@@ -517,11 +536,15 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
             }
         }
         if (info && !skeleton) {
-            val m = TvFeature.meta
-            Column(Modifier.padding(start = ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp, top = 4.dp, end = ROW_PAD.dp).widthIn(max = 640.dp).heightIn(min = 70.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            // only the focused row reads the focused title: other rows don't recompose on every D-pad step (smoothness, Cane 18/12)
+            val m = if (rowFocus) TvFeature.meta else null
+            // FIXED height = info line + always 3 lines of description (shorter ones keep the empty line, longer ones end in "…"),
+            // so the next row's title and posters never jump up and down while moving between titles (Cane 18/12)
+            Column(Modifier.padding(start = ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp, top = 4.dp, end = ROW_PAD.dp).widthIn(max = 640.dp).height(INFO_H.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (m != null) {
-                    TvInfoLine(m, 14)
-                    m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                    Box(Modifier.height(20.dp)) { TvInfoLine(m, 14) }
+                    Text(m.description.orEmpty(), color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, lineHeight = 20.sp, minLines = 3, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.height(60.dp))
                 }
             }
         }
@@ -586,7 +609,7 @@ private fun RankedSlot(rank: Int, card: @Composable () -> Unit) {
         drawStyle = Stroke(width = with(dens) { 2.5.dp.toPx() }))
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val textW = remember(rank) { measurer.measure("$rank", style).size.width }
-    val tuck = with(dens) { (POSTER_W * (if (rank >= 10) 0.30f else 0.23f)).roundToPx() }
+    val tuck = with(dens) { (POSTER_W * (if (rank >= 10) 0.20f else 0.14f)).roundToPx() }
     val slot = (textW - tuck).coerceAtLeast(with(dens) { 14.dp.roundToPx() })
     Layout({
         Text("$rank", maxLines = 1, softWrap = false, style = style, modifier = Modifier.offset(y = 18.dp))

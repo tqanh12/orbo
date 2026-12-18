@@ -479,6 +479,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         if (e.type == KeyEventType.KeyUp && tvHold != null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) { seekTo(tvHold!!); tvHold = null; return true }
         // one Back with the controls up hides them at once, whichever button is focused (Cane 18/12)
         if (e.key == Key.Back) {
+            // a panel (subtitles, audio…): one Back closes it straight back to the controls; Compose's own Back would only drop
+            // the focus inside the panel and leave it open (Cane 18/12)
+            if (panel != null) { if (e.type == KeyEventType.KeyUp) { panel = null; revealTop = false; showControls = true; scheduleHide() }; return true }
             if (e.type == KeyEventType.KeyDown) { tvBackArmed = showControls && panel == null && !locked; return tvBackArmed }
             if (e.type == KeyEventType.KeyUp && tvBackArmed) { tvBackArmed = false; showControls = false; runCatching { rootFr.requestFocus() }; return true }
             return false
@@ -613,20 +616,38 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)) {
                         if (!Flavor.tv) PIcon(Icons.Filled.Lock) { Haptic.medium(); locked = true; showControls = true; scheduleHide() }
                         if (!Flavor.tv && !cur.offline) PIcon(if (CastHub.active) Icons.Filled.CastConnected else Icons.Outlined.Cast) { castPick = true }   // one list: Orbo TV + Chromecast (APP_SPEC 16.7, 17.5)
-                        PIcon(Icons.Filled.ArrowBack) { onExit() }
+                        if (!Flavor.tv) PIcon(Icons.Filled.ArrowBack) { onExit() }   // TV: the remote's Back (Cane 18/12)
                     }
                     Spacer(Modifier.weight(1f))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(cur.meta.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         currentEp?.let { Text("S${it.season} E${it.episode}" + (it.title.takeIf { t -> t.isNotBlank() }?.let { t -> " • $t" } ?: ""), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp) }
-                        Box {
+                        // TV (Cane 18/12): the bar takes focus; ◀▶ once = 10 s, held = fast seek that speeds up the longer it is held
+                        var barF by remember { mutableStateOf(false) }
+                        var barHold by remember { mutableStateOf<Double?>(null) }
+                        val barMod = if (!Flavor.tv) Modifier else Modifier.onFocusChanged { barF = it.isFocused; if (!it.isFocused && barHold != null) { barHold = null; scrubbing = false } }
+                            .onKeyEvent { e ->
+                                val dir = when (e.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> 0 }
+                                if (dir == 0) return@onKeyEvent false
+                                when (e.type) {
+                                    KeyEventType.KeyDown -> { val r = e.nativeKeyEvent.repeatCount
+                                        if (r > 0 && duration > 0) { val step = minOf(1.0 + r * 0.25, 30.0)
+                                            val h = ((barHold ?: time) + dir * step).coerceIn(0.0, duration); barHold = h; scrubbing = true; scrubVal = (h / duration).toFloat() }
+                                        scheduleHide(); true }
+                                    KeyEventType.KeyUp -> { val h = barHold
+                                        if (h != null) { seekTo(h); barHold = null; scrubbing = false } else tvSeek(dir * 10)
+                                        scheduleHide(); true }
+                                    else -> false
+                                } }.focusable()
+                        Box(barMod) {
                             Slider(if (scrubbing) scrubVal else (if (duration > 0) (time / duration).toFloat() else 0f), { scrubbing = true; scrubVal = it; scheduleHide() }, Modifier.fillMaxWidth().focusProperties { canFocus = !Flavor.tv },
                                 onValueChangeFinished = { seekTo(scrubVal * duration); scrubbing = false }, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
-                                thumb = { Box(Modifier.size(12.dp, 16.dp).clip(CircleShape).background(Color.White)) },
-                                track = { st -> SliderDefaults.Track(st, colors = SliderDefaults.colors(activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)), thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp, drawStopIndicator = null, modifier = Modifier.height(3.dp)) })
+                                thumb = { Box(Modifier.size(if (barF) 20.dp else 12.dp, if (barF) 20.dp else 16.dp).clip(CircleShape).background(Color.White)) },
+                                track = { st -> SliderDefaults.Track(st, colors = SliderDefaults.colors(activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)), thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp, drawStopIndicator = null, modifier = Modifier.height(if (barF) 6.dp else 3.dp)) })
                             if (scrubbing) Text(clock(scrubVal * duration), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopCenter).offset(y = (-34).dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            if (Flavor.tv) PIcon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, modifier = Modifier.focusRequester(playFr)) { if (player.isPlaying) player.pause() else player.play(); scheduleHide() }   // TV: first in the row (Cane 18/12)
                             if (nextEp != null) PIcon(Icons.Filled.SkipNext) { nextEp.let { playEpisode(it) } }
                             PIcon(Icons.Outlined.ClosedCaption, modifier = Modifier.focusRequester(optFr)) { panel = "subs" }
                             PIcon(Icons.Outlined.VolumeUp) { refreshAudio(); panel = "audio" }
@@ -640,7 +661,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                         }
                     }
                 }
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!Flavor.tv) Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(64.dp), verticalAlignment = Alignment.CenterVertically) {   // TV: no centre ±10 s / play (Cane 18/12)
                     PIcon(Icons.Filled.Replay10, 34) { seekTo(maxOf(0.0, time - 10)); scheduleHide() }
                     PIcon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, 48, Modifier.focusRequester(playFr)) { if (player.isPlaying) player.pause() else player.play(); scheduleHide() }
                     PIcon(Icons.Filled.Forward10, 34) { seekTo(minOf(duration, time + 10)); scheduleHide() }
@@ -800,7 +821,10 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
     val prio = prof?.subPriority ?: emptyList()
     fun langName(s: SubItem) = if (isUnknownSub(s)) t("unknown") else Langs.all.firstOrNull { Langs.matches(s.lang, it.code) }?.name ?: s.lang.uppercase()
     fun rk(s: SubItem): Int = if (isUnknownSub(s)) prio.indexOf("unknown").let { if (it < 0) 999 else it } else prio.indexOfFirst { Langs.matches(s.lang, it) }.let { if (it < 0) 999 else it }
-    val ordered = subs.filter { !it.bitmap }.sortedWith(compareBy({ rk(it) }, { !it.matched }))
+    // "Only show preferred languages" (profile setting, synced; same as iOS): other languages are left out, subtitles that come with
+    // the stream ("unknown") always stay (Cane 18/12: the TV listed every language)
+    val only = prof?.onlyPreferredSubs == true && prio.isNotEmpty()
+    val ordered = subs.filter { !it.bitmap && (!only || isUnknownSub(it) || rk(it) < 999 || it == primary || it == secondary) }.sortedWith(compareBy({ rk(it) }, { !it.matched }))
     val groups = ordered.groupBy { langName(it) }.toList().sortedBy { (_, v) -> rk(v.first()) }
     val sel = subLangSel.ifEmpty { primary?.let { langName(it) } ?: groups.firstOrNull()?.first ?: "" }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
