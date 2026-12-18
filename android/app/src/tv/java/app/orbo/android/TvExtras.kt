@@ -63,24 +63,27 @@ suspend fun tvOpenLink(u: Uri) {
     App.current?.history?.firstOrNull { it.videoID == vid }?.let { h -> launchContinue(h, m) }
 }
 
-/** Phone -> TV hand-over ("Play on TV", APP_SPEC 16.7): polls Cinesense while the app is on screen. */
+/** Phone -> TV hand-over ("Cast to Orbo TV", APP_SPEC 16.7): the phone sends over the Wi-Fi ([TvLan]); nothing is polled. */
 @Composable
 fun CastInbox() {
-    val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner, App.currentID) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                val item = runCatching { CastToTv.take() }.getOrNull()
-                if (item != null && App.current != null) { val it = item
-                    val m = Meta(it.optString("id"), it.optString("type", "movie"), it.optString("name"), it.optString("poster").takeIf { s -> s.startsWith("http") })
-                    val h = HistItem(it.optString("videoID", m.id), m.imdbID, if (m.isSeries) "series" else "movie", m.name, m.poster, System.currentTimeMillis().toDouble(),
-                        it.optDouble("position", 0.0), it.optDouble("duration", 0.0), false)
-                    App.showToast(tr("Từ điện thoại: ", "From your phone: ") + m.name)
-                    TvNav.stack.clear(); TvNav.open(m)
-                    launchContinue(h, m)
-                }
-                delay(6000)
-            }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(App.email) { if (App.email != null) TvLan.start(ctx) }
+    val item = TvLan.inbox
+    LaunchedEffect(item, App.currentID) {
+        val it = item ?: return@LaunchedEffect
+        if (App.current == null) return@LaunchedEffect
+        TvLan.inbox = null
+        var m = Meta(it.optString("id"), it.optString("type", "movie"), it.optString("name"), it.optString("poster").takeIf { s -> s.startsWith("http") })
+        val vid = it.optString("videoID", m.id); val pos = it.optDouble("position", 0.0)
+        App.showToast(tr("Từ điện thoại: ", "From your phone: ") + m.name)
+        TvNav.stack.clear(); TvNav.open(m)
+        val url = it.optString("url").takeIf { u -> u.startsWith("http") }
+        if (url != null) {   // same link as the phone: starts at once, the TV's own player decodes DTS / TrueHD
+            withContext(Dispatchers.IO) { AddonClient.meta(App.addons, m.type, m.imdbID) }?.let { full -> m = m.merged(full) }
+            startPlay(PlayRequest(m, vid, it.optString("title").ifEmpty { m.name }, url, pos))
+        } else {
+            val h = HistItem(vid, m.imdbID, if (m.isSeries) "series" else "movie", m.name, m.poster, System.currentTimeMillis().toDouble(), pos, it.optDouble("duration", 0.0), false)
+            launchContinue(h, m)
         }
     }
 }

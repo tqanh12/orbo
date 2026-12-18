@@ -6,7 +6,8 @@ import androidx.compose.runtime.Composable
 object Flavor {
     const val tv = true
     /** App leaves the screen: refresh the Android TV home "Continue watching" row (Watch Next). */
-    fun onStop(a: android.app.Activity) { TvWatchNext.sync(a) }
+    fun onStop(a: android.app.Activity) { TvWatchNext.sync(a); TvLan.visible = false; if (!TvLan.enabled(a)) TvLan.stop(a) }
+    fun onStart(a: android.app.Activity) { TvLan.visible = true; TvLan.ensure(a); TvLan.start(a) }
 }
 
 @Composable
