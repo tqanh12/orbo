@@ -91,6 +91,7 @@ object App {
         Sync.reconcile(profiles); current?.let { Sync.applyDebrid(it) }
         prefs.getString("lastProfileID", null)?.let { id -> profiles.firstOrNull { it.id.equals(id, true) }?.let { lastLang = it.language } }
         bump()
+        scope.launch(Dispatchers.IO) { Devices.hello() }
     }
 
     // ---- profiles
