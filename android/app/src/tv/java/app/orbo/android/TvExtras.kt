@@ -88,17 +88,24 @@ fun CastInbox() {
     }
 }
 
-/** Muted-by-nothing YouTube trailer behind the Home info area (Netflix-style preview). Never takes D-pad focus. */
+/**
+ * YouTube trailer inside the focused card / Home hero (Netflix-style preview). Never takes D-pad focus.
+ * High quality (Cane 18/12): the page is laid out 1920 px wide and scaled down to the view, so YouTube sees a big player and
+ * picks HD (plus vq=hd1080 as a hint); the 16:9 video is cropped to fill the box.
+ */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun TrailerView(key: String, modifier: Modifier = Modifier) {
-    val html = """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#000;overflow:hidden}iframe{position:absolute;top:-12%;left:0;width:100%;height:124%;border:0}</style></head>
-        <body><iframe src="https://www.youtube-nocookie.com/embed/$key?autoplay=1&controls=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&disablekb=1&fs=0&start=4" allow="autoplay; encrypted-media"></iframe></body></html>"""
+    val html = """<html><head><meta name="viewport" content="width=1920"><style>html,body{margin:0;width:1920px;height:100%;background:#000;overflow:hidden}
+        #f{position:absolute;left:50%;top:50%;width:max(1920px,calc(100vh*16/9));aspect-ratio:16/9;height:auto;transform:translate(-50%,-50%) scale(1.12);border:0}</style></head>
+        <body><iframe id="f" src="https://www.youtube-nocookie.com/embed/$key?autoplay=1&controls=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&disablekb=1&fs=0&start=4&vq=hd1080" allow="autoplay; encrypted-media"></iframe></body></html>"""
     AndroidView({ c -> WebView(c).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         isFocusable = false; isFocusableInTouchMode = false; descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         setBackgroundColor(android.graphics.Color.BLACK); setLayerType(View.LAYER_TYPE_HARDWARE, null)
         settings.javaScriptEnabled = true; settings.mediaPlaybackRequiresUserGesture = false; settings.domStorageEnabled = true
+        settings.useWideViewPort = true; settings.loadWithOverviewMode = true
+        isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
         webChromeClient = WebChromeClient()
         loadDataWithBaseURL("https://orbo-tv.pages.dev/", html, "text/html", "utf-8", null)
     } }, modifier, onRelease = { w -> w.loadUrl("about:blank"); w.destroy() })
