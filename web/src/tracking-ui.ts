@@ -17,7 +17,7 @@ const DESC: Record<T.Service, [string, string]> = {
 
 export function trackingHtml(): string {
   const l = T.links();
-  const card = (s: T.Service) => { const on = !!l[s]?.access; return `<div class="trk" data-s="${s}"><b>${NAMES[s]}</b><small>${esc(on ? tr('Đã kết nối', 'Connected') + (l[s]?.user ? ' · ' + l[s]!.user : '') : tr('Chưa kết nối', 'Not connected'))}</small><p>${esc(tr(...DESC[s]))}</p>
+  const card = (s: T.Service) => { const on = !!l[s]?.access; return `<div class="trk" data-s="${s}"><b class="trkh"><img src="/trackers/${s}.png" alt="">${NAMES[s]}</b><small>${esc(on ? tr('Đã kết nối', 'Connected') + (l[s]?.user ? ' · ' + l[s]!.user : '') : tr('Chưa kết nối', 'Not connected'))}</small><p>${esc(tr(...DESC[s]))}</p>
     <div class="trkb">${on ? `<button class="btn" data-a="sync">${esc(tr('Gửi lại lịch sử', 'Send history again'))}</button><button class="link" data-a="off">${esc(tr('Ngắt kết nối', 'Disconnect'))}</button>` : `<button class="btn" data-a="on">${esc(tr('Kết nối', 'Connect'))}</button>`}</div></div>`; };
   return `<p class="note">${esc(tr('Chỉ khi bạn kết nối, Orbo mới đọc lịch sử từ trang đó và gửi cho Cinesense (một lần). Không kết nối thì không đọc gì.', 'Only when you connect does Orbo read the history from that site and send it to Cinesense (once). Not connected = nothing is read.'))}</p>
     ${(['trakt', 'simkl', 'mdblist'] as T.Service[]).map(card).join('')}`;
