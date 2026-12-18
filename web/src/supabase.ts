@@ -108,11 +108,66 @@ export async function signOut() {
   if (t) { try { await raw('POST', '/auth/v1/logout', undefined, t); } catch { /* ignore */ } }
 }
 
+// ---- signed-in devices (APP_SPEC 9.10): Supabase RPCs from supabase/devices.sql; loaded on demand, never polled ----
+export interface SignedInDevice { session_id: string; name: string | null; platform: string | null; app: string | null; user_agent: string | null; signed_in: string | null; last_active: string | null; current: boolean }
+/** PostgREST RPC with the user's token; refreshes once on 401. 404 (function not installed) -> AuthFail('other', 'unavailable'). */
+export async function rpc(fn: string, args: Record<string, unknown> = {}): Promise<any> {
+  let r = await raw('POST', '/rest/v1/rpc/' + fn, args, await token());
+  if (r.code === 401 && await refresh()) r = await raw('POST', '/rest/v1/rpc/' + fn, args, await token());
+  if (r.code === 404) throw new AuthFail('other', 'unavailable');
+  if (r.code >= 300) throw failure(r.code, r.data);
+  return r.data;
+}
+function sessionId(): string | null { try { return JSON.parse(atob(sess!.access.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).session_id ?? null; } catch { return null; } }
+function deviceId(): string { let v = localStorage.getItem('orbo.deviceID'); if (!v) { v = crypto.randomUUID(); localStorage.setItem('orbo.deviceID', v); } return v; }
+/** Same rules as iOS `Devices.guessPlatform` / Android. */
+export function guessPlatform(ua: string | null): string {
+  const u = (ua ?? '').toLowerCase();
+  if (u.includes('appletv') || u.includes('tvos')) return 'tvos';
+  if (u.includes('android') || u.includes('dalvik') || u.includes('okhttp')) return u.includes('tv') ? 'androidtv' : 'android';
+  if (u.includes('mozilla')) return 'web';
+  if (u.includes('ipad')) return 'ipados';
+  if (u.includes('cfnetwork') || u.includes('darwin') || u.includes('iphone') || u.includes('orbo')) return 'ios';
+  return '';
+}
+/** Same rules as iOS `Devices.guess` / Android. */
+export function deviceGuess(ua: string | null): string {
+  const l = (ua ?? '').toLowerCase();
+  if (l.includes('mozilla')) {
+    const browser = l.includes('edg/') ? 'Edge' : l.includes('firefox') ? 'Firefox' : (l.includes('chrome') || l.includes('crios')) ? 'Chrome' : l.includes('safari') ? 'Safari' : 'Browser';
+    const os = l.includes('iphone') ? 'iPhone' : l.includes('ipad') ? 'iPad' : l.includes('android') ? 'Android' : l.includes('windows') ? 'Windows' : l.includes('mac os') ? 'Mac' : l.includes('linux') ? 'Linux' : '';
+    return os ? `${browser} · ${os}` : browser;
+  }
+  return ({ tvos: 'Apple TV', androidtv: 'Android TV', android: 'Android', ipados: 'iPad', ios: 'iPhone / iPad' } as Record<string, string>)[guessPlatform(ua)] ?? '?';
+}
+/** Tie this browser to its current session: at most once per 6 h per session, at once after a new sign-in. */
+export async function deviceHello() {
+  if (!sess) return;
+  await token();
+  const sid = sessionId(); if (!sid) return;
+  try { const l = JSON.parse(localStorage.getItem('orbo.deviceHello') || 'null'); if (l?.s === sid && Date.now() - l.t < 6 * 3600_000) return; } catch { /* ignore */ }
+  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+  try {
+    await rpc('orbo_device_hello', { p_device: deviceId(), p_name: deviceGuess(navigator.userAgent), p_platform: 'web', p_app: standalone ? 'Orbo web (app)' : 'Orbo web' });
+    localStorage.setItem('orbo.deviceHello', JSON.stringify({ s: sid, t: Date.now() }));
+  } catch { /* function not installed yet / offline */ }
+}
+export async function devices(): Promise<SignedInDevice[]> { const d = await rpc('orbo_devices'); return Array.isArray(d) ? d : []; }
+export async function deviceLogout(session: string) { await rpc('orbo_device_logout', { p_session: session }); }
+/** GoTrue logout with a scope: 'global' (every device, this one too) or 'others'. */
+export async function signOutScope(scope: 'global' | 'others') {
+  let r = await raw('POST', '/auth/v1/logout?scope=' + scope, undefined, await token());
+  if (r.code === 401 && await refresh()) r = await raw('POST', '/auth/v1/logout?scope=' + scope, undefined, await token());
+  if (r.code >= 300) throw failure(r.code, r.data);
+  if (scope === 'global') store(null);
+}
+
 // ---- profiles table: one row per profile, whole profile in `data` (same schema as the iOS app) ----
 export async function loadProfiles(): Promise<any[]> {
   const t = await token();
   const { code, data } = await raw('GET', '/rest/v1/profiles?select=data&order=updated_at.asc', undefined, t);
   if (code !== 200 || !Array.isArray(data)) throw new AuthFail('other', 'HTTP ' + code);
+  void deviceHello();
   return data.map((r) => r.data).filter(Boolean);
 }
 export async function saveProfile(p: any) {
