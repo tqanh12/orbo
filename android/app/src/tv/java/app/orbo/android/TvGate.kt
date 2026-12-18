@@ -53,7 +53,7 @@ fun TvLogin() {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black, Color.Black.copy(alpha = 0.92f), Color.Black.copy(alpha = 0.75f)))))
         if (!manual) Row(Modifier.fillMaxSize().padding(horizontal = 80.dp, vertical = 50.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(70.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text("Orbo", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Black)
+                Text("ORBO", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 8.sp)
                 Text(tr("Đăng nhập bằng điện thoại", "Sign in with your phone"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Step(1, tr("Quét mã QR bằng camera điện thoại.", "Scan the QR code with your phone camera."))
                 Step(2, tr("Đăng nhập (hoặc xác nhận) tài khoản Orbo trên điện thoại.", "Sign in to (or confirm) your Orbo account on the phone."))
@@ -126,7 +126,7 @@ fun TvProfiles() {
         TvPickerArt(Modifier.fillMaxHeight().fillMaxWidth(0.8f).align(Alignment.CenterEnd))
         Column(Modifier.fillMaxHeight().padding(start = 70.dp), verticalArrangement = Arrangement.Center) {
             Column(Modifier.width(PICK_W), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Orbo", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                Text("ORBO", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 6.sp)
                 Text(t("whoIsWatching"), color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.height(18.dp))
