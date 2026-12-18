@@ -128,7 +128,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
             scope.launch {
                 val all = withContext(Dispatchers.IO) { collectStreams(addons, meta.type, videoID, prefs.timeout) }
                 resolving = false
-                val ranked = StreamPicker.order(all, prefs)
+                val ranked = StreamPicker.order(all, prefs, App.seriesPick(meta))
                 val first = ranked.firstOrNull()
                 if (first?.url != null) startPlay(PlayRequest(meta, videoID, title, first.url, start, ranked, prefs.fallback, first.subs, first))
                 else { streams = all; loadingStreams = false; pickVideo = videoID }
@@ -291,11 +291,11 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     }
 
     pickVideo?.let { vid ->
-        Sheet({ pickVideo = null }) { StreamList(streams, loadingStreams, downloadMode) { s ->
+        Sheet({ pickVideo = null }) { StreamList(streams, loadingStreams, downloadMode, App.seriesPick(meta)) { s ->
             pickVideo = null
             if (downloadMode) Downloads.begin(meta, vid, pickTitle, s) else {
                 val start = p?.history?.firstOrNull { it.videoID == vid }?.let { if (it.progress < 0.95) it.position else 0.0 } ?: 0.0
-                startPlay(PlayRequest(meta, vid, pickTitle, s.url!!, start, StreamPicker.order(streams, StreamPrefs()), p?.stream?.fallback ?: false, s.subs, s))
+                startPlay(PlayRequest(meta, vid, pickTitle, s.url!!, start, StreamPicker.order(streams, StreamPrefs(), App.seriesPick(meta)), p?.stream?.fallback ?: false, s.subs, s))
             }
         } }
     }
@@ -318,8 +318,8 @@ private fun PersonChip(c: CastItem) {
 }
 
 @Composable
-private fun ColumnScope.StreamList(streams: List<StreamItem>, loading: Boolean, download: Boolean, onPick: (StreamItem) -> Unit) {
-    val ok = streams.filter { it.playable }
+private fun ColumnScope.StreamList(streams: List<StreamItem>, loading: Boolean, download: Boolean, pick: SeriesPick?, onPick: (StreamItem) -> Unit) {
+    val ok = StreamPicker.pickFirst(streams.filter { it.playable }, pick)
     val clip = LocalClipboardManager.current
     Text(t("streams"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
     if (loading) Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) { CircularProgressIndicator(color = Color.White) }

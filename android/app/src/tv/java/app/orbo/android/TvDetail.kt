@@ -73,7 +73,7 @@ fun TvDetail(base: Meta) {
             scope.launch {
                 val all = withContext(Dispatchers.IO) { collectStreams(addons, meta.type, videoID, prefs.timeout) }
                 resolving = false
-                val ranked = StreamPicker.order(all, prefs); val first = ranked.firstOrNull()
+                val ranked = StreamPicker.order(all, prefs, App.seriesPick(meta)); val first = ranked.firstOrNull()
                 if (first?.url != null) startPlay(PlayRequest(meta, videoID, title, first.url, start, ranked, prefs.fallback, first.subs, first))
                 else { streams = all; loadingStreams = false; picker = videoID to title }
             }
@@ -173,7 +173,7 @@ fun TvDetail(base: Meta) {
 @Composable
 private fun TvStreamPicker(meta: Meta, videoID: String, title: String, all: List<StreamItem>, loading: Boolean, hist: HistItem?, onClose: () -> Unit) {
     BackHandler { onClose() }
-    val list = remember(all) { debridOnly(all.filter { it.playable }) }
+    val list = remember(all) { StreamPicker.pickFirst(debridOnly(all.filter { it.playable }), App.seriesPick(meta)) }
     val fr = remember { FocusRequester() }
     LaunchedEffect(list.isNotEmpty()) { if (list.isNotEmpty()) { delay(100); runCatching { fr.requestFocus() } } }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))) {
