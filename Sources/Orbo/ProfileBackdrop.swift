@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Netflix-style backdrop for the login / profile screens: a few trending titles, textless art if TMDB has it
 /// (portrait poster on iPhone, landscape backdrop on iPad), always slowly zooming around the detected subject (faces are never
-/// cut), cross-fading into the next one without ever showing an empty frame, fading into pure black (a blurred, mirrored strip of the art's foot continues the picture so it never visibly ends),
+/// cut), cross-fading into the next one without ever showing an empty frame; the art's foot fades into pure black (no blur), black below it,
 /// with the current title's logo at the bottom centre.
 struct ProfileBackdrop: View {
     var showTitle = true
@@ -75,14 +75,9 @@ struct ProfileBackdrop: View {
                                         .frame(width: g.size.width, height: artH)
                                         .scaleEffect(z, anchor: UnitPoint(x: 0.5, y: ty))
                                         .clipped()
-                                    VStack(spacing: 0) {
-                                        art
-                                        // upside-down, blurred copy of the art's foot (APP_SPEC 3.8): the picture never ends in a hard edge
-                                        art.scaleEffect(x: 1, y: -1).blur(radius: 6, opaque: true)
-                                            .frame(width: g.size.width, height: artH * 0.5, alignment: .top).clipped()
-                                            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.16), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                                            .offset(y: -1)
-                                    }
+                                    // no blurred / mirrored strip (Cane 18/12): the art itself fades to 100 % black before it ends,
+                                    // so its edge never shows, and everything below it is plain black
+                                    art.mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.62), .init(color: .clear, location: 0.97)], startPoint: .top, endPoint: .bottom))
                                         .frame(width: g.size.width, height: g.size.height, alignment: .top)
                                         .opacity(firstRound || n == 1 ? 1 : min(1, l / fade))
                                         .zIndex(-l)

@@ -33,7 +33,7 @@ object App {
         lastLang = prefs.getString("lastLang", null) ?: Langs.deviceDefault()
         AddonClient.cineLang = lastLang
         I18n.set(lastLang)
-        prefs.getString("profiles", null)?.let { s -> runCatching { profiles = JSONArray(s).objs().map { Prof(it) }.sortedBy { it.createdAt } } }
+        prefs.getString("profiles", null)?.let { s -> runCatching { profiles = JSONArray(s).objs().map { Prof(it) }.sortedBy { it.createdKey } } }
         email = prefs.getString("email", null)?.takeIf { Backend.secureGet("sb.refresh") != null }
         AddonClient.hideSubStreams = prefs.getBoolean("hideSubStreams", true)
     }
@@ -52,6 +52,9 @@ object App {
         if (Backend.configured) {
             val e = Backend.restore()
             if (e != null) { email = e; pull() } else if (Backend.secureGet("sb.refresh") == null) email = null
+            else scope.launch {   // still signed in but offline / slow at launch: keep retrying so the picker gets the account's current profiles
+                for (wait in listOf(2_000L, 5_000L, 15_000L, 45_000L)) { delay(wait); val r = Backend.restore(); if (r != null) { email = r; pull(); break } }
+            }
         }
         booting = false
     }
@@ -86,8 +89,10 @@ object App {
         var remote = Backend.loadProfiles()
         if (remote == null) { delay(1200); Backend.restore(); remote = Backend.loadProfiles() }
         if (remote == null) return
-        profiles = remote.map { Prof(it) }.sortedBy { it.createdAt }
+        profiles = remote.map { Prof(it) }.sortedBy { it.createdKey }
         persistLocal()
+        // older profiles get their creation time written once, so every device and platform agrees on the order
+        profiles.filter { it.createdAt == 0L }.forEach { p -> edit(p.id) { it.createdAt = it.createdKey } }
         Sync.reconcile(profiles); current?.let { Sync.applyDebrid(it) }
         prefs.getString("lastProfileID", null)?.let { id -> profiles.firstOrNull { it.id.equals(id, true) }?.let { lastLang = it.language } }
         bump()
@@ -97,7 +102,7 @@ object App {
     // ---- profiles
     private fun persistLocal() { prefs.edit().putString("profiles", JSONArray().also { a -> profiles.forEach { a.put(it.j) } }.toString()).putString("lastLang", lastLang).apply() }
     fun update(p: Prof) {
-        profiles = (if (profiles.any { it.id == p.id }) profiles.map { if (it.id == p.id) p else it } else profiles + p).sortedBy { it.createdAt }
+        profiles = (if (profiles.any { it.id == p.id }) profiles.map { if (it.id == p.id) p else it } else profiles + p).sortedBy { it.createdKey }
         persistLocal(); bump(); scheduleSave(p.id)
     }
     private val saveJobs = mutableMapOf<String, Job>()
