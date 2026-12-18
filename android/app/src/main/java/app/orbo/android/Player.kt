@@ -471,6 +471,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var tvHold by remember { mutableStateOf<Double?>(null) }
     var revealTop by remember { mutableStateOf(false) }
     val optFr = remember { FocusRequester() }
+    val barFr = remember { FocusRequester() }   // TV: ▼ opens the controls on the progress bar (Cane 18/12)
     var tvFocused by remember { mutableStateOf(false) }
     var tvRootFocused by remember { mutableStateOf(false) }   // the player itself, not one of its buttons
     var tvBackArmed by remember { mutableStateOf(false) }
@@ -522,7 +523,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     }
     if (Flavor.tv) LaunchedEffect(showControls, panel, locked) {
         delay(80)
-        runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> (if (Flavor.tv && !tvToOpt) playFr else if (revealTop) playFr else optFr).requestFocus().also { tvToOpt = false }; else -> rootFr.requestFocus() } }
+        runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> (if (Flavor.tv && tvToOpt) optFr else if (Flavor.tv && revealTop) barFr else if (Flavor.tv) playFr else if (revealTop) playFr else optFr).requestFocus().also { tvToOpt = false }; else -> rootFr.requestFocus() } }
     }
     if (Flavor.tv) LaunchedEffect(tvFocused) { if (!tvFocused) { delay(60); runCatching { if (showControls && !locked && panel == null) playFr.requestFocus() else rootFr.requestFocus() } } }
     BackHandler { if (panel != null) { panel = null; scheduleHide() } else if (Flavor.tv && nextCountdown != null) { nextCancelled = true; nextCountdown = null } else if (Flavor.tv && showControls) showControls = false else onExit() }
@@ -627,7 +628,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                         // TV (Cane 18/12): the bar takes focus; ◀▶ once = 10 s, held = fast seek that speeds up the longer it is held
                         var barF by remember { mutableStateOf(false) }
                         var barHold by remember { mutableStateOf<Double?>(null) }
-                        val barMod = if (!Flavor.tv) Modifier else Modifier.onFocusChanged { barF = it.isFocused; if (!it.isFocused && barHold != null) { barHold = null; scrubbing = false } }
+                        val barMod = if (!Flavor.tv) Modifier else Modifier.focusRequester(barFr).onFocusChanged { barF = it.isFocused; if (!it.isFocused && barHold != null) { barHold = null; scrubbing = false } }
                             .onKeyEvent { e ->
                                 val dir = when (e.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> 0 }
                                 if (dir == 0) return@onKeyEvent false
@@ -832,7 +833,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("subtitles"), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Switch(subsOn, onSubsOn, Modifier.focusRing(RoundedCornerShape(50), 3.dp), colors = IosSwitch); Spacer(Modifier.width(14.dp))
+            PillSwitch(subsOn, onSubsOn); Spacer(Modifier.width(14.dp))
             PIcon(Icons.Filled.Close, 22) { onClose() }
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -869,9 +870,18 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                 Text(t("subPosition"), color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.ArrowDownward) { onPos(maxOf(0f, pos - 0.05f)) }; Text("${(pos * 100).toInt()}%", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(60.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.ArrowUpward) { onPos(minOf(1f, pos + 0.05f)) } }
               }
-                Row(verticalAlignment = Alignment.CenterVertically) { Text(t("bilingual"), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f)); Switch(bilingual, onBilingual, Modifier.focusRing(RoundedCornerShape(50), 3.dp), colors = IosSwitch) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(t("bilingual"), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f)); PillSwitch(bilingual, onBilingual) }
             }
         }
+    }
+}
+
+/** Switch whose focus ring is a pill hugging the track (no 48 dp touch padding around it; ring = vector outline, Cane 18/12). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PillSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides androidx.compose.ui.unit.Dp.Unspecified) {
+        Switch(on, onChange, Modifier.focusRing(RoundedCornerShape(50), 2.dp), colors = IosSwitch)
     }
 }
 
