@@ -407,7 +407,7 @@ fun AddonsPage(back: () -> Unit) {
                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)).background(Theme.surface), Alignment.Center) {
                         if (!a.logo.isNullOrEmpty() && !logoFailed) OImage(a.logo, Modifier.fillMaxSize().padding(3.dp), maxPx = 120, scale = androidx.compose.ui.layout.ContentScale.Fit, onFailed = { logoFailed = true })
                         else Text(a.name.take(1).uppercase(), color = Theme.light, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
-                    Column(Modifier.weight(1f).tapOrHold(onHold = { if (!a.builtin) delAddon = a }, onClick = {}), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(Modifier.weight(1f).tapOrHold(onHold = { if (!(a.builtin || a.isCinesense || a.base == Addon.openSubtitles.base)) delAddon = a }, onClick = {}), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(a.name, color = Theme.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(a.about?.takeIf { it.isNotEmpty() } ?: a.provides.joinToString(", "), color = Theme.text.copy(alpha = 0.65f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                         Text(a.provides.joinToString(" · "), color = Theme.text.copy(alpha = 0.4f), fontSize = 10.sp)
@@ -416,6 +416,8 @@ fun AddonsPage(back: () -> Unit) {
                         Switch(!a.disabled, { v -> Haptic.select(); App.mutate { x -> x.addons = x.addons.map { if (it.base == a.base) it.copy(disabled = !v) else it } } }, colors = AccentSwitch)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (a.isCinesense) Spacer(Modifier.size(22.dp)) else Icon(Icons.Filled.Settings, null, tint = Theme.light, modifier = Modifier.size(22.dp).tap { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(a.base + "/configure")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } })
+                            // uninstall (Cane 18/12): visible trash button; built-ins (Cinesense, OpenSubtitles) can't be removed
+                            if (!(a.builtin || a.isCinesense || a.base == Addon.openSubtitles.base)) Icon(Icons.Filled.Delete, null, tint = Color(0xFFFF6B6B).copy(alpha = 0.85f), modifier = Modifier.size(22.dp).tap { delAddon = a })
                             Icon(Icons.Filled.Menu, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(24.dp).pointerInput(a.base) {
                                 detectDragGestures(onDragStart = { Haptic.select(); dragBase = a.base; dy = 0f }, onDragEnd = { dragBase = null; dy = 0f }, onDragCancel = { dragBase = null; dy = 0f }) { ch, d ->
                                     ch.consume(); dy += d.y
@@ -648,6 +650,7 @@ fun AdvancedPage(back: () -> Unit) {
         Sect {
             row { Row2(t("downloads")) { Nav.page("dl") { b -> Page(t("downloads"), b) { DownloadsContent() } } } }
             row { Toggle(tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download"), tr("Bật: bấm tải sẽ hiện bảng phụ đề để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker. Off: the top two languages are downloaded automatically. Downloaded subtitles work offline."), pref("askDownloadSubs", false)) { setPref("askDownloadSubs", it) } }
+            row { Toggle(tr("Tải thông minh", "Smart downloads"), tr("Với series đã tải trên máy này: xem xong một tập thì tự tải tập kế khi có Wi-Fi, và tự xoá tập đã xem khi đóng trình phát.", "For series downloaded on this device: after you finish an episode, the next one downloads on Wi-Fi and the watched one is deleted when the player closes."), pref(SmartDownloads.KEY, false)) { setPref(SmartDownloads.KEY, it) } }
             row { Row2(t("clearCache")) { App.scope.launch(Dispatchers.IO) { Net.clearAll(); withContext(Dispatchers.Main) { App.reloadTick++; App.showToast(tr("Đã xoá bộ nhớ đệm", "Cache cleared")) } } } }
             row { Row2(t("resetHomeRows")) { App.edit(p.id) { it.homeRows = HomeRow.defaults }; App.reloadTick++ } }
         }

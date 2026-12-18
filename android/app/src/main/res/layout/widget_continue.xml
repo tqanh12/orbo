@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widget (APP_SPEC 17.1); filled by OrboWidgets in Extras.kt -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/widget_bg" android:padding="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:layout_width="8dp" android:layout_height="8dp" android:src="@drawable/widget_dot" android:contentDescription="@null" />
+        <TextView android:id="@+id/w_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
+            android:textColor="#FFFFFFFF" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/w_slot0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginEnd="6dp">
+            <ImageView android:id="@+id/w_img0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:scaleType="centerCrop" android:background="@drawable/widget_poster_bg" android:clipToOutline="true" android:contentDescription="@null" />
+            <ProgressBar android:id="@+id/w_bar0" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="3dp"
+                android:layout_marginTop="4dp" android:max="100" android:progressTint="#FF4658F0" android:progressBackgroundTint="#55FFFFFF" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_slot1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginEnd="6dp">
+            <ImageView android:id="@+id/w_img1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:scaleType="centerCrop" android:background="@drawable/widget_poster_bg" android:clipToOutline="true" android:contentDescription="@null" />
+            <ProgressBar android:id="@+id/w_bar1" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="3dp"
+                android:layout_marginTop="4dp" android:max="100" android:progressTint="#FF4658F0" android:progressBackgroundTint="#55FFFFFF" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_slot2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginEnd="6dp">
+            <ImageView android:id="@+id/w_img2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:scaleType="centerCrop" android:background="@drawable/widget_poster_bg" android:clipToOutline="true" android:contentDescription="@null" />
+            <ProgressBar android:id="@+id/w_bar2" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="3dp"
+                android:layout_marginTop="4dp" android:max="100" android:progressTint="#FF4658F0" android:progressBackgroundTint="#55FFFFFF" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_slot3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginEnd="0dp">
+            <ImageView android:id="@+id/w_img3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:scaleType="centerCrop" android:background="@drawable/widget_poster_bg" android:clipToOutline="true" android:contentDescription="@null" />
+            <ProgressBar android:id="@+id/w_bar3" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="3dp"
+                android:layout_marginTop="4dp" android:max="100" android:progressTint="#FF4658F0" android:progressBackgroundTint="#55FFFFFF" />
+        </LinearLayout>
+        </LinearLayout>
+        <TextView android:id="@+id/w_empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center"
+            android:textColor="#BFFFFFFF" android:textSize="13sp" android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>
