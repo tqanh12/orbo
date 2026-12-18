@@ -104,6 +104,15 @@ object Backend {
         return email
     }
 
+    /** TV QR login (APP_SPEC 16.2): exchange the one-time magic-link hash the phone approved for this device's own session. */
+    suspend fun verifyTokenHash(hash: String): String {
+        val (c, b) = Net.send("POST", "$url/auth/v1/verify", JSONObject().put("type", "magiclink").put("token_hash", hash).toString(), headers(null), 20)
+        if (c != 200) throw fail(c, b)
+        val e = adopt(JSONObject(b)) ?: throw AuthException(AuthFail.Other, "no session")
+        Net.ctx.getSharedPreferences("orbo", 0).edit().putString("email", e).apply()
+        return e
+    }
+
     suspend fun signOut() {
         Net.send("POST", "$url/auth/v1/logout", "{}", headers(), 10)
         access = null; email = null; securePut("sb.refresh", null)

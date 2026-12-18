@@ -57,6 +57,8 @@ object App {
     }
     suspend fun signIn(e: String, pw: String) { email = Backend.signIn(e, pw); prefs.edit().putString("email", email).apply(); pullDetached() }
     suspend fun signUp(e: String, pw: String): Boolean { val ok = Backend.signUp(e, pw); if (ok) { email = Backend.email; prefs.edit().putString("email", email).apply(); pullDetached() }; return ok }
+    /** TV: QR sign-in approved on a phone (Cinesense /api/tv pairing, APP_SPEC 16.2). */
+    suspend fun signInWithHash(hash: String) { email = Backend.verifyTokenHash(hash); prefs.edit().putString("email", email).apply(); pullDetached() }
     suspend fun google(idToken: String) { email = Backend.signInWithIdToken(idToken); prefs.edit().putString("email", email).apply(); pullDetached() }
     suspend fun updatePassword(pw: String) {
         val tk = recoveryToken ?: return

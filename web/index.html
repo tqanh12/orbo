@@ -16,6 +16,7 @@
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <title>Orbo</title>
+<script>/* Trakt sign-in started on /tv.html (Orbo TV QR) comes back to the root (the registered redirect): hand it back before the app reads ?code= */try{var q=new URLSearchParams(location.search),t=JSON.parse(sessionStorage.getItem('orbo.tvtrakt')||'null');if(q.get('code')&&t&&t.state===q.get('state'))location.replace('/tv.html'+location.search)}catch(e){}</script>
 </head>
 <body>
 <div id="app"></div>

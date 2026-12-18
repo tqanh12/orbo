@@ -23,6 +23,13 @@ android {
         buildConfigField("int", "BUILD_NUMBER", (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${env("SUPABASE_ANON_KEY").trim()}\"")
     }
+    // Two apps from one code base: "phone" (phones + tablets, app.orbo.android) and "tv" (Android TV / Google TV, app.orbo.tv).
+    // All logic (account, profiles, add-ons, player, trackers, debrid) lives in src/main; src/tv only holds the 10-foot UI (APP_SPEC 16).
+    flavorDimensions += "form"
+    productFlavors {
+        create("phone") { dimension = "form" }
+        create("tv") { dimension = "form"; applicationId = "app.orbo.tv" }
+    }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -55,4 +62,6 @@ dependencies {
     implementation("dev.chrisbanes.haze:haze:1.0.2")
     implementation("androidx.media3:media3-exoplayer-dash:1.4.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
+    // QR codes for the TV sign-in / linking screens
+    "tvImplementation"("com.google.zxing:core:3.5.3")
 }

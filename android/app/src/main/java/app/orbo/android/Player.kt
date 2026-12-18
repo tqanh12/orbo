@@ -23,6 +23,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -150,7 +158,7 @@ fun isUnknownSub(s: SubItem): Boolean = if (s.url.startsWith("embedded:")) s.str
 
 private fun clock(s: Double): String { val v = s.toInt().coerceAtLeast(0); return if (v >= 3600) "%d:%02d:%02d".format(v / 3600, v / 60 % 60, v % 60) else "%d:%02d".format(v / 60, v % 60) }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
@@ -396,12 +404,46 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     LaunchedEffect(hudTick) { if (hudTick > 0) { delay(900); hud = null } }
     LaunchedEffect(flashTick) { if (flashTick > 0) { delay(700); flash = null } }
     DisposableEffect(Unit) { onDispose { if (duration > 0 && player.currentPosition > 5000) App.record(cur.meta, videoID, player.currentPosition / 1000.0, duration); App.scope.launch(Dispatchers.IO) { runCatching { App.flushHistory() } } } }
-    BackHandler { if (panel != null) { panel = null; scheduleHide() } else onExit() }
+    // Android TV remote (APP_SPEC 16.6): OK = play/pause (or Skip intro / Next episode when shown), left/right = 10 s, up/down = controls,
+    // media keys always work. With the controls up the D-pad moves between buttons; Back closes a panel, then the controls, then the player.
+    val rootFr = remember { FocusRequester() }; val playFr = remember { FocusRequester() }; val fm = LocalFocusManager.current
+    val tvSkip = remember { arrayOfNulls<() -> Unit>(1) }
+    fun tvSeek(d: Int) { seekTo((time + d).coerceIn(0.0, maxOf(duration, 0.0))); val side = if (d < 0) "back" else "fwd"; flashTotal = if (flash == side) flashTotal + kotlin.math.abs(d) else kotlin.math.abs(d); flashTick++; flash = side }
+    fun tvToggle() { if (player.isPlaying) player.pause() else player.play(); showControls = true; scheduleHide() }
+    fun tvPreview(e: KeyEvent): Boolean {
+        if (e.type != KeyEventType.KeyDown) return false
+        when (e.key) {
+            Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.Spacebar -> { tvToggle(); return true }
+            Key.MediaFastForward -> { tvSeek(10); return true }
+            Key.MediaRewind -> { tvSeek(-10); return true }
+        }
+        if (panel != null || locked) return false
+        if (!showControls) return when (e.key) {
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { tvSkip[0]?.invoke() ?: tvToggle(); true }
+            Key.DirectionLeft -> { tvSeek(-10); true }
+            Key.DirectionRight -> { tvSeek(10); true }
+            Key.DirectionUp, Key.DirectionDown -> { showControls = true; scheduleHide(); true }
+            else -> false
+        }
+        scheduleHide(); return false
+    }
+    fun tvLeftover(e: KeyEvent): Boolean {
+        if (e.type != KeyEventType.KeyDown) return false
+        if (e.key !in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter)) return false
+        if (panel != null) { fm.moveFocus(FocusDirection.Enter); return true }
+        if (showControls) { runCatching { playFr.requestFocus() }; return true }
+        return false
+    }
+    if (Flavor.tv) LaunchedEffect(showControls, panel, locked) {
+        delay(80)
+        runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> playFr.requestFocus(); else -> rootFr.requestFocus() } }
+    }
+    BackHandler { if (panel != null) { panel = null; scheduleHide() } else if (Flavor.tv && showControls) showControls = false else onExit() }
 
     val screenW = LocalContext.current.resources.displayMetrics.widthPixels.toFloat(); val screenH = LocalContext.current.resources.displayMetrics.heightPixels.toFloat()
     val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).then(if (Flavor.tv) Modifier.focusRequester(rootFr).onPreviewKeyEvent { tvPreview(it) }.onKeyEvent { tvLeftover(it) }.focusable() else Modifier)) {
         AndroidView({ c -> PlayerView(c).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
             Modifier.fillMaxSize(), update = { it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT })
 
@@ -450,6 +492,13 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         // skip overlay
         val seg = segments.firstOrNull { time >= it.start - 1 && time < it.end - 1 }; val rem = duration - time
         val nextVisible = nextEp != null && nextCountdown == null && !nextCancelled && duration > 300 && (seg?.kind == "outro" || rem <= 40)
+        val skipAct: (() -> Unit)? = if (locked || panel != null || !ready) null else when {
+            nextCountdown != null -> fun() { nextCancelled = true; nextCountdown = null; nextEp?.let { playEpisode(it) } }
+            nextVisible -> fun() { nextCancelled = true; nextEp?.let { playEpisode(it) } }
+            seg != null && (seg.kind != "outro" || nextEp == null) -> { val end = seg.end; fun() { seekTo(end) } }
+            else -> null
+        }
+        tvSkip[0] = skipAct
         if (!locked && panel == null && ready) Box(Modifier.fillMaxSize().padding(end = 40.dp, bottom = if (showControls) 110.dp else 60.dp), Alignment.BottomEnd) {
             when {
                 nextCountdown != null -> Column(Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(14.dp)).padding(12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -470,7 +519,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.65f)))))
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 75.dp).padding(top = 10.dp, bottom = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)) {
-                        PIcon(Icons.Filled.Lock) { Haptic.medium(); locked = true; showControls = true; scheduleHide() }
+                        if (!Flavor.tv) PIcon(Icons.Filled.Lock) { Haptic.medium(); locked = true; showControls = true; scheduleHide() }
                         PIcon(Icons.Filled.ArrowBack) { onExit() }
                     }
                     Spacer(Modifier.weight(1f))
@@ -478,7 +527,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                         Text(cur.meta.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         currentEp?.let { Text("S${it.season} E${it.episode}" + (it.title.takeIf { t -> t.isNotBlank() }?.let { t -> " • $t" } ?: ""), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp) }
                         Box {
-                            Slider(if (scrubbing) scrubVal else (if (duration > 0) (time / duration).toFloat() else 0f), { scrubbing = true; scrubVal = it; scheduleHide() }, Modifier.fillMaxWidth(),
+                            Slider(if (scrubbing) scrubVal else (if (duration > 0) (time / duration).toFloat() else 0f), { scrubbing = true; scrubVal = it; scheduleHide() }, Modifier.fillMaxWidth().focusProperties { canFocus = !Flavor.tv },
                                 onValueChangeFinished = { seekTo(scrubVal * duration); scrubbing = false }, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
                                 thumb = { Box(Modifier.size(12.dp, 16.dp).clip(CircleShape).background(Color.White)) },
                                 track = { st -> SliderDefaults.Track(st, colors = SliderDefaults.colors(activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)), thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp, drawStopIndicator = null, modifier = Modifier.height(3.dp)) })
@@ -491,7 +540,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                             PIcon(Icons.Outlined.Cloud) { panel = "sources" }
                             PIcon(if (fill) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen) { fill = !fill; scheduleHide() }
                             if (episodes.isNotEmpty()) PIcon(Icons.Outlined.Layers) { epSeason = currentEp?.season ?: 1; panel = "episodes" }
-                            PIcon(Icons.Outlined.Cast) { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                            if (!Flavor.tv) PIcon(Icons.Outlined.Cast) { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                             Spacer(Modifier.weight(1f))
                             Text("${clock(time)} / ${clock(duration)}", color = Color.White, fontSize = 16.sp)
                         }
@@ -499,7 +548,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(64.dp), verticalAlignment = Alignment.CenterVertically) {
                     PIcon(Icons.Filled.Replay10, 34) { seekTo(maxOf(0.0, time - 10)); scheduleHide() }
-                    PIcon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, 48) { if (player.isPlaying) player.pause() else player.play(); scheduleHide() }
+                    PIcon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, 48, Modifier.focusRequester(playFr)) { if (player.isPlaying) player.pause() else player.play(); scheduleHide() }
                     PIcon(Icons.Filled.Forward10, 34) { seekTo(minOf(duration, time + 10)); scheduleHide() }
                 }
             }
@@ -509,7 +558,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
 
         // panels
         if (panel != null) Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (panel == "subs") 0.88f else 0.45f)).tap { panel = null; scheduleHide() })
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (panel == "subs") 0.88f else 0.45f)).focusProperties { canFocus = !Flavor.tv }.tap { panel = null; scheduleHide() })
             if (panel == "subs") SubsPanel(subs, primary, secondary, subsOn, bilingual, subLang, subOffset, subSize, subPos, prof,
                 onClose = { panel = null; scheduleHide() }, onLang = { subLang = it },
                 onSubsOn = { on -> subsOn = on; userPicked = true; if (!on) scope.launch { choose(null, null) } else (subs.firstOrNull { !isUnknownSub(it) } ?: subs.firstOrNull())?.let { f -> scope.launch { choose(f, null) } } },
@@ -565,13 +614,15 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
 }
 
 @Composable
-private fun PIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, size: Int = 22, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).tap { Haptic.tap(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 1.05f).dp)) }
+private fun PIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, size: Int = 22, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }   // D-pad focus (TV): white disc behind the icon
+    Box(modifier.size(if (Flavor.tv && size > 30) (size + 22).dp else 44.dp).onFocusChanged { f = it.isFocused }.then(if (f) Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.28f)) else Modifier).tap { Haptic.tap(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 1.05f).dp)) }
 }
 
 @Composable
 private fun PRow(title: String, sub: String?, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onClick() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    var f by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.then(if (f) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier).clip(RoundedCornerShape(12.dp)).background(if (selected) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onClick() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = if (selected) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (sub != null) Text(sub, color = if (selected) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2)
@@ -637,7 +688,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                             val mark = if (primary == s) (if (bilingual) "1" else "✓") else if (secondary == s) "2" else null
                             val title = (if (s.matched) s.addon + " · " + t("subMatched") else s.addon) + "  #${idx + 1}"
                             val sub = (if (s.lang == "und") s.id else "${langName(s)} · ${s.id}").let { if (it.length > 44) it.take(20) + "…" + it.takeLast(18) else it }
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (mark != null) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onPick(s) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().focusRing().clip(RoundedCornerShape(12.dp)).background(if (mark != null) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onPick(s) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(title, color = if (mark != null) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     Text(sub, color = if (mark != null) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2) }
@@ -652,7 +703,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                 Text(t("style"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(t("subDelay"), color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove) { onOffset(Math.round((offset - 0.1) * 10) / 10.0) }; Text("%+.3fs".format(offset), color = Color.White, fontSize = 16.sp, modifier = Modifier.width(90.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onOffset(Math.round((offset + 0.1) * 10) / 10.0) } }
-                Text(t("reset"), color = Color(0xFFFFD60A), modifier = Modifier.tap { onOffset(0.0) })
+                Text(t("reset"), color = Color(0xFFFFD60A), modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).tap { onOffset(0.0) })
                 Text(t("subSize"), color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove) { onSize(maxOf(12f, size - 2)) }; Text("${size.toInt()}", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(60.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onSize(minOf(40f, size + 2)) } }
                 Text(t("subPosition"), color = Color.White)
@@ -666,7 +717,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
 
 @Composable
 private fun Stepper(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp, 40.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.12f)).tap { Haptic.select(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White) }
+    Box(Modifier.size(44.dp, 40.dp).focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.12f)).tap { Haptic.select(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White) }
 }
 
 

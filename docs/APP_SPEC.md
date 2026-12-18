@@ -654,3 +654,33 @@ Mỗi bước nên build thành APK (`latest-android`) để Cane test song song
 
 ## Ẩn title ở mọi nơi (Cane chốt 17/12, mọi nền tảng)
 Title đã "Ẩn" (`profile.hidden`) không được hiện ở **bất kỳ đâu**: nền chọn profile (ẩn ở profile nào của tài khoản cũng tính, vì lúc đó chưa chọn profile), hero, mọi hàng catalog, Top 10, Xem tiếp, My List (Library), tìm kiếm (kết quả, gợi ý mặc định, kết quả từ addon ẩn), "Tương tự", trang diễn viên/công ty. Chỉ còn thấy ở Cài đặt → Title đã ẩn (để bỏ ẩn). So khớp theo `id` **và** phần IMDb của id (`tt1:1:2` → `tt1`). Hàm: iOS `AppState.unhidden/hiddenIDs/hiddenAnyProfile`, Android `App.unhidden/hiddenIds/hiddenAnyProfile`, web `store.hiddenIds/isHidden`.
+
+## 16. Android TV (Cane 18/12) – `android/app/src/tv`, package `app.orbo.tv`
+
+### 16.1 Build
+- Một code base, hai flavor Gradle: `phone` (`app.orbo.android`, như cũ) và `tv` (`app.orbo.tv`, cài song song). Toàn bộ logic (tài khoản, profile, add-on, Cinesense, lịch sử, tracker, debrid, player) ở `src/main`; `src/tv` chỉ có giao diện 10-foot (`TvCore/TvGate/TvHome/TvDetail/TvSettings/TvPair.kt`). `Flavor.tv` cho code chung biết đang chạy trên TV (player nhận phím remote, khoá xoay tắt).
+- Workflow `build-android-tv.yml`: `assembleTvDebug` -> release **`latest-androidtv`** / `Orbo-androidtv.apk` (push lên main hoặc nhánh `claude/**`). APK điện thoại: `build-android.yml` giờ chạy `assemblePhoneDebug` (đường dẫn `apk/phone/debug/app-phone-debug.apk`), tag `latest-android` giữ nguyên. Build cục bộ: `gradle compilePhoneDebugKotlin` / `compileTvDebugKotlin`.
+- Manifest TV: leanback required, banner 320x180 (`tv_banner.xml`: quả cầu trên nền xanh đêm của intro), tên "Orbo TV".
+
+### 16.2 Đăng nhập & chuyển giá trị bằng QR (giống Netflix)
+- Màn đăng nhập mặc định hiện **QR** + 3 bước; nút "Đăng nhập bằng email và mật khẩu" ở dưới (form 2 ô + nút "Dùng mã QR" để quay lại).
+- Cơ chế: TV gọi Cinesense `POST /api/tv/start {kind}` -> `{code (8 ký tự), secret, url}` (sống 15 phút, kv `tvpair:<code>`), hiện QR tới `https://orbo-tv.pages.dev/tv.html?c=CODE` + mã dạng `ABCD-1234`, poll `POST /api/tv/:code/poll {secret}` mỗi 3 s; hết hạn thì tự tạo mã mới. Trả lời chỉ giao **một lần** rồi xoá.
+- `kind=login`: trang web dùng phiên Orbo web đang có (hoặc form email/mật khẩu) -> `POST /approve` với Bearer; server kiểm tra token với GoTrue, tạo magic-link (`admin/generate_link`) và chỉ trả `token_hash`; TV gọi `/auth/v1/verify {type:magiclink, token_hash}` để có **phiên riêng** (không dùng chung refresh token với điện thoại). `App.signInWithHash`.
+- `kind=trakt`: web chạy PKCE Trakt với redirect đã đăng ký (gốc site); `index.html` chuyển `?code=` về lại `tv.html` (sessionStorage `orbo.tvtrakt`), web đổi token rồi gửi `{access, refresh, user}`. `kind=mdblist` `{key}`, `kind=addon` `{url}`, `kind=debrid` `{service, key}` (TV kiểm tra key bằng `Debrid.verify`).
+- Simkl / WeTrakr dùng device code sẵn có: QR tới trang kích hoạt của dịch vụ + mã to.
+- Tracker/debrid đã kết nối trên điện thoại tự có trên TV (cùng profile, `trackerSecrets` / `debridKeys`).
+
+### 16.3 Chọn profile
+"Who's watching?" trên nền key-art (ProfileBackdrop), avatar to, focus phóng 1.12 + viền trắng; profile có PIN: bàn phím số trên màn hình hoặc phím số của remote. Thêm profile (chỉ tên; add-on chép từ profile đầu). Đăng xuất.
+
+### 16.4 Giao diện chính (kiểu Netflix TV)
+- Menu trái: avatar (về chọn profile), Tìm kiếm, Trang chủ, Phim, Series, Danh sách, Cài đặt; chỉ icon, nở ra kèm chữ khi có focus.
+- Home: nửa trên = backdrop + logo + năm/thời lượng/IMDb/thể loại + mô tả 3 dòng của **title đang focus** (mặc định 1 title Top 10 ngẫu nhiên); dưới là các hàng giống điện thoại (thứ tự `arrangedKeys`, cùng nguồn/lọc: Tiếp tục xem, Top 10 có số hạng font Cinesense, catalog add-on, nhà cung cấp; ẩn title, kid, chỉ phim đã ra). Tab Phim/Series = cùng hàng lọc theo loại.
+- Chi tiết: backdrop lớn, logo, thông tin, nút Phát/Tiếp tục, Xem từ đầu, Nguồn (chọn stream tay), Danh sách, Không thích/Thích/Yêu; series có chọn mùa + hàng tập (ảnh 16:9, tiến độ); "Tương tự". Logic phát = phone (`startPick`, debrid, `reuseLast`, fallback).
+- Tìm kiếm: ô nhập (bàn phím/giọng nói của TV), cùng định tuyến như điện thoại (ASCII -> Cinemeta, có dấu -> Cinesense, `lang=vi`); khi trống hiện Thịnh hành.
+
+### 16.5 Cài đặt TV (rút gọn)
+Tài khoản (email, đổi profile, đồng bộ lại, đăng xuất) · Profile & ngôn ngữ (ngôn ngữ UI, phụ đề chính/phụ, chỉ phim đã ra) · Phát (tự động/tự chọn nguồn, chỉ debrid, dùng lại link, tự phát tập kế, tự bỏ intro, phụ đề song ngữ, cỡ phụ đề) · Theo dõi (Trakt/Simkl/MDBList/WeTrakr qua QR, OK để ngắt) · Add-on (bật/tắt, thêm qua QR) · Debrid (thêm key qua QR, xoá) · Giới thiệu. **Không có trên TV** (chỉnh trên điện thoại, đồng bộ qua tài khoản): hàng Home/hero, nguồn tìm kiếm, kiểu chữ phụ đề, avatar/PIN/tuổi kid, xoá/sắp xếp add-on, thông báo, tải xuống, nguồn ngoài Plex/Jellyfin (chưa có UI TV).
+
+### 16.6 Player trên TV
+Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua intro"/"Tập kế" khi đang hiện), ◀ ▶ = lùi/tới 10 s, ▲ ▼ = hiện nút; khi nút hiện thì D-pad di chuyển giữa các nút (focus = đĩa trắng mờ), Back đóng panel -> ẩn nút -> thoát. Phím media (play/pause, tua) luôn chạy. Ẩn nút khoá màn hình và Cast; thanh seek không nhận focus.
