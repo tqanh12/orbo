@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 320x180 Android TV launcher banner: the Orbo orb on the intro's dark blue. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android" android:width="320dp" android:height="180dp">
+    <item><shape android:shape="rectangle"><gradient android:type="radial" android:gradientRadius="220dp" android:centerX="0.5" android:centerY="0.5" android:startColor="#0B0F35" android:centerColor="#060820" android:endColor="#02030D" /></shape></item>
+    <item android:width="120dp" android:height="120dp" android:gravity="center" android:drawable="@drawable/ic_orb" />
+</layer-list>
