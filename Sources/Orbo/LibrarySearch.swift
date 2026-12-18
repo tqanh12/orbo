@@ -94,7 +94,13 @@ struct SearchView: View {
     @State private var suggestions: [Tmdb.Suggestion] = []
     @State private var resultFilter = "all"
     @State private var committed = ""   // the term whose full results are shown; set only by Search / "Show all"
-    @AppStorage("recentSearches") private var recentRaw = ""
+    @State private var recentRaw = ""   // per profile: UserDefaults "recentSearches.<profile id>"
+    private var recentKey: String { "recentSearches." + (app.currentID?.uuidString ?? "") }
+    private func loadRecent() {
+        UserDefaults.standard.removeObject(forKey: "recentSearches")   // old list was shared by all profiles
+        recentRaw = UserDefaults.standard.string(forKey: recentKey) ?? ""
+    }
+    private func saveRecent(_ v: String) { recentRaw = v; UserDefaults.standard.set(v, forKey: recentKey) }
     @State private var openMeta: Meta?
     @State private var showOpen = false
     @State private var lastKey = ""
@@ -137,7 +143,7 @@ struct SearchView: View {
         if committed.count >= 2 {
             var r = recent.filter { $0.caseInsensitiveCompare(committed) != .orderedSame }
             r.insert(committed, at: 0)
-            recentRaw = r.prefix(8).joined(separator: "\n")
+            saveRecent(r.prefix(8).joined(separator: "\n"))
         }
     }
 
@@ -165,7 +171,7 @@ struct SearchView: View {
                         HStack {
                             Text(app.tr("Tìm gần đây", "Recent searches")).font(.headline).foregroundColor(Theme.text)
                             Spacer()
-                            Button(app.tr("Xoá", "Clear")) { recentRaw = "" }.font(.footnote).foregroundColor(Theme.light)
+                            Button(app.tr("Xoá", "Clear")) { saveRecent("") }.font(.footnote).foregroundColor(Theme.light)
                         }
                         ForEach(recent, id: \.self) { t in
                             // the whole row, edge to edge, is the tap target
@@ -265,7 +271,8 @@ struct SearchView: View {
             .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.zoomID ?? $0.id, zoomNS) }
             .navigationDestination(isPresented: $showOpen) { if let m = openMeta { DetailView(meta: m) } }
             .onChange(of: nav.focusSearch) { _ in takeFocusRequest() }   // app-icon shortcut: keyboard up
-            .onAppear { takeFocusRequest() }
+            .onAppear { takeFocusRequest(); loadRecent() }
+            .onChange(of: app.currentID) { _ in loadRecent() }
             .navigationDestination(for: SearchFolder.self) { f in
                 SearchResultsList(title: f == .movies ? app.t("films") : f == .series ? app.t("series") : f == .top ? app.tr("Kết quả hàng đầu", "Top results") : app.t("searchHiddenAddons"),
                                   items: f == .movies ? movies : f == .series ? series : f == .top ? mergedResults : hidden)
