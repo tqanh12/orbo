@@ -3,3 +3,4 @@ build/
 .DS_Store
 Sources/Orbo/Info.plist
 android/.kotlin/
+graphify-out/
