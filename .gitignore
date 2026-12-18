@@ -4,3 +4,6 @@ build/
 Sources/Orbo/Info.plist
 android/.kotlin/
 graphify-out/
+Sources/OrboWidgets/Info.plist
+Sources/Orbo/Orbo.entitlements
+Sources/OrboWidgets/OrboWidgets.entitlements
