@@ -694,14 +694,6 @@ html.desk section > .strip { cursor:grab; } html.desk section > .strip.dragging 
 .picker .panel { align-self:center; width:fit-content; max-width:calc(100% - 28px); border-radius:34px; padding:26px 24px 24px; border:1px solid rgba(255,255,255,.12); margin-bottom:6px; }
 .picker .so { align-self:center; padding:10px 16px calc(var(--safe-b) + 14px); }
 @media (min-width:700px) { .picker .panel { max-width:min(680px, calc(100% - 48px)); } }
-/* (17/12) detail page, phones: the art starts 44px lower (top edge kept, never centre-cropped) so faces are not lost
-   under the status bar; a blurred copy fills the strip above it (APP_SPEC 5.1). */
-@media (max-width:699px) {
-  .dhero { height:404px; background-size:auto 360px; background-position:center bottom; background-repeat:no-repeat; background-color:var(--deep); overflow:hidden; }
-  /* (17/12 late) the strip above is the art's own top edge mirrored upwards + blurred: 56px tall (reaches 12px over the art and fades out
-     there), so the picture simply continues with no line. The mask is written in the element's own (flipped) coordinates. */
-  .dhero::before { content:''; position:absolute; left:-24px; right:-24px; top:-24px; height:80px; background-image:inherit; background-size:auto 360px; background-position:center top; background-repeat:no-repeat; transform:scaleY(-1); filter:blur(12px); -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 12px); mask-image:linear-gradient(to bottom, transparent 0, #000 12px); pointer-events:none; }
-}
 /* no pull-down past the top of the detail page (it showed an empty black area above the art) */
 #dview, #dcard { overscroll-behavior-y:none; }
 /* settings rows holding a picker: the whole row opens it (iOS only sends taps to elements that look clickable) */
