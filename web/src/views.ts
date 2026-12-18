@@ -10,6 +10,7 @@ import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, chang
 import * as A from './addons';
 import * as cine from './cinesense';
 import * as sb from './supabase';
+import { openDevices, openChangePassword } from './devices';
 import { CINESENSE, TMDB_KEY } from './config';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
@@ -529,6 +530,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="item"><span>${esc(t('email'))}</span><span class="v">${esc(sb.email() || '-')}</span></div>
       <div class="item"><span>Sync</span><span class="v">Supabase</span></div>
       <div class="item"><span>${esc(t('profile'))}</span><span class="v">${state.profiles.length}/${MAX_PROFILES}</span></div></div>
+      <div class="list" style="margin-top:12px"><button class="item" id="devs"><span>${esc(tr('Thiết bị đã đăng nhập', 'Signed-in devices'))}</span><span class="v">›</span></button><button class="item" id="pwc"><span>${esc(tr('Đổi mật khẩu', 'Change password'))}</span><span class="v">›</span></button></div>
       <div class="list" style="margin-top:12px"><button class="item danger" id="so"><span>${esc(t('signOut'))}</span></button></div>
       </div><div data-g="appearance" ${show('appearance')}>
       <h3 class="sec">${esc(t('posterSize'))}</h3><div class="seg3" id="psz">${[[1.05, 'S'], [1.2, 'M'], [1.4, 'L']].map(([v, n]) => `<button data-v="${v}" class="${(p.posterScale ?? 1.2) === v ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -564,6 +566,8 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     const cs = $('#cst', el); if (cs) cs.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.continuePortrait = b.dataset.v === '1'; }); void clearRowCache(); draw(); }));
     const stt = $('#stt', el); if (stt) stt.onclick = () => { localStorage.setItem('orbo.showTitles', localStorage.getItem('orbo.showTitles') === '1' ? '0' : '1'); applyPosterScale(); draw(); };
     const sts = $('#sts', el); if (sts) sts.onclick = () => { edit((x) => { x.showTypeSuffix = !x.showTypeSuffix; }); void clearRowCache(); draw(); };
+    const dv = $('#devs', el); if (dv) dv.onclick = () => openDevices();
+    const pwc = $('#pwc', el); if (pwc) pwc.onclick = () => openChangePassword();
     const so = $('#so', el); if (so) so.onclick = async () => { await sb.signOut(); sessionStorage.clear(); location.hash = '#/'; location.reload(); };
     const moveRow = (i: number, d: number) => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; const [m] = r.splice(i, 1); r.splice(i + d, 0, m); x.homeRows = r; }); void clearRowCache(); draw(); };
     { const rl = $('#rowlist', el); if (rl) makeSortable(rl, '.item[data-i]', (order) => { edit((x) => { const cur = [...(x.homeRows as HomeRow[])]; const slots = [...order].sort((a, b) => a - b); const nr = cur.slice(); slots.forEach((slot, k) => { nr[slot] = cur[order[k]]; }); x.homeRows = nr; }); void clearRowCache(); draw(); }); }
