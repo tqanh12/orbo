@@ -99,7 +99,7 @@ export function posterWall(): { el: HTMLElement; stop: () => void } {
   return { el, stop: () => {} };
 }
 
-const errText = (e: unknown): string => {
+export const errText = (e: unknown): string => {
   if (e instanceof sb.AuthFail) return ({ invalid: t('wrongPassword'), notConfirmed: t('errNotConfirmed'), exists: t('errExists'), weak: t('errWeak'), rate: t('errRate'), network: t('errNetwork'), other: e.message } as Record<string, string>)[e.kind];
   return t('errGeneric');
 };
