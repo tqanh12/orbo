@@ -11,6 +11,7 @@ Each row: iOS source -> Android file, and whether values were ported 1:1.
 | Home rows | HomeView.swift | Home.kt RowMemo | rows keep their items in memory, first frame from disk cache |
 | Detail | DetailView.swift (IMG_3474) | Detail.kt | header 360, gradient centre->bg, logo 240x80, meta row, genres in light colour, Play (+Download for films), 3-line overview + show more, cast, My List / Rate, underlined tabs, season menu pill, episode rows 134x76 |
 | Profile tab | ProfileSettings.swift profileHome | Settings.kt ProfileTab | grouped rows with circle icons |
+| Account: devices + password (APP_SPEC 9.10) | Devices.swift DevicesView/ChangePasswordView | Devices.kt, Settings.kt DevicesPage/PasswordPage | ported 18/12 (TV: hello only) |
 | Player | PlayerScreen.swift | Player.kt | iOS layout: lock + back top right, title/episode, slider with scrub bubble, icon row, centre 10s buttons, own subtitle engine (bilingual), panels, gestures (double tap, drag seek/brightness/volume), skip intro/next episode, IntroDB |
 | App icon | AppIcon.appiconset | mipmap-anydpi-v26 | iOS orb icon |
 
