@@ -474,6 +474,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var tvFocused by remember { mutableStateOf(false) }
     var tvRootFocused by remember { mutableStateOf(false) }   // the player itself, not one of its buttons
     var tvBackArmed by remember { mutableStateOf(false) }
+    /** TV: the controls open on play/pause (Cane 18/12); only after closing a panel with Back does focus go back to the button that opened it. */
+    var tvToOpt by remember { mutableStateOf(false) }
     fun tvToggle() { if (player.isPlaying) player.pause() else player.play(); showControls = true; scheduleHide() }
     fun tvPreview(e: KeyEvent): Boolean {
         if (e.type == KeyEventType.KeyUp && tvHold != null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) { seekTo(tvHold!!); tvHold = null; return true }
@@ -481,7 +483,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         if (e.key == Key.Back) {
             // a panel (subtitles, audio…): one Back closes it straight back to the controls; Compose's own Back would only drop
             // the focus inside the panel and leave it open (Cane 18/12)
-            if (panel != null) { if (e.type == KeyEventType.KeyUp) { panel = null; revealTop = false; showControls = true; scheduleHide() }; return true }
+            if (panel != null) { if (e.type == KeyEventType.KeyUp) { tvToOpt = true; panel = null; revealTop = false; showControls = true; scheduleHide() }; return true }
             if (e.type == KeyEventType.KeyDown) { tvBackArmed = showControls && panel == null && !locked; return tvBackArmed }
             if (e.type == KeyEventType.KeyUp && tvBackArmed) { tvBackArmed = false; showControls = false; runCatching { rootFr.requestFocus() }; return true }
             return false
@@ -520,7 +522,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     }
     if (Flavor.tv) LaunchedEffect(showControls, panel, locked) {
         delay(80)
-        runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> (if (revealTop) playFr else optFr).requestFocus(); else -> rootFr.requestFocus() } }
+        runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> (if (Flavor.tv && !tvToOpt) playFr else if (revealTop) playFr else optFr).requestFocus().also { tvToOpt = false }; else -> rootFr.requestFocus() } }
     }
     if (Flavor.tv) LaunchedEffect(tvFocused) { if (!tvFocused) { delay(60); runCatching { if (showControls && !locked && panel == null) playFr.requestFocus() else rootFr.requestFocus() } } }
     BackHandler { if (panel != null) { panel = null; scheduleHide() } else if (Flavor.tv && nextCountdown != null) { nextCancelled = true; nextCountdown = null } else if (Flavor.tv && showControls) showControls = false else onExit() }
