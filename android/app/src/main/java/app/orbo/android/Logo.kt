@@ -44,6 +44,11 @@ object LogoTone {
 
     suspend fun isDark(url: String): Boolean = dark[url] ?: withContext(Dispatchers.Default) {
         val b = image(url) ?: return@withContext false
+        val d = isDark(b); dark[url] = d; d
+    }
+
+    /** Same rule on a loaded logo (key-art slides): black / near-black / dark grey logos are drawn white (APP_SPEC 3.6 LogoTone). */
+    fun isDark(b: Bitmap): Boolean {
         val s = Bitmap.createScaledBitmap(b, 32, 32, true)
         var vis = 0.0; var w = 0.0
         for (y in 0 until 32) for (x in 0 until 32) {
@@ -52,7 +57,7 @@ object LogoTone {
             w += 1; val mx = maxOf(r, g, bl); val mn = minOf(r, g, bl); val sat = if (mx > 0) (mx - mn) / mx else 0.0
             if (mx > 0.5 || (0.2126 * r + 0.7152 * g + 0.0722 * bl) > 0.4 || (sat > 0.35 && mx > 0.15)) vis += 1
         }
-        val d = w > 0 && vis / w < 0.2; dark[url] = d; d
+        return w > 0 && vis / w < 0.2
     }
 }
 

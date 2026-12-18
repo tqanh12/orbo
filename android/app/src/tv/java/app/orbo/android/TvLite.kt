@@ -50,6 +50,7 @@ object LiteFeature {
     var meta by mutableStateOf<Meta?>(null)
     private val full = HashMap<String, Meta>()
     private var job: Job? = null
+    fun clearLang() { job?.cancel(); full.clear(); meta = null }
     fun focus(m: Meta) {
         if (meta?.id == m.id) return
         meta = full[m.id] ?: m
@@ -224,6 +225,7 @@ private suspend fun liteFiltered(l: List<Meta>, p: Prof, cinesense: Boolean): Li
 }
 
 private object LiteRowMemo { val m = java.util.concurrent.ConcurrentHashMap<String, List<Meta>>() }
+fun liteLangReset() { LiteRowMemo.m.clear(); LiteFeature.clearLang() }
 
 @Composable
 fun LiteMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusRequester?, onFirstReady: () -> Unit, cached: (() -> List<Meta>)? = null, load: suspend () -> List<Meta>) {
