@@ -142,16 +142,17 @@ struct ProfileBackdrop: View {
         let lang = app.lang
         // the profile last used on this device gets its own set: what it watched lately / My List + related titles (Cane 18/12)
         if let pid = UserDefaults.standard.string(forKey: "lastProfileID"), let p = app.profiles.first(where: { $0.id.uuidString == pid }) {
+            let plang = p.language.isEmpty ? lang : p.language   // the profile's own language (Cane 18/12)
             let key = "orbo-backdrop-" + pid
-            if let mem = Self.cachedFor[pid], !mem.isEmpty { slides = mem; t0 = Date(); return }
-            let disk = Self.loadDisk(lang: lang, name: key)
-            if let disk, !disk.isEmpty { Self.cachedFor[pid] = disk; slides = disk; t0 = Date() }
+            if let mem = Self.cachedFor[pid + plang], !mem.isEmpty { slides = mem; t0 = Date(); return }
+            let disk = Self.loadDisk(lang: plang, name: key)
+            if let disk, !disk.isEmpty { Self.cachedFor[pid + plang] = disk; slides = disk; t0 = Date() }
             if disk == nil || Self.age(key) > 12 * 3600 {
                 let sl = app.t("series"), fl = app.t("films")
-                let mine = await Self.buildFor(p, lang: lang, seriesLabel: sl, filmLabel: fl)
+                let mine = await Self.buildFor(p, lang: plang, seriesLabel: sl, filmLabel: fl)
                 if !mine.isEmpty {
-                    Self.saveDisk(mine, lang: lang, name: key)
-                    if slides.isEmpty { Self.cachedFor[pid] = mine; slides = mine; t0 = Date() }
+                    Self.saveDisk(mine, lang: plang, name: key)
+                    if slides.isEmpty { Self.cachedFor[pid + plang] = mine; slides = mine; t0 = Date() }
                 }
             }
             if !slides.isEmpty { return }

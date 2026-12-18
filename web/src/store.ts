@@ -1,3 +1,4 @@
+import { clearCache } from './util';
 import { scrobble } from './tracking';
 import * as sb from './supabase';
 import * as cine from './cinesense';
@@ -56,6 +57,10 @@ export function edit(fn: (p: Profile) => void) { const p = state.current; if (!p
 export async function select(id: string) {
   state.currentID = id; sessionStorage.setItem('orbo.cur', id); localStorage.setItem('orbo.last', id);
   const p = state.current; if (!p) return;
+  // the profile's language may have been changed on another device: drop data cached here in another language (Cane 18/12)
+  const dk = 'orbo.dataLang:' + id, was = localStorage.getItem(dk);
+  if (was && was !== p.language) clearCache();
+  localStorage.setItem(dk, p.language);
   await setLang(p.language); setCineLang(p.language);
   if (p.cinesenseToken) { // only tell Cinesense when the flag differs from what it was last sent (saves a request per profile pick)
     const fk = 'orbo.flag:' + p.cinesenseToken, fv = String(p.onlyReleased === true);
@@ -105,6 +110,7 @@ export async function deleteProfile(id: string) {
 export async function changeLanguage(code: string, onReady?: () => void) {
   const p = state.current; if (!p) return;
   p.language = code; await setLang(code); setCineLang(code);
+  localStorage.setItem('orbo.dataLang:' + p.id, code);
   onReady?.(); // redraw with the new texts right away; the network refresh below must not delay it
   if (p.cinesenseToken) await cine.saveLang(p.cinesenseToken, code);
   // the Cinesense manifest follows ?lang=: refresh its catalog names
