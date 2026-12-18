@@ -13,6 +13,7 @@ enum Tmdb {
         var title: String?
         var name: String?
         var poster_path: String?
+        var backdrop_path: String?
         var popularity: Double?
         var genre_ids: [Int]?
         var character: String?
@@ -23,6 +24,8 @@ enum Tmdb {
         var vote_count: Int?
     }
     private struct Ext: Decodable { var imdb_id: String? }
+    private struct FindHit: Decodable { var id: Int }
+    private struct Find: Decodable { var movie_results: [FindHit]?; var tv_results: [FindHit]? }
 
     static func get(_ path: String, _ query: [String]) async -> Data? {
         let key = Config.tmdbKey
@@ -47,8 +50,16 @@ enum Tmdb {
                     let kind = it.media_type ?? defaultType ?? "movie"
                     guard let d = await get("/\(kind)/\(it.id)/external_ids", []),
                           let imdb = (try? JSONDecoder().decode(Ext.self, from: d))?.imdb_id, !imdb.isEmpty else { return (i, nil) }
-                    return (i, Meta(id: imdb, type: kind == "tv" ? "series" : "movie", name: it.title ?? it.name ?? "",
-                                    poster: "https://image.tmdb.org/t/p/w342" + it.poster_path!))
+                    // the IMDb id must lead back to this same TMDB title (APP_SPEC 5.6): a wrong or shared id would open another title
+                    guard let fd = await get("/find/\(imdb)", ["external_source=imdb_id"]),
+                          let f = try? JSONDecoder().decode(Find.self, from: fd),
+                          (kind == "tv" ? f.tv_results : f.movie_results)?.first?.id == it.id else { return (i, nil) }
+                    var m = Meta(id: imdb, type: kind == "tv" ? "series" : "movie", name: it.title ?? it.name ?? "",
+                                 poster: "https://image.tmdb.org/t/p/w342" + it.poster_path!)
+                    // TMDB's own backdrop: brand-new titles have no metahub background yet, so the landscape thumb would stay empty
+                    if let b = it.backdrop_path { m.background = "https://image.tmdb.org/t/p/w780" + b }
+                    if let y = (it.release_date ?? it.first_air_date)?.prefix(4), !y.isEmpty { m.year = String(y) }
+                    return (i, m)
                 }
             }
             var out: [(Int, Meta)] = []
