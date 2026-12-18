@@ -317,15 +317,17 @@ export async function searchView(el: HTMLElement) {
   el.innerHTML = `<div class="page"><h1 class="big sbig">${esc(t('search'))}</h1><div class="searchbox">${I.search}<input id="q" type="search" enterkeyhint="search" placeholder="${esc(t('searchPlaceholder'))}" value="${esc(lastQ)}"><button class="qclr" id="qclr" type="button" aria-label="Clear" ${lastQ ? '' : 'hidden'}>✕</button></div><div id="res"></div></div>`;
   const q = $('#q', el) as HTMLInputElement, res = $('#res', el)!;
   let tm: number | undefined, seq = 0;
-  const recent = (): string[] => { try { return JSON.parse(localStorage.getItem('orbo.recent') || '[]'); } catch { return []; } };
-  const saveRecent = (term: string) => localStorage.setItem('orbo.recent', JSON.stringify([term, ...recent().filter((x) => x.toLowerCase() !== term.toLowerCase())].slice(0, 8)));
+  localStorage.removeItem('orbo.recent'); // old list was shared by all profiles
+  const recentKey = `orbo.recent.${state.currentID}`;
+  const recent = (): string[] => { try { return JSON.parse(localStorage.getItem(recentKey) || '[]'); } catch { return []; } };
+  const saveRecent = (term: string) => localStorage.setItem(recentKey, JSON.stringify([term, ...recent().filter((x) => x.toLowerCase() !== term.toLowerCase())].slice(0, 8)));
   let recs: A.Meta[] | null = null;
   const showHome = async () => {
     const my = ++seq;
     const rc = recent();
     res.innerHTML = (rc.length ? `<div class="rec"><div class="rechead"><b>${esc(t('recent'))}</b><button class="v" id="clr">${esc(t('clear'))}</button></div>${rc.map((x) => `<button class="recrow" data-q="${esc(x)}">${I.search}<span>${esc(x)}</span></button>`).join('')}</div>` : '') + `<h3 class="sec">${esc(t('recommended'))}</h3><div id="recl"><div class="spin"></div></div>`;
     res.querySelectorAll<HTMLElement>('.recrow').forEach((b) => (b.onclick = () => { q.value = b.dataset.q!; void run(); }));
-    const clr = $('#clr', res); if (clr) clr.onclick = () => { localStorage.removeItem('orbo.recent'); void showHome(); };
+    const clr = $('#clr', res); if (clr) clr.onclick = () => { localStorage.removeItem(recentKey); void showHome(); };
     if (!recs) { const cats = A.CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 2); recs = (await Promise.all(cats.map((c) => A.catalog(A.CINEMETA_ADDON, c)))).flatMap((x) => x.slice(0, 8)); const hid = hiddenIds(); recs = recs.filter((m) => !hid.has(m.id)); }
     if (my !== seq) return;
     $('#recl', res)!.innerHTML = recs.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(imgUrl(m.background || m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span><i class="rplay">${I.play}</i></a>`).join('');
