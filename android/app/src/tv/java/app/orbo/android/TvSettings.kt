@@ -122,12 +122,12 @@ private fun ProfileSec() {
         return
     }
     SecList {
-        item { TvRow(tr("Profile", "Profile"), p.name + if (p.kid) "  ·  " + t("kidProfile") else "") {} }
+        item { TvRow(tr("Sửa profile", "Edit profile"), p.name + if (p.kid) "  ·  " + t("kidProfile") else "", tr("Tên, avatar, ngôn ngữ, PIN, trẻ em, xoá", "Name, avatar, language, PIN, kids, delete")) { val pid = p.id; TvNav.push { TvProfileEditor(pid, null) { TvNav.pop() } } } }
         item { TvRow(t("language"), name(p.language)) { langPick = "ui" } }
         item { TvRow(t("hiddenTitles"), "${p.hidden.size}") { sub = "hidden" } }
         item { TvRow(tr("Lịch sử xem", "Watch history"), "${p.history.size}") { sub = "history" } }
         item { TvToggleRow(tr("Chỉ hiện phim đã ra", "Released titles only"), p.onlyReleased) { on -> App.mutate { it.onlyReleased = on }; p.cinesenseToken?.let { tk -> App.scope.launch(Dispatchers.IO) { Cine.saveFlags(tk, on) } }; App.reloadTick++ } }
-        item { Note(tr("Avatar, PIN, giới hạn tuổi, phụ đề, hàng Home và nguồn tìm kiếm: chỉnh trên điện thoại.", "Avatar, PIN, age limit, subtitles, home rows and search sources: edit them on your phone.")) }
+        item { Note(tr("Phụ đề, hàng Home và nguồn tìm kiếm: chỉnh trên điện thoại.", "Subtitles, home rows and search sources: edit them on your phone.")) }
     }
 }
 

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -97,6 +98,25 @@ object TvFeature {
     fun playing(id: String) = trailerFor == id && trailer != null && Nav.stack.isEmpty() && TvNav.stack.isEmpty()
 }
 
+/** Page tint behind the Home hero (Cane 18/12): the backdrop's main colour + a blurred copy, top area only, fading to black. */
+object TvGlow {
+    var color by mutableStateOf(Color.Black)
+    var url by mutableStateOf<String?>(null)
+    var on by mutableStateOf(false)
+    suspend fun load(u: String?) {
+        url = u; if (u == null) return
+        val b = Backdrop.loadBitmap(u, 48) ?: return
+        val c = withContext(Dispatchers.Default) {
+            var r = 0L; var g = 0L; var bl = 0L; var n = 0L
+            for (y in 0 until b.height step 2) for (x in 0 until b.width step 2) { val p = b.getPixel(x, y); r += (p shr 16) and 255; g += (p shr 8) and 255; bl += p and 255; n++ }
+            if (n == 0L) Color.Black else Color((r / n).toInt(), (g / n).toInt(), (bl / n).toInt())
+        }
+        // keep it a deep tint: never brighter than ~45 %
+        val k = 0.45f / maxOf(c.red, c.green, c.blue, 0.45f)
+        color = Color(c.red * k, c.green * k, c.blue * k)
+    }
+}
+
 /** Where focus was on the main screen, so it comes back after a title page or the player closes. */
 object TvFocusMemo {
     var last: FocusRequester? = null
@@ -145,6 +165,13 @@ fun TvMain() {
     fun open(i: Int) { if (i != tab) { TvFocusMemo.last = null; tab = i } else runCatching { tabFr[i].requestFocus() } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->   // the remote's search key opens Search
         if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) { TvNav.stack.clear(); tab = 0; true } else false }) {
+        val glowA by animateFloatAsState(if (TvGlow.on && tab in 1..3 && TvNav.stack.isEmpty()) 1f else 0f, tween(600), label = "glow")
+        val glowC by androidx.compose.animation.animateColorAsState(TvGlow.color, tween(800), label = "glowC")
+        if (glowA > 0f) Box(Modifier.fillMaxWidth().fillMaxHeight(0.8f).graphicsLayer { alpha = glowA }) {
+            TvGlow.url?.let { OImage(it, Modifier.fillMaxSize().blur(70.dp), maxPx = 240) }   // real blur on Android 12+, tint only below
+            Box(Modifier.fillMaxSize().background(glowC.copy(alpha = 0.72f)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.15f), 0.55f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black)))
+        }
         Column(Modifier.fillMaxSize()) {
             // ---- top bar
             Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 40.dp)
@@ -271,6 +298,10 @@ fun TvHomePage(filter: String?) {
     var infoRow by remember { mutableIntStateOf(-1) }
     var snap by remember { mutableStateOf<Job?>(null) }
     fun goTo(item: Int, info: Int) { snap?.cancel(); snap = scope.launch { list.animateScrollToItem(item); infoRow = info } }
+    LaunchedEffect(hero?.id) { hero?.let { TvGlow.load(it.bgURL) } }
+    val heroShown by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
+    LaunchedEffect(heroShown) { TvGlow.on = heroShown }
+    DisposableEffect(Unit) { onDispose { TvGlow.on = false } }
     LaunchedEffect(hero != null) { if (hero != null && TvFocusMemo.last == null) { delay(150); runCatching { playFr.requestFocus() } } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroH = maxHeight - 58.dp
