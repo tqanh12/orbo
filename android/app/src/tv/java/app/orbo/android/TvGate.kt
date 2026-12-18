@@ -132,7 +132,7 @@ fun TvProfiles() {
             val fr = remember { FocusRequester() }
             val last = App.prefs.getString("lastProfileID", null)
             val list = App.profiles
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 list.forEach { p ->
                     val first = p.id == last || (list.none { it.id == last } && p == list.first())
                     PickRow(p.id == active, { active = p.id }, p.name, p.pin != null, if (first) Modifier.focusRequester(fr) else Modifier,
@@ -155,7 +155,7 @@ private val PICK_W = 220.dp
 @Composable
 private fun PickRow(isActive: Boolean, onActive: () -> Unit, name: String, locked: Boolean, modifier: Modifier, onEdit: (() -> Unit)?, avatar: @Composable (androidx.compose.ui.unit.Dp) -> Unit, onClick: () -> Unit) {
     var af by remember { mutableStateOf(false) }
-    val sz by androidx.compose.animation.core.animateDpAsState(if (af) 96.dp else 62.dp, androidx.compose.animation.core.tween(180), label = "pick")
+    val sz by androidx.compose.animation.core.animateDpAsState(if (af) 88.dp else 56.dp, androidx.compose.animation.core.tween(180), label = "pick")
     Row(Modifier.width(PICK_W + 200.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(60.dp), Alignment.Center) {
             if (onEdit != null && isActive) {
