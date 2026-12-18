@@ -154,6 +154,10 @@ object SubParser {
     }
 }
 
+/** Watch-time counter of one player session (seconds really played, wall clock, gaps capped) + "subtitle picked by hand" flag. */
+class WatchLog { var acc = 0.0; var lastTick = 0L; var subDirty = false
+    fun take(): Double { val w = acc; acc = 0.0; return w } }
+
 fun isUnknownSub(s: SubItem): Boolean = if (s.url.startsWith("embedded:")) s.stream else s.stream || s.lang.length > 8 || s.lang.any { !it.isLetter() && it != '-' && it != '_' }
 
 private fun clock(s: Double): String { val v = s.toInt().coerceAtLeast(0); return if (v >= 3600) "%d:%02d:%02d".format(v / 3600, v / 60 % 60, v % 60) else "%d:%02d".format(v / 60, v % 60) }
@@ -198,6 +202,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var loadingSources by remember { mutableStateOf(false) }
     val errors = remember { mutableStateListOf<String>() }
     val triedSources = remember { mutableSetOf<String>() }
+    val wl = remember { WatchLog() }
 
     DisposableEffect(Unit) {
         act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -243,6 +248,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
 
     suspend fun choose(p: SubItem?, s: SubItem?) {
         primary = p; secondary = s; embeddedText = ""
+        if (userPicked) wl.subDirty = true
         val emb = p?.url?.startsWith("embedded:") == true
         val embSel = if (emb) p else if (s?.url?.startsWith("embedded:") == true) s else null   // the one built-in track ExoPlayer can render, as primary or secondary line
         if (embSel != null) {
@@ -253,6 +259,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         pCues = if (p == null || emb) emptyList() else clean(SubParser.load(p.url, p.headers))
         sCues = if (s == null || s.url.startsWith("embedded:")) emptyList() else clean(SubParser.load(s.url, s.headers))
     }
+    /** The series' subtitle language picked by hand ("off" = none), else null; it goes first in the priority (APP_SPEC "Same source for the next episode"). */
+    fun seriesSub(): String? = if (cur.meta.isSeries) App.current?.seriesPicks?.get(cur.meta.imdbID)?.sub else null
+    fun prio(p: Prof): List<String> { val s = seriesSub(); return if (s == null || s == "off") p.subPriority else listOf(s) + p.subPriority.filter { it != s } }
     fun rank(s: SubItem, prio: List<String>): Int = if (isUnknownSub(s)) prio.indexOf("unknown").let { if (it < 0) 999 else it } else prio.indexOfFirst { Langs.matches(s.lang, it) }.let { if (it < 0) 999 else it }
 
     suspend fun loadSubs(vid: String, extra: List<SubItem>) {
@@ -270,10 +279,10 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         subs = subs.filter { it.url.startsWith("embedded:") } + all
         val p = prof ?: return
         if (userPicked) return
-        if (!p.autoSubs) { subsOn = false; choose(null, null); return }
+        if (!p.autoSubs || seriesSub() == "off") { subsOn = false; choose(null, null); return }
         if (forcedActive(p)) return   // the embedded-track handler decides: forced track or nothing
         var first: SubItem? = subs.firstOrNull { it.matched } ?: (if (p.preferLooseSubs) subs.firstOrNull { !it.url.startsWith("embedded:") && isUnknownSub(it) } else null)
-        for (c in p.subPriority) { if (first != null) break
+        for (c in prio(p)) { if (first != null) break
             first = if (c == "unknown") subs.firstOrNull { isUnknownSub(it) } else subs.firstOrNull { !isUnknownSub(it) && Langs.matches(it.lang, c) } }
         subsOn = first != null; choose(first, null)
     }
@@ -327,6 +336,15 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val episodes = remember(cur.meta) { cur.meta.videos ?: emptyList() }
 
     fun scheduleHide() { hideTick++ }
+    /** Progress save: history + watch-time log (seconds really played since the last save) + the series' remembered source / subtitle. */
+    fun saveProgress(pos: Double, dur: Double) {
+        App.record(cur.meta, videoID, pos, dur, wl.take())
+        if (ready) {
+            val sub = if (!wl.subDirty) null else { wl.subDirty = false
+                val s = primary; if (s == null || !subsOn) "off" else if (isUnknownSub(s)) "unknown" else App.current?.subPriority?.firstOrNull { it != "unknown" && Langs.matches(s.lang, it) } ?: s.lang }
+            App.rememberPick(cur.meta, cur.chosen, sub)
+        }
+    }
     fun seekTo(s: Double) { player.seekTo((s * 1000).toLong().coerceAtLeast(0)); time = s }
     // Google Cast: a session that starts (or is already on) while the player is open takes over the current video
     var castPick by remember { mutableStateOf(false) }; var casting by remember { mutableStateOf(false) }
@@ -344,10 +362,10 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     LaunchedEffect(OrboCast.device) { if (OrboCast.device == null && casting) casting = false }
     fun playEpisode(v: Video) { scope.launch {
         switching = true; ready = false
-        App.record(cur.meta, videoID, duration, duration)
+        saveProgress(duration, duration)
         val pf = prof?.stream ?: StreamPrefs()
         val all = withContext(Dispatchers.IO) { collectStreams(App.addons.filter { pf.allowedAddons.isEmpty() || it.id in pf.allowedAddons }, cur.meta.type, v.id, pf.timeout) }
-        val ranked = StreamPicker.order(all, pf); val f = ranked.firstOrNull()
+        val ranked = StreamPicker.order(all, pf, App.seriesPick(cur.meta)); val f = ranked.firstOrNull()
         if (f?.url == null) { switching = false; App.showToast(t("noStreams")); return@launch }
         videoID = v.id; sources = ranked; nextCancelled = false; nextCountdown = null; userPicked = false; subs = emptyList(); primary = null; secondary = null; pCues = emptyList(); sCues = emptyList()
         cur = PlayRequest(cur.meta, v.id, "${cur.meta.name} S${v.season}E${v.episode}", f.url, 0.0, ranked, pf.fallback, f.subs, f); App.rememberLink(v.id, f.url)
@@ -358,7 +376,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onPlaybackStateChanged(s: Int) { if (s == Player.STATE_READY) { ready = true; duration = player.duration.coerceAtLeast(0) / 1000.0 }
-                if (s == Player.STATE_ENDED) { if (nextEp == null) { App.record(cur.meta, videoID, duration, duration); onExit() } } }
+                if (s == Player.STATE_ENDED) { if (nextEp == null) { saveProgress(duration, duration); onExit() } } }
             override fun onIsPlayingChanged(b: Boolean) { paused = !b && player.playbackState != Player.STATE_BUFFERING }
             override fun onTracksChanged(tr: Tracks) { refreshAudio()
                 val emb = embeddedItems(); if (emb.isNotEmpty()) { subs = emb + subs.filter { !it.url.startsWith("embedded:") }
@@ -367,7 +385,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                         val main = p.subPriority.firstOrNull { it != "unknown" } ?: ""
                         val f = emb.firstOrNull { it.forced && Langs.matches(it.lang, main) }
                         if (f != null) { subsOn = true; scope.launch { choose(f, null) } } else { subsOn = false; scope.launch { choose(null, null) } }
-                    } else if (p != null && !userPicked && p.autoSubs && primary == null) { val prio = p.subPriority; val best = emb.filter { rank(it, prio) < 999 }.minByOrNull { rank(it, prio) }; if (best != null) { subsOn = true; scope.launch { choose(best, null) } } } } }
+                    } else if (p != null && !userPicked && p.autoSubs && seriesSub() != "off" && primary == null) { val prio = prio(p); val best = emb.filter { rank(it, prio) < 999 }.minByOrNull { rank(it, prio) }; if (best != null) { subsOn = true; scope.launch { choose(best, null) } } } } }
             override fun onCues(c: CueGroup) { embeddedText = c.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
                 if (syncActive && embeddedText.isNotEmpty() && player.isPlaying && System.currentTimeMillis() - lastSeekAt > 2000) syncStarts.add(player.currentPosition / 1000.0) }
             override fun onPositionDiscontinuity(o: Player.PositionInfo, n: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis() }
@@ -384,7 +402,10 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val skipped = remember { mutableSetOf<Double>() }
     LaunchedEffect(Unit) { while (true) { delay(250)
         if (ready) { time = player.currentPosition / 1000.0; if (player.duration > 0) duration = player.duration / 1000.0 }
-        if (ready && time - lastSave > 20 && duration > 0) { lastSave = time; App.record(cur.meta, videoID, time, duration) }
+        val nowMs = System.currentTimeMillis()
+        if (ready && player.isPlaying && wl.lastTick > 0) wl.acc += ((nowMs - wl.lastTick) / 1000.0).coerceIn(0.0, 1.5)
+        wl.lastTick = nowMs
+        if (ready && time - lastSave > 20 && duration > 0) { lastSave = time; saveProgress(time, duration) }
         val seg = segments.firstOrNull { time >= it.start - 1 && time < it.end - 1 }
         if (ready && prefs.getBoolean("autoSkipIntro", false) && seg != null && seg.kind != "outro" && skipped.add(seg.start)) seekTo(seg.end)
         if (ready && prefs.getBoolean("autoNext", false) && nextEp != null && duration > 120 && !nextCancelled) { val rem = duration - time
@@ -417,7 +438,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     LaunchedEffect(showControls, paused, panel, hideTick) { if (showControls && !paused && panel == null) { delay(4000); showControls = false } }
     LaunchedEffect(hudTick) { if (hudTick > 0) { delay(900); hud = null } }
     LaunchedEffect(flashTick) { if (flashTick > 0) { delay(700); flash = null } }
-    DisposableEffect(Unit) { onDispose { if (duration > 0 && player.currentPosition > 5000) App.record(cur.meta, videoID, player.currentPosition / 1000.0, duration); SmartDownloads.playerClosed(); App.scope.launch(Dispatchers.IO) { runCatching { App.flushHistory() } } } }
+    DisposableEffect(Unit) { onDispose { if (duration > 0 && player.currentPosition > 5000) saveProgress(player.currentPosition / 1000.0, duration); SmartDownloads.playerClosed(); App.scope.launch(Dispatchers.IO) { runCatching { App.flushHistory() } } } }
     // Android TV remote (APP_SPEC 16.6): OK = play/pause (or Skip intro / Next episode when shown), left/right = 10 s, up/down = controls,
     // media keys always work. With the controls up the D-pad moves between buttons; Back closes a panel, then the controls, then the player.
     val rootFr = remember { FocusRequester() }; val playFr = remember { FocusRequester() }; val fm = LocalFocusManager.current
