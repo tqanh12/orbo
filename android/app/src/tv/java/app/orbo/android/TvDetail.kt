@@ -97,8 +97,8 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
     LaunchedEffect(loaded) { if (autoPlay && loaded) startPick(playVideo, playTitle, false) }
     val h = LocalConfiguration.current.screenHeightDp.dp
     val playFr = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(120); runCatching { playFr.requestFocus() } }
     val playerOpen = Nav.stack.isNotEmpty()
+    LaunchedEffect(Unit) { delay(120); if (Nav.stack.isEmpty()) runCatching { playFr.requestFocus() } }   // never pull focus from an open player
     LaunchedEffect(playerOpen) { if (!playerOpen) { delay(150); runCatching { playFr.requestFocus() } } }
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {

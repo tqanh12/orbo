@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -23,17 +25,20 @@ import kotlinx.coroutines.*
  * subtitle styling, avatars, PIN, kid limits, notifications, downloads) is edited on the phone and arrives through the account sync.
  * Values typed badly with a remote (tracker logins, MDBList / debrid keys, add-on URLs) come in through a QR code from the phone.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TvSettings() {
     var sec by remember { mutableIntStateOf(0) }
     val sections = listOf(tr("Tài khoản", "Account"), tr("Profile & ngôn ngữ", "Profile & language"), t("playback"), t("tracking"), t("addons"), "Debrid", t("about"))
     Row(Modifier.fillMaxSize().padding(top = 8.dp)) {
-        Column(Modifier.width(260.dp).padding(start = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val secFr = remember { List(sections.size) { androidx.compose.ui.focus.FocusRequester() } }
+        // coming back from the right side (◀) always lands on the open section, never the item at the same height (Cane 18/12)
+        Column(Modifier.width(260.dp).padding(start = 40.dp).focusProperties { enter = { secFr[sec] } }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TvTitle(t("settings"), Modifier.padding(bottom = 14.dp))
             sections.forEachIndexed { i, s ->
                 var f by remember { mutableStateOf(false) }
                 Text(s, color = if (f) Color.Black else if (sec == i) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 18.sp, fontWeight = if (sec == i) FontWeight.Bold else FontWeight.Medium,
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused; if (it.isFocused) sec = i }.tvClick(RoundedCornerShape(8.dp), 1.02f, ring = false) { sec = i }
+                    modifier = Modifier.fillMaxWidth().focusRequester(secFr[i]).onFocusChanged { f = it.isFocused; if (it.isFocused) sec = i }.tvClick(RoundedCornerShape(8.dp), 1.02f, ring = false) { sec = i }
                         .background(if (f) Color.White else Color.Transparent).padding(horizontal = 14.dp, vertical = 10.dp))
             }
         }
@@ -60,6 +65,8 @@ private fun AccountSec() {
         item { TvRow(t("switchProfile"), App.current?.name) { App.currentID = null } }
         item { TvRow(tr("Đồng bộ lại từ tài khoản", "Sync from account now")) { scope.launch { App.refreshFromAccount(); App.pullTrackers(force = true); App.showToast("✓") } } }
         item { TvRow(t("signOut")) { scope.launch { App.signOut() } } }
+        item { TvRow(tr("Giao diện", "Layout"), if (TvUi.mode == "lite") "Orbo Lite" else "Orbo", tr("OK để đổi giữa Orbo và Orbo Lite (tối giản, không trailer)", "OK switches between Orbo and Orbo Lite (minimal, no trailers)")) {
+            TvUi.set(if (TvUi.mode == "lite") "full" else "lite") } }
         item { var on by remember { mutableStateOf(App.prefs.getBoolean("tvAutoProfile", true)) }
             TvToggleRow(tr("Mở thẳng profile lần trước", "Open the last profile"), on, tr("TV này nhớ profile riêng (profile có PIN vẫn hỏi)", "This TV remembers its own profile (PIN profiles still ask)")) { on = it; App.prefs.edit().putBoolean("tvAutoProfile", it).apply() } }
         item { val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -75,6 +82,26 @@ private fun ProfileSec() {
     val p = App.current ?: return; App.rev
     var langPick by remember { mutableStateOf<String?>(null) }   // "ui" | "sub1" | "sub2"
     fun name(c: String?) = if (c.isNullOrBlank()) t("none") else Langs.all.firstOrNull { it.code == c }?.name ?: c
+    var sub by remember { mutableStateOf<String?>(null) }   // "hidden" | "history" (Cane 18/12; subtitle languages are set on the phone / in the player)
+    if (sub == "hidden") {
+        BackHandler { sub = null }
+        SecList {
+            if (p.hidden.isEmpty()) item { Note(t("noHidden")) }
+            items(p.hidden) { h -> TvRow(h.name, t("unhide")) { App.unhide(h.id) } }
+        }
+        return
+    }
+    if (sub == "history") {
+        BackHandler { sub = null }
+        SecList {
+            if (p.history.isEmpty()) item { Note(t("empty")) }
+            items(p.history.take(200)) { h ->
+                val ep = if (h.type == "series") h.videoID.split(":").takeIf { it.size >= 3 }?.let { " · S${it[1]} E${it[2]}" } ?: "" else ""
+                TvRow(h.name + ep, if (h.completed) "✓" else "${(h.progress * 100).toInt()}%") { TvNav.open(Meta(h.imdb, h.type, h.name, h.poster)) }
+            }
+        }
+        return
+    }
     if (langPick != null) {
         BackHandler { langPick = null }
         SecList {
@@ -95,12 +122,12 @@ private fun ProfileSec() {
         return
     }
     SecList {
-        item { TvRow(tr("Profile", "Profile"), p.name + if (p.kid) "  ·  " + t("kidProfile") else "") {} }
+        item { TvRow(tr("Sửa profile", "Edit profile"), p.name + if (p.kid) "  ·  " + t("kidProfile") else "", tr("Tên, avatar, ngôn ngữ, PIN, trẻ em, xoá", "Name, avatar, language, PIN, kids, delete")) { val pid = p.id; TvNav.push { TvProfileEditor(pid, null) { TvNav.pop() } } } }
         item { TvRow(t("language"), name(p.language)) { langPick = "ui" } }
-        item { TvRow(t("primarySub"), name(p.primarySub)) { langPick = "sub1" } }
-        item { TvRow(t("secondarySub"), name(p.secondarySub)) { langPick = "sub2" } }
+        item { TvRow(t("hiddenTitles"), "${p.hidden.size}") { sub = "hidden" } }
+        item { TvRow(tr("Lịch sử xem", "Watch history"), "${p.history.size}") { sub = "history" } }
         item { TvToggleRow(tr("Chỉ hiện phim đã ra", "Released titles only"), p.onlyReleased) { on -> App.mutate { it.onlyReleased = on }; p.cinesenseToken?.let { tk -> App.scope.launch(Dispatchers.IO) { Cine.saveFlags(tk, on) } }; App.reloadTick++ } }
-        item { Note(tr("Tên, avatar, PIN, giới hạn tuổi, hàng Home và nguồn tìm kiếm: chỉnh trên điện thoại.", "Name, avatar, PIN, age limit, home rows and search sources: edit them on your phone.")) }
+        item { Note(tr("Phụ đề, hàng Home và nguồn tìm kiếm: chỉnh trên điện thoại.", "Subtitles, home rows and search sources: edit them on your phone.")) }
     }
 }
 
