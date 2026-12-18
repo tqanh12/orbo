@@ -649,7 +649,9 @@ struct PlayerScreen: View {
     @State private var showControls = true
     @State private var showMirrorHint = false
     @ObservedObject private var cast = CastBridge.shared
+    @ObservedObject private var lan = OrboLan.shared
     @State private var casting = false
+    @State private var castSheet = false
     @State private var locked = false
     @State private var origBrightness: CGFloat?
     @State private var lastScrubMinute = -1
@@ -726,9 +728,13 @@ struct PlayerScreen: View {
         }
         .onAppear {
             CastBridge.shared.onConnected = { startCasting() }
-            if CastBridge.shared.connected, !request.offline { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { startCasting() } }   // TV picked before opening the player
+            OrboLan.shared.app = app; OrboLan.shared.onSelected = { startCasting() }
+            if CastHub.active, !request.offline { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { startCasting() } }   // TV picked before opening the player (detail page)
         }
-        .onChange(of: cast.device) { d in if d == nil && casting { casting = false } }
+        .onChange(of: cast.device) { d in if d == nil && lan.target == nil && casting { casting = false } }
+        .onChange(of: lan.target) { t in if t == nil && cast.device == nil && casting { casting = false } }
+        .task(id: casting) { while casting && lan.target != nil && !Task.isCancelled { await lan.refresh(); try? await Task.sleep(nanoseconds: 5_000_000_000) } }   // LAN only, no server
+        .sheet(isPresented: $castSheet) { CastSheet(mirrorOnly: model.useMPV, allowCast: !request.offline) { castSheet = false }.environmentObject(app) }
         .task { await model.loadSegments() }
         .onChange(of: model.fireNext) { v in if v { model.fireNext = false; playNext() } }
         .animation(.easeInOut(duration: 0.2), value: showControls)
@@ -783,7 +789,7 @@ struct PlayerScreen: View {
             UIApplication.shared.isIdleTimerDisabled = false
             if let b = origBrightness { UIScreen.main.brightness = b }   // give the screen its brightness back
             model.stop()
-            CastBridge.shared.onConnected = nil
+            CastBridge.shared.onConnected = nil; OrboLan.shared.onSelected = nil
             SmartDownloads.playerClosed()
             Task { await app.flushHistory() }
         }
@@ -809,6 +815,8 @@ struct PlayerScreen: View {
                 HStack(spacing: 14) {
                     Spacer()
                     icon("lock.fill") { Haptic.tap(.medium); locked = true; showControls = true; scheduleHide() }
+                    // one list, top-right next to close (Netflix): Orbo TV, Chromecast, AirPlay (APP_SPEC 16.7, 17.5)
+                    Button { castSheet = true } label: { CastGlyph(on: CastHub.active).frame(width: 22, height: 18).frame(width: 44, height: 44) }
                     icon("arrow.left") { dismiss() }
                 }
                 Spacer()
@@ -831,12 +839,6 @@ struct PlayerScreen: View {
                         icon("captions.bubble") { model.addEmbedded(); openPanel(.subs) }
                         icon("speaker.wave.2") { model.refreshAudio(); openPanel(.audio) }
                         icon("cloud") { openPanel(.sources) }
-                        if model.useMPV {
-                            icon("rectangle.on.rectangle") { showMirrorHint = true }
-                        } else {
-                            AirPlayButton().frame(width: 44, height: 44)
-                        }
-                        if !request.offline { CastButton().frame(width: 44, height: 44) }   // Chromecast / Android TV (APP_SPEC 17.5)
                         icon(model.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") { model.fill.toggle(); scheduleHide() }
                         if !model.episodes.isEmpty { icon("square.on.square") { epSeason = model.currentEpisode?.season ?? 1; openPanel(.episodes) } }
                         Spacer()
@@ -1205,6 +1207,17 @@ struct PlayerScreen: View {
     private func startCasting() {
         guard !request.offline, !casting else { return }
         if !model.paused { model.togglePause() }
+        if let tv = lan.target {   // Orbo TV: same link, the TV's own player (DTS / TrueHD kept)
+            withAnimation { casting = true }
+            let t = episodeText.map { titleText + " · " + $0 } ?? titleText
+            Task {
+                if let err = await lan.play(tv, meta: request.meta, videoID: model.videoID, title: t, url: model.currentURL, position: model.time, duration: model.duration) {
+                    lan.target = nil; withAnimation { casting = false }; app.showToast(err)
+                    if model.paused { model.togglePause() }
+                }
+            }
+            return
+        }
         let subName = model.primary.map { subLabel($0) }
         cast.load(url: model.currentURL, title: titleText, subtitle: episodeText, poster: request.meta.poster, start: model.time,
                   mkv: model.useMPV, sub: model.primary, subName: subName)
@@ -1212,6 +1225,15 @@ struct PlayerScreen: View {
     }
 
     private func stopCasting() {
+        if lan.target != nil {
+            Task {
+                let p = await lan.stop()
+                withAnimation { casting = false }
+                if p > 0 { model.seek(to: p) }
+                if model.paused { model.togglePause() }
+            }
+            return
+        }
         let p = cast.position
         cast.stop()
         withAnimation { casting = false }
