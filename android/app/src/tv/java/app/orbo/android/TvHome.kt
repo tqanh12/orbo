@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -749,7 +750,7 @@ fun TvSearch() {
         Box(Modifier.padding(top = 10.dp, bottom = 12.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.35f)))
         Row(Modifier.fillMaxSize()) {
             val gFr = remember { List(genres.size) { FocusRequester() } }
-            Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 26.dp, bottom = 40.dp).focusProperties { enter = { genre?.let { g -> gFr[genres.indexOf(g)] } ?: FocusRequester.Default } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 26.dp, bottom = 40.dp).focusProperties { enter = { genre?.let { g -> gFr[genres.indexOf(g)] } ?: gFr[0] } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 genres.indices.forEach { i ->
                     val g = genres[i]; var f by remember { mutableStateOf(false) }
                     Text(tr(g.vi, g.en), color = if (f) Color.Black else if (genre == g) Color.White else Color.White.copy(alpha = 0.8f), fontSize = 17.sp,
@@ -765,8 +766,12 @@ fun TvSearch() {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Text(head, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp))
                 if (typing && !searching && results.isEmpty()) TvDim(tr("Không tìm thấy gì.", "Nothing found."), Modifier.padding(start = 8.dp))
-                LazyVerticalGrid(GridCells.Fixed(5), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    items(list, key = { it.id }) { m -> TvGridPoster(m) }
+                // entering the grid (from the genres or the keyboard) lands on its first visible poster (Cane 19/12: fixed entry points)
+                val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                val gridFr = remember { FocusRequester() }
+                val gridFirst by remember { derivedStateOf { gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y >= -8 }?.index ?: gridState.firstVisibleItemIndex } }
+                LazyVerticalGrid(GridCells.Fixed(5), Modifier.focusProperties { enter = { gridFr } }.focusGroup(), state = gridState, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    itemsIndexed(list, key = { _, m -> m.id }) { i, m -> TvGridPoster(m, if (i == gridFirst) Modifier.focusRequester(gridFr) else Modifier) }
                 }
             }
         }
@@ -786,9 +791,9 @@ private fun KeyChip(label: String?, icon: ImageVector? = null, small: Boolean = 
 }
 
 @Composable
-private fun TvGridPoster(m: Meta) {
+private fun TvGridPoster(m: Meta, modifier: Modifier = Modifier) {
     val fb = if (m.id.startsWith("tt")) "https://images.metahub.space/poster/medium/${m.imdbID}/img" else null
-    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).memoFocus().tvClick(RoundedCornerShape(8.dp), 1.07f) { TvNav.open(m) }.background(Theme.surface)) {
+    Box(modifier.fillMaxWidth().aspectRatio(2f / 3f).memoFocus().tvClick(RoundedCornerShape(8.dp), 1.07f) { TvNav.open(m) }.background(Theme.surface)) {
         Text(m.name, color = Theme.text, fontSize = 12.sp, modifier = Modifier.padding(6.dp))
         OImage(m.poster?.takeIf { it.isNotEmpty() }?.hiRes() ?: fb, Modifier.fillMaxSize(), maxPx = 420, fallback = fb)
     }
