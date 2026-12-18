@@ -735,3 +735,8 @@ html:has(.picker) { background:#000; } .picker::after { background:#000; } .show
 
 /* tracking cards: official service mark before the name (Cane 18/12) */
 .trk .trkh { display:flex; align-items:center; gap:10px; } .trk .trkh img { width:30px; height:30px; flex:none; }
+/* picker title layer centred: the single grid column is exactly the box width (a big logo image used to widen the track and push the logo + "Films · year" to the right) */
+.picker .hero-art#ha { grid-template-columns:minmax(0,1fr); }
+.picker .hero-art#ha .ttl { width:100%; min-width:0; }
+.picker .hero-art#ha .ttl .logo { max-width:min(260px,100%); }
+@media (min-width:700px) { .picker .hero-art#ha .ttl .logo { max-width:min(300px,100%); } }
