@@ -3,3 +3,6 @@ build/
 .DS_Store
 Sources/Orbo/Info.plist
 android/.kotlin/
+Sources/OrboWidgets/Info.plist
+Sources/Orbo/Orbo.entitlements
+Sources/OrboWidgets/OrboWidgets.entitlements

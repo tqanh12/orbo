@@ -20,6 +20,8 @@ struct DownloadItem: Codable, Identifiable {
     var season: Int?
     var episode: Int?
     var epName: String?
+    /// Started by "smart downloads" (next episode on Wi-Fi), APP_SPEC 17.4.
+    var auto: Bool?
 }
 
 extension DownloadItem {
@@ -47,8 +49,10 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     static let shared = DownloadManager()
     @Published var items: [DownloadItem] = []
     private var session: URLSession!
-    private var tasks: [Int: UUID] = [:]
     private var taskOf: [UUID: URLSessionDownloadTask] = [:]
+    /// Set by the app delegate when iOS wakes the app for finished background downloads.
+    static var backgroundDone: (() -> Void)?
+    static let sessionID = "app.orbo.Orbo.downloads"
 
     private var dir: URL {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Downloads")
@@ -58,21 +62,44 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
     override init() {
         super.init()
-        session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+        // Background session: downloads keep going when Orbo is in the background or closed, and the Live Activity
+        // shows them on the lock screen (APP_SPEC 17.3).
+        let cfg = URLSessionConfiguration.background(withIdentifier: Self.sessionID)
+        cfg.isDiscretionary = false
+        cfg.sessionSendsLaunchEvents = true
+        session = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
         if let d = UserDefaults.standard.data(forKey: "downloads"), let i = try? JSONDecoder().decode([DownloadItem].self, from: d) {
-            // unfinished downloads from a previous run come back paused (resume data is kept when the server allowed it)
+            // unfinished downloads from a previous run come back paused (resume data is kept when the server allowed it),
+            // unless the background session is still running them: those are picked up again just below
             items = i.map { var x = $0; if !x.done { x.paused = true; x.failed = false }; return x }
         }
+        session.getAllTasks { tasks in
+            Task { @MainActor in
+                for case let t as URLSessionDownloadTask in tasks {
+                    guard let uid = t.taskDescription.flatMap(UUID.init(uuidString:)), let i = self.items.firstIndex(where: { $0.id == uid }), !self.items[i].done else { t.cancel(); continue }
+                    if t.state == .running || t.state == .suspended { self.taskOf[uid] = t; self.items[i].paused = false; if t.state == .suspended { t.resume() } }
+                }
+                self.changed()
+            }
+        }
+    }
+
+    /// Every state change: Live Activity + smart-download bookkeeping.
+    private func changed() {
+        if #available(iOS 16.1, *) { DownloadActivity.refresh(items, lang: UserDefaults.standard.string(forKey: "lastLang") ?? "en") }
     }
 
     private func persist() {
         if let d = try? JSONEncoder().encode(items) { UserDefaults.standard.set(d, forKey: "downloads") }
+        changed()
     }
 
     func item(videoID: String) -> DownloadItem? { items.first { $0.videoID == videoID } }
 
-    func start(title: String, url: URL, meta: Meta, videoID: String, subs: [SubItem]) {
+    func start(title: String, url: URL, meta: Meta, videoID: String, subs: [SubItem], auto: Bool = false) {
+        guard self.item(videoID: videoID) == nil else { return }
         var item = DownloadItem(title: title, remote: url.absoluteString)
+        if auto { item.auto = true }
         item.metaID = meta.id; item.metaType = meta.type; item.videoID = videoID; item.poster = meta.poster; item.metaName = meta.name
         if meta.type == "series" {
             let v = meta.videos?.first { $0.id == videoID }
@@ -100,7 +127,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     private func launch(_ id: UUID, resumeData: Data?) {
         guard let i = items.firstIndex(where: { $0.id == id }), let url = URL(string: items[i].remote) else { return }
         let t = resumeData.map { session.downloadTask(withResumeData: $0) } ?? session.downloadTask(with: url)
-        tasks[t.taskIdentifier] = id
+        t.taskDescription = id.uuidString   // survives app restarts (task identifiers do not)
         taskOf[id] = t
         items[i].paused = false; items[i].failed = false
         t.resume()
@@ -149,29 +176,36 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         }
     }
 
+    /// Smart downloads: removes a finished episode file after it was watched (never the one playing right now).
+    func removeWatched(videoID: String) {
+        guard let it = items.first(where: { $0.videoID == videoID && $0.done }) else { return }
+        remove(it.id)
+    }
+
     func localURL(_ item: DownloadItem) -> URL? { item.file.map { dir.appendingPathComponent($0) } }
     func localURL(file: String) -> URL? { dir.appendingPathComponent(file) }
 
     nonisolated func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten w: Int64, totalBytesExpectedToWrite e: Int64) {
-        let id = t.taskIdentifier
-        guard e > 0 else { return }
+        guard e > 0, let uid = t.taskDescription.flatMap(UUID.init(uuidString:)) else { return }
         Task { @MainActor in
-            if let uid = tasks[id], let i = items.firstIndex(where: { $0.id == uid }) {
+            if let i = items.firstIndex(where: { $0.id == uid }) {
                 let p = Double(w) / Double(e)
                 guard p - items[i].progress >= 0.01 || p >= 1 else { return }   // ≥1% steps: every published change re-renders observers
                 items[i].progress = p; items[i].bytes = e
+                if taskOf[uid] == nil { taskOf[uid] = t; items[i].paused = false }
+                changed()
             }
         }
     }
 
     nonisolated func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo loc: URL) {
-        let id = t.taskIdentifier
+        let uidOpt = t.taskDescription.flatMap(UUID.init(uuidString:))
         let ext = t.originalRequest?.url?.pathExtension ?? ""
         let name = UUID().uuidString + "." + (ext.isEmpty || ext.count > 5 ? "mp4" : ext)
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         try? FileManager.default.moveItem(at: loc, to: tmp)
         Task { @MainActor in
-            guard let uid = tasks[id], let i = items.firstIndex(where: { $0.id == uid }) else { return }
+            guard let uid = uidOpt, let i = items.firstIndex(where: { $0.id == uid }) else { try? FileManager.default.removeItem(at: tmp); return }
             do {
                 try FileManager.default.moveItem(at: tmp, to: dir.appendingPathComponent(name))
                 items[i].file = name; items[i].done = true; items[i].progress = 1; items[i].paused = false
@@ -182,12 +216,19 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     }
 
     nonisolated func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError error: Error?) {
-        guard error != nil else { return }
-        let id = t.taskIdentifier
+        guard let error, let uid = t.taskDescription.flatMap(UUID.init(uuidString:)) else { return }
+        let resume = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
         Task { @MainActor in
             // a user pause cancels the task on purpose: that is not a failure
-            if let uid = tasks[id], let i = items.firstIndex(where: { $0.id == uid }), !items[i].done, !items[i].paused { items[i].failed = true; persist() }
+            if let i = items.firstIndex(where: { $0.id == uid }), !items[i].done, !items[i].paused {
+                if let resume { let f = uid.uuidString + ".resume"; try? resume.write(to: resumeURL(f)); items[i].resumeFile = f }   // tap play continues where it stopped
+                items[i].failed = true; taskOf[uid] = nil; persist()
+            }
         }
+    }
+
+    nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        Task { @MainActor in Self.backgroundDone?(); Self.backgroundDone = nil }
     }
 }
 
