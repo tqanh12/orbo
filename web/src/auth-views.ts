@@ -33,8 +33,8 @@ function tmdbAuth() {
   return { key: bearer ? '' : 'api_key=' + TMDB_KEY, hdr: bearer ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined };
 }
 /** One slide's art: images + the IMDb id in a single TMDB request (titles hidden on a profile are left out of the picker, APP_SPEC 6.6). */
-async function artFor(kind: string, id: number, name?: string, date?: string): Promise<Art | null> {
-  const L = lang().slice(0, 2); const { key, hdr } = tmdbAuth();
+async function artFor(kind: string, id: number, name?: string, date?: string, lng?: string): Promise<Art | null> {
+  const L = lng ?? lang().slice(0, 2); const { key, hdr } = tmdbAuth();
   const det: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${id}?append_to_response=images,external_ids&include_image_language=${L},en,null&${key}`, 12 * 3600_000, hdr);
   const im: any = det?.images;
   const ids = [`tmdb:${id}`, `tmdb:${kind}:${id}`, det?.imdb_id ?? det?.external_ids?.imdb_id].filter(Boolean) as string[];
@@ -66,7 +66,8 @@ async function buildArt(): Promise<Art[]> {
  */
 async function profileArt(p: any): Promise<Art[] | null> {
   if (!TMDB_KEY || !p) return null;
-  return cached('art:p:' + p.id + ':' + lang().slice(0, 2), 12 * 3600_000, async () => {
+  const PL = String(p.language || lang()).slice(0, 2);   // the profile's own language (Cane 18/12)
+  return cached('art:p:' + p.id + ':' + PL, 12 * 3600_000, async () => {
     const { key, hdr } = tmdbAuth();
     const hid = new Set<string>((p.hidden ?? []).map((h: any) => String(h.id)));
     const recent = [...(p.history ?? [])].sort((a: any, b: any) => b.watchedAt - a.watchedAt).map((h: any) => String(h.imdb));
@@ -82,7 +83,7 @@ async function profileArt(p: any): Promise<Art[] | null> {
     }))).flat();
     const pool = [...found.slice(0, 4), ...related.filter((r) => !found.some((f) => f.id === r.id)).slice(0, 4)].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
     if (pool.length < 3) return null;
-    const arts = (await Promise.all(pool.map((x) => artFor(x.k, x.id)))).filter((a): a is Art => !!a && !(a.ids ?? []).some((i) => hid.has(i)));
+    const arts = (await Promise.all(pool.map((x) => artFor(x.k, x.id, undefined, undefined, PL)))).filter((a): a is Art => !!a && !(a.ids ?? []).some((i) => hid.has(i)));
     return arts.length ? arts : null;
   }).catch(() => null);
 }
