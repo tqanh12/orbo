@@ -226,6 +226,8 @@ struct PlayerTV: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
         vc.player = AVPlayer(url: url)
+        // Speed menu 0.25x–4x like the phone player (APP_SPEC 6.3); the system menu only offers 0.5–2 by default
+        vc.speeds = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4].map { AVPlaybackSpeed(rate: Float($0), localizedName: ($0 == 1 ? "1" : String(format: "%g", $0)) + "×") }
         vc.player?.play()
         return vc
     }
