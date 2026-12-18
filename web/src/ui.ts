@@ -1,3 +1,4 @@
+import { spring, reduceMotion, liveTranslate, Tracker, rubberband, project } from './motion';
 import { esc } from './util';
 import { t } from './i18n';
 import type { Meta } from './addons';
@@ -48,13 +49,82 @@ export function skeletonRow(title: string): string {
 }
 export function sw(on: boolean): string { return `<span class="sw ${on ? 'on' : ''}"></span>`; }
 
+/** Sheets move like the app's: spring in from where they live (bottom sheet from the bottom edge, modal card scales up in place,
+ * context menu grows out of the touch point), leave along the same path, and on phones follow the finger 1:1 when dragged down
+ * (rubber-band upwards, flick velocity projected to decide close vs. snap back, velocity handed to the spring). APP_SPEC 1.3.1. */
 export function sheet(html: string, onClose?: () => void): HTMLElement {
   const s = document.createElement('div'); s.className = 'scrim';
   s.innerHTML = `<div class="sheet">${html}</div>`;
-  const close = () => { s.remove(); onClose?.(); };
+  const sh = s.firstElementChild as HTMLElement;
+  let closing = false;
+  const mode = () => (s.classList.contains('cmpop') ? 'pop' : innerWidth >= 700 ? 'card' : 'bottom');
+  const anim = (el: HTMLElement, kf: Keyframe[], o: { damping?: number; response?: number; velocity?: number } = {}) => {
+    el.getAnimations().forEach((a) => { a.commitStyles?.(); a.cancel(); });
+    if (reduceMotion()) return el.animate(kf.map((k) => ({ opacity: k.opacity ?? 1 })), { duration: 200, easing: 'ease', fill: 'forwards' });
+    const sp = spring(o); return el.animate(kf, { duration: sp.duration, easing: sp.easing, fill: 'forwards' });
+  };
+  // the dimming scrim fades its own colour (not its opacity, which would also fade the sheet inside it)
+  let rgb = '0,0,0', alpha = 0.55;
+  const tint = (p: number) => `rgba(${rgb},${(alpha * Math.max(0, Math.min(1, p))).toFixed(3)})`;
+  const scrimIn = (to: number, ms = 220) => { s.getAnimations().forEach((a) => { a.commitStyles?.(); a.cancel(); }); return s.animate([{ backgroundColor: getComputedStyle(s).backgroundColor }, { backgroundColor: tint(to) }], { duration: ms, easing: 'ease-out', fill: 'forwards' }); };
+  const open = () => {
+    const c = getComputedStyle(s).backgroundColor.match(/[\d.]+/g);
+    if (c) { rgb = c.slice(0, 3).join(','); alpha = c[3] !== undefined ? +c[3] : 1; }
+    s.style.backgroundColor = tint(0); scrimIn(1);
+    const m = mode();
+    if (m === 'bottom') anim(sh, [{ transform: `translateY(${sh.offsetHeight + 24}px)` }, { transform: 'translateY(0)' }], { damping: 1, response: 0.38 });
+    else if (m === 'card') anim(sh, [{ transform: 'scale(.94)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { damping: 1, response: 0.34 });
+    else anim(sh, [{ transform: 'scale(.8)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { damping: 1, response: 0.3 });
+  };
+  const close = (velocity = 0) => {
+    if (closing) return; closing = true; s.classList.add('closing');
+    onClose?.();
+    const m = mode(); let a: Animation;
+    if (m === 'bottom') {
+      const y = liveTranslate(sh).y, end = sh.offsetHeight + 24;
+      a = anim(sh, [{ transform: `translateY(${y}px)` }, { transform: `translateY(${end}px)` }], { damping: 1, response: 0.32, velocity: velocity / Math.max(1, end - y) });
+    } else a = anim(sh, [{ transform: getComputedStyle(sh).transform === 'none' ? 'scale(1)' : getComputedStyle(sh).transform, opacity: getComputedStyle(sh).opacity }, { transform: m === 'pop' ? 'scale(.85)' : 'scale(.96)', opacity: 0 }], { damping: 1, response: 0.24 });
+    scrimIn(0, 200);
+    const done = () => s.remove();
+    a.finished.then(done, done); setTimeout(done, 900);
+  };
   s.addEventListener('click', (e) => { if (e.target === s) close(); });
-  (s as any).close = close;
-  document.body.appendChild(s); return s;
+  (s as any).close = () => close();
+
+  // drag down to dismiss (phones, bottom sheet only); scrolling inside the sheet still works until it is at its top
+  let sy = 0, sx = 0, base = 0, dragging = false, decided = false; const tr = new Tracker();
+  sh.addEventListener('touchstart', (e) => {
+    if (closing || mode() !== 'bottom' || e.touches.length > 1) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; decided = false; dragging = false;
+  }, { passive: true });
+  sh.addEventListener('touchmove', (e) => {
+    if (closing || mode() !== 'bottom') return;
+    const x = e.touches[0].clientX, y = e.touches[0].clientY, dy = y - sy;
+    if (!decided) {
+      if (Math.abs(dy) < 10 && Math.abs(x - sx) < 10) return; // hysteresis before committing to a direction
+      decided = true;
+      const inner = (e.target as HTMLElement).closest('.pickl, .sheet') as HTMLElement | null;
+      dragging = dy > 0 && Math.abs(dy) > Math.abs(x - sx) && (!inner || inner.scrollTop <= 0) && sh.scrollTop <= 0;
+      if (dragging) { base = liveTranslate(sh).y; [sh, s].forEach((el) => el.getAnimations().forEach((a) => { a.commitStyles?.(); a.cancel(); })); sy = y; }
+    }
+    if (!dragging) return;
+    e.preventDefault(); tr.add(x, y);
+    const d = y - sy + base, h = sh.offsetHeight;
+    sh.style.transform = `translateY(${d >= 0 ? d : rubberband(d, h)}px)`; // 1:1 down, resistance up
+    s.style.backgroundColor = tint(1 - Math.max(0, d) / h);
+  }, { passive: false });
+  const release = () => {
+    if (!dragging) return; dragging = false;
+    const v = tr.velocity().y, y = liveTranslate(sh).y, h = sh.offsetHeight;
+    if (y + project(v) > h * 0.45) { close(Math.max(0, v)); return; }
+    anim(sh, [{ transform: `translateY(${y}px)` }, { transform: 'translateY(0)' }], { damping: y > 0 && v < -300 ? 0.85 : 1, response: 0.32, velocity: y > 0 ? -v / Math.max(1, y) : 0 });
+    scrimIn(1, 200);
+  };
+  sh.addEventListener('touchend', release); sh.addEventListener('touchcancel', release);
+
+  document.body.appendChild(s);
+  queueMicrotask(open); // after the caller has added .cmpop / positioned the menu
+  return s;
 }
 export function askPin(expected: string): Promise<boolean> {
   return new Promise((res) => {
