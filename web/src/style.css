@@ -732,3 +732,6 @@ html:has(.picker) { background:#000; } .picker::after { background:#000; } .show
 /* picker title layers: stacked in one cell, cross-fade with the slide (1.6 s) */
 .picker .hero-art#ha { display:grid; align-items:end; justify-items:center; }
 .picker .hero-art#ha .ttl { grid-area:1 / 1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:10px; transition:opacity 1.6s; }
+
+/* tracking cards: official service mark before the name (Cane 18/12) */
+.trk .trkh { display:flex; align-items:center; gap:10px; } .trk .trkh img { width:30px; height:30px; flex:none; }
