@@ -4,6 +4,10 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -99,6 +103,15 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
     LaunchedEffect(loaded) { if (autoPlay && loaded) startPick(playVideo, playTitle, false) }
     val h = LocalConfiguration.current.screenHeightDp.dp
     val playFr = remember { FocusRequester() }
+    // Trailer button (Cane 18/12): the title's YouTube trailer full screen, same player as the cards (TMDB videos, cached)
+    var trailerKey by remember(meta.id) { mutableStateOf<String?>(null) }
+    var trailerOpen by remember { mutableStateOf<String?>(null) }
+    val trailerFr = remember { FocusRequester() }
+    LaunchedEffect(meta.imdbID) {
+        if (!meta.imdbID.startsWith("tt")) return@LaunchedEffect
+        trailerKey = withContext(Dispatchers.IO) { runCatching { TmdbDetail.load(meta.imdbID, meta.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
+            ?: if (App.lang == "en") null else runCatching { TmdbDetail.load(meta.imdbID, meta.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
+    }
     val playerOpen = Nav.stack.isNotEmpty()
     LaunchedEffect(Unit) { delay(120); if (Nav.stack.isEmpty()) runCatching { playFr.requestFocus() } }   // never pull focus from an open player
     LaunchedEffect(playerOpen) { if (!playerOpen) { delay(150); runCatching { playFr.requestFocus() } } }
@@ -124,7 +137,8 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                         TvButton(if (resolving) t("findingSources") else playLabel, Icons.Filled.PlayArrow, Modifier.focusRequester(playFr)) { if (!resolving) startPick(playVideo, playTitle, false) }
                         if (resume) TvButton(tr("Xem từ đầu", "From the start"), Icons.Filled.Replay) {
                             App.mutate { pr -> pr.history = pr.history.map { x -> if (x.videoID == playVideo) x.copy(position = 0.0) else x } }; startPick(playVideo, playTitle, false) }
-                        TvButton(t("streams"), Icons.Outlined.Cloud) { startPick(playVideo, playTitle, true) }
+                        // no Streams button (Cane 18/12): Play opens the source list unless Settings > Playback picks the best source itself
+                        trailerKey?.let { k -> TvButton(tr("Trailer", "Trailer"), Icons.Filled.Movie, Modifier.focusRequester(trailerFr)) { trailerOpen = k } }
                         val inList = App.inWatchlist(meta)
                         TvButton(t("myList"), if (inList) Icons.Filled.Check else Icons.Filled.Add) { App.toggleWatchlist(meta) }
                         TvRateButton(meta)
@@ -169,6 +183,18 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
             }
         }
         picker?.let { (vid, title) -> TvStreamPicker(meta, vid, title, streams, loadingStreams, hist) { picker = null } }
+        trailerOpen?.let { k ->
+            val fr = remember { FocusRequester() }
+            fun close() { trailerOpen = null; scope.launch { delay(80); runCatching { trailerFr.requestFocus() } } }
+            BackHandler { close() }
+            LaunchedEffect(k) { delay(50); runCatching { fr.requestFocus() } }
+            // full screen; holds focus so the page behind never moves; OK / Back close it, it also closes itself ~2 s before the end
+            Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(fr)
+                .onPreviewKeyEvent { e -> if (e.key == androidx.compose.ui.input.key.Key.Back) false else { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp && (e.key == androidx.compose.ui.input.key.Key.DirectionCenter || e.key == androidx.compose.ui.input.key.Key.Enter)) close(); true } }
+                .focusable()) {
+                TrailerView(k, Modifier.fillMaxSize(), onEnded = { close() })
+            }
+        }
     }
 }
 
@@ -219,15 +245,15 @@ private fun TvRateButton(meta: Meta) {
     fun close() { open = false; back++ }
     androidx.activity.compose.BackHandler { close() }
     LaunchedEffect(Unit) { delay(60); runCatching { optFr[((r ?: 2) - 1).coerceIn(0, 2)].requestFocus() } }
-    Row(Modifier.background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(6.dp)
+    Row(Modifier.background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)).padding(6.dp)
         .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Left || d == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
         .focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(Triple(1, Icons.Filled.ThumbDown, tr("Không hợp", "Not for me")), Triple(2, Icons.Filled.ThumbUp, tr("Thích", "I like this")), Triple(3, Icons.Filled.Favorite, tr("Rất thích", "I love this")))
             .forEachIndexed { i, (v, ic, label) ->
                 var f by remember { mutableStateOf(false) }
                 Column(Modifier.focusRequester(optFr[i]).onFocusChanged { f = it.isFocused }
-                    .tvClick(RoundedCornerShape(10.dp), 1.04f, ring = false) { App.rate(meta, v); close() }
-                    .background(if (f) Color.White else Color.Transparent, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+                    .tvClick(RoundedCornerShape(50), 1.04f, ring = false) { App.rate(meta, v); close() }
+                    .background(if (f) Color.White else Color.Transparent, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(ic, null, tint = if (f) Color.Black else if (r == v) Color(0xFFFF2D93) else Color.White, modifier = Modifier.size(24.dp))
                     Text(label, color = if (f) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
