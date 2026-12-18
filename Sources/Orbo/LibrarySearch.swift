@@ -99,6 +99,12 @@ struct SearchView: View {
     @State private var showOpen = false
     @State private var lastKey = ""
     @FocusState private var focused: Bool
+    @ObservedObject private var nav = Nav.shared
+    private func takeFocusRequest() {
+        guard nav.focusSearch else { return }
+        nav.focusSearch = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true }
+    }
 
     private var isQuery: Bool { q.trimmingCharacters(in: .whitespaces).count >= 2 }
     private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
@@ -258,6 +264,8 @@ struct SearchView: View {
             .environment(\.zoomNS, zoomNS)
             .navigationDestination(for: Meta.self) { DetailView(meta: $0).zoomDest($0.zoomID ?? $0.id, zoomNS) }
             .navigationDestination(isPresented: $showOpen) { if let m = openMeta { DetailView(meta: m) } }
+            .onChange(of: nav.focusSearch) { _ in takeFocusRequest() }   // app-icon shortcut: keyboard up
+            .onAppear { takeFocusRequest() }
             .navigationDestination(for: SearchFolder.self) { f in
                 SearchResultsList(title: f == .movies ? app.t("films") : f == .series ? app.t("series") : f == .top ? app.tr("Kết quả hàng đầu", "Top results") : app.t("searchHiddenAddons"),
                                   items: f == .movies ? movies : f == .series ? series : f == .top ? mergedResults : hidden)

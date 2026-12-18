@@ -138,6 +138,8 @@ struct Top10Row: View {
     let load: () async -> [Meta]
     /// Rows from the shared snapshot are already filtered (released, kid age), so no per-title lookups here.
     var shared = false
+    /// Set on the two shared Top 10 rows: what they show also feeds the Home-screen widget (APP_SPEC 17.1).
+    var widgetSeries: Bool?
     @State private var items: [Meta] = []
     @State private var loaded = false
     @State private var rowLang = ""
@@ -145,7 +147,7 @@ struct Top10Row: View {
     init(series: Bool) {
         self.init(title: Strings.t(series ? "top10Series" : "top10Movies", UserDefaults.standard.string(forKey: "lastLang") ?? Langs.deviceDefault())) { await Top10.load(series: series) }
     }
-    init(title: String, shared: Bool = false, load: @escaping () async -> [Meta]) { self.title = title; self.shared = shared; self.load = load }
+    init(title: String, shared: Bool = false, widgetSeries: Bool? = nil, load: @escaping () async -> [Meta]) { self.title = title; self.shared = shared; self.widgetSeries = widgetSeries; self.load = load }
 
     var body: some View {
         // Netflix proportions: numeral height ~66% of the poster, tucked ~12% of the poster width under it,
@@ -184,6 +186,7 @@ struct Top10Row: View {
                 if p.onlyReleased { r = await Released.filter(r) }
             }
             items = Array(app.unhidden(r).prefix(10)); loaded = true
+            if let s = widgetSeries { WidgetFeed.top(series: s, items) }
             if app.current?.kid != true { await Snap.save(snapKey, items) }
         }
     }

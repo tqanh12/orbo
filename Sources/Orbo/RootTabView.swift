@@ -50,6 +50,7 @@ struct RootTabView: View {
     var body: some View {
         Group { if UIDevice.current.userInterfaceIdiom == .pad { padBody.tint(Theme.light) } else { phoneBody } }
             .overlay { ToastOverlay() }
+            .modifier(DeepLinkHost(tab: $tab))
     }
 
     private var phoneBody: some View {

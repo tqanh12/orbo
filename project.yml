@@ -14,14 +14,26 @@ packages:
   MPVKit:
     url: https://github.com/mpvkit/MPVKit
     exactVersion: 1.0.0
+  GoogleCast:
+    # official Google Cast SDK xcframework, packaged for SwiftPM (APP_SPEC 17.5)
+    url: https://github.com/SRGSSR/google-cast-sdk
+    exactVersion: 4.8.6
 targets:
   Orbo:
     type: application
     platform: iOS
-    sources: [Sources/Orbo]
+    sources: [Sources/Orbo, Sources/Shared]
     dependencies:
       - package: MPVKit
         product: MPVKit
+      - package: GoogleCast
+        product: GoogleCast
+      - target: OrboWidgets
+        embed: true
+    entitlements:
+      path: Sources/Orbo/Orbo.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.orbo.Orbo]
     info:
       path: Sources/Orbo/Info.plist
       properties:
@@ -32,6 +44,9 @@ targets:
         UIUserInterfaceStyle: Dark
         UIFileSharingEnabled: true
         LSApplicationQueriesSchemes: [vlc-x-callback, infuse, outplayer]
+        NSSupportsLiveActivities: true
+        NSLocalNetworkUsageDescription: Orbo looks for Chromecast and Google TV devices on your network so you can cast to them.
+        NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp]
         UIAppFonts: [cinesence.otf]
         CFBundleURLTypes:
           - CFBundleURLName: app.orbo.Orbo
@@ -50,3 +65,26 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.orbo.Orbo
         TARGETED_DEVICE_FAMILY: "1,2"
+  # Home-screen widgets (Continue watching, Top 10) + the download Live Activity, APP_SPEC 17
+  OrboWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.1"
+    sources: [Sources/OrboWidgets, Sources/Shared]
+    entitlements:
+      path: Sources/OrboWidgets/OrboWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.orbo.Orbo]
+    info:
+      path: Sources/OrboWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Orbo
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.orbo.Orbo.Widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
