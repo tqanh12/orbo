@@ -31,23 +31,12 @@
 - Bundle ID iOS: `app.orbo.Orbo`. URL scheme đăng nhập: `orbo://auth`.
 - Cinesense base: `https://cinesense-eta.vercel.app`.
 
-### 1.2 Theme (`Util.swift`) – màu ứng dụng chọn được (17/12, mọi nền tảng)
-Mọi chỗ có màu đều đọc **token** `Theme.*` (iOS `Theme`/`AccentPreset` trong `Util.swift`, Android `Theme`/`AccentPreset` trong `Theme.kt`, web `theme.ts` → biến CSS `--bg`, `--accent`, `--*-rgb`…). Tính năng theme sau này chỉ cần thêm preset/trường ở đây.
-- **Mặc định: Trắng** (Cane 17/12: trắng đen thay cho tím phát sáng). Cài đặt → Giao diện → **Màu ứng dụng**: 6 chấm tròn (Trắng, Tím = giao diện cũ, Đỏ, Xanh lá, Vàng, Xanh dương). Lưu **theo thiết bị** (iOS UserDefaults `orbo.accent`, Android prefs `orbo-theme/accent`, web localStorage `orbo.accent`), đổi là áp dụng ngay.
-- Preset (bg / deep / surface / accent / light / text / glow / orbMid / rim / second / chữ trên accent):
-
-| preset | bg | deep | surface | accent | light | text | glow | orbMid | rim | second | onAccent |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| white | `#000000` | `#0E0E10` | `#1C1C20` | `#F2F2F2` | `#D9D9D9` | `#F5F5F5` | `#FFFFFF` | `#1A1A1A` | `#FFFFFF` | `#9A9A9A` | đen |
-| purple | `#02030D` | `#0B0F35` | `#10165A` | `#4658F0` | `#8FA6FF` | `#DFE6FF` | `#6A7BFF` | `#10165A` | `#CFE0FF` | `#8A4DFF` | trắng |
-| red | `#000000` | `#140607` | `#2A1012` | `#E5484D` | `#FF9A9A` | `#FFE8E8` | `#FF5A5F` | `#3A0B0E` | `#FFD6D6` | `#FF7A45` | trắng |
-| green | `#000000` | `#06140B` | `#10291A` | `#2FBF71` | `#8FE3B5` | `#E4FFEF` | `#3DDC84` | `#0B3A1F` | `#D6FFE8` | `#22C3A6` | đen |
-| yellow | `#000000` | `#141106` | `#2A2410` | `#F2C94C` | `#FFE08A` | `#FFF8E1` | `#FFD54F` | `#3A300B` | `#FFF4CC` | `#FF9F1C` | đen |
-| blue | `#000000` | `#06101C` | `#0F2236` | `#2F80ED` | `#8CC3FF` | `#E3F1FF` | `#4DA3FF` | `#0B2547` | `#D6ECFF` | `#00C2FF` | trắng |
-- **ambient** (ánh sáng orb hắt ra nền intro, tâm của radial nền): white `#2A2A2E`, purple `#0B0F35` (= deep cũ), red `#2E0C0F`, green `#0C2E19`, yellow `#2E270C`, blue `#0C2140` (Cane 17/12: orb trắng cũng phải sáng ra xung quanh như orb tím, không đen xì).
-- Chữ/icon nằm trên nền `accent` (nút chính, viên lọc đang chọn, dấu ✓ tập đã xem, công tắc web) dùng **onAccent** (đen với trắng/xanh lá/vàng).
-- **Di sản**: thanh tiến độ "Xem tiếp" (và thanh tiến độ tập ở trang chi tiết) **giữ gradient cũ `#4658F0 → #8A4DFF` ở mọi preset, mọi nền tảng** (Cane 17/12).
-- Icon app (iOS AppIcon, Android launcher + `ic_orb`, web icon-180/192/512): quả cầu tâm đen, viền **trắng phát sáng**, nền xám rất tối → đen (không đổi theo preset). Nền cửa sổ Android / theme-color web: đen.
+### 1.2 Theme (`Util.swift`) – màu cố định (chốt 18/12, mọi nền tảng)
+Mọi chỗ có màu đều đọc **token** `Theme.*` (iOS `Theme` trong `Util.swift`, Android `Theme` trong `Theme.kt`, web biến CSS trong `:root` của `style.css`). **Không còn tuỳ chọn "Màu ứng dụng"** (6 preset 17/12 đã bỏ, Cane 18/12); tính năng theme sau này chỉ cần biến các token thành giá trị đổi được.
+- **Bên trong app: trắng đen**: bg `#000000`, deep `#0E0E10`, surface `#1C1C20`, accent `#F2F2F2`, light `#D9D9D9`, text `#F5F5F5`, second `#9A9A9A`; chữ/icon trên nền accent (nút chính, viên lọc đang chọn, ✓ tập đã xem) = **đen** (`onAccent`).
+- **Giữ tím xanh gốc** ở: **icon app** (iOS AppIcon, Android launcher + `ic_orb`, web icon-180/192/512 = icon gốc trước 17/12), **intro** (3.2), **công tắc bật/tắt** (`brand` `#4658F0`, núm trắng; iOS `SwitchToggleStyle(tint:)` ở gốc + `UISwitch.appearance`, Android `AccentSwitch`/`IosSwitch`, web `.sw.on`), **thanh tiến độ "Xem tiếp"** và thanh tiến độ tập (gradient "di sản" `#4658F0 → #8A4DFF`).
+- Link **"Đổi profile"** trong Cài đặt: **trắng**, gạch chân (Cane 18/12).
+- Nền cửa sổ Android / theme-color web: đen.
 - App luôn **dark mode** (`preferredColorScheme(.dark)`).
 - Placeholder khi tải: "thở" – opacity 1 ↔ 0.45, `easeInOut` 0.9 s, lặp vô hạn, autoreverse (`Pulse`).
 - Toast: viên thuốc (Capsule) nền `ultraThinMaterial`, viền trắng 15%, chữ footnote semibold, rơi từ trên xuống (`move(edge: .top)` + fade), spring(response 0.35, damping 0.85), tự tắt sau **2.2 s**, kèm haptic success. Không chặn chạm.
@@ -140,7 +129,7 @@ Nền `Theme.bg`. Thứ tự màn: **IntroView** (khi `!introDone` hoặc `booti
 - Khi `scenePhase != active`: flush lưu profile + flush history gửi Cinesense + lên lịch thông báo. Khi active lại: làm tươi remote config (nếu >10 phút) và quét thông báo (nếu >3 giờ từ lần quét trước).
 
 ### 3.2 Intro logo (`IntroView.swift`) – khớp đúng bản artifact đã duyệt
-Canvas thiết kế **600×300**, scale đều để vừa màn: `min(width*0.96/600, height/300, 1.0)`; nền radial gradient `ambient → bg` bán kính 0.7×cạnh dài.
+Canvas thiết kế **600×300**, scale đều để vừa màn: `min(width*0.96/600, height/300, 1.0)`. **Màu tím xanh gốc, cố định** (không theo màu UI; iOS `Theme.Intro`). Nền radial gradient bán kính **0.75×cạnh dài**: `#0B0F35`@0 → `#060820`@0.45 → `#02030D`@0.72 → **đen**@1 (viền màn hình tối hơn bản gốc một chút, Cane 18/12).
 Timeline (giây kể từ lúc hiện):
 | t | sự kiện |
 |---|---|
@@ -151,7 +140,7 @@ Timeline (giây kể từ lúc hiện):
 | 2.5 / 2.68 / 2.86 | chữ **R, B, O** lần lượt hiện: easeOut 0.55 s, opacity 0→1 và trượt từ x=-14 → 0 |
 | 4.3 | cả màn fade out easeIn 0.4 s |
 | 4.7 | gọi `done` → vào app |
-Orb (theo preset, 1.2): Ø140; fill radial gradient (center, 0→70 pt): `bg`@0, `orbMid`@0.55, `glow` 90%@0.86, `rim`@1; viền `rim` 60% 2 pt (Ø138); halo Ø260 radial `glow` 70% → 0 bán kính 130 (preset Tím = đúng màu cũ `#05061A/#10165A/#4658F0/#CFE0FF/#6A7BFF`). Chữ: system **ultraLight 96 pt**, màu `text` (iOS thêm bóng `glow` 35% r10), 3 chữ cái R-B-O, ô trống 72×72 cách chữ 8 pt (baseline căn).
+Orb: Ø140; fill radial gradient (center, 0→70 pt): `#05061A`@0, `#10165A`@0.55, `#4658F0`@0.86, `#CFE0FF`@1; viền `#CFE0FF` 60% 2 pt (Ø138); halo Ø260 radial `#6A7BFF` 70% → 0 bán kính 130; ripple `#8FA6FF`. Chữ: system **ultraLight 96 pt**, màu `#DFE6FF`, 3 chữ cái R-B-O, ô trống 72×72 cách chữ 8 pt (baseline căn).
 - **Nút play trong orb (17/12: thử làm intro chính trên web 2 lần, Cane thấy thô → BỎ; chỉ còn trên /intro-lab.html; KHÔNG có ở app)**: lớp riêng ở tâm orb, tam giác vector trắng 46 px, không scale > 1; một lần bấm: hiện dần 0.7–1.15 s, nảy 1.35 s, ripple 1.49 s, mờ hết 1.8 s. Intro chính: ripple 1.2 s, không có nút.
 Android: Compose `Canvas`/`Animatable`, dùng cùng timing & `CubicBezierEasing(0.2f,0.8f,0.2f,1f)` và `(0.6f,0f,0.2f,1f)`; font ultraLight (Roboto Thin/Light) 96 sp.
 

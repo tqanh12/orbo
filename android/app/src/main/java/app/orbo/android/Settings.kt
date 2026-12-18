@@ -151,7 +151,7 @@ fun ProfileTab() {
                 MascotView(p.avatar, 100.dp)
                 Text(p.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 App.email?.takeIf { it.isNotBlank() }?.let { Text(it, color = Theme.text.copy(alpha = 0.6f), fontSize = 15.sp) }
-                Text(t("switchProfile"), color = Theme.light, fontSize = 16.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, modifier = Modifier.tap { App.currentID = null })
+                Text(t("switchProfile"), color = Color.White, fontSize = 16.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, modifier = Modifier.tap { App.currentID = null })
             }
             Sect {
                 hub(Icons.Filled.Settings, t("settings"), tr("Hồ sơ, giao diện, phát video, theo dõi", "Profile, appearance, playback, tracking")) { Nav.page("sset") { b -> SettingsHubPage(b) } }
@@ -272,10 +272,6 @@ private fun AppearancePage(back: () -> Unit) {
         mdbValid = checkMdbKey(k); mdbChecking = false
     }
     Page(tr("Giao diện", "Appearance"), back) {
-        Sect(t("appColor"), t("appColorDesc")) { row { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            AccentPreset.values().forEach { a -> val on = Theme.preset == a
-                Box(Modifier.size(42.dp).border(2.5.dp, if (on) Color.White else Color.Transparent, CircleShape).padding(5.dp).clip(CircleShape).background(a.swatch).tap { Haptic.select(); Theme.set(a) }.semantics { contentDescription = t(a.nameKey) })
-            } } } }
         Sect(t("posterSize")) { row { Segmented(listOf("1.05" to "S", "1.2" to "M", "1.4" to "L"), p.posterScale.toString()) { v -> App.edit(p.id) { it.posterScale = v.toDouble() } } } }
         Sect(t("continueStyle")) { row { Segmented(listOf("p" to t("portraitCard"), "l" to t("landscapeCard")), if (p.continuePortrait) "p" else "l") { v -> App.edit(p.id) { it.continuePortrait = v == "p" } } } }
         Sect {
@@ -653,9 +649,9 @@ fun AdvancedPage(back: () -> Unit) {
     }
 }
 
-val IosSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = androidx.compose.ui.graphics.Color(0xFF34C759), checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = androidx.compose.ui.graphics.Color(0xFF34C759))
+val IosSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Theme.brand, checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = Theme.brand)
 
-val AccentSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Theme.light, checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = Theme.light,
+val AccentSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Theme.brand, checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = Theme.brand,
     uncheckedTrackColor = androidx.compose.ui.graphics.Color(0xFF39393D), uncheckedThumbColor = androidx.compose.ui.graphics.Color.White, uncheckedBorderColor = androidx.compose.ui.graphics.Color(0xFF39393D))
 
 @Composable

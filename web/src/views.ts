@@ -10,7 +10,6 @@ import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, chang
 import * as A from './addons';
 import * as cine from './cinesense';
 import * as sb from './supabase';
-import { PRESETS, PRESET_KEYS, presetName, currentPreset, setAccent, type Preset } from './theme';
 import { CINESENSE, TMDB_KEY } from './config';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
@@ -532,7 +531,6 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="item"><span>${esc(t('profile'))}</span><span class="v">${state.profiles.length}/${MAX_PROFILES}</span></div></div>
       <div class="list" style="margin-top:12px"><button class="item danger" id="so"><span>${esc(t('signOut'))}</span></button></div>
       </div><div data-g="appearance" ${show('appearance')}>
-      <h3 class="sec">${esc(t('appColor'))}</h3><div class="accents" id="acc">${PRESET_KEYS.map((k) => `<button data-acc="${k}" class="${currentPreset() === k ? 'on' : ''}" style="--sw:#${PRESETS[k].accent.toString(16).padStart(6, '0')}" aria-label="${esc(t(presetName(k)))}" title="${esc(t(presetName(k)))}"></button>`).join('')}</div><p class="note">${esc(t('appColorDesc'))}</p>
       <h3 class="sec">${esc(t('posterSize'))}</h3><div class="seg3" id="psz">${[[1.05, 'S'], [1.2, 'M'], [1.4, 'L']].map(([v, n]) => `<button data-v="${v}" class="${(p.posterScale ?? 1.2) === v ? 'on' : ''}">${n}</button>`).join('')}</div>
       <h3 class="sec">${esc(t('continueStyle'))}</h3><div class="seg3" id="cst">${[[1, t('portraitCard')], [0, t('landscapeCard')]].map(([v, n]) => `<button data-v="${v}" class="${(p.continuePortrait !== false ? 1 : 0) === v ? 'on' : ''}">${esc(String(n))}</button>`).join('')}</div>
       <div class="list" style="margin-top:14px">
@@ -547,7 +545,6 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo</span><span class="v">web (${BUILD_ID})</span></div><div class="item"><span>${esc(t('player'))}</span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}</span></div><a class="item" href="https://github.com/tqanh12/orbo" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span>GitHub</span><span class="v">›</span></a></div></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
-    el.querySelectorAll<HTMLElement>('[data-acc]').forEach((x) => (x.onclick = () => { setAccent(x.dataset.acc as Preset); haptic(); draw(); }));
     $('#sb', el)!.onclick = () => { location.hash = ['catalogs', 'searchsrc'].includes(sub) ? '#/settings/content' : '#/settings'; };
     const qsave = (f: (l: { key: string; on: boolean }[]) => void) => { edit((x) => { const l = searchCats(x).map((c) => ({ key: c.key, on: c.on })); f(l); x.searchRows = l; }); draw(); };
     { const ql = $('#qlist', el); if (ql) makeSortable(ql, '.item[data-i]', (order) => qsave((l) => { const n = order.map((i) => l[i]); l.splice(0, l.length, ...n); })); }

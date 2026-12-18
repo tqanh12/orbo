@@ -27,8 +27,6 @@ final class AppState: ObservableObject {
     }
     @Published var switchingLanguage = false
     /// App colour preset (per device). Publishing it re-renders every view that reads Theme.*.
-    @Published var accent: AccentPreset = Theme.preset
-    func setAccent(_ a: AccentPreset) { Theme.set(a); accent = a }
     @Published var langError: String?
     @Published var pendingDownload: String?
 

@@ -22,18 +22,17 @@ struct IntroView: View {
 
     private var orbGradient: RadialGradient {
         RadialGradient(stops: [
-            .init(color: Theme.bg, location: 0),
-            .init(color: Theme.orbMid, location: 0.55),
-            .init(color: Theme.glow.opacity(0.9), location: 0.86),
-            .init(color: Theme.rim, location: 1),
+            .init(color: Theme.Intro.orbCore, location: 0),
+            .init(color: Theme.Intro.orbMid, location: 0.55),
+            .init(color: Theme.Intro.orbEdge, location: 0.86),
+            .init(color: Theme.Intro.rim, location: 1),
         ], center: .center, startRadius: 0, endRadius: 70)
     }
 
     private func letter(_ s: String, i: Int) -> some View {
         Text(s)
             .font(.system(size: 96, weight: .ultraLight))
-            .foregroundColor(Theme.text)
-            .shadow(color: Theme.glow.opacity(0.35), radius: 10)
+            .foregroundColor(Theme.Intro.text)
             .opacity(letters[i] ? 1 : 0)
             .offset(x: letters[i] ? 0 : -14)
     }
@@ -41,20 +40,26 @@ struct IntroView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                RadialGradient(colors: [Theme.ambient, Theme.bg], center: .center, startRadius: 0, endRadius: max(geo.size.width, geo.size.height) * 0.7)
+                // original dark-blue centre, screen edges a bit darker than before (fade to black, Cane 18/12)
+                RadialGradient(stops: [
+                    .init(color: Theme.Intro.deep, location: 0),
+                    .init(color: Color(hex: 0x060820), location: 0.45),
+                    .init(color: Theme.Intro.bg, location: 0.72),
+                    .init(color: .black, location: 1),
+                ], center: .center, startRadius: 0, endRadius: max(geo.size.width, geo.size.height) * 0.75)
                     .ignoresSafeArea()
                 ZStack {
-                    Circle().stroke(Theme.light, lineWidth: 3).frame(width: 140, height: 140)
+                    Circle().stroke(Theme.Intro.light, lineWidth: 3).frame(width: 140, height: 140)
                         .scaleEffect(rippleEnd ? 2.3 : 1)
                         .opacity(!rippleOn ? 0 : (rippleEnd ? 0 : 0.7))
                         .position(x: 300, y: 150)
                     ZStack {
                         Circle()
-                            .fill(RadialGradient(colors: [Theme.glow.opacity(0.7), Theme.glow.opacity(0)], center: .center, startRadius: 0, endRadius: 130))
+                            .fill(RadialGradient(colors: [Theme.Intro.glow.opacity(0.7), Theme.Intro.glow.opacity(0)], center: .center, startRadius: 0, endRadius: 130))
                             .frame(width: 260, height: 260)
                             .opacity(pulse ? 0.55 : 1)
                         Circle().fill(orbGradient).frame(width: 140, height: 140)
-                        Circle().stroke(Theme.rim.opacity(0.6), lineWidth: 2).frame(width: 138, height: 138)
+                        Circle().stroke(Theme.Intro.rim.opacity(0.6), lineWidth: 2).frame(width: 138, height: 138)
                     }
                     .scaleEffect(orbScale)
                     .opacity(orbOpacity)

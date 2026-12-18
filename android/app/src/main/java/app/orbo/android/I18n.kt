@@ -41,14 +41,6 @@ object I18n {
     fun t(key: String, vararg a: Any): String { var s = t(key); for (x in a) s = s.replaceFirst("%@", x.toString()).replaceFirst("%d", x.toString()); return s }
 
     private val WEB = mapOf(
-        "appColor" to mapOf("en" to "App colour", "vi" to "Màu ứng dụng", "de" to "App-Farbe"),
-        "appColorDesc" to mapOf("en" to "Logo, intro and highlights. Saved on this device.", "vi" to "Logo, intro và các điểm nhấn. Lưu trên thiết bị này.", "de" to "Logo, Intro und Akzente. Auf diesem Gerät gespeichert."),
-        "colorWhite" to mapOf("en" to "White", "vi" to "Trắng", "de" to "Weiß"),
-        "colorPurple" to mapOf("en" to "Purple", "vi" to "Tím", "de" to "Lila"),
-        "colorRed" to mapOf("en" to "Red", "vi" to "Đỏ", "de" to "Rot"),
-        "colorGreen" to mapOf("en" to "Green", "vi" to "Xanh lá", "de" to "Grün"),
-        "colorYellow" to mapOf("en" to "Yellow", "vi" to "Vàng", "de" to "Gelb"),
-        "colorBlue" to mapOf("en" to "Blue", "vi" to "Xanh dương", "de" to "Blau"),
         "recent" to mapOf("en" to "Recent searches", "vi" to "Tìm gần đây", "de" to "Zuletzt gesucht"),
         "clear" to mapOf("en" to "Clear", "vi" to "Xoá", "de" to "Löschen"),
         "showAll" to mapOf("en" to "Show all results for \"%@\"", "vi" to "Hiện tất cả kết quả cho \"%@\"", "de" to "Alle Ergebnisse für \"%@\" anzeigen"),

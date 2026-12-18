@@ -382,7 +382,7 @@ struct NewProfileSheet: View {
                         }
                     }
                     card(app.t("kidProfile")) {
-                        Toggle(app.t("kidProfile"), isOn: $kid).tint(Theme.light)
+                        Toggle(app.t("kidProfile"), isOn: $kid).tint(Theme.brand)
                         if kid {
                             Picker(app.t("kidAge"), selection: $age) {
                                 Text(app.t("age7")).tag(7); Text(app.t("age12")).tag(12); Text(app.t("age16")).tag(16)

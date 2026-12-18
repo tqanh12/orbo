@@ -488,7 +488,7 @@ fun NewProfileSheet(onDismiss: () -> Unit) {
                 Box { Icon(Icons.Filled.Add, null, tint = Theme.light, modifier = Modifier.tap { subMenu = true })
                     DropdownMenu(subMenu, { subMenu = false }) { Langs.all.filter { it.code !in subs }.forEach { l -> DropdownMenuItem({ Text(l.name) }, { subs = subs + l.code; subMenu = false }) } } }
             }
-            Card(t("kidProfile")) { Row(verticalAlignment = Alignment.CenterVertically) { Text(t("kidProfile"), color = Color.White, modifier = Modifier.weight(1f)); Switch(kid, { kid = it }) }
+            Card(t("kidProfile")) { Row(verticalAlignment = Alignment.CenterVertically) { Text(t("kidProfile"), color = Color.White, modifier = Modifier.weight(1f)); Switch(kid, { kid = it }, colors = AccentSwitch) }
                 if (kid) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(7, 12, 16).forEach { a -> Pill("$a+", age == a) { age = a } } } }
             // copies the add-on list (order, on/off) of the first profile; Cinesense stays personal
             App.profiles.firstOrNull()?.let { first ->

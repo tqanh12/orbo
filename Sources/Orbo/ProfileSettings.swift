@@ -93,7 +93,7 @@ struct ProfileSettingsView: View {
                     Text(prof.name).font(.title2.bold()).padding(.top, 6)
                     if let e = app.email { Text(e).font(.subheadline).foregroundColor(Theme.text.opacity(0.6)) }
                     Button { app.currentID = nil } label: {
-                        Text(app.t("switchProfile")).font(.body).underline().foregroundColor(Theme.light)
+                        Text(app.t("switchProfile")).font(.body).underline().foregroundColor(.white)
                     }.buttonStyle(.plain).padding(.top, 4)
                 }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
@@ -196,21 +196,6 @@ struct ProfileSettingsView: View {
     }
 
     @ViewBuilder private var appearanceSection: some View {
-        Section(footer: Text(app.t("appColorDesc"))) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(app.t("appColor"))
-                HStack(spacing: 14) {
-                    ForEach(AccentPreset.allCases) { a in
-                        Button { app.setAccent(a); Haptic.select() } label: {
-                            Circle().fill(a.swatch).frame(width: 34, height: 34)
-                                .shadow(color: a.swatch.opacity(0.7), radius: app.accent == a ? 8 : 0)
-                                .overlay(Circle().stroke(Color.white, lineWidth: app.accent == a ? 2.5 : 0).padding(-5))
-                                .accessibilityLabel(app.t(a.nameKey))
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(.vertical, 6).padding(.leading, 5)
-            }
-        }
         Section(app.t("posterSize")) {
             Picker(app.t("posterSize"), selection: Binding(get: { p?.posterScale ?? 1.2 }, set: { v in app.edit(profileID) { $0.posterScale = v } })) {
                 Text("S").tag(1.05); Text("M").tag(1.2); Text("L").tag(1.4)

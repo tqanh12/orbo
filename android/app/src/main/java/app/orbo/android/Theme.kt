@@ -11,40 +11,23 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 
-/** App colour presets (APP_SPEC 1.4 "App colour"), same values as iOS Theme / web theme.ts. White is the default; "purple" = the original look. */
-enum class AccentPreset(val bg: Long, val deep: Long, val surface: Long, val accent: Long, val light: Long, val text: Long,
-                        val glow: Long, val orbMid: Long, val rim: Long, val second: Long, val onAccentDark: Boolean, val ambient: Long) {
-    white(0x000000, 0x0E0E10, 0x1C1C20, 0xF2F2F2, 0xD9D9D9, 0xF5F5F5, 0xFFFFFF, 0x1A1A1A, 0xFFFFFF, 0x9A9A9A, true, 0x2A2A2E),
-    purple(0x02030D, 0x0B0F35, 0x10165A, 0x4658F0, 0x8FA6FF, 0xDFE6FF, 0x6A7BFF, 0x10165A, 0xCFE0FF, 0x8A4DFF, false, 0x0B0F35),
-    red(0x000000, 0x140607, 0x2A1012, 0xE5484D, 0xFF9A9A, 0xFFE8E8, 0xFF5A5F, 0x3A0B0E, 0xFFD6D6, 0xFF7A45, false, 0x2E0C0F),
-    green(0x000000, 0x06140B, 0x10291A, 0x2FBF71, 0x8FE3B5, 0xE4FFEF, 0x3DDC84, 0x0B3A1F, 0xD6FFE8, 0x22C3A6, true, 0x0C2E19),
-    yellow(0x000000, 0x141106, 0x2A2410, 0xF2C94C, 0xFFE08A, 0xFFF8E1, 0xFFD54F, 0x3A300B, 0xFFF4CC, 0xFF9F1C, true, 0x2E270C),
-    blue(0x000000, 0x06101C, 0x0F2236, 0x2F80ED, 0x8CC3FF, 0xE3F1FF, 0x4DA3FF, 0x0B2547, 0xD6ECFF, 0x00C2FF, false, 0x0C2140);
-    val swatch get() = c(accent)
-    val nameKey get() = "color" + name.replaceFirstChar { it.uppercase() }
-}
 private fun c(v: Long) = Color(0xFF000000 or v)
 
-/** Every coloured UI piece reads Theme.*: values come from the chosen preset (state, so the UI recomposes when it changes). */
+/** Fixed colours (Cane 18/12, APP_SPEC 1.2), same as iOS Theme / web style.css: UI white/black; app icon, intro and toggles keep the original Orbo purple-blue.
+ *  The app colour option (6 presets) was removed again; a later theme feature can make these state again. */
 object Theme {
-    private val prefs get() = Net.ctx.getSharedPreferences("orbo-theme", 0)
-    var preset by mutableStateOf(runCatching { AccentPreset.valueOf(Net.ctx.getSharedPreferences("orbo-theme", 0).getString("accent", "white")!!) }.getOrDefault(AccentPreset.white))
-        private set
-    fun set(p: AccentPreset) { prefs.edit().putString("accent", p.name).apply(); preset = p }
-    val bg get() = c(preset.bg); val deep get() = c(preset.deep); val surface get() = c(preset.surface); val accent get() = c(preset.accent)
-    val light get() = c(preset.light); val text get() = c(preset.text); val purple get() = c(preset.second)
-    val glow get() = c(preset.glow); val ambient get() = c(preset.ambient); val orbMid get() = c(preset.orbMid); val rim get() = c(preset.rim)
-    val onAccent get() = if (preset.onAccentDark) Color.Black else Color.White
-    /** Continue-watching / progress bars keep the original blue -> violet in every preset (heritage, Cane 17/12). */
+    val bg = c(0x000000); val deep = c(0x0E0E10); val surface = c(0x1C1C20); val accent = c(0xF2F2F2)
+    val light = c(0xD9D9D9); val text = c(0xF5F5F5); val purple = c(0x9A9A9A)
+    val onAccent = Color.Black
+    /** Orbo purple: toggles (switch "on" track). */
+    val brand = c(0x4658F0)
+    /** Continue-watching / progress bars keep the original blue -> violet (heritage, Cane 17/12). */
     val heritageBar = listOf(Color(0xFF4658F0), Color(0xFF8A4DFF))
     val imdb = Color(0xFFF5C518)
 }
