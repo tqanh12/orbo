@@ -196,7 +196,7 @@ fun TvMain() {
                         }
                     }
                 }
-                Text("Orbo", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.CenterEnd))
+                Text("ORBO", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 5.sp, modifier = Modifier.align(Alignment.CenterEnd))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 key(App.currentID, tab) {
@@ -274,7 +274,7 @@ private object TvHeroMemo { val m = HashMap<String, Meta>() }
 private const val ROW_PAD = 48
 private val POSTER_W = 150.dp
 /** Focused card grows this much (Cane 18/12: a bit bigger), growing to the right so it never covers the card before it. */
-private const val FOCUS_GROW = 0.06f
+private const val FOCUS_GROW = 0.11f
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -487,7 +487,7 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
         if (skeleton) Row(Modifier.padding(start = ROW_PAD.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(7) { SkeletonCard(POSTER_W) } }
         else CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
             LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } },
-                contentPadding = PaddingValues(start = ROW_PAD.dp, end = 400.dp, top = 10.dp, bottom = 10.dp),
+                contentPadding = PaddingValues(start = ROW_PAD.dp, end = 400.dp, top = 14.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (ranked) 10.dp else 12.dp)) {
                 items(count) { i ->
                     val mod = if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier
