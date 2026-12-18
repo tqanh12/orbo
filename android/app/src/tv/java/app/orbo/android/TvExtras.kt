@@ -9,6 +9,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -90,41 +91,56 @@ fun CastInbox() {
 
 /**
  * YouTube trailer inside the focused card / Home hero (Netflix-style preview). Never takes D-pad focus.
- * High quality (Cane 18/12): the page is laid out 1920 px wide and scaled down to the view, so YouTube sees a big player and
- * picks HD (plus vq=hd1080 as a hint); the 16:9 video is cropped to fill the box.
+ * Fit (Cane 18/12, real TV): the 16:9 player is sized in Kotlin from the box's own size in dp (= the WebView's CSS px) to COVER
+ * the box, centred, with no extra zoom: the whole width of the trailer stays visible when the box is wider than 16:9 (only the
+ * top/bottom edges are cut), and only the two sides are cut when the box is narrower. Nothing is measured in JS any more: the
+ * old 1920 px page made the WebView report a 1920 px window, so only the top-left quarter showed (and a letterboxed trailer
+ * looked black). YouTube still picks HD from the physical size (dp x density).
+ * The page reports when the video REALLY plays (the box shows it only then) and stops ~2 s before the end (no end screen).
+ * A desktop user agent gives the desktop embed, which has no big centre play/pause icon.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun TrailerView(key: String, modifier: Modifier = Modifier, onPlaying: () -> Unit = {}, onEnded: () -> Unit = {}) {
-    // YouTube IFrame API player (Cane 18/12): the page reports when the video REALLY plays (the card shows it only then, so YouTube's
-    // loading spinner / start icon / title bar are never seen) and stops ~2 s before the end (no end screen, no channel logo).
-    // The video is centred and fills the frame; it is enlarged a little (1.14x, evenly on every side, never shifted) only to cut off
-    // YouTube's title bar and corner logo, which an embedded player cannot turn off.
-    // Layout done in JS from the WebView's REAL size (no 1920 px page scaled by the WebView, which left the video shifted / not filling
-    // on the TV): the player is laid out at 1920x1080 (so YouTube picks HD) and scaled to COVER the frame, centred, plus 12 % more to cut off
-    // YouTube's title bar and corner logo. A desktop user agent gives the desktop embed, which has no big centre play/pause icon.
-    val html = """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}
-        #w{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}#w iframe,#p{width:1920px;height:1080px;border:0;pointer-events:none}</style></head>
-        <body><div id="w"><div id="p"></div></div>
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val bw = maxWidth.value; val bh = maxHeight.value
+        if (bw <= 0f || bh <= 0f || bw.isInfinite() || bh.isInfinite()) return@BoxWithConstraints
+        TrailerWeb(key, bw, bh, onPlaying, onEnded)
+    }
+}
+
+/** 16:9 player that covers a [w] x [h] dp box, centred: (width, height, left, top) in CSS px. */
+internal fun trailerCover(w: Float, h: Float): FloatArray {
+    val pw: Float; val ph: Float
+    if (w / h > 16f / 9f) { pw = w; ph = w * 9f / 16f } else { ph = h; pw = h * 16f / 9f }
+    return floatArrayOf(pw, ph, (w - pw) / 2f, (h - ph) / 2f)
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun TrailerWeb(key: String, bw: Float, bh: Float, onPlaying: () -> Unit, onEnded: () -> Unit) {
+    val c0 = remember { trailerCover(bw, bh) }
+    val html = """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}
+        #w{position:absolute;overflow:hidden}#w iframe,#p{position:absolute;left:0;top:0;width:100%;height:100%;border:0;pointer-events:none}</style></head>
+        <body><div id="w" style="width:${c0[0]}px;height:${c0[1]}px;left:${c0[2]}px;top:${c0[3]}px"><div id="p"></div></div>
         <script>var pl,shown=false,done=false,w=document.getElementById('w');
-        function fit(){var W=window.innerWidth,H=window.innerHeight;if(!W||!H)return;var s=Math.max(W/1920,H/1080)*1.12;
-          w.style.transform='translate('+((W-1920*s)/2)+'px,'+((H-1080*s)/2)+'px) scale('+s+')';}
-        fit();window.addEventListener('resize',fit);setTimeout(fit,300);setTimeout(fit,1200);
+        function fit(a,b,l,t){w.style.width=a+'px';w.style.height=b+'px';w.style.left=l+'px';w.style.top=t+'px';}
         function end(){if(!done){done=true;try{pl.pauseVideo();}catch(x){}OrboT.ended();}}
-        function onYouTubeIframeAPIReady(){pl=new YT.Player('p',{host:'https://www.youtube-nocookie.com',videoId:'$key',width:1920,height:1080,
-          playerVars:{autoplay:1,controls:0,modestbranding:1,rel:0,playsinline:1,iv_load_policy:3,disablekb:1,fs:0,cc_load_policy:0,showinfo:0,start:4,origin:'https://orbo-tv.pages.dev'},
-          events:{onReady:function(e){fit();try{e.target.setPlaybackQuality('hd1080');}catch(x){}e.target.playVideo();},
-                  onStateChange:function(e){if(e.data===1&&!shown){shown=true;setTimeout(function(){OrboT.playing();},700);}if(e.data===0)end();}}});
-          setInterval(function(){try{var d=pl.getDuration(),t=pl.getCurrentTime();if(d>0&&t>0&&d-t<2)end();}catch(x){}},250);}
+        function onYouTubeIframeAPIReady(){pl=new YT.Player('p',{host:'https://www.youtube-nocookie.com',videoId:'$key',width:'100%',height:'100%',
+          playerVars:{autoplay:1,mute:0,controls:0,modestbranding:1,rel:0,playsinline:1,iv_load_policy:3,disablekb:1,fs:0,cc_load_policy:0,showinfo:0,start:4,origin:'https://orbo-tv.pages.dev'},
+          events:{onReady:function(e){try{e.target.setPlaybackQuality('hd1080');}catch(x){}e.target.playVideo();},
+                  onStateChange:function(e){if(e.data===1&&!shown){shown=true;setTimeout(function(){OrboT.playing();},400);}if(e.data===0)end();}}});
+          setInterval(function(){try{var d=pl.getDuration(),t=pl.getCurrentTime();if(d>10&&t>1&&d-t<2)end();}catch(x){}},250);}
         </script><script src="https://www.youtube.com/iframe_api"></script></body></html>"""
-    val endCb = androidx.compose.runtime.rememberUpdatedState(onEnded)
-    val playCb = androidx.compose.runtime.rememberUpdatedState(onPlaying)
+    val endCb = rememberUpdatedState(onEnded)
+    val playCb = rememberUpdatedState(onPlaying)
     AndroidView({ c -> WebView(c).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         isFocusable = false; isFocusableInTouchMode = false; descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         setBackgroundColor(android.graphics.Color.BLACK); setLayerType(View.LAYER_TYPE_HARDWARE, null)
         settings.javaScriptEnabled = true; settings.mediaPlaybackRequiresUserGesture = false; settings.domStorageEnabled = true
-        settings.useWideViewPort = false; settings.loadWithOverviewMode = false
+        settings.useWideViewPort = false; settings.loadWithOverviewMode = false; settings.textZoom = 100
+        setInitialScale(0)
         // desktop Chrome: the desktop embed has no centre play/pause icon (the mobile one keeps showing it)
         settings.userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
@@ -135,5 +151,10 @@ fun TrailerView(key: String, modifier: Modifier = Modifier, onPlaying: () -> Uni
         // no grey play / pause icon from the WebView's default video poster
         webChromeClient = object : WebChromeClient() { override fun getDefaultVideoPoster(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888) }
         loadDataWithBaseURL("https://orbo-tv.pages.dev/", html, "text/html", "utf-8", null)
-    } }, modifier, onRelease = { w -> w.loadUrl("about:blank"); w.destroy() })
+    } }, Modifier.fillMaxSize(), update = { v ->
+        // the box can change size (card growing): re-cover without reloading the video
+        val c = trailerCover(bw, bh)
+        v.evaluateJavascript("if(window.fit)fit(${c[0]},${c[1]},${c[2]},${c[3]})", null)
+    }, onRelease = { w -> w.loadUrl("about:blank"); w.destroy() })
 }
+
