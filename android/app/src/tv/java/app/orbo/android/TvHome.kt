@@ -535,9 +535,10 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
                 }
             }
         }
-        if (info && !skeleton) {
-            // only the focused row reads the focused title: other rows don't recompose on every D-pad step (smoothness, Cane 18/12)
-            val m = if (rowFocus) TvFeature.meta else null
+        // the space for the info block is ALWAYS there under every row (also before the row is reached / the text has loaded), so the
+        // next row sits in its final place from the start and never moves down (Cane 18/12). Only the focused row reads the title.
+        run {
+            val m = if (info && rowFocus && !skeleton) TvFeature.meta else null
             // FIXED height = info line + always 3 lines of description (shorter ones keep the empty line, longer ones end in "…"),
             // so the next row's title and posters never jump up and down while moving between titles (Cane 18/12)
             Column(Modifier.padding(start = ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp, top = 4.dp, end = ROW_PAD.dp).widthIn(max = 640.dp).height(INFO_H.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
