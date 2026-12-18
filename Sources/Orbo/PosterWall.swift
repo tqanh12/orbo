@@ -59,7 +59,7 @@ struct PosterWall: View {
     private var veil: some View {
         ZStack {
             RadialGradient(colors: [Theme.accent.opacity(0.28), .clear], center: UnitPoint(x: 0.15, y: -0.1), startRadius: 0, endRadius: 520)
-            RadialGradient(colors: [Color(hex: 0x8A4DFF).opacity(0.22), .clear], center: UnitPoint(x: 1.1, y: 1.1), startRadius: 0, endRadius: 520)
+            RadialGradient(colors: [Theme.second.opacity(0.22), .clear], center: UnitPoint(x: 1.1, y: 1.1), startRadius: 0, endRadius: 520)
             LinearGradient(stops: [.init(color: Theme.bg.opacity(0.45), location: 0), .init(color: Theme.bg.opacity(0.62), location: 0.55), .init(color: Theme.bg.opacity(0.8), location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }.allowsHitTesting(false)

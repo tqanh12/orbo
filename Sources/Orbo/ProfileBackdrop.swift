@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Netflix-style backdrop for the login / profile screens: a few trending titles, textless art if TMDB has it
 /// (portrait poster on iPhone, landscape backdrop on iPad), always slowly zooming around the detected subject (faces are never
-/// cut), cross-fading into the next one without ever showing an empty frame, fading into the dark blue-violet background,
+/// cut), cross-fading into the next one without ever showing an empty frame, fading into pure black (a blurred, mirrored strip of the art's foot continues the picture so it never visibly ends),
 /// with the current title's logo at the bottom centre.
 struct ProfileBackdrop: View {
     var showTitle = true
@@ -21,13 +21,15 @@ struct ProfileBackdrop: View {
         var logoDark = false
         /// shown as plain text when TMDB has no logo for the title
         var name = ""
-        init(image: UIImage, focal: CGPoint, logoImage: UIImage?, subtitle: String, name: String = "") {
-            self.name = name; self.image = image; self.focal = focal; self.logoImage = logoImage; self.subtitle = subtitle
+        /// ids used to leave out titles hidden on any profile ("tt…" and "tmdb:…")
+        var ids: [String] = []
+        init(image: UIImage, focal: CGPoint, logoImage: UIImage?, subtitle: String, name: String = "", ids: [String] = []) {
+            self.ids = ids; self.name = name; self.image = image; self.focal = focal; self.logoImage = logoImage; self.subtitle = subtitle
             if let cg = logoImage?.cgImage { logoDark = LogoTone.isDark(cg: cg) }
         }
     }
     private static var cached: [Slide] = []
-    private static let base = Color(hex: 0x0E0B24)
+    private static let base = Color.black
     private let period = 9.0, fade = 1.4, maxZoom = 0.16
 
     private struct Trend: Decodable {
@@ -38,21 +40,30 @@ struct ProfileBackdrop: View {
         struct L: Decodable { var file_path: String?; var iso_639_1: String?; var vote_average: Double? }
         var posters: [L]?; var backdrops: [L]?; var logos: [L]?
     }
+    private struct Detail: Decodable {
+        struct X: Decodable { var imdb_id: String? }
+        var imdb_id: String?; var images: Imgs?; var external_ids: X?
+    }
+    @State private var hiddenIDs: Set<String> = []
+    /// slides without titles hidden on any profile of the account (APP_SPEC 6.6)
+    private var shown: [Slide] { hiddenIDs.isEmpty ? slides : slides.filter { s in !s.ids.contains { hiddenIDs.contains($0) } } }
 
     var body: some View {
         GeometryReader { g in
             let wide = g.size.width > g.size.height
             let ty: CGFloat = wide ? 0.38 : 0.34
+            let pad = UIDevice.current.userInterfaceIdiom == .pad
+            let artH = g.size.height * (pad ? 0.80 : 0.82)
             ZStack(alignment: .bottom) {
                 Self.base
                 if failed { PosterWall() }
-                if !slides.isEmpty {
+                if !shown.isEmpty {
                     TimelineView(.animation) { tl in
                         let t = tl.date.timeIntervalSince(t0)
-                        let n = slides.count
+                        let n = shown.count
                         let cycle = period * Double(n)
                         ZStack {
-                            ForEach(Array(slides.enumerated()), id: \.element.id) { i, s in
+                            ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
                                 let local = (t - Double(i) * period).truncatingRemainder(dividingBy: cycle)
                                 let l = local < 0 ? local + cycle : local
                                 // newer slide fades in on top of the older one, which stays fully opaque underneath: no dark frame
@@ -60,10 +71,18 @@ struct ProfileBackdrop: View {
                                 let visible = l < period + fade || (n == 1)
                                 if visible {
                                     let z = 1 + maxZoom * min(1, (firstRound ? t : l) / (period + fade))
-                                    FocusLayout(image: s.image, focal: s.focal, targetY: ty)
-                                        .frame(width: g.size.width, height: g.size.height * (wide ? 0.78 : 0.82))
+                                    let art = FocusLayout(image: s.image, focal: s.focal, targetY: ty)
+                                        .frame(width: g.size.width, height: artH)
                                         .scaleEffect(z, anchor: UnitPoint(x: 0.5, y: ty))
                                         .clipped()
+                                    VStack(spacing: 0) {
+                                        art
+                                        // upside-down, blurred copy of the art's foot (APP_SPEC 3.8): the picture never ends in a hard edge
+                                        art.scaleEffect(x: 1, y: -1).blur(radius: 6, opaque: true)
+                                            .frame(width: g.size.width, height: artH * 0.5, alignment: .top).clipped()
+                                            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.16), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                                            .offset(y: -1)
+                                    }
                                         .frame(width: g.size.width, height: g.size.height, alignment: .top)
                                         .opacity(firstRound || n == 1 ? 1 : min(1, l / fade))
                                         .zIndex(-l)
@@ -71,14 +90,16 @@ struct ProfileBackdrop: View {
                             }
                         }
                     }
-                    LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: Self.base.opacity(0.85), location: 0.78), .init(color: Self.base, location: 0.9)],
-                                   startPoint: .top, endPoint: .bottom)
-                    LinearGradient(colors: [Color.black.opacity(0.45), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.18))
+                    // black fade: phone starts ~62 %, iPad a little higher (~56 %), same numbers as the web
+                    LinearGradient(stops: pad
+                        ? [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: 0.14), .init(color: .clear, location: 0.56), .init(color: .black.opacity(0.8), location: 0.84), .init(color: .black, location: 0.96)]
+                        : [.init(color: .black.opacity(0.45), location: 0), .init(color: .clear, location: 0.18), .init(color: .clear, location: 0.62), .init(color: .black.opacity(0.8), location: 0.86), .init(color: .black, location: 0.97)],
+                        startPoint: .top, endPoint: .bottom)
                     if showTitle {
                         TimelineView(.periodic(from: t0, by: 0.5)) { tl in
                             // the logo changes only once the new picture has fully faded in
-                            let idx = Int(max(0, tl.date.timeIntervalSince(t0) - fade) / period) % max(1, slides.count)
-                            ZStack { titleBlock(slides[idx], height: g.size.height).id(slides[idx].id).transition(.opacity) }
+                            let idx = Int(max(0, tl.date.timeIntervalSince(t0) - fade) / period) % max(1, shown.count)
+                            ZStack { titleBlock(shown[idx], height: g.size.height).id(shown[idx].id).transition(.opacity) }
                                 .animation(.easeInOut(duration: 0.6), value: idx)
                         }
                     }
@@ -89,7 +110,8 @@ struct ProfileBackdrop: View {
         .ignoresSafeArea(.all)
         .ignoresSafeArea(.keyboard)
         .allowsHitTesting(false)
-        .task { await load() }
+        .task { hiddenIDs = app.hiddenAnyProfile; await load() }
+        .onChange(of: app.profiles.map { $0.hidden.count }) { _ in hiddenIDs = app.hiddenAnyProfile }
     }
 
     private func titleBlock(_ p: Slide, height: CGFloat) -> some View {
@@ -130,7 +152,7 @@ struct ProfileBackdrop: View {
     private static func buildSet(lang: String, seriesLabel: String, filmLabel: String) async -> [Slide] {
         guard let d = await Tmdb.get("/trending/all/week", ["language=\(lang)"]),
               let t = try? JSONDecoder().decode(Trend.self, from: d) else { return [] }
-        let items = Array(t.results.filter { $0.media_type == "movie" || $0.media_type == "tv" }.prefix(12).shuffled().prefix(5))
+        let items = Array(t.results.filter { $0.media_type == "movie" || $0.media_type == "tv" }.prefix(12).shuffled().prefix(6))   // 6: one spare for titles hidden on a profile
         let wide = UIDevice.current.userInterfaceIdiom == .pad
         var out: [Int: Slide] = [:]
         await withTaskGroup(of: (Int, Slide?).self) { g in
@@ -146,7 +168,7 @@ struct ProfileBackdrop: View {
 
     // MARK: saved set (Application Support)
     private struct Manifest: Codable {
-        struct S: Codable { var img: String; var logo: String?; var fx: Double; var fy: Double; var subtitle: String; var name: String? }
+        struct S: Codable { var img: String; var logo: String?; var fx: Double; var fy: Double; var subtitle: String; var name: String?; var ids: [String]? }
         var lang: String; var wide: Bool; var slides: [S]
     }
     private static var dir: URL {
@@ -168,25 +190,27 @@ struct ProfileBackdrop: View {
             try? jpg.write(to: dir.appendingPathComponent("s\(i).jpg"))
             var logoName: String?
             if let l = s.logoImage, let png = l.pngData() { try? png.write(to: dir.appendingPathComponent("l\(i).png")); logoName = "l\(i).png" }
-            m.slides.append(.init(img: "s\(i).jpg", logo: logoName, fx: Double(s.focal.x), fy: Double(s.focal.y), subtitle: s.subtitle, name: s.name))
+            m.slides.append(.init(img: "s\(i).jpg", logo: logoName, fx: Double(s.focal.x), fy: Double(s.focal.y), subtitle: s.subtitle, name: s.name, ids: s.ids))
         }
         if let d = try? JSONEncoder().encode(m) { try? d.write(to: dir.appendingPathComponent("manifest.json")) }
     }
     private static func loadDisk(lang: String) -> [Slide]? {
         guard let d = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")), let m = try? JSONDecoder().decode(Manifest.self, from: d),
               m.lang == lang, m.wide == (UIDevice.current.userInterfaceIdiom == .pad),
-              m.slides.allSatisfy({ $0.name != nil }) else { return nil }   // a set saved before titles were stored (no logo fallback text) is rebuilt at once
+              m.slides.allSatisfy({ $0.name != nil && $0.ids != nil }) else { return nil }   // a set saved before titles were stored (no logo fallback text) is rebuilt at once
         let out = m.slides.compactMap { s -> Slide? in
             guard let img = UIImage(contentsOfFile: dir.appendingPathComponent(s.img).path) else { return nil }
             let logo = s.logo.flatMap { UIImage(contentsOfFile: dir.appendingPathComponent($0).path) }
-            return Slide(image: img, focal: CGPoint(x: s.fx, y: s.fy), logoImage: logo, subtitle: s.subtitle, name: s.name ?? "")
+            return Slide(image: img, focal: CGPoint(x: s.fx, y: s.fy), logoImage: logo, subtitle: s.subtitle, name: s.name ?? "", ids: s.ids ?? [])
         }
         return out.isEmpty ? nil : out
     }
 
     private static func makeSlide(_ id: Int, name: String, _ kind: String, lang: String, wide: Bool, year: String, tv: Bool, seriesLabel: String, filmLabel: String) async -> Slide? {
-        guard let d = await Tmdb.get("/\(kind)/\(id)/images", ["include_image_language=\(String(lang.prefix(2))),en,null"]),
-              let im = try? JSONDecoder().decode(Imgs.self, from: d) else { return nil }
+        // one request: images + the IMDb id (to leave out hidden titles)
+        guard let d = await Tmdb.get("/\(kind)/\(id)", ["append_to_response=images,external_ids", "include_image_language=\(String(lang.prefix(2))),en,null"]),
+              let det = try? JSONDecoder().decode(Detail.self, from: d), let im = det.images else { return nil }
+        let ids = ["tmdb:\(id)", "tmdb:\(kind):\(id)"] + [det.imdb_id ?? det.external_ids?.imdb_id].compactMap { $0 }.filter { !$0.isEmpty }
         func best(_ l: [Imgs.L]?, _ code: String??) -> String? {
             (l ?? []).filter { $0.file_path != nil && (code == nil || $0.iso_639_1 == code!) }
                 .sorted { ($0.vote_average ?? 0) > ($1.vote_average ?? 0) }.first?.file_path
@@ -202,7 +226,7 @@ struct ProfileBackdrop: View {
         guard let u = pick.flatMap({ URL(string: $0) }), let (img, focal) = await FocusStore.shared.load(u) else { return nil }
         let type = tv ? seriesLabel : filmLabel
         let logoImg: UIImage? = await { () -> UIImage? in guard let l = logo else { return nil }; return await LogoTone.image(base + "w500" + l) }()
-        return Slide(image: img, focal: focal, logoImage: logoImg, subtitle: year.isEmpty ? type : "\(type)  •  \(year)", name: name)
+        return Slide(image: img, focal: focal, logoImage: logoImg, subtitle: year.isEmpty ? type : "\(type)  •  \(year)", name: name, ids: ids)
     }
 }
 

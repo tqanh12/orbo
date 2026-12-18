@@ -17,9 +17,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 
+private fun c(v: Long) = Color(0xFF000000 or v)
+
+/** Fixed colours (Cane 18/12, APP_SPEC 1.2), same as iOS Theme / web style.css: UI white/black; app icon, intro and toggles keep the original Orbo purple-blue.
+ *  The app colour option (6 presets) was removed again; a later theme feature can make these state again. */
 object Theme {
-    val bg = Color(0xFF02030D); val deep = Color(0xFF0B0F35); val surface = Color(0xFF10165A); val accent = Color(0xFF4658F0)
-    val light = Color(0xFF8FA6FF); val text = Color(0xFFDFE6FF); val purple = Color(0xFF8A4DFF)
+    val bg = c(0x000000); val deep = c(0x0E0E10); val surface = c(0x1C1C20); val accent = c(0xF2F2F2)
+    val light = c(0xD9D9D9); val text = c(0xF5F5F5); val purple = c(0x9A9A9A)
+    val onAccent = Color.Black
+    /** Orbo purple: toggles (switch "on" track). */
+    val brand = c(0x4658F0)
+    /** Continue-watching / progress bars keep the original blue -> violet (heritage, Cane 17/12). */
+    val heritageBar = listOf(Color(0xFF4658F0), Color(0xFF8A4DFF))
     val imdb = Color(0xFFF5C518)
 }
 
