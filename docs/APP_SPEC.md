@@ -186,7 +186,7 @@ Sheet cuộn, nền `bg`; tiêu đề "Thêm profile"; nút Hủy. Thứ tự:
 1. Avatar tròn 104 + nút bút chì → sheet lưới avatar **4 cột** (74, viền trắng 3 pt khi đã chọn).
 2. Tên (title3 semibold, giữa, nền trắng 10%, bo 14).
 3. Thẻ **Ngôn ngữ**: menu chọn (mặc định = ngôn ngữ thiết bị).
-4. Thẻ **Ngôn ngữ phụ đề**: danh sách đánh số theo thứ tự ưu tiên (chấm tròn trắng số 1,2,…, nút ✕), nút "+" mở danh sách chọn; để trống = [ngôn ngữ profile].
+4. Thẻ **Ngôn ngữ phụ đề**: danh sách đánh số theo thứ tự ưu tiên (chấm tròn trắng số 1,2,…, nút ✕), nút "+" mở danh sách chọn. **Để trống = không ưu tiên ngôn ngữ nào** (Cane 18/12, mọi nền tảng): profile mới có `preferredSubs=[]`, `primarySub=""`, `secondarySub=null` (trước đây mặc định [ngôn ngữ profile, en]); vào phim thì danh sách phụ đề hiện **tất cả ngôn ngữ** (giữ thứ tự addon), "chỉ ngôn ngữ ưu tiên" không lọc gì khi danh sách trống, và không tự chọn sub theo ngôn ngữ. Xóa hết ngôn ngữ trong Cài đặt cũng về trạng thái này (khi lưu `preferredSubs` thì đồng bộ `primarySub`=mục 1 hoặc "", `secondarySub`=mục 2); `subPriority` bỏ chuỗi rỗng.
 5. Thẻ **Profile trẻ em**: toggle; bật → segmented tuổi **7 / 12 / 16**.
 6. Thẻ **PIN**: nút đặt PIN → `PinFlowSheet` (nhập PIN 4 số mới → xác nhận; đổi PIN cần PIN cũ hoặc "quên" → nhập mật khẩu tài khoản); đã có thì "Đã đặt PIN" + nút Đổi.
 6b. (Cane 17/12, mọi nền tảng) Khi đã có ít nhất 1 profile: ô tích **"Sao chép add-on từ <tên profile đầu tiên>"** (mặc định bỏ tích). Tích → profile mới nhận danh sách addon của profile đầu (cùng thứ tự, bật/tắt), **trừ Cinesense** (profile mới vẫn tạo link Cinesense riêng, chèn đầu danh sách).
@@ -384,7 +384,7 @@ Nền đen + backdrop (opacity 35%) + gradient đen 70% xuống đáy; ở giữ
 ### 6.3 Điều khiển (hiện khi chạm; tự ẩn sau **4 s** nếu không pause/panel)
 - Gradient đen 55% trên → trong → 65% dưới. Hàng trên (phải): 🔒 khóa (haptic medium), ← thoát.
 - Giữa: **⏪10** (34 pt) · **Play/Pause** (48 pt) · **⏩10**, cách nhau 64.
-- Dưới-trái: **tên phim** (title2 bold), dòng tập "S2 E3 • Tên tập"; **thanh tiến độ** (Slider trắng) — khi kéo hiện bong bóng giờ (headline monospaced, nền đen 55%, nằm trên đầu núm); hàng icon: ⏭ Tập kế (nếu có), 💬 Phụ đề, 🔊 Âm thanh, ☁ Nguồn, AirPlay (AVPlayer) hoặc "nhân đôi màn hình" (mpv: hiện gợi ý dùng Screen Mirroring), ⤢ Fill/Fit (đổi icon), ⧉ Tập (series); phải: `thời gian / tổng`.
+- Dưới-trái: **tên phim** (title2 bold), dòng tập "S2 E3 • Tên tập"; **thanh tiến độ** (Slider trắng) — khi kéo hiện bong bóng giờ (headline monospaced, nền đen 55%, nằm trên đầu núm); hàng icon: ⏭ Tập kế (nếu có), 💬 Phụ đề, 🔊 Âm thanh, ☁ Nguồn, ⏲ **Tốc độ** (Cane 18/12: icon đồng hồ khi 1x, khác 1x thì hiện chữ "1.5x"; mở panel Tốc độ), AirPlay (AVPlayer) hoặc "nhân đôi màn hình" (mpv: hiện gợi ý dùng Screen Mirroring), ⤢ Fill/Fit (đổi icon), ⧉ Tập (series); phải: `thời gian / tổng`.
 - **Khóa**: chặn mọi cử chỉ; chạm màn hình chỉ hiện nút 🔓 (haptic medium để mở).
 - Hiệu ứng điều khiển: fade 0.2 s (`easeInOut`).
 
@@ -404,6 +404,7 @@ Nền đen + backdrop (opacity 35%) + gradient đen 70% xuống đáy; ở giữ
   2. *Phụ đề*: danh sách trong nhóm; mỗi dòng: tên addon (+ " · Khớp bản" nếu `matched`), dòng phụ = id/tên file; đang chọn = nền trắng, ✓ (hoặc số 1/2 khi song ngữ).
   3. *Kiểu* (rộng 240): **Độ trễ phụ đề** bước ±0.1 s (hiện `+0.000s`, nút Reset vàng), **Cỡ chữ** 12–40 bước 2 (mặc định 20), **Vị trí** 0–100% bước 5 (mặc định **5%** từ đáy), công tắc **Song ngữ**.
   Công tắc lớn bật/tắt toàn bộ phụ đề (tắt → hiện chú thích `subsOffNote`).
+- **Tốc độ** (Cane 18/12, iOS + Android + Android TV; kiểu YouTube): thẻ dưới đáy (nền xám 13%, bo 24, rộng ≤720): vạch kéo, số lớn "1.00x", hàng **− [slider] +** (0.25x–4x, bước 0.05, nút tròn 56–60 trắng 12%), hàng chip **0.25 · 0.5 · 0.75 · 1.0 · 1.25 · 1.5 · 2.0 · 3.0 · 4.0** (đang chọn = trắng chữ đen), chú thích "1.0 = Bình thường". Tốc độ giữ suốt phiên player (đổi nguồn, tập kế), mở player mới = 1x. iOS: AVPlayer `defaultRate` + `rate`, `audioTimePitchAlgorithm = .spectral` (giữ cao độ giọng tới 4x); mpv property `speed`. Android: `ExoPlayer.setPlaybackSpeed`. tvOS (AVPlayerViewController): menu tốc độ hệ thống với cùng 9 mức. Web không có player.
 - Thứ tự sub trong UI: Unknown trước, rồi theo `subPriority`, rồi còn lại **giữ thứ tự addon** (sắp ổn định bằng chỉ số gốc); "chỉ ngôn ngữ ưu tiên" (`onlyPreferredSubs`) ẩn phần còn lại.
 
 ### 6.6 Phụ đề – nạp, chọn tự động, vẽ
@@ -703,8 +704,13 @@ Tài khoản (email, đổi profile, đồng bộ lại, đăng xuất) · Profi
 ### 16.6 Player trên TV
 Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua intro"/"Tập kế" khi đang hiện), ◀ ▶ = lùi/tới 10 s, ▲ ▼ = hiện nút; khi nút hiện thì D-pad di chuyển giữa các nút (focus = đĩa trắng mờ), Back đóng panel -> ẩn nút -> thoát. Phím media (play/pause, tua) luôn chạy. Ẩn nút khoá màn hình và Cast; thanh seek không nhận focus.
 
-### 16.7 Phát trên TV (Cane 18/12)
-Player điện thoại (Android) có nút TV: gửi `{id, type, name, poster, videoID, position, duration}` lên Cinesense `POST /api/cast` (Bearer Supabase, lưu `cast:<user>` 10 phút, giao một lần) rồi dừng phát. App TV cùng tài khoản poll `GET /api/cast` mỗi 6 s khi đang mở, mở trang chi tiết và tiếp tục ở đúng vị trí (`launchContinue`). iOS: chưa có nút (việc sau).
+### 16.7 Cast sang Orbo TV qua Wi-Fi (Cane 18/12, thay bản poll Cinesense)
+- **Không qua server, không poll**: app TV quảng bá dịch vụ Bonjour/NSD `_orbo._tcp` (tên "Orbo <tên TV>", TXT `a` = 16 hex đầu của SHA-256("orbo-tv:" + email viết thường), `n` = tên TV, `v=1`) kèm một HTTP server nhỏ (cổng ngẫu nhiên). Điện thoại chỉ tìm khi danh sách Cast đang mở, rồi gửi lệnh thẳng tới TV. Chỉ hiện TV cùng tài khoản; TV từ chối body có `a` khác (403).
+- Giao thức (JSON, HTTP/1.0, mọi body có `a`): `POST /play {item:{id,type,name,poster,videoID,title,url,position,duration}}` -> 200, hoặc 409 `{"error":"open"}` khi TV không tự mở được app; `POST /cmd {do:"toggle"|"seek", by}`; `POST /stop` -> `{position}` (TV thoát player); `GET /state` -> `{playing, position, title}`. Code: Android `Lan.kt` (`OrboLan`, `LanRemote`) + `src/tv/.../TvLan.kt`; iOS `LanCast.swift`.
+- TV nhận `/play`: mở trang chi tiết rồi phát **đúng link điện thoại đang phát** từ vị trí đó bằng player của TV (giữ DTS/TrueHD, phụ đề, tập tiếp của TV); không có link thì như "Tiếp tục xem" (`launchContinue`). Player TV đăng ký `LanRemote.hook` để nhận phát/dừng, tua, dừng.
+- **TV tự mở app khi đang đóng**: `TvLanService` (foreground, `specialUse`, thông báo mức MIN) giữ listener, khởi động khi mở app và sau khi bật TV (`TvBootReceiver`). Android 10+ chỉ cho app tự mở từ nền khi có quyền "Hiển thị trên ứng dụng khác": Mở app TV (vào trang chính) mà chưa có quyền thì **hỏi ngay**: hộp giải thích + "Mở cài đặt" (focus sẵn) / "Để sau" (hỏi lại lần mở app sau) / "Không hỏi lại" (key `tvOverlayNever`); quay lại từ trang quyền mà đã bật thì hộp tự đóng. Cài đặt TV > Tài khoản vẫn có dòng "Cho phép Orbo tự mở" (mở trang quyền; TV không có trang đó thì `adb shell appops set app.orbo.tv SYSTEM_ALERT_WINDOW allow`). Không có quyền thì điện thoại báo "Mở app Orbo trên TV một lần…". Toggle "Nhận phim từ điện thoại khi app đóng" (key `tvLan`, mặc định bật); tắt thì chỉ nghe khi app đang mở.
+- Cinesense `/api/cast` không còn được app dùng (TV không poll nữa).
+- tvOS (Apple TV): chưa nhận (việc sau).
 
 ### 16.8 Thêm cho TV (Cane 18/12)
 - **Thẻ ngang khi focus**: poster trong các hàng (không phải lưới) nở thành thẻ 16:9 cao bằng poster: backdrop, logo, năm/thời lượng/IMDb, thể loại (+ tập đang xem ở Tiếp tục xem).
@@ -741,5 +747,6 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 - Tập đã tải mà xem xong thì file bị xoá khi đóng trình phát (không bao giờ xoá lúc đang phát). Phim lẻ không bị ảnh hưởng.
 
 ### 17.5 Cast (Chromecast / Android TV / Google TV)
-- Nút Cast trong thanh nút player (iOS nút Google, Android danh sách thiết bị tự vẽ). Chọn TV khi player đang mở (hoặc đã nối từ trước) = TV phát link hiện tại từ vị trí hiện tại, player trên máy tạm dừng dưới màn "Đang phát trên <TV>" (tua ±10 s, phát/dừng, "Dừng truyền, xem tiếp trên máy này" = tiếp ở vị trí của TV). File đã tải (offline) không cast được.
+- **Một nút Cast, một danh sách** (Cane 18/12, kiểu Netflix): nút ở **góc trên bên phải, sát nút đóng/quay lại** trên trang chi tiết (iOS: nút trên thanh điều hướng; iPad sheet: cạnh nút X; Android: góc trên phải) và trên player (cạnh nút thoát). Bấm mới tìm TV trên Wi-Fi (Chromecast + Orbo TV), đóng danh sách là dừng tìm; app không tìm lúc khởi động. Danh sách: Orbo TV (16.7) trước, rồi Chromecast/Google TV, cuối cùng (iOS) dòng **AirPlay** mở bảng AirPlay của Apple (khi đang dùng player MKV riêng: dòng này giải thích Phản chiếu màn hình). Nút AirPlay riêng trong player bỏ. Đang nối thì danh sách hiện "Đang kết nối: <TV>" + "Ngắt kết nối".
+- Chọn TV ở trang chi tiết = nối trước; bấm Phát thì player mở và gửi ngay sang TV. Chọn TV khi player đang mở (hoặc đã nối từ trước) = TV phát link hiện tại từ vị trí hiện tại, player trên máy tạm dừng dưới màn "Đang phát trên <TV>" (tua ±10 s, phát/dừng, "Dừng truyền, xem tiếp trên máy này" = tiếp ở vị trí của TV). Với Orbo TV, trạng thái phát/dừng hỏi TV mỗi 5 s qua mạng nội bộ (không qua server). File đã tải (offline) không cast được.
 - Receiver mặc định của Google (CC1AD845). Phụ đề chính gửi kèm dạng WebVTT qua hàm Cloudflare của web `https://orbo-tv.pages.dev/api/vtt?u=&lang=` (`web/functions/api/vtt.ts`, đổi SRT, cache 1 ngày; không dùng Cinesense/Vercel để khỏi tốn tải, Cane 18/12). Giới hạn: TV tự tải link nên link cần header riêng sẽ lỗi; MKV với HEVC/DTS/TrueHD có thể không phát được trên Chromecast đời cũ.

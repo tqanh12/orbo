@@ -256,7 +256,7 @@ async function newProfile(redraw: () => void) {
     $('#npp', root)!.onclick = async () => { const p = await pinFlow(st.pin.length === 4 ? st.pin : null); if (p) st.pin = p; draw(); };
     $('#npok', root)!.onclick = async () => {
       if (!name.trim() || st.busy) return; st.busy = true; draw();
-      await createProfile(name.trim(), st.lang, { avatar: st.avatar, kid: st.kid, kidMaxAge: st.age, pin: st.pin.length === 4 ? st.pin : undefined, subs: st.subs.length ? st.subs : [st.lang], copyAddons: st.copy });
+      await createProfile(name.trim(), st.lang, { avatar: st.avatar, kid: st.kid, kidMaxAge: st.age, pin: st.pin.length === 4 ? st.pin : undefined, subs: st.subs.length ? st.subs : undefined, copyAddons: st.copy });
       close(); redraw();
     };
   };

@@ -181,6 +181,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var time by remember { mutableDoubleStateOf(0.0) }; var duration by remember { mutableDoubleStateOf(0.0) }
     var scrubbing by remember { mutableStateOf(false) }; var scrubVal by remember { mutableFloatStateOf(0f) }
     var fill by remember { mutableStateOf(false) }
+    var speed by remember { mutableFloatStateOf(1f) }   // 0.25x–4x (APP_SPEC 6.3); one ExoPlayer per session, so it carries over to other sources/episodes
     var switching by remember { mutableStateOf(false) }
     var hideTick by remember { mutableIntStateOf(0) }
     // subtitles
@@ -219,6 +220,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             playWhenReady = true; trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() }
     }
     DisposableEffect(Unit) { onDispose { player.release() } }
+    LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
     // app in the background with the player open: pause (same as iOS). A player left running for hours keeps downloading and holding its buffer.
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -347,19 +349,40 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     }
     fun seekTo(s: Double) { player.seekTo((s * 1000).toLong().coerceAtLeast(0)); time = s }
     // Google Cast: a session that starts (or is already on) while the player is open takes over the current video
+    // Orbo TV on the Wi-Fi (APP_SPEC 16.7): the TV app plays the same link with its own player
     var castPick by remember { mutableStateOf(false) }; var casting by remember { mutableStateOf(false) }
     fun startCasting() {
         if (cur.offline || casting) return
-        player.pause()
         val ep = currentEp?.let { "S${it.season} E${it.episode}" + (it.title.takeIf { t -> t.isNotBlank() }?.let { t -> " • $t" } ?: "") }
+        val tv = OrboLan.target
+        if (tv != null) {
+            player.pause(); casting = true
+            scope.launch {
+                val err = OrboLan.play(tv, cur.meta, videoID, ep?.let { "${cur.meta.name} · $it" } ?: cur.meta.name, cur.url, time, duration)
+                if (err != null) { casting = false; OrboLan.target = null; App.showToast(err); player.play() }
+            }
+            return
+        }
+        player.pause()
         OrboCast.load(cur.url, cur.meta.name, ep, cur.meta.poster, time, primary, primary?.let { "${it.lang} · ${it.addon}" })
         casting = true
     }
     DisposableEffect(Unit) {
-        if (!Flavor.tv) { OrboCast.onConnected = { startCasting() }; if (OrboCast.connected && !cur.offline) App.scope.launch { delay(1000); startCasting() } }
-        onDispose { OrboCast.onConnected = null }
+        if (!Flavor.tv) {
+            OrboCast.onConnected = { startCasting() }; OrboLan.onSelected = { startCasting() }
+            if ((OrboCast.connected || OrboLan.target != null) && !cur.offline) App.scope.launch { delay(1000); startCasting() }
+        } else LanRemote.hook = object : LanRemote.Hook {   // the phone's remote buttons while it casts to this TV
+            override fun toggle() { if (player.isPlaying) player.pause() else player.play() }
+            override fun seekBy(s: Double) { player.seekTo(maxOf(0L, player.currentPosition + (s * 1000).toLong())) }
+            override val position get() = player.currentPosition / 1000.0
+            override val playing get() = player.isPlaying
+            override val title get() = cur.meta.name
+            override fun exit() { onExit() }
+        }
+        onDispose { OrboCast.onConnected = null; OrboLan.onSelected = null; if (Flavor.tv) LanRemote.hook = null }
     }
-    LaunchedEffect(OrboCast.device) { if (OrboCast.device == null && casting) casting = false }
+    LaunchedEffect(OrboCast.device, OrboLan.target) { if (OrboCast.device == null && OrboLan.target == null && casting) casting = false }
+    LaunchedEffect(casting, OrboLan.target) { while (casting && OrboLan.target != null) { OrboLan.refresh(); delay(5000) } }   // LAN only, no server
     fun playEpisode(v: Video) { scope.launch {
         switching = true; ready = false
         saveProgress(duration, duration)
@@ -556,8 +579,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 75.dp).padding(top = 10.dp, bottom = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)) {
                         if (!Flavor.tv) PIcon(Icons.Filled.Lock) { Haptic.medium(); locked = true; showControls = true; scheduleHide() }
-                        if (!Flavor.tv) PIcon(Icons.Outlined.Tv) {   // "Play on TV": the Orbo TV app of this account continues from here (APP_SPEC 16.7)
-                            scope.launch { val ok = CastToTv.send(cur.meta, videoID, time, duration); if (ok) { player.pause(); App.showToast(tr("Đã gửi sang Orbo TV", "Sent to Orbo TV")) } else App.showToast(tr("Không gửi được sang TV", "Couldn't send to the TV")) } }
+                        if (!Flavor.tv && !cur.offline) PIcon(if (CastHub.active) Icons.Filled.CastConnected else Icons.Outlined.Cast) { castPick = true }   // one list: Orbo TV + Chromecast (APP_SPEC 16.7, 17.5)
                         PIcon(Icons.Filled.ArrowBack) { onExit() }
                     }
                     Spacer(Modifier.weight(1f))
@@ -576,9 +598,10 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                             PIcon(Icons.Outlined.ClosedCaption) { panel = "subs" }
                             PIcon(Icons.Outlined.VolumeUp) { refreshAudio(); panel = "audio" }
                             PIcon(Icons.Outlined.Cloud) { panel = "sources" }
+                            if (speed == 1f) PIcon(Icons.Outlined.Speed) { panel = "speed" }
+                            else Box(Modifier.size(44.dp).tap { Haptic.tap(); panel = "speed" }, Alignment.Center) { Text(speedLabel(speed) + "x", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
                             PIcon(if (fill) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen) { fill = !fill; scheduleHide() }
                             if (episodes.isNotEmpty()) PIcon(Icons.Outlined.Layers) { epSeason = currentEp?.season ?: 1; panel = "episodes" }
-                            if (!Flavor.tv && !cur.offline) PIcon(if (OrboCast.device != null) Icons.Filled.CastConnected else Icons.Outlined.Cast) { castPick = true }   // Chromecast / Android TV (APP_SPEC 17.5)
                             Spacer(Modifier.weight(1f))
                             Text("${clock(time)} / ${clock(duration)}", color = Color.White, fontSize = 16.sp)
                         }
@@ -595,7 +618,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         if (locked) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { showControls = !showControls; if (showControls) scheduleHide() }) })
 
         if (casting) CastingOverlay(cur.meta.name, cur.meta.poster, onStop = {
-            val p = OrboCast.positionSec; OrboCast.stop(); casting = false; if (p > 0) seekTo(p); player.play()
+            if (OrboLan.target != null) scope.launch { val p = OrboLan.stop(); casting = false; if (p > 0) seekTo(p); player.play() }
+            else { val p = OrboCast.positionSec; OrboCast.stop(); casting = false; if (p > 0) seekTo(p); player.play() }
         }, onClose = { onExit() })
         if (castPick) CastPicker { castPick = false }
         // panels
@@ -610,6 +634,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                     scope.launch { choose(np, ns) } },
                 onBilingual = { on -> bilingual = on; prefs.edit().putBoolean("bilingual", on).apply(); if (!on && secondary != null) { userPicked = true; scope.launch { choose(primary, null) } } },
                 onOffset = { subOffset = it }, onSize = { subSize = it; prefs.edit().putFloat("subSize", it).apply() }, onPos = { subPos = it; prefs.edit().putFloat("subPos", it).apply() })
+            else if (panel == "speed") SpeedPanel(speed) { speed = it }
             else Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(340.dp).background(Color(0xCC15161C)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when (panel) { "sources" -> t("streams"); "audio" -> t("audio"); else -> t("episodes") }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 var menu by remember { mutableStateOf(false) }
@@ -659,6 +684,40 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
 private fun PIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, size: Int = 22, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }   // D-pad focus (TV): white disc behind the icon
     Box(modifier.size(if (Flavor.tv && size > 30) (size + 22).dp else 44.dp).onFocusChanged { f = it.isFocused }.then(if (f) Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.28f)) else Modifier).tap { Haptic.tap(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 1.05f).dp)) }
+}
+
+/** "1.5" / "1.25" / "1.0" for the button and chips. */
+private fun speedLabel(v: Float): String { var s = "%.2f".format(java.util.Locale.US, v).trimEnd('0'); if (s.endsWith(".")) s += "0"; return s }
+
+/** Speed sheet (APP_SPEC 6.5): big readout, − slider + (steps of 0.05 between 0.25x and 4x) and preset chips, like YouTube. */
+@Composable
+private fun BoxScope.SpeedPanel(speed: Float, onSpeed: (Float) -> Unit) {
+    fun set(v: Float) = onSpeed((Math.round(v * 20f) / 20f).coerceIn(0.25f, 4f))
+    @Composable fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+        var f by remember { mutableStateOf(false) }
+        Box(Modifier.size(56.dp).onFocusChanged { f = it.isFocused }.clip(CircleShape).background(Color.White.copy(alpha = if (f) 0.35f else 0.12f)).tap { Haptic.tap(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
+    }
+    Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 720.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(24.dp)).background(Color(0xFF212121)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.size(50.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.3f)))
+        Text("%.2f".format(java.util.Locale.US, speed) + "x", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Round(Icons.Filled.Remove) { set(speed - 0.05f) }
+            Slider(speed, { set(it) }, Modifier.weight(1f).focusProperties { canFocus = !Flavor.tv }, valueRange = 0.25f..4f,
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
+            Round(Icons.Filled.Add) { set(speed + 0.05f) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f).forEach { v ->
+                var f by remember { mutableStateOf(false) }; val sel = speed == v
+                Box(Modifier.weight(1f).height(40.dp).onFocusChanged { f = it.isFocused }.clip(CircleShape).then(if (f) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
+                    .background(if (sel) Color.White else Color.White.copy(alpha = 0.12f)).tap { Haptic.select(); set(v) }, Alignment.Center) {
+                    Text(speedLabel(v), color = if (sel) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Text(tr("1.0 = Bình thường", "1.0 = Normal"), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+    }
 }
 
 @Composable

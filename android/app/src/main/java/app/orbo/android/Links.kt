@@ -32,23 +32,6 @@ object DeepLink {
     }
 }
 
-/** "Play on TV": hand what the phone is playing to the Orbo TV app of the same account (Cinesense /api/cast, APP_SPEC 16.7). */
-object CastToTv {
-    suspend fun send(meta: Meta, videoID: String, position: Double, duration: Double): Boolean = withContext(Dispatchers.IO) {
-        Backend.restore()
-        val tk = Backend.access ?: return@withContext false
-        val item = JSONObject().put("id", meta.imdbID).put("type", meta.type).put("name", meta.name).put("poster", meta.poster ?: JSONObject.NULL)
-            .put("videoID", videoID).put("position", position).put("duration", duration)
-        Net.send("POST", "$CINESENSE/api/cast", JSONObject().put("item", item).toString(), mapOf("Authorization" to "Bearer $tk"), 15).first == 200
-    }
-    suspend fun take(): JSONObject? = withContext(Dispatchers.IO) {
-        val tk = Backend.access ?: return@withContext null
-        val (c, b) = Net.send("GET", "$CINESENSE/api/cast", null, mapOf("Authorization" to "Bearer $tk"), 15)
-        if (c == 401) { Backend.restore(); return@withContext null }
-        if (c != 200) null else runCatching { JSONObject(b).optJSONObject("item") }.getOrNull()
-    }
-}
-
 /**
  * Phone side of the TV QR when the camera opens the app (App Link). Login: approve with this phone's session (the TV gets its own).
  * Trakt / MDBList / debrid: send what the current profile already has; otherwise (and for add-ons) the web page opens in a browser tab.

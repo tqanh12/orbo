@@ -104,6 +104,14 @@ final class PlayerModel: ObservableObject {
     @Published var bilingual = false
     /// Zoom-to-fill (pinch or the button): crops the video to cover the screen.
     @Published var fill = false { didSet { mpv.setFill(fill) } }
+    /// Playback speed 0.25x–4x like YouTube (APP_SPEC 6.3). Kept for the whole player session: source switches and next episodes too.
+    @Published var speed = 1.0 { didSet { applySpeed() } }
+    static let speedRange = 0.25...4.0
+    private func applySpeed() {
+        player.defaultRate = Float(speed)            // play() uses it, so a pause/resume keeps the speed
+        if player.rate != 0 { player.rate = Float(speed) }
+        mpv.setSpeed(speed)
+    }
     private let t0 = Date()
     private func mark(_ s: String) {
         let line = String(format: "%.1fs %@", Date().timeIntervalSince(t0), s)
@@ -324,6 +332,7 @@ final class PlayerModel: ObservableObject {
         if let h = headers(for: url), !h.isEmpty { asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": h]) } else { asset = AVURLAsset(url: url) }
         let item = AVPlayerItem(asset: asset)
         item.allowedAudioSpatializationFormats = .monoStereoAndMultichannel
+        item.audioTimePitchAlgorithm = .spectral   // keeps the voice pitch at every speed from 0.25x to 4x (timeDomain stops at 2x)
         // Big remote files (debrid 4K): let AVPlayer read further ahead than its default (a few seconds) so a slow line
         // fills a long buffer instead of stalling every few seconds. Local files need none.
         if !url.isFileURL { item.preferredForwardBufferDuration = 120 }
@@ -640,7 +649,7 @@ struct PlayerLayerView: UIViewRepresentable {
 
 /// Player UI modelled on Nuvio's: loading splash, content warnings, controls with side panels, 3-column subtitle picker, lock.
 struct PlayerScreen: View {
-    enum Panel { case subs, sources, episodes, audio }
+    enum Panel { case subs, sources, episodes, audio, speed }
 
     @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss
@@ -649,7 +658,9 @@ struct PlayerScreen: View {
     @State private var showControls = true
     @State private var showMirrorHint = false
     @ObservedObject private var cast = CastBridge.shared
+    @ObservedObject private var lan = OrboLan.shared
     @State private var casting = false
+    @State private var castSheet = false
     @State private var locked = false
     @State private var origBrightness: CGFloat?
     @State private var lastScrubMinute = -1
@@ -726,9 +737,13 @@ struct PlayerScreen: View {
         }
         .onAppear {
             CastBridge.shared.onConnected = { startCasting() }
-            if CastBridge.shared.connected, !request.offline { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { startCasting() } }   // TV picked before opening the player
+            OrboLan.shared.app = app; OrboLan.shared.onSelected = { startCasting() }
+            if CastHub.active, !request.offline { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { startCasting() } }   // TV picked before opening the player (detail page)
         }
-        .onChange(of: cast.device) { d in if d == nil && casting { casting = false } }
+        .onChange(of: cast.device) { d in if d == nil && lan.target == nil && casting { casting = false } }
+        .onChange(of: lan.target) { t in if t == nil && cast.device == nil && casting { casting = false } }
+        .task(id: casting) { while casting && lan.target != nil && !Task.isCancelled { await lan.refresh(); try? await Task.sleep(nanoseconds: 5_000_000_000) } }   // LAN only, no server
+        .sheet(isPresented: $castSheet) { CastSheet(mirrorOnly: model.useMPV, allowCast: !request.offline) { castSheet = false }.environmentObject(app) }
         .task { await model.loadSegments() }
         .onChange(of: model.fireNext) { v in if v { model.fireNext = false; playNext() } }
         .animation(.easeInOut(duration: 0.2), value: showControls)
@@ -783,7 +798,7 @@ struct PlayerScreen: View {
             UIApplication.shared.isIdleTimerDisabled = false
             if let b = origBrightness { UIScreen.main.brightness = b }   // give the screen its brightness back
             model.stop()
-            CastBridge.shared.onConnected = nil
+            CastBridge.shared.onConnected = nil; OrboLan.shared.onSelected = nil
             SmartDownloads.playerClosed()
             Task { await app.flushHistory() }
         }
@@ -809,6 +824,8 @@ struct PlayerScreen: View {
                 HStack(spacing: 14) {
                     Spacer()
                     icon("lock.fill") { Haptic.tap(.medium); locked = true; showControls = true; scheduleHide() }
+                    // one list, top-right next to close (Netflix): Orbo TV, Chromecast, AirPlay (APP_SPEC 16.7, 17.5)
+                    Button { castSheet = true } label: { CastGlyph(on: CastHub.active).frame(width: 22, height: 18).frame(width: 44, height: 44) }
                     icon("arrow.left") { dismiss() }
                 }
                 Spacer()
@@ -831,12 +848,12 @@ struct PlayerScreen: View {
                         icon("captions.bubble") { model.addEmbedded(); openPanel(.subs) }
                         icon("speaker.wave.2") { model.refreshAudio(); openPanel(.audio) }
                         icon("cloud") { openPanel(.sources) }
-                        if model.useMPV {
-                            icon("rectangle.on.rectangle") { showMirrorHint = true }
-                        } else {
-                            AirPlayButton().frame(width: 44, height: 44)
+                        Button { openPanel(.speed) } label: {
+                            Group {
+                                if model.speed == 1 { Image(systemName: "gauge.with.dots.needle.67percent").font(.system(size: 22)) }
+                                else { Text(speedLabel(model.speed, short: true) + "x").font(.callout.weight(.bold).monospacedDigit()) }
+                            }.foregroundColor(.white).frame(minWidth: 44, minHeight: 44)
                         }
-                        if !request.offline { CastButton().frame(width: 44, height: 44) }   // Chromecast / Android TV (APP_SPEC 17.5)
                         icon(model.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") { model.fill.toggle(); scheduleHide() }
                         if !model.episodes.isEmpty { icon("square.on.square") { epSeason = model.currentEpisode?.season ?? 1; openPanel(.episodes) } }
                         Spacer()
@@ -907,6 +924,7 @@ struct PlayerScreen: View {
         ZStack(alignment: .trailing) {
             Color.black.opacity(p == .subs ? 0.88 : 0.45).ignoresSafeArea().onTapGesture { panel = nil; scheduleHide() }
             if p == .subs { subsPanel }
+            else if p == .speed { speedPanel }
             else {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(p == .sources ? app.t("streams") : p == .audio ? app.t("audio") : app.t("episodes")).font(.title3.bold()).foregroundColor(.white)
@@ -938,6 +956,49 @@ struct PlayerScreen: View {
                 .background(.ultraThinMaterial).background(Color.black.opacity(0.4)).ignoresSafeArea()
             }
         }
+    }
+
+    /// "1.5" / "1.25" (short, for the button) or "1.50" (the sheet's big readout).
+    private func speedLabel(_ v: Double, short: Bool = false) -> String {
+        if !short { return String(format: "%.2f", v) }
+        var s = String(format: "%.2f", v); while s.hasSuffix("0") { s.removeLast() }; if s.hasSuffix(".") { s += "0" }
+        return s
+    }
+
+    /// Speed sheet (APP_SPEC 6.5): big readout, − slider + (steps of 0.05 between 0.25x and 4x) and preset chips, like YouTube.
+    private var speedPanel: some View {
+        let setSpeed = { (v: Double) in
+            let r = PlayerModel.speedRange
+            model.speed = min(max((v * 20).rounded() / 20, r.lowerBound), r.upperBound)
+        }
+        let circleBtn = { (name: String, action: @escaping () -> Void) in
+            Button(action: action) { Image(systemName: name).font(.system(size: 24, weight: .semibold)).foregroundColor(.white).frame(width: 60, height: 60).background(Color.white.opacity(0.12), in: Circle()) }
+        }
+        return VStack {
+            Spacer()
+            VStack(spacing: 18) {
+                Capsule().fill(Color.white.opacity(0.3)).frame(width: 50, height: 5)
+                Text(speedLabel(model.speed) + "x").font(.title2.bold().monospacedDigit()).foregroundColor(.white)
+                HStack(spacing: 16) {
+                    circleBtn("minus") { setSpeed(model.speed - 0.05) }
+                    Slider(value: Binding(get: { model.speed }, set: { setSpeed($0) }), in: PlayerModel.speedRange).tint(.white)
+                    circleBtn("plus") { setSpeed(model.speed + 0.05) }
+                }
+                HStack(spacing: 8) {
+                    ForEach([0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0], id: \.self) { v in
+                        Button { setSpeed(v) } label: {
+                            Text(speedLabel(v, short: true)).font(.subheadline.weight(.semibold)).foregroundColor(model.speed == v ? .black : .white)
+                                .frame(maxWidth: .infinity, minHeight: 40).background(model.speed == v ? Color.white : Color.white.opacity(0.12), in: Capsule())
+                        }
+                    }
+                }
+                Text(app.tr("1.0 = Bình thường", "1.0 = Normal")).font(.caption).foregroundColor(.white.opacity(0.6))
+            }
+            .padding(20).frame(maxWidth: 720)
+            .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 24))
+            .padding(.horizontal, 16).padding(.bottom, 8)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func row(_ title: String, _ sub: String?, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
@@ -1205,6 +1266,17 @@ struct PlayerScreen: View {
     private func startCasting() {
         guard !request.offline, !casting else { return }
         if !model.paused { model.togglePause() }
+        if let tv = lan.target {   // Orbo TV: same link, the TV's own player (DTS / TrueHD kept)
+            withAnimation { casting = true }
+            let t = episodeText.map { titleText + " · " + $0 } ?? titleText
+            Task {
+                if let err = await lan.play(tv, meta: request.meta, videoID: model.videoID, title: t, url: model.currentURL, position: model.time, duration: model.duration) {
+                    lan.target = nil; withAnimation { casting = false }; app.showToast(err)
+                    if model.paused { model.togglePause() }
+                }
+            }
+            return
+        }
         let subName = model.primary.map { subLabel($0) }
         cast.load(url: model.currentURL, title: titleText, subtitle: episodeText, poster: request.meta.poster, start: model.time,
                   mkv: model.useMPV, sub: model.primary, subName: subName)
@@ -1212,6 +1284,15 @@ struct PlayerScreen: View {
     }
 
     private func stopCasting() {
+        if lan.target != nil {
+            Task {
+                let p = await lan.stop()
+                withAnimation { casting = false }
+                if p > 0 { model.seek(to: p) }
+                if model.paused { model.togglePause() }
+            }
+            return
+        }
         let p = cast.position
         cast.stop()
         withAnimation { casting = false }
@@ -1276,7 +1357,7 @@ struct PlayerScreen: View {
             return pref.firstIndex { Langs.matches(s.lang, $0) } ?? 99
         }
         var list = model.subs.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map { $0.element }
-        if pr?.onlyPreferredSubs == true { list = list.filter { rank($0) < 99 } }
+        if pr?.onlyPreferredSubs == true, !pref.isEmpty { list = list.filter { rank($0) < 99 } }
         return list
     }
 

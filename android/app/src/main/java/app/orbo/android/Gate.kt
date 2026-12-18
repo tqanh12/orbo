@@ -446,7 +446,7 @@ fun PinGate(p: Prof, onDismiss: () -> Unit, onOK: () -> Unit) {
             } else Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (shown != null) Text(shown!!, color = Color.White, fontSize = 44.sp, letterSpacing = 8.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 else { PasswordField(t("password"), pw) { pw = it; bad = false }; if (bad) Text(t("errInvalid"), color = Color(0xFFFF6B6B), fontSize = 13.sp)
-                    Capsule(t("continue")) { scope.launch { val ok = withContext(Dispatchers.IO) { runCatching { Backend.signIn(App.email ?: "", pw) }.isSuccess }; if (ok) shown = p.pin else bad = true } } }
+                    Capsule(t("continue")) { scope.launch { val ok = withContext(Dispatchers.IO) { runCatching { Backend.signIn(App.email ?: "", pw); Devices.hello() }.isSuccess }; if (ok) shown = p.pin else bad = true } } }
             }
         }
     }
@@ -461,7 +461,7 @@ fun PinFlowSheet(current: String?, onDismiss: () -> Unit, onSet: (String) -> Uni
         Column(Modifier.padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (forgot) Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PasswordField(t("password"), pw) { pw = it; bad = false }; if (bad) Text(t("errInvalid"), color = Color(0xFFFF6B6B), fontSize = 13.sp)
-                Capsule(t("continue")) { scope.launch { val ok = withContext(Dispatchers.IO) { runCatching { Backend.signIn(App.email ?: "", pw) }.isSuccess }; if (ok) { forgot = false; stage = 1 } else bad = true } }
+                Capsule(t("continue")) { scope.launch { val ok = withContext(Dispatchers.IO) { runCatching { Backend.signIn(App.email ?: "", pw); Devices.hello() }.isSuccess }; if (ok) { forgot = false; stage = 1 } else bad = true } }
             } else when (stage) {
                 0 -> { PinPad(t("changePin"), t("enterOldPin"), err, { if (it == current) stage = 1 else { err = true; scope.launch { delay(900); err = false } } }); Text(t("forgotPin"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { forgot = true }) }
                 1 -> PinPad(t("setPin"), t("enterNewPin"), false, { first = it; stage = 2 })

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Tv
@@ -36,6 +37,7 @@ import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.SessionProvider
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.images.WebImage
+import kotlinx.coroutines.launch
 
 // Google Cast (APP_SPEC 17.5): phone -> Chromecast / Android TV / Google TV through Google's Default Media Receiver.
 // Same flow as iOS: cast button in the player, device list, the TV fetches the link itself, main subtitle as WebVTT via the web app's Cloudflare function /api/vtt (not Vercel).
@@ -129,25 +131,55 @@ object OrboCast {
     fun stop() { context()?.sessionManager?.endCurrentSession(true) }
 }
 
-/** Device list (no AppCompat dialogs): Chromecasts and Android / Google TVs on the same Wi-Fi. */
+/** Either kind of TV session: Orbo TV over the Wi-Fi or a Google Cast session. */
+object CastHub {
+    val active get() = OrboLan.target != null || OrboCast.device != null
+    val device get() = OrboLan.target?.name ?: OrboCast.device
+    val playing get() = if (OrboLan.target != null) OrboLan.playing else OrboCast.playing
+    fun toggle() { if (OrboLan.target != null) App.scope.launch { OrboLan.toggle() } else OrboCast.togglePause() }
+    fun seekBy(s: Double) { if (OrboLan.target != null) App.scope.launch { OrboLan.seekBy(s) } else OrboCast.seekBy(s) }
+    fun disconnect() { if (OrboLan.target != null) App.scope.launch { OrboLan.stop() } else OrboCast.stop() }
+}
+
+/** Netflix-style cast button for the top-right corner (detail page, player): opens the one device list. */
+@Composable
+fun CastCorner(modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier.size(36.dp).clip(CircleShape).background(Color(0xFF3A3A3C)).tap { open = true }, Alignment.Center) {
+        Icon(if (CastHub.active) Icons.Filled.CastConnected else Icons.Filled.Cast, null, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+    if (open) CastPicker { open = false }
+}
+
+/**
+ * One device list for everything (no AppCompat dialogs). The Wi-Fi is searched only while this list is open:
+ * Orbo TVs of this account first (they open Orbo and play with the TV's own player), then Chromecasts / Google TVs.
+ */
 @Composable
 fun CastPicker(onDismiss: () -> Unit) {
-    DisposableEffect(Unit) { OrboCast.startDiscovery(); onDispose { OrboCast.stopDiscovery() } }
+    DisposableEffect(Unit) { OrboCast.startDiscovery(); OrboLan.startDiscovery(); onDispose { OrboCast.stopDiscovery(); OrboLan.stopDiscovery() } }
     Sheet(onDismiss, full = false) {
         Column(Modifier.fillMaxWidth().padding(20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("Truyền tới TV", "Cast to TV"), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
-            if (!OrboCast.available) Text(tr("Máy này không có Google Play services nên không truyền được.", "This device has no Google Play services, so casting is not available."), color = Theme.text.copy(alpha = 0.7f))
-            else if (OrboCast.device != null) {
-                Text(tr("Đang kết nối: ", "Connected: ") + OrboCast.device, color = Theme.text)
-                Capsule(tr("Ngắt kết nối", "Disconnect")) { OrboCast.stop(); onDismiss() }
+            if (CastHub.active) {
+                Text(tr("Đang kết nối: ", "Connected: ") + CastHub.device, color = Theme.text)
+                Capsule(tr("Ngắt kết nối", "Disconnect")) { CastHub.disconnect(); onDismiss() }
             } else {
-                if (OrboCast.routes.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                @Composable fun row(name: String, sub: String, onTap: () -> Unit) =
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).tap(onClick = onTap).padding(horizontal = 6.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Icon(Icons.Outlined.Tv, null, tint = Color.White)
+                        Column { Text(name, color = Color.White, fontSize = 16.sp); Text(sub, color = Theme.text.copy(alpha = 0.6f), fontSize = 12.sp) }
+                    }
+                for (tv in OrboLan.tvs) row(tv.name, tr("App Orbo · phát bằng player của TV", "Orbo app · plays with the TV's own player")) {
+                    if (OrboCast.connected) OrboCast.stop()
+                    OrboLan.target = tv; onDismiss(); OrboLan.onSelected?.invoke()
+                }
+                if (OrboCast.available) for (r in OrboCast.routes) row(r.name, "Chromecast") { OrboCast.select(r); onDismiss() }
+                if (OrboLan.tvs.isEmpty() && OrboCast.routes.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), Color.White, strokeWidth = 2.dp)
                     Text(tr("Đang tìm TV trong cùng mạng Wi-Fi…", "Looking for TVs on this Wi-Fi…"), color = Theme.text.copy(alpha = 0.75f))
                 }
-                for (r in OrboCast.routes) Row(Modifier.fillMaxWidth().clip(CircleShape).tap { OrboCast.select(r); onDismiss() }.padding(horizontal = 6.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Icon(Icons.Outlined.Tv, null, tint = Color.White); Text(r.name, color = Color.White, fontSize = 16.sp)
-                }
+                if (!OrboCast.available) Text(tr("Máy này không có Google Play services nên chỉ thấy TV có app Orbo.", "No Google Play services on this device, so only TVs with the Orbo app show up."), color = Theme.text.copy(alpha = 0.6f), fontSize = 12.sp)
             }
         }
     }
@@ -163,11 +195,11 @@ fun CastingOverlay(title: String, poster: String?, onStop: () -> Unit, onClose: 
         Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Icon(Icons.Outlined.Tv, null, tint = Theme.brand, modifier = Modifier.size(44.dp))
             Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(tr("Đang phát trên ", "Playing on ") + (OrboCast.device ?: "TV"), color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp)
+            Text(tr("Đang phát trên ", "Playing on ") + (CastHub.device ?: "TV"), color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Replay10, null, tint = Color.White, modifier = Modifier.size(34.dp).tap { OrboCast.seekBy(-10.0) })
-                Icon(if (OrboCast.playing) Icons.Filled.PauseCircle else Icons.Filled.PlayCircle, null, tint = Color.White, modifier = Modifier.size(64.dp).tap { OrboCast.togglePause() })
-                Icon(Icons.Filled.Forward10, null, tint = Color.White, modifier = Modifier.size(34.dp).tap { OrboCast.seekBy(10.0) })
+                Icon(Icons.Filled.Replay10, null, tint = Color.White, modifier = Modifier.size(34.dp).tap { CastHub.seekBy(-10.0) })
+                Icon(if (CastHub.playing) Icons.Filled.PauseCircle else Icons.Filled.PlayCircle, null, tint = Color.White, modifier = Modifier.size(64.dp).tap { CastHub.toggle() })
+                Icon(Icons.Filled.Forward10, null, tint = Color.White, modifier = Modifier.size(34.dp).tap { CastHub.seekBy(10.0) })
             }
             Capsule(tr("Dừng truyền, xem tiếp trên máy này", "Stop casting, continue here")) { onStop() }
         }

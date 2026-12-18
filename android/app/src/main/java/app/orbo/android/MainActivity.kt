@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         if (u.scheme == "orbo" && u.host == "auth") App.handleAuthUri(u) else if (u.scheme == "orbo" && u.host == "trakt") Trackers.onCallback(u) else DeepLink.handle(u)
     }
     override fun onStop() { super.onStop(); WidgetFeed.update(); App.scope.launch { App.flushSaves(); App.flushHistory() }; Flavor.onStop(this) }
-    override fun onStart() { super.onStart(); App.scope.launch { App.pullTrackers() } }   // Trakt/Simkl -> Continue watching (throttled 15 min)
+    override fun onStart() { super.onStart(); Flavor.onStart(this); App.scope.launch { App.pullTrackers() } }   // Trakt/Simkl -> Continue watching (throttled 15 min)
 }
 
 @Composable
