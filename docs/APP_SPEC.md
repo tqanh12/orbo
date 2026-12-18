@@ -681,7 +681,7 @@ Title đã "Ẩn" (`profile.hidden`) không được hiện ở **bất kỳ đ�
 ### 16.1 Build
 - Một code base, hai flavor Gradle: `phone` (`app.orbo.android`, như cũ) và `tv` (`app.orbo.tv`, cài song song). Toàn bộ logic (tài khoản, profile, add-on, Cinesense, lịch sử, tracker, debrid, player) ở `src/main`; `src/tv` chỉ có giao diện 10-foot (`TvCore/TvGate/TvHome/TvDetail/TvSettings/TvPair.kt`). `Flavor.tv` cho code chung biết đang chạy trên TV (player nhận phím remote, khoá xoay tắt).
 - Workflow `build-android-tv.yml`: `assembleTvDebug` -> release **`latest-androidtv`** / `Orbo-androidtv.apk` (push lên main hoặc nhánh `claude/**`). APK điện thoại: `build-android.yml` giờ chạy `assemblePhoneDebug` (đường dẫn `apk/phone/debug/app-phone-debug.apk`), tag `latest-android` giữ nguyên. Build cục bộ: `gradle compilePhoneDebugKotlin` / `compileTvDebugKotlin`.
-- Manifest TV: leanback required, banner 320x180 (`tv_banner.xml`: quả cầu trên nền xanh đêm của intro), tên "Orbo TV".
+- Manifest TV: leanback required, banner 320x180 (`tv_banner.xml`: quả cầu trên nền xanh đêm của intro), tên "Orbo" (Cane 18/12: bỏ chữ TV; package vẫn app.orbo.tv).
 
 ### 16.2 Đăng nhập & chuyển giá trị bằng QR (giống Netflix)
 - Màn đăng nhập mặc định hiện **QR** + 3 bước; nút "Đăng nhập bằng email và mật khẩu" ở dưới (form 2 ô + nút "Dùng mã QR" để quay lại).

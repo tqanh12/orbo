@@ -330,6 +330,6 @@ private fun DebridSec() {
 
 @Composable
 private fun AboutSec() = SecList {
-    item { TvRow("Orbo TV", "${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_NUMBER})") {} }
+    item { TvRow("Orbo", "${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_NUMBER})") {} }
     item { Note(tr("Bản cập nhật: github.com/tqanh12/orbo/releases (tag latest-androidtv).", "Updates: github.com/tqanh12/orbo/releases (tag latest-androidtv).")) }
 }
