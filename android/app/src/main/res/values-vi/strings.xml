@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_continue">Xem tiếp</string>
+    <string name="widget_continue_desc">Phim và tập đang xem dở. Bấm để xem tiếp.</string>
+    <string name="widget_top10">Top 10</string>
+    <string name="widget_top10_desc">Top 10 hôm nay.</string>
+</resources>

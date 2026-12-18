@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_continue">Continue watching</string>
+    <string name="widget_continue_desc">What you were watching. Tap to resume.</string>
+    <string name="widget_top10">Top 10</string>
+    <string name="widget_top10_desc">Today\'s Top 10.</string>
+</resources>
