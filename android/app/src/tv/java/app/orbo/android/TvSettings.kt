@@ -62,6 +62,10 @@ private fun AccountSec() {
         item { TvRow(t("signOut")) { scope.launch { App.signOut() } } }
         item { var on by remember { mutableStateOf(App.prefs.getBoolean("tvAutoProfile", true)) }
             TvToggleRow(tr("Mở thẳng profile lần trước", "Open the last profile"), on, tr("TV này nhớ profile riêng (profile có PIN vẫn hỏi)", "This TV remembers its own profile (PIN profiles still ask)")) { on = it; App.prefs.edit().putBoolean("tvAutoProfile", it).apply() } }
+        item { val ctx = androidx.compose.ui.platform.LocalContext.current
+            TvRow(tr("Bảo vệ màn hình Orbo", "Orbo screen saver"), null, tr("Ảnh nền + logo phim từ Top 10 và Danh sách. OK để mở cài đặt Android TV và chọn \"Orbo\".", "Backdrops + title logos from Top 10 and My List. OK opens Android TV settings: pick \"Orbo\".")) {
+                runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } } } }
         item { Note(tr("Profile, danh sách, lịch sử, add-on và key được đồng bộ với điện thoại qua tài khoản Orbo.", "Profiles, lists, history, add-ons and keys sync with your phone through the Orbo account.")) }
     }
 }
