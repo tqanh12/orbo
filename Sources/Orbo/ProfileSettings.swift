@@ -34,6 +34,7 @@ struct ProfileSettingsView: View {
     @AppStorage(ExternalPlayer.key) private var playerChoice = "internal"
     @AppStorage("hideSubStreams") private var hideSubStreams = true
     @AppStorage("askDownloadSubs") private var askDownloadSubs = false
+    @AppStorage(SmartDownloads.key) private var smartDownloads = false
     @State private var subOrder: [String] = []
     @State private var addonURL = ""
     @State private var addonError: String?
@@ -548,6 +549,9 @@ struct ProfileSettingsView: View {
             NavigationLink(app.t("downloads")) { DownloadsView() }
             Toggle(isOn: $askDownloadSubs) {
                 VStack(alignment: .leading) { Text(app.tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download")); Text(app.tr("Bật: bấm tải sẽ hiện bảng phụ đề (theo thứ tự và ngôn ngữ trong cài đặt phụ đề) để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker (languages and order from the subtitle settings). Off: the top two languages are downloaded automatically. Downloaded subtitles work offline.")).font(.caption).foregroundColor(.secondary) }
+            }
+            Toggle(isOn: $smartDownloads) {
+                VStack(alignment: .leading) { Text(app.tr("Tải thông minh", "Smart downloads")); Text(app.tr("Với series đã tải trên máy này: xem xong một tập thì tự tải tập kế khi có Wi-Fi, và tự xoá tập đã xem khi đóng trình phát.", "For series downloaded on this device: after you finish an episode, the next one downloads on Wi-Fi and the watched one is deleted when the player closes.")).font(.caption).foregroundColor(.secondary) }
             }
             Button(app.t("clearCache")) { URLCache.shared.removeAllCachedResponses(); Task { await ResponseCache.shared.clear() }; app.showToast(app.tr("Đã xoá bộ nhớ đệm", "Cache cleared")) }
             Button(app.t("resetHomeRows")) { app.edit(profileID) { $0.homeRows = HomeRow.defaults } }
