@@ -602,7 +602,7 @@ private fun RankedSlot(rank: Int, card: @Composable () -> Unit) {
         drawStyle = Stroke(width = with(dens) { 2.5.dp.toPx() }))
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val textW = remember(rank) { measurer.measure("$rank", style).size.width }
-    val tuck = with(dens) { (POSTER_W * (if (rank >= 10) 0.30f else 0.23f)).roundToPx() }
+    val tuck = with(dens) { (POSTER_W * (if (rank >= 10) 0.20f else 0.14f)).roundToPx() }
     val slot = (textW - tuck).coerceAtLeast(with(dens) { 14.dp.roundToPx() })
     Layout({
         Text("$rank", maxLines = 1, softWrap = false, style = style, modifier = Modifier.offset(y = 18.dp))
