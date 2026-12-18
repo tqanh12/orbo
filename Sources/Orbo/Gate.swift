@@ -333,7 +333,7 @@ struct NewProfileSheet: View {
         for c in ["en", "vi", "de", "fr", "es", "ja", "ko", "zh"] where !out.contains(c) { out.append(c) }
         return out
     }
-    private var effectiveSubs: [String] { subs.isEmpty ? [lang] : subs }
+    private var effectiveSubs: [String]? { subs.isEmpty ? nil : subs }   // empty = no preferred language (APP_SPEC 3.8)
 
     private func card<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) {

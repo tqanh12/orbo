@@ -424,11 +424,13 @@ fun ProfilePage(id: String, back: () -> Unit) {
 
 private fun SectScope.subLangs(p: Prof, add: Boolean, setAdd: (Boolean) -> Unit) {
     val list = p.subPriority
+    // Keep the legacy main/second fields in step, so an emptied list stays empty (APP_SPEC 3.8: empty = every language)
+    fun save(x: Prof, l: List<String>) { x.preferredSubs = l; x.primarySub = l.firstOrNull() ?: ""; x.secondarySub = l.getOrNull(1) }
     list.forEachIndexed { i, c -> row { Row2("${i + 1}   " + Langs.name(c), null, {
-        if (i > 1) Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp).tap { App.edit(p.id) { x -> x.preferredSubs = list.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) } } })
-        Icon(Icons.Filled.Close, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(20.dp).tap { App.edit(p.id) { x -> x.preferredSubs = list.filter { it != c } } }) }) } }
+        if (i > 1) Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp).tap { App.edit(p.id) { x -> save(x, list.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }) } })
+        Icon(Icons.Filled.Close, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(20.dp).tap { App.edit(p.id) { x -> save(x, list.filter { it != c }) } }) }) } }
     row { Box { Row2(t("addLanguage"), null, { Icon(Icons.Filled.Add, null, tint = Theme.light) }) { setAdd(true) }
-        if (add) HoldMenu(Langs.all.filter { it.code !in list }.map { l -> MenuItem(l.name) { App.edit(p.id) { x -> x.preferredSubs = list + l.code } } }, { setAdd(false) }) } }
+        if (add) HoldMenu(Langs.all.filter { it.code !in list }.map { l -> MenuItem(l.name) { App.edit(p.id) { x -> save(x, list + l.code) } } }, { setAdd(false) }) } }
 }
 
 @Composable

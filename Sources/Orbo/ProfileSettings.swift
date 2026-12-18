@@ -300,7 +300,7 @@ struct ProfileSettingsView: View {
         }
     }
 
-    private func saveSubOrder() { let l = subOrder; app.edit(profileID) { $0.preferredSubs = l } }
+    private func saveSubOrder() { let l = subOrder; app.edit(profileID) { $0.preferredSubs = l; $0.primarySub = l.first ?? ""; $0.secondarySub = l.count > 1 ? l[1] : nil } }
 
     @ViewBuilder private func subtitlesSection(_ prof: Profile) -> some View {
         Section(app.t("subPriority")) {

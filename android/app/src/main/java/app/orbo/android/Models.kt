@@ -171,7 +171,7 @@ class Prof(val j: JSONObject) {
     var primarySub: String get() = j.optString("primarySub", language); set(v) { j.put("primarySub", v) }
     var secondarySub: String? get() = j.str("secondarySub"); set(v) { j.put("secondarySub", v ?: JSONObject.NULL) }
     var preferredSubs: List<String> get() = j.optJSONArray("preferredSubs").strings(); set(v) { j.put("preferredSubs", v.toJson()) }
-    val subPriority: List<String> get() { val l = preferredSubs.ifEmpty { listOfNotNull(primarySub, secondarySub) }; return l.distinct() }
+    val subPriority: List<String> get() { val l = preferredSubs.ifEmpty { listOfNotNull(primarySub, secondarySub) }; return l.filter { it.isNotBlank() }.distinct() }
     var cinesenseToken: String? get() = j.str("cinesenseToken"); set(v) { j.put("cinesenseToken", v ?: JSONObject.NULL) }
     var appKey: String? get() = j.str("appKey"); set(v) { j.put("appKey", v ?: JSONObject.NULL) }
     var cinesenseNote: String? get() = j.str("cinesenseNote"); set(v) { j.put("cinesenseNote", v ?: JSONObject.NULL) }
@@ -209,11 +209,11 @@ class Prof(val j: JSONObject) {
 
     companion object {
         fun create(name: String, lang: String): Prof {
-            val j = JSONObject().put("id", java.util.UUID.randomUUID().toString().uppercase()).put("name", name).put("language", lang).put("primarySub", lang)
-                .put("secondarySub", if (lang == "en") JSONObject.NULL else "en").put("avatar", 12 + (Math.random() * 16).toInt()).put("hue", 0.55 + Math.random() * 0.25)
+            val j = JSONObject().put("id", java.util.UUID.randomUUID().toString().uppercase()).put("name", name).put("language", lang).put("primarySub", "")
+                .put("secondarySub", JSONObject.NULL).put("avatar", 12 + (Math.random() * 16).toInt()).put("hue", 0.55 + Math.random() * 0.25)
                 .put("createdAt", System.currentTimeMillis()).put("kid", false).put("kidMaxAge", 12).put("onlyReleased", false).put("homeRowsV", 3)
             val p = Prof(j)
-            p.preferredSubs = if (lang == "en") listOf("en") else listOf(lang, "en")
+            p.preferredSubs = emptyList() // no subtitle language by default (APP_SPEC 3.8): the player lists every language
             p.addons = listOf(Addon.openSubtitles)
             return p
         }
