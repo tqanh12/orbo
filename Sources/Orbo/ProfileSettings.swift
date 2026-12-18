@@ -844,10 +844,11 @@ struct TrackingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if prof?.cinesenseToken == nil { Text(app.t("cinesenseMissing")).foregroundColor(.secondary) }
-                card("trakt", title: "trakt", colors: [Color(red: 0.55, green: 0.17, blue: 0.6), Color(red: 0.93, green: 0.12, blue: 0.2)], font: .system(size: 40, weight: .heavy, design: .rounded))
-                card("simkl", title: "SIMKL", colors: [Color(white: 0.12), Color(white: 0.18)], font: .system(size: 36, weight: .black))
-                card("wetrakr", title: "WeTrakr", colors: [Color(red: 0.05, green: 0.42, blue: 0.4), Color(red: 0.1, green: 0.62, blue: 0.5)], font: .system(size: 34, weight: .heavy, design: .rounded))
-                card("mdblist", title: "MDBList", colors: [Color(red: 0.1, green: 0.3, blue: 0.55), Color(red: 0.12, green: 0.4, blue: 0.7)], font: .system(size: 26, weight: .bold))
+                // official logos (Cane 18/12): service mark + name, WeTrakr its own wordmark; card colours follow each brand
+                card("trakt", colors: [Color(red: 0.55, green: 0.17, blue: 0.6), Color(red: 0.93, green: 0.12, blue: 0.2)])
+                card("simkl", colors: [Color(white: 0.12), Color(white: 0.18)])
+                card("wetrakr", colors: [Color(red: 0.27, green: 0.2, blue: 0.9), Color(red: 0.4, green: 0.4, blue: 1.0)])
+                card("mdblist", colors: [Color(red: 0.1, green: 0.3, blue: 0.55), Color(red: 0.16, green: 0.45, blue: 0.75)])
             }.padding()
         }
         .id(tick)
@@ -887,11 +888,21 @@ struct TrackingView: View {
         }
     }
 
-    private func card(_ svc: String, title: String, colors: [Color], font: Font) -> some View {
+    @ViewBuilder private func logo(_ svc: String) -> some View {
+        if svc == "wetrakr" { Image("trackerWetrakr").resizable().scaledToFit().frame(height: 36) }
+        else {
+            HStack(spacing: 12) {
+                Image("tracker" + svc.capitalized).resizable().scaledToFit().frame(width: 40, height: 40)
+                Text(["trakt": "Trakt", "simkl": "Simkl", "mdblist": "MDBList"][svc] ?? svc).font(.system(size: 28, weight: .bold)).foregroundColor(.white)
+            }
+        }
+    }
+
+    private func card(_ svc: String, colors: [Color]) -> some View {
         let on = Trackers.isLinked(svc, profileID)
         let reauth = Trackers.needsReauth(svc, profileID)
         return VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(font).foregroundColor(.white)
+            logo(svc).padding(.bottom, 2)
             Text(on ? (reauth ? app.t("needsReauth") : (Trackers.username(svc, profileID).map { app.t("connectedAs") + " " + $0 } ?? app.t("connected"))) : app.t("notConnected"))
                 .font(.subheadline).foregroundColor(.white.opacity(0.9))
             Text(app.t(svc + "Desc")).font(.footnote).foregroundColor(.white.opacity(0.8))
