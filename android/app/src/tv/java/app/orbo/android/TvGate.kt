@@ -24,6 +24,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -106,45 +108,125 @@ fun TvField(placeholder: String, value: String, onChange: (String) -> Unit, modi
             if (value.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.45f), fontSize = 19.sp); inner() } })
 }
 
-/** "Who's watching?" (APP_SPEC 16.3). PIN profiles ask for the PIN with the remote's number keys or the on-screen pad. */
+/**
+ * "Who's watching?" like Netflix TV (Cane 18/12, APP_SPEC 16.3): a vertical column of profiles on the left, centred
+ * vertically, under the Orbo name; the focused profile grows, shows its name on the right and a pencil on the left (◀ then OK
+ * = edit). Right side: key art + title logo that fades into black towards the left (no blur, no mirror). Order = creation.
+ * PIN profiles ask for the PIN with the remote's number keys or the on-screen pad.
+ */
 @Composable
 fun TvProfiles() {
     var pinFor by remember { mutableStateOf<Prof?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Prof?>(null) }
+    var active by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Box(Modifier.fillMaxSize()) {
-        ProfileBackdrop(Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(t("whoIsWatching"), color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(40.dp))
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        TvPickerArt(Modifier.fillMaxHeight().fillMaxWidth(0.66f).align(Alignment.CenterEnd))
+        Column(Modifier.fillMaxHeight().padding(start = 70.dp), verticalArrangement = Arrangement.Center) {
+            Column(Modifier.width(PICK_W), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Orbo", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                Text(t("whoIsWatching"), color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(Modifier.height(18.dp))
             val fr = remember { FocusRequester() }
             val last = App.prefs.getString("lastProfileID", null)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(34.dp), contentPadding = PaddingValues(horizontal = 40.dp)) {
-                items(App.profiles, key = { it.id }) { p ->
-                    var f by remember { mutableStateOf(false) }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.then(if (p.id == last || (last == null && p == App.profiles.first())) Modifier.focusRequester(fr) else Modifier)
-                            .onFocusChanged { f = it.isFocused }.tvClick(CircleShape, 1.12f) { if (p.pin != null) pinFor = p else App.select(p.id) }) { TvAvatar(p, 130.dp) }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(p.name, color = if (f) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 20.sp, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal)
-                            if (p.pin != null) Icon(Icons.Filled.Lock, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
-                        }
-                    }
+            val list = App.profiles
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                list.forEach { p ->
+                    val first = p.id == last || (list.none { it.id == last } && p == list.first())
+                    PickRow(p.id == active, { active = p.id }, p.name, p.pin != null, if (first) Modifier.focusRequester(fr) else Modifier,
+                        onEdit = { editing = p }, avatar = { sz -> MascotTile(p.avatar, sz) }) { if (p.pin != null) pinFor = p else App.select(p.id) }
                 }
-                if (App.profiles.size < App.maxProfiles) item {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(130.dp).tvClick(CircleShape, 1.12f) { adding = true }.background(Color.White.copy(alpha = 0.1f)), Alignment.Center) { Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(54.dp)) }
-                        Text(tr("Thêm profile", "Add profile"), color = Color.White.copy(alpha = 0.6f), fontSize = 20.sp)
-                    }
-                }
+                if (list.size < App.maxProfiles) PickRow(active == "+", { active = "+" }, t("addProfile"), false, Modifier, onEdit = null,
+                    avatar = { sz -> Box(Modifier.size(sz).clip(RoundedCornerShape(sz * 0.2f)).background(Color.White.copy(alpha = 0.12f)), Alignment.Center) { Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(sz * 0.5f)) } }) { adding = true }
             }
-            LaunchedEffect(App.profiles.size) { kotlinx.coroutines.delay(150); runCatching { fr.requestFocus() } }
-            Spacer(Modifier.height(50.dp))
-            TvButton(tr("Đăng xuất", "Sign out")) { scope.launch { App.signOut() } }
+            LaunchedEffect(list.size) { kotlinx.coroutines.delay(150); runCatching { fr.requestFocus() } }
         }
         pinFor?.let { p -> TvPin(p, { pinFor = null }) { pinFor = null; App.select(p.id) } }
         if (adding) TvNewProfile { adding = false }
+        editing?.let { p -> TvEditProfile(p, onSignOut = { editing = null; scope.launch { App.signOut() } }) { editing = null } }
+    }
+}
+
+private val PICK_W = 220.dp
+
+/** One profile in the picker column: [pencil][avatar][name]; pencil and name only on the active (focused) one. */
+@Composable
+private fun PickRow(isActive: Boolean, onActive: () -> Unit, name: String, locked: Boolean, modifier: Modifier, onEdit: (() -> Unit)?, avatar: @Composable (androidx.compose.ui.unit.Dp) -> Unit, onClick: () -> Unit) {
+    var af by remember { mutableStateOf(false) }
+    val sz by androidx.compose.animation.core.animateDpAsState(if (af) 96.dp else 62.dp, androidx.compose.animation.core.tween(180), label = "pick")
+    Row(Modifier.width(PICK_W + 200.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(60.dp), Alignment.Center) {
+            if (onEdit != null && isActive) {
+                var ef by remember { mutableStateOf(false) }
+                Box(Modifier.size(40.dp).onFocusChanged { ef = it.isFocused; if (it.isFocused) onActive() }.tvClick(CircleShape, 1.1f, ring = false) { onEdit() }
+                    .background(if (ef) Color.White else Color.Transparent, CircleShape), Alignment.Center) {
+                    Icon(Icons.Filled.Edit, tr("Sửa", "Edit"), tint = if (ef) Color.Black else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+        Box(Modifier.width(PICK_W - 120.dp), Alignment.Center) {
+            Box(modifier.onFocusChanged { af = it.isFocused; if (it.isFocused) onActive() }.tvClick(RoundedCornerShape(sz * 0.2f), 1f, onClick = onClick)) { avatar(sz) }
+        }
+        Box(Modifier.width(60.dp + 200.dp).padding(start = 14.dp)) {
+            if (isActive) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (locked) Icon(Icons.Filled.Lock, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** Right half of the picker: trending key art (same slides as the phone picker, APP_SPEC 3.6) + logo, fading to black on the left. */
+@Composable
+private fun TvPickerArt(modifier: Modifier) {
+    var slides by remember { mutableStateOf<List<Slide>>(emptyList()) }
+    val lang = App.lastLang
+    LaunchedEffect(lang) {
+        val load: suspend (List<Slide>) -> List<Slide> = { l -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            l.mapNotNull { sl -> Backdrop.loadBitmap(sl.url.tvHQ(), 1600)?.let { b -> sl.bmp = b.asImageBitmap(); sl.logoBmp = sl.logo?.let { u -> Backdrop.loadBitmap(u, 500)?.asImageBitmap() }; sl } } } }
+        Backdrop.load(lang, true)?.let { slides = load(it) }
+        val fresh = Backdrop.build(lang, true)
+        if (fresh.isNotEmpty()) { Backdrop.save(lang, true, fresh); if (slides.isEmpty()) slides = load(fresh) }
+    }
+    val hid = remember(App.profiles) { App.hiddenAnyProfile() }
+    val shown = remember(slides, hid) { slides.filter { sl -> sl.bmp != null && sl.ids.none { it in hid } } }
+    var idx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(shown.size) { while (shown.size > 1) { kotlinx.coroutines.delay(9000); idx = (idx + 1) % shown.size } }
+    Box(modifier) {
+        androidx.compose.animation.Crossfade(shown.getOrNull(idx % maxOf(1, shown.size)), animationSpec = androidx.compose.animation.core.tween(1400), label = "art") { sl ->
+            if (sl != null) Box(Modifier.fillMaxSize()) {
+                TvFocalCanvas(sl.bmp!!, sl.focalX, sl.focalY, Modifier.fillMaxSize(), tx = 0.6f, ty = 0.4f, zoom = 1.0f)
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black, 0.18f to Color.Black.copy(alpha = 0.85f), 0.5f to Color.Black.copy(alpha = 0.2f), 0.75f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
+                Column(Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val lb = sl.logoBmp
+                    if (lb != null) androidx.compose.foundation.Image(lb, null, Modifier.size(300.dp, 96.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    else Text(sl.name, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    if (sl.subtitle.isNotEmpty()) Text(sl.subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
+
+/** Pencil: rename on the TV; avatar, PIN, kids are edited on the phone. Sign out lives here and in Settings. */
+@Composable
+private fun TvEditProfile(p: Prof, onSignOut: () -> Unit, onDone: () -> Unit) {
+    var name by remember { mutableStateOf(p.name) }
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    androidx.activity.compose.BackHandler { onDone() }
+    fun save() { if (name.isNotBlank() && name.trim() != p.name) App.edit(p.id) { it.name = name.trim() }; onDone() }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)), Alignment.Center) {
+        Column(Modifier.width(460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            MascotTile(p.avatar, 96.dp)
+            TvButton(tr("Lưu", "Save"), modifier = Modifier.fillMaxWidth().focusRequester(fr)) { save() }
+            TvField(tr("Tên", "Name"), name, { name = it }, onDone = { save() })
+            TvDim(tr("Avatar, PIN, trẻ em: chỉnh trên điện thoại.", "Avatar, PIN, kids: edit on your phone."), size = 14)
+            TvButton(t("signOut"), modifier = Modifier.fillMaxWidth()) { onSignOut() }
+        }
     }
 }
 

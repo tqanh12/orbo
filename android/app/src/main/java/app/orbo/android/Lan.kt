@@ -118,7 +118,7 @@ object OrboLan {
         val (c, o) = call(tv, "POST", "/play", JSONObject().put("item", item), 8000)
         if (c == 200) { playing = true; return null }
         return when {
-            c == 409 -> tr("Mở app Orbo trên TV một lần (hoặc cho phép Orbo tự mở trong Cài đặt của TV), rồi thử lại.", "Open the Orbo app on the TV once (or let Orbo open itself in the TV's settings), then try again.")
+            c == 409 -> tr("Mở app Orbo trên TV rồi thử lại.", "Open the Orbo app on the TV, then try again.")
             c == 403 -> tr("TV này đăng nhập tài khoản Orbo khác.", "That TV is signed in to another Orbo account.")
             else -> o?.optString("error")?.ifEmpty { null } ?: tr("Không kết nối được TV", "Could not reach the TV")
         }
