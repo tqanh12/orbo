@@ -1,5 +1,6 @@
 package app.orbo.android
 
+import androidx.compose.foundation.focusGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -175,7 +176,7 @@ fun TvMain() {
         Column(Modifier.fillMaxSize()) {
             // ---- top bar
             Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 40.dp)
-                .focusProperties { enter = { tabFr[tab] } }
+                .focusProperties { enter = { tabFr[tab] } }.focusGroup()
                 .onFocusChanged { barFocus = it.hasFocus }) {
                 var af by remember { mutableStateOf(false) }
                 Row(Modifier.align(Alignment.CenterStart).onFocusChanged { af = it.isFocused }.tvClick(RoundedCornerShape(10.dp), 1.08f, ring = false) { menu = true }
@@ -486,7 +487,7 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
         RowHead(title)
         if (skeleton) Row(Modifier.padding(start = ROW_PAD.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(7) { SkeletonCard(POSTER_W) } }
         else CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
-            LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } },
+            LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } }.focusGroup(),
                 contentPadding = PaddingValues(start = ROW_PAD.dp, end = 400.dp, top = 14.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (ranked) 10.dp else 12.dp)) {
                 items(count) { i ->
@@ -565,7 +566,7 @@ private fun RankedSlot(rank: Int, card: @Composable () -> Unit) {
         drawStyle = Stroke(width = with(dens) { 2.5.dp.toPx() }))
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val textW = remember(rank) { measurer.measure("$rank", style).size.width }
-    val tuck = with(dens) { (POSTER_W * (if (rank >= 10) 0.40f else 0.32f)).roundToPx() }
+    val tuck = with(dens) { (POSTER_W * (if (rank >= 10) 0.30f else 0.23f)).roundToPx() }
     val slot = (textW - tuck).coerceAtLeast(with(dens) { 14.dp.roundToPx() })
     Layout({
         Text("$rank", maxLines = 1, softWrap = false, style = style, modifier = Modifier.offset(y = 18.dp))
@@ -704,7 +705,7 @@ fun TvSearch() {
         Box(Modifier.padding(top = 10.dp, bottom = 12.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.35f)))
         Row(Modifier.fillMaxSize()) {
             val gFr = remember { List(genres.size) { FocusRequester() } }
-            Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 26.dp, bottom = 40.dp).focusProperties { enter = { genre?.let { g -> gFr[genres.indexOf(g)] } ?: FocusRequester.Default } }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 26.dp, bottom = 40.dp).focusProperties { enter = { genre?.let { g -> gFr[genres.indexOf(g)] } ?: FocusRequester.Default } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 genres.indices.forEach { i ->
                     val g = genres[i]; var f by remember { mutableStateOf(false) }
                     Text(tr(g.vi, g.en), color = if (f) Color.Black else if (genre == g) Color.White else Color.White.copy(alpha = 0.8f), fontSize = 17.sp,
