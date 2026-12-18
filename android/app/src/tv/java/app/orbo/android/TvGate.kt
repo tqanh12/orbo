@@ -60,7 +60,7 @@ fun TvLogin() {
                 Text(tr("Đăng nhập bằng điện thoại", "Sign in with your phone"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Step(1, tr("Quét mã QR bằng camera điện thoại.", "Scan the QR code with your phone camera."))
                 Step(2, tr("Đăng nhập (hoặc xác nhận) tài khoản Orbo trên điện thoại.", "Sign in to (or confirm) your Orbo account on the phone."))
-                Step(3, tr("TV tự đăng nhập, profile và cài đặt được đồng bộ.", "The TV signs in by itself; profiles and settings sync."))
+                Step(3, tr("TV tự đăng nhập, hồ sơ và cài đặt được đồng bộ.", "The TV signs in by itself; profiles and settings sync."))
                 Spacer(Modifier.height(10.dp))
                 val fr = remember { FocusRequester() }
                 LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
@@ -297,7 +297,7 @@ fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
             Column(Modifier.width(220.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 MascotTile(p.avatar, 130.dp)
                 Text(p.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                TvDim(tr("Sửa profile", "Edit profile"), size = 15)
+                TvDim(tr("Sửa hồ sơ", "Edit profile"), size = 15)
             }
             Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { inside = it.hasFocus }.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
                 when (sub) {
@@ -343,7 +343,7 @@ fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
                         item { TvToggleRow(t("kidProfile"), p.kid) { v -> App.edit(id) { it.kid = v }; saveAge(if (v) p.kidMaxAge else null); App.reloadTick++ } }
                         if (p.kid) item { TvRow(t("kidAge"), "${p.kidMaxAge}+", tr("OK để đổi: 7 → 12 → 16", "OK cycles 7 → 12 → 16")) {
                             val n = when (p.kidMaxAge) { 7 -> 12; 12 -> 16; else -> 7 }; App.edit(id) { it.kidMaxAge = n }; saveAge(n); App.reloadTick++ } }
-                        if (App.profiles.size > 1) item { TvRow(if (confirmDelete) tr("Bấm OK lần nữa để xoá vĩnh viễn", "Press OK again to delete for good") else tr("Xoá profile", "Delete profile"), null) {
+                        if (App.profiles.size > 1) item { TvRow(if (confirmDelete) tr("Bấm OK lần nữa để xoá vĩnh viễn", "Press OK again to delete for good") else tr("Xoá hồ sơ", "Delete profile"), null) {
                             if (!confirmDelete) confirmDelete = true else { if (App.currentID == id) App.currentID = null; App.deleteProfile(id); onDone() } } }
                         if (onSignOut != null) item { TvRow(t("signOut"), App.email) { onSignOut() } }
                         item { TvDim(tr("Phụ đề, hàng Home, nguồn tìm kiếm: chỉnh trên điện thoại.", "Subtitles, home rows, search sources: edit on your phone."), size = 14) }
@@ -395,9 +395,9 @@ private fun TvNewProfile(onDone: () -> Unit) {
     fun go() { if (name.isBlank() || busy) return; busy = true; scope.launch { App.createProfile(name.trim(), App.lastLang, copyAddons = true); busy = false; onDone() } }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)), Alignment.Center) {
         Column(Modifier.width(460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(tr("Profile mới", "New profile"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Hồ sơ mới", "New profile"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             TvField(tr("Tên", "Name"), name, { name = it }, Modifier.focusRequester(fr), onDone = { go() })
-            TvDim(tr("Add-on được chép từ profile đầu tiên. Avatar, PIN, trẻ em: chỉnh trên điện thoại.", "Add-ons are copied from the first profile. Avatar, PIN, kids: edit on your phone."), size = 14)
+            TvDim(tr("Add-on được chép từ hồ sơ đầu tiên. Avatar, PIN, trẻ em: chỉnh trên điện thoại.", "Add-ons are copied from the first profile. Avatar, PIN, kids: edit on your phone."), size = 14)
             TvButton(if (busy) "…" else tr("Tạo", "Create"), modifier = Modifier.fillMaxWidth()) { go() }
         }
     }

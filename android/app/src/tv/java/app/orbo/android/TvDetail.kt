@@ -166,7 +166,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                     val epState = androidx.compose.foundation.lazy.rememberLazyListState()
                     LaunchedEffect(season) { epState.scrollToItem(0) }
                     val epFirst by remember { derivedStateOf { epState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: epState.firstVisibleItemIndex } }
-                    LazyRow(Modifier.focusProperties { enter = { epFr } }.focusGroup(), state = epState, contentPadding = PaddingValues(horizontal = 60.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LazyRow(Modifier.focusProperties { enter = { if (eps.any { it.season == season }) epFr else FocusRequester.Default } }.focusGroup(), state = epState, contentPadding = PaddingValues(horizontal = 60.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         itemsIndexed(eps.filter { it.season == season }.sortedBy { it.episode }, key = { _, v -> v.id }) { idx, v ->
                             val eh = p?.history?.firstOrNull { it.videoID == v.id }
                             val title = "${meta.name} · S${v.season}E${v.episode}"

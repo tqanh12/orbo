@@ -65,12 +65,17 @@ private fun ParkFocus() { val park = LocalSecFocus.current; LaunchedEffect(Unit)
  * A settings list. [grab] != null: the list takes focus on its FIRST row when it appears (a sub-list was opened, or the user came back
  * from one), so focus never drops to the avatar / bar (Cane 18/12). Without it (switching sections in the left column) focus stays put.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun SecList(grab: Any? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    val scope = rememberCoroutineScope()
     var has by remember { mutableStateOf(false) }
     if (grab != null) LaunchedEffect(grab) { repeat(4) { delay(70L * (it + 1)); if (has) return@LaunchedEffect; runCatching { fr.requestFocus() } } }
-    LazyColumn(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }.focusRequester(fr).focusGroup(), contentPadding = PaddingValues(top = 52.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    // ▶ from the section column lands on the list's FIRST row, never the row at the same height (Cane 19/12: fixed entry points)
+    LazyColumn(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }.focusRequester(fr)
+        .focusProperties { enter = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Enter) androidx.compose.ui.focus.FocusRequester.Default
+            else { scope.launch { runCatching { fr.requestFocus() } }; androidx.compose.ui.focus.FocusRequester.Cancel } } }.focusGroup(), contentPadding = PaddingValues(top = 52.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable

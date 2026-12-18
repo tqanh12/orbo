@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -778,9 +779,9 @@ private fun BoxScope.SpeedPanel(speed: Float, onSpeed: (Float) -> Unit) {
 }
 
 @Composable
-private fun PRow(title: String, sub: String?, selected: Boolean, onClick: () -> Unit) {
+private fun PRow(title: String, sub: String?, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.focusRing(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(if (selected) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onClick() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.focusRing(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(if (selected) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onClick() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = if (selected) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (sub != null) Text(sub, color = if (selected) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2)
@@ -818,6 +819,7 @@ private fun LoadingView(meta: Meta, status: String, onExit: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem?, subsOn: Boolean, bilingual: Boolean, subLangSel: String, offset: Double, size: Float, pos: Float, prof: Prof?,
     onClose: () -> Unit, onLang: (String) -> Unit, onSubsOn: (Boolean) -> Unit, onPick: (SubItem) -> Unit, onBilingual: (Boolean) -> Unit, onOffset: (Double) -> Unit, onSize: (Float) -> Unit, onPos: (Float) -> Unit) {
@@ -836,20 +838,25 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
             PillSwitch(subsOn, onSubsOn); Spacer(Modifier.width(14.dp))
             PIcon(Icons.Filled.Close, 22) { onClose() }
         }
+        // TV (Cane 19/12, fixed entry points): ◀▶ between the columns lands on the selected language / the chosen subtitle (else the first) /
+        // the first style control, never on the row that happens to sit at the same height
+        val langFr = remember { FocusRequester() }; val subFr = remember { FocusRequester() }; val styleFr = remember { FocusRequester() }
+        val shown = groups.firstOrNull { it.first == sel }?.second ?: emptyList()
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
             if (subsOn) {
-                Column(Modifier.width(210.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.width(210.dp).focusProperties { enter = { if (groups.isNotEmpty()) langFr else FocusRequester.Default } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t("languages"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEach { (g, l) -> PRow("$g  (${l.size})", null, sel == g) { onLang(g) } } }
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEachIndexed { gi, (g, l) -> PRow("$g  (${l.size})", null, sel == g, if (sel == g || (gi == 0 && groups.none { it.first == sel })) Modifier.focusRequester(langFr) else Modifier) { onLang(g) } } }
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f).focusProperties { enter = { if (shown.isNotEmpty()) subFr else FocusRequester.Default } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t("subtitles"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (groups.firstOrNull { it.first == sel }?.second ?: emptyList()).forEachIndexed { idx, s ->
+                        val entry = shown.indexOfFirst { it == primary }.takeIf { it >= 0 } ?: shown.indexOfFirst { it == secondary }.takeIf { it >= 0 } ?: 0
+                        shown.forEachIndexed { idx, s ->
                             val mark = if (primary == s) (if (bilingual) "1" else "✓") else if (secondary == s) "2" else null
                             val title = (if (s.matched) s.addon + " · " + t("subMatched") else s.addon) + "  #${idx + 1}"
                             val sub = (if (s.lang == "und") s.id else "${langName(s)} · ${s.id}").let { if (it.length > 44) it.take(20) + "…" + it.takeLast(18) else it }
-                            Row(Modifier.fillMaxWidth().focusRing().clip(RoundedCornerShape(12.dp)).background(if (mark != null) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onPick(s) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row((if (idx == entry) Modifier.focusRequester(subFr) else Modifier).fillMaxWidth().focusRing().clip(RoundedCornerShape(12.dp)).background(if (mark != null) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onPick(s) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(title, color = if (mark != null) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     Text(sub, color = if (mark != null) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2) }
@@ -859,11 +866,11 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                     }
                 }
             } else Text(t("subsOffNote"), color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Column(Modifier.width(240.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.width(240.dp).fillMaxHeight().focusProperties { enter = { styleFr } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
               Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t("style"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(t("subDelay"), color = Color.White)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove) { onOffset(Math.round((offset - 0.1) * 10) / 10.0) }; Text("%+.3fs".format(offset), color = Color.White, fontSize = 16.sp, modifier = Modifier.width(90.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onOffset(Math.round((offset + 0.1) * 10) / 10.0) } }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove, Modifier.focusRequester(styleFr)) { onOffset(Math.round((offset - 0.1) * 10) / 10.0) }; Text("%+.3fs".format(offset), color = Color.White, fontSize = 16.sp, modifier = Modifier.width(90.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onOffset(Math.round((offset + 0.1) * 10) / 10.0) } }
                 Text(t("reset"), color = Color(0xFFFFD60A), modifier = Modifier.focusRing(RoundedCornerShape(6.dp)).tap { onOffset(0.0) })
                 Text(t("subSize"), color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove) { onSize(maxOf(12f, size - 2)) }; Text("${size.toInt()}", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(60.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onSize(minOf(40f, size + 2)) } }
@@ -886,8 +893,8 @@ private fun PillSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun Stepper(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp, 40.dp).focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.12f)).tap { Haptic.select(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White) }
+private fun Stepper(icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.size(44.dp, 40.dp).focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.12f)).tap { Haptic.select(); onClick() }, Alignment.Center) { Icon(icon, null, tint = Color.White) }
 }
 
 
