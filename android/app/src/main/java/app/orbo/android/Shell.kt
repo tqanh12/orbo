@@ -29,6 +29,7 @@ fun MainShell() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val p = App.current
     LaunchedEffect(App.currentID) { Remote.refresh() }
+    HandleAppLinks { tab = it }   // widgets, app shortcuts, download notification (APP_SPEC 17.2)
     NavHost {
         Box(Modifier.fillMaxSize()) {
             val seen = remember { mutableStateListOf(0) }

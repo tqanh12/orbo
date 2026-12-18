@@ -74,10 +74,10 @@ object Downloads {
     }
     private fun save() { prefs.edit().putString("items", items.toJsonArr { JSONObject().put("id", it.id).put("title", it.title).put("meta", it.meta.toJson()).put("videoID", it.videoID).put("file", it.file).put("done", it.done) }.toString()).apply() }
 
-    fun begin(meta: Meta, vid: String, title: String, s: StreamItem) {
+    fun begin(meta: Meta, vid: String, title: String, s: StreamItem, quiet: Boolean = false) {
         val u0 = s.url ?: return
         if (u0.startsWith("orbo-debrid://")) {
-            App.scope.launch { val real = Debrid.resolve(u0, vid); if (real == null) App.showToast(tr("Nguồn debrid không khả dụng", "Debrid source not available")) else begin(meta, vid, title, s.copy(url = real)) }
+            App.scope.launch { val real = Debrid.resolve(u0, vid); if (real == null) { if (!quiet) App.showToast(tr("Nguồn debrid không khả dụng", "Debrid source not available")) } else begin(meta, vid, title, s.copy(url = real), quiet) }
             return
         }
         val url = u0
@@ -85,10 +85,11 @@ object Downloads {
         val dir = File(Net.ctx.filesDir, "downloads").apply { mkdirs() }
         val ext = url.substringBefore("?").substringAfterLast('.', "mp4").takeIf { it.length in 2..4 } ?: "mp4"
         val id = sha256(vid + url).take(16)
-        if (items.any { it.id == id }) { App.showToast(tr("Đã có trong tải xuống", "Already in downloads")); return }
+        if (items.any { it.id == id || (quiet && it.videoID == vid) }) { if (!quiet) App.showToast(tr("Đã có trong tải xuống", "Already in downloads")); return }
         val d = Dl(id, title, meta, vid, File(dir, "$id.$ext").absolutePath)
         items.add(0, d); save()
-        App.showToast(tr("Đã thêm vào tải xuống", "Added to downloads"))
+        if (!quiet) App.showToast(tr("Đã thêm vào tải xuống", "Added to downloads"))
+        DownloadNotif.refresh(true)
         jobs[id] = App.scope.launch(Dispatchers.IO) {
             try {
                 val rq = Request.Builder().url(url).apply { s.headers?.forEach { (k, v) -> header(k, v) } }.build()
@@ -108,8 +109,10 @@ object Downloads {
             } catch (e: CancellationException) { throw e } catch (e: Throwable) { withContext(Dispatchers.Main) { replace(d.copy(failed = true)) } }
         }
     }
-    private fun replace(n: Dl) { val i = items.indexOfFirst { it.id == n.id }; if (i >= 0) items[i] = n }
-    fun remove(d: Dl) { jobs.remove(d.id)?.cancel(); File(d.file).delete(); items.removeAll { it.id == d.id }; save() }
+    private fun replace(n: Dl) { val i = items.indexOfFirst { it.id == n.id }; if (i >= 0) items[i] = n; DownloadNotif.refresh(n.done || n.failed) }
+    fun remove(d: Dl) { jobs.remove(d.id)?.cancel(); File(d.file).delete(); items.removeAll { it.id == d.id }; save(); DownloadNotif.refresh(true) }
+    /** Smart downloads: a watched episode's file goes once the player closed. */
+    fun removeWatched(videoID: String) { items.firstOrNull { it.videoID == videoID && it.done }?.let { remove(it) } }
     fun totalBytes(): Long = items.sumOf { runCatching { File(it.file).length() }.getOrDefault(0L) }
 }
 
