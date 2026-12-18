@@ -104,6 +104,6 @@ private fun DreamClock(modifier: Modifier) {
     LaunchedEffect(Unit) { while (true) { now = fmt.format(java.util.Date()); delay(15_000) } }
     Column(modifier, horizontalAlignment = Alignment.End) {
         Text(now, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Light)
-        Text("Orbo", color = Color.White.copy(alpha = 0.55f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text("ORBO", color = Color.White.copy(alpha = 0.55f), fontSize = 16.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 4.sp)
     }
 }

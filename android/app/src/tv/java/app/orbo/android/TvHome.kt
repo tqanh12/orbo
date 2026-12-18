@@ -1,5 +1,6 @@
 package app.orbo.android
 
+import androidx.compose.foundation.focusGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -86,7 +87,7 @@ object TvFeature {
                 if (f != null) { val merged = m.merged(f); if (full.size > 300) full.clear(); full[m.id] = merged; if (meta?.id == m.id) meta = merged }
             }
             if (!withTrailer || !trailersOn || !m.imdbID.startsWith("tt")) return@launch
-            delay(2600)
+            delay(1650)   // ~2 s after focus (Cane 18/12)
             val k = trailers[m.id] ?: withContext(Dispatchers.IO) { runCatching { TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
                 ?: withContext(Dispatchers.IO) { if (App.lang == "en") null else runCatching { TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
                 ?: return@launch
@@ -95,6 +96,8 @@ object TvFeature {
         }
     }
     fun stop() { job?.cancel(); trailer = null; trailerFor = null }
+    /** the trailer finished: back to the picture (never YouTube's end screen); refocusing the title plays it again */
+    fun ended(k: String) { if (trailer == k) { trailer = null; trailerFor = null } }
     fun playing(id: String) = trailerFor == id && trailer != null && Nav.stack.isEmpty() && TvNav.stack.isEmpty()
 }
 
@@ -175,7 +178,7 @@ fun TvMain() {
         Column(Modifier.fillMaxSize()) {
             // ---- top bar
             Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 40.dp)
-                .focusProperties { enter = { tabFr[tab] } }
+                .focusProperties { enter = { tabFr[tab] } }.focusGroup()
                 .onFocusChanged { barFocus = it.hasFocus }) {
                 var af by remember { mutableStateOf(false) }
                 Row(Modifier.align(Alignment.CenterStart).onFocusChanged { af = it.isFocused }.tvClick(RoundedCornerShape(10.dp), 1.08f, ring = false) { menu = true }
@@ -196,7 +199,7 @@ fun TvMain() {
                         }
                     }
                 }
-                Text("Orbo", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.CenterEnd))
+                Text("ORBO", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 5.sp, modifier = Modifier.align(Alignment.CenterEnd))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 key(App.currentID, tab) {
@@ -274,7 +277,7 @@ private object TvHeroMemo { val m = HashMap<String, Meta>() }
 private const val ROW_PAD = 48
 private val POSTER_W = 150.dp
 /** Focused card grows this much (Cane 18/12: a bit bigger), growing to the right so it never covers the card before it. */
-private const val FOCUS_GROW = 0.06f
+private const val FOCUS_GROW = 0.11f
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -353,12 +356,13 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
         val playing = inHero && TvFeature.playing(m.id)
         if (playing) key(TvFeature.trailer) {
             var shown by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) { delay(1200); shown = true }
+            LaunchedEffect(Unit) { delay(900); shown = true }
             val a by animateFloatAsState(if (shown) 1f else 0f, tween(700), label = "heroTrailer")
-            TrailerView(TvFeature.trailer!!, Modifier.fillMaxSize().graphicsLayer { alpha = a })
+            val tk = TvFeature.trailer!!
+            TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }) { TvFeature.ended(tk) }
         }
         var hideDesc by remember(m.id) { mutableStateOf(false) }
-        LaunchedEffect(playing) { if (playing) { delay(1200 + 5000); hideDesc = true } else hideDesc = false }
+        LaunchedEffect(playing) { if (playing) { delay(900 + 5000); hideDesc = true } else hideDesc = false }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.82f), 0.42f to Color.Black.copy(alpha = 0.35f), 0.62f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 28.dp).widthIn(max = 470.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -459,7 +463,7 @@ fun TvMetaRow(title: String, memo: String, ranked: Boolean, info: Boolean, onRow
     }
     if (items.isEmpty() && loaded) return
     if (!ranked && loaded && items.size < 5) return
-    TvCardRow(title, items.size, ranked, onRowFocus, skeleton = items.isEmpty(), info = info) { i, mod, onFocused ->
+    TvCardRow(title, items.size, ranked, onRowFocus, skeleton = items.isEmpty(), info = info, key = memo) { i, mod, onFocused ->
         val m = items[i]
         TvRowCard(m, mod, rank = if (ranked) i + 1 else null, onFocused = onFocused)
     }
@@ -472,9 +476,12 @@ fun TvMetaRow(title: String, memo: String, ranked: Boolean, info: Boolean, onRow
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: () -> Unit, skeleton: Boolean = false, info: Boolean = true,
+private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: () -> Unit, skeleton: Boolean = false, info: Boolean = true, key: String = title,
                       card: @Composable (Int, Modifier, () -> Unit) -> Unit) {
-    val state = rememberLazyListState()
+    // each row keeps ITS OWN position across tab switches / pages (Cane 18/12)
+    val saved = TvRowScroll.m[key]
+    val state = rememberLazyListState(saved?.first ?: 0, saved?.second ?: 0)
+    DisposableEffect(key) { onDispose { TvRowScroll.m[key] = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset } }
     val enterFr = remember { FocusRequester() }
     // the card at the fixed place (first one not tucked under the left padding): where focus lands when it comes from another row
     val firstVis by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
@@ -486,8 +493,8 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
         RowHead(title)
         if (skeleton) Row(Modifier.padding(start = ROW_PAD.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(7) { SkeletonCard(POSTER_W) } }
         else CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
-            LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } },
-                contentPadding = PaddingValues(start = ROW_PAD.dp, end = 400.dp, top = 10.dp, bottom = 10.dp),
+            LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } }.focusGroup(),
+                contentPadding = PaddingValues(start = ROW_PAD.dp, end = 400.dp, top = 14.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (ranked) 10.dp else 12.dp)) {
                 items(count) { i ->
                     val mod = if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier
@@ -537,9 +544,10 @@ private fun TvRowCard(m: Meta, modifier: Modifier, rank: Int? = null, progress: 
                 OImage(full.bgURL, Modifier.fillMaxSize(), maxPx = 1000)
                 if (TvFeature.playing(m.id)) key(TvFeature.trailer) {
                     var shown by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { delay(1200); shown = true }
+                    LaunchedEffect(Unit) { delay(900); shown = true }
                     val a by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "cardTrailer")
-                    TrailerView(TvFeature.trailer!!, Modifier.fillMaxSize().graphicsLayer { alpha = a })
+                    val tk = TvFeature.trailer!!
+            TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }) { TvFeature.ended(tk) }
                 }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
                 LogoView(full, 170.dp, 58.dp, Modifier.align(Alignment.BottomStart).padding(12.dp), fontSize = 18)
@@ -565,7 +573,7 @@ private fun RankedSlot(rank: Int, card: @Composable () -> Unit) {
         drawStyle = Stroke(width = with(dens) { 2.5.dp.toPx() }))
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val textW = remember(rank) { measurer.measure("$rank", style).size.width }
-    val tuck = with(dens) { (POSTER_W * (if (rank >= 10) 0.40f else 0.32f)).roundToPx() }
+    val tuck = with(dens) { (POSTER_W * (if (rank >= 10) 0.30f else 0.23f)).roundToPx() }
     val slot = (textW - tuck).coerceAtLeast(with(dens) { 14.dp.roundToPx() })
     Layout({
         Text("$rank", maxLines = 1, softWrap = false, style = style, modifier = Modifier.offset(y = 18.dp))
@@ -704,7 +712,7 @@ fun TvSearch() {
         Box(Modifier.padding(top = 10.dp, bottom = 12.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.35f)))
         Row(Modifier.fillMaxSize()) {
             val gFr = remember { List(genres.size) { FocusRequester() } }
-            Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 26.dp, bottom = 40.dp).focusProperties { enter = { genre?.let { g -> gFr[genres.indexOf(g)] } ?: FocusRequester.Default } }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 26.dp, bottom = 40.dp).focusProperties { enter = { genre?.let { g -> gFr[genres.indexOf(g)] } ?: FocusRequester.Default } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 genres.indices.forEach { i ->
                     val g = genres[i]; var f by remember { mutableStateOf(false) }
                     Text(tr(g.vi, g.en), color = if (f) Color.Black else if (genre == g) Color.White else Color.White.copy(alpha = 0.8f), fontSize = 17.sp,
