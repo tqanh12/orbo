@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -122,7 +123,7 @@ fun TvProfiles() {
     var active by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        TvPickerArt(Modifier.fillMaxHeight().fillMaxWidth(0.66f).align(Alignment.CenterEnd))
+        TvPickerArt(Modifier.fillMaxHeight().fillMaxWidth(0.8f).align(Alignment.CenterEnd))
         Column(Modifier.fillMaxHeight().padding(start = 70.dp), verticalArrangement = Arrangement.Center) {
             Column(Modifier.width(PICK_W), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Orbo", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
@@ -145,7 +146,7 @@ fun TvProfiles() {
         }
         pinFor?.let { p -> TvPin(p, { pinFor = null }) { pinFor = null; App.select(p.id) } }
         if (adding) TvNewProfile { adding = false }
-        editing?.let { p -> TvEditProfile(p, onSignOut = { editing = null; scope.launch { App.signOut() } }) { editing = null } }
+        editing?.let { p -> TvProfileEditor(p.id, onSignOut = { editing = null; scope.launch { App.signOut() } }) { editing = null } }
     }
 }
 
@@ -197,8 +198,8 @@ private fun TvPickerArt(modifier: Modifier) {
     Box(modifier) {
         androidx.compose.animation.Crossfade(shown.getOrNull(idx % maxOf(1, shown.size)), animationSpec = androidx.compose.animation.core.tween(1400), label = "art") { sl ->
             if (sl != null) Box(Modifier.fillMaxSize()) {
-                TvFocalCanvas(sl.bmp!!, sl.focalX, sl.focalY, Modifier.fillMaxSize(), tx = 0.6f, ty = 0.4f, zoom = 1.0f)
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black, 0.18f to Color.Black.copy(alpha = 0.85f), 0.5f to Color.Black.copy(alpha = 0.2f), 0.75f to Color.Transparent)))
+                TvFocalCanvas(sl.bmp!!, sl.focalX, sl.focalY, Modifier.fillMaxSize(), tx = 0.64f, ty = 0.4f, zoom = 1.0f)
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black, 0.1f to Color.Black.copy(alpha = 0.72f), 0.3f to Color.Black.copy(alpha = 0.18f), 0.5f to Color.Transparent)))   // less dark on the left (Cane 18/12)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
                 Column(Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val lb = sl.logoBmp
@@ -211,21 +212,76 @@ private fun TvPickerArt(modifier: Modifier) {
     }
 }
 
-/** Pencil: rename on the TV; avatar, PIN, kids are edited on the phone. Sign out lives here and in Settings. */
+/**
+ * Edit a profile on the TV (Cane 18/12): name, avatar, language, PIN, kids + age limit, delete; from the picker's pencil and
+ * Settings > Profile & language. Same fields and sync as the phone (APP_SPEC 3.x); [onSignOut] only from the picker.
+ */
 @Composable
-private fun TvEditProfile(p: Prof, onSignOut: () -> Unit, onDone: () -> Unit) {
-    var name by remember { mutableStateOf(p.name) }
-    val fr = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-    androidx.activity.compose.BackHandler { onDone() }
-    fun save() { if (name.isNotBlank() && name.trim() != p.name) App.edit(p.id) { it.name = name.trim() }; onDone() }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)), Alignment.Center) {
-        Column(Modifier.width(460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            MascotTile(p.avatar, 96.dp)
-            TvButton(tr("Lưu", "Save"), modifier = Modifier.fillMaxWidth().focusRequester(fr)) { save() }
-            TvField(tr("Tên", "Name"), name, { name = it }, onDone = { save() })
-            TvDim(tr("Avatar, PIN, trẻ em: chỉnh trên điện thoại.", "Avatar, PIN, kids: edit on your phone."), size = 14)
-            TvButton(t("signOut"), modifier = Modifier.fillMaxWidth()) { onSignOut() }
+fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
+    App.rev
+    val p = App.profiles.firstOrNull { it.id == id } ?: run { LaunchedEffect(Unit) { onDone() }; return }
+    var sub by remember { mutableStateOf<String?>(null) }   // name | avatar | lang | pin
+    var confirmDelete by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler { if (sub != null) sub = null else onDone() }
+    val fr = remember(sub) { FocusRequester() }
+    LaunchedEffect(sub) { kotlinx.coroutines.delay(120); runCatching { fr.requestFocus() } }
+    fun saveAge(v: Int?) { p.cinesenseToken?.let { tk -> App.scope.launch(kotlinx.coroutines.Dispatchers.IO) { Cine.saveMaxAge(tk, v) } } }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.95f))) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 70.dp, vertical = 40.dp), horizontalArrangement = Arrangement.spacedBy(50.dp)) {
+            Column(Modifier.width(220.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                MascotTile(p.avatar, 130.dp)
+                Text(p.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                TvDim(tr("Sửa profile", "Edit profile"), size = 15)
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                when (sub) {
+                    "name" -> Column(Modifier.width(480.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        var name by remember { mutableStateOf(p.name) }
+                        fun save() { if (name.isNotBlank()) App.edit(id) { it.name = name.trim() }; sub = null }
+                        TvField(tr("Tên", "Name"), name, { name = it }, Modifier.focusRequester(fr), onDone = { save() })
+                        TvButton(tr("Lưu", "Save"), modifier = Modifier.fillMaxWidth()) { save() }
+                    }
+                    "avatar" -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(96.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(8.dp)) {
+                        val list = Mascot.picker(App.email)
+                        items(list.size) { i -> val a = list[i]
+                            Box(Modifier.then(if (a == p.avatar || (i == 0 && list.none { it == p.avatar })) Modifier.focusRequester(fr) else Modifier)
+                                .tvClick(RoundedCornerShape(18.dp), 1.1f) { App.edit(id) { it.avatar = a }; sub = null }) { MascotTile(a, 96.dp) } }
+                    }
+                    "lang" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                        items(Langs.all.size) { i -> val l = Langs.all[i]
+                            TvRow(l.name, if (p.language == l.code) "✓" else null, modifier = if (p.language == l.code || (i == 0 && Langs.all.none { it.code == p.language })) Modifier.focusRequester(fr) else Modifier) {
+                                App.changeLanguage(id, l.code); sub = null } }
+                    }
+                    "pin" -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        var code by remember { mutableStateOf("") }
+                        fun add(d: String) { if (code.length < 4) code += d; if (code.length == 4) { App.edit(id) { it.pin = code }; sub = null } }
+                        Text(tr("Nhập PIN mới (4 số)", "Enter a new 4-digit PIN"), color = Color.White, fontSize = 22.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(4) { i -> Box(Modifier.size(18.dp).clip(CircleShape).background(if (i < code.length) Color.White else Color.White.copy(alpha = 0.2f))) } }
+                        Column(Modifier.onKeyDigit { add(it) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("", "0", "⌫")).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { k -> if (k.isEmpty()) Spacer(Modifier.size(60.dp)) else
+                                    Box(Modifier.size(60.dp).then(if (k == "1") Modifier.focusRequester(fr) else Modifier).tvClick(CircleShape, 1.1f) { if (k == "⌫") code = code.dropLast(1) else add(k) }
+                                        .background(Color.White.copy(alpha = 0.12f)), Alignment.Center) {
+                                        if (k == "⌫") Icon(Icons.Filled.Backspace, null, tint = Color.White) else Text(k, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold) } } } }
+                        }
+                    }
+                    else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                        item { TvRow(tr("Tên", "Name"), p.name, modifier = Modifier.focusRequester(fr)) { sub = "name" } }
+                        item { TvRow(tr("Avatar", "Avatar"), null) { sub = "avatar" } }
+                        item { TvRow(t("language"), Langs.name(p.language)) { sub = "lang" } }
+                        item { if (p.pin == null) TvRow(tr("Đặt PIN", "Set a PIN"), null) { sub = "pin" }
+                               else TvRow(tr("Xoá PIN", "Remove PIN"), "••••") { App.edit(id) { it.pin = null } } }
+                        item { TvToggleRow(t("kidProfile"), p.kid) { v -> App.edit(id) { it.kid = v }; saveAge(if (v) p.kidMaxAge else null); App.reloadTick++ } }
+                        if (p.kid) item { TvRow(t("kidAge"), "${p.kidMaxAge}+", tr("OK để đổi: 7 → 12 → 16", "OK cycles 7 → 12 → 16")) {
+                            val n = when (p.kidMaxAge) { 7 -> 12; 12 -> 16; else -> 7 }; App.edit(id) { it.kidMaxAge = n }; saveAge(n); App.reloadTick++ } }
+                        if (App.profiles.size > 1) item { TvRow(if (confirmDelete) tr("Bấm OK lần nữa để xoá vĩnh viễn", "Press OK again to delete for good") else tr("Xoá profile", "Delete profile"), null) {
+                            if (!confirmDelete) confirmDelete = true else { if (App.currentID == id) App.currentID = null; App.deleteProfile(id); onDone() } } }
+                        if (onSignOut != null) item { TvRow(t("signOut"), App.email) { onSignOut() } }
+                        item { TvDim(tr("Phụ đề, hàng Home, nguồn tìm kiếm: chỉnh trên điện thoại.", "Subtitles, home rows, search sources: edit on your phone."), size = 14) }
+                    }
+                }
+            }
         }
     }
 }
