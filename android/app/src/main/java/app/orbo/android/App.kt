@@ -267,6 +267,7 @@ object App {
                 !merge }
             p.pending = keep + it.copy(secs = if (secs > 0) Math.round(secs).toDouble() else null, day = day, hour = now.get(java.util.Calendar.HOUR_OF_DAY))
         }
+        if (done) SmartDownloads.watched(meta, videoID)   // next episode on Wi-Fi (APP_SPEC 17.4)
     }
 
     private val flushLock = kotlinx.coroutines.sync.Mutex()

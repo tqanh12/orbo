@@ -709,3 +709,29 @@ Player điện thoại (Android) có nút TV: gửi `{id, type, name, poster, vi
 ### 16.9 Bảo vệ màn hình + chuyển tập (Cane 18/12)
 - **Bảo vệ màn hình Orbo** (`OrboDream`, DreamService): slideshow ảnh nền (đổi mỗi 10 s, crossfade 1.6 s, phóng chậm 1.0 -> 1.08) + logo title góc dưới-trái + nhãn nguồn ("Top 10" / "Danh sách của tôi"), đồng hồ góc trên-phải. Nguồn: Top 10 phim + series (xen kẽ) và Danh sách của profile dùng lần trước trên TV đó (ảnh nền metahub), trộn ngẫu nhiên, tối đa 40. Profile trẻ em: chỉ Top 10 trẻ em, không Danh sách; profile có PIN: không Danh sách. Title bị ẩn không bao giờ hiện. Chọn ở Cài đặt Android TV > Bảo vệ màn hình > "Orbo"; Cài đặt > Tài khoản > "Bảo vệ màn hình Orbo" mở thẳng trang đó.
 - **Chuyển tập**: không có phím riêng trên remote; player TV giống app điện thoại: nút Skip intro / Tập tiếp hiện như thường, OK bấm nút đang hiện; bật "Tự phát tập tiếp" thì đếm ngược 10 s rồi tự sang tập (OK = xem ngay, Back = huỷ đếm ngược).
+
+## 17. Widget, lối tắt icon, Live Activity, tải thông minh, Cast (Cane 18/12, iOS + Android)
+Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/Shared/SharedStore.swift`, `AppLinks.swift`, `SmartDownloads.swift`, `Cast.swift`; Android `Extras.kt`, `Cast.kt`, `res/layout/widget_*.xml`.
+
+### 17.1 Widget màn hình chính
+- Hai widget: **Xem tiếp** (iOS nhỏ/vừa/lớn = 1/4/8 mục; Android 4 mục) và **Top 10** (vừa = 5 phim; lớn = 5 phim + 5 series; Android 5 mục, phim trước, không có thì series). Nền đen, chấm tím Orbo, thanh tiến độ tím.
+- Dữ liệu do app ghi (không tự gọi mạng ngoài ảnh poster): Xem tiếp = cùng bộ lọc hàng Xem tiếp (chưa xong, 2–95 %, bỏ title ẩn, mỗi title 1 lần), nhãn "S1 E3 · còn 23 phút"; Top 10 = đúng danh sách hai hàng Top 10 dùng chung đang hiện (đã lọc chưa ra, tuổi kid, title ẩn). Tiêu đề theo ngôn ngữ profile.
+- Ghi khi: đổi profile, đổi ngôn ngữ, app xuống nền, hàng Top 10 tải xong; gộp 1,5 s rồi vẽ lại widget. Đăng xuất = widget trống "Mở Orbo để cập nhật".
+- Bấm: mục Xem tiếp = phát tiếp ngay (link lần trước, không có thì chọn nguồn như thẻ Xem tiếp; không có nguồn thì mở chi tiết), poster Top 10 = trang chi tiết.
+- iOS chia sẻ dữ liệu: App Group `group.app.orbo.Orbo` (ký bằng Xcode/AltStore/SideStore); Feather/KSign thường ký bằng profile wildcard không có App Group, khi đó dùng nhóm Keychain `<TEAM>.app.orbo.shared`. Không cái nào dùng được thì widget chỉ hiện "Mở Orbo để cập nhật". IPA vẫn không ký, CI thêm chữ ký ad-hoc mang entitlements.
+
+### 17.2 Lối tắt (bấm giữ icon app) + deep link
+- Tìm kiếm (mở tab Tìm kiếm, iOS bật bàn phím), Xem tiếp (phát tiếp mục đầu hàng Xem tiếp), Tải xuống (mở bảng tải xuống). Tên theo ngôn ngữ profile; chưa chọn profile thì không có lối tắt (Android TV không có).
+- Link chung: `orbo://open/search|continue|downloads|home`, `orbo://title/<type>/<id>`, `orbo://resume/<videoID>`; link đến khi chưa vào profile thì chờ đến khi vào.
+
+### 17.3 Tải xuống chạy nền + Live Activity / thông báo
+- iOS: tải bằng background URLSession (tải tiếp khi app ở nền hoặc bị đóng; mở lại app thì nhận lại các tải đang chạy). Một Live Activity cho mọi lượt tải (màn khoá + Dynamic Island): tên phim/tập đang tải, %, "Đang tải N mục", tạm dừng; xong thì hiện "Đã tải xong" 15 phút. Chỉ cập nhật tại máy (không push), tối đa mỗi 2 s; bấm = mở bảng tải xuống.
+- Android: dịch vụ foreground (dataSync) giữ tải chạy khi app ở nền, thông báo tiến độ (cập nhật tối đa mỗi 1 s), xong thì thông báo "Đã tải xong".
+
+### 17.4 Tải thông minh (setting "Tải thông minh", mặc định TẮT, theo máy)
+- Chỉ với series đã có tải xuống trên máy: xem một tập ≥ 90 % thì tự tải tập kế (đã ra) khi có Wi-Fi/không tính phí; không có Wi-Fi thì xếp hàng, có Wi-Fi lại thì tải. Nguồn: thứ tự nguồn theo cài đặt chọn nguồn của profile; phụ đề như tải tay (của nguồn + 2 ngôn ngữ ưu tiên đầu).
+- Tập đã tải mà xem xong thì file bị xoá khi đóng trình phát (không bao giờ xoá lúc đang phát). Phim lẻ không bị ảnh hưởng.
+
+### 17.5 Cast (Chromecast / Android TV / Google TV)
+- Nút Cast trong thanh nút player (iOS nút Google, Android danh sách thiết bị tự vẽ). Chọn TV khi player đang mở (hoặc đã nối từ trước) = TV phát link hiện tại từ vị trí hiện tại, player trên máy tạm dừng dưới màn "Đang phát trên <TV>" (tua ±10 s, phát/dừng, "Dừng truyền, xem tiếp trên máy này" = tiếp ở vị trí của TV). File đã tải (offline) không cast được.
+- Receiver mặc định của Google (CC1AD845). Phụ đề chính gửi kèm dạng WebVTT qua Cinesense `GET /api/vtt?u=&lang=` (đổi SRT, cache CDN 1 ngày). Giới hạn: TV tự tải link nên link cần header riêng sẽ lỗi; MKV với HEVC/DTS/TrueHD có thể không phát được trên Chromecast đời cũ.

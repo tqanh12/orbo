@@ -62,6 +62,9 @@ dependencies {
     implementation("dev.chrisbanes.haze:haze:1.0.2")
     implementation("androidx.media3:media3-exoplayer-dash:1.4.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
+    // Google Cast to Chromecast / Android TV (APP_SPEC 17.5); device list is our own Compose sheet (no AppCompat dialogs)
+    implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
+    implementation("androidx.mediarouter:mediarouter:1.7.0")
     // QR codes for the TV sign-in / linking screens
     "tvImplementation"("com.google.zxing:core:3.5.3")
     // Android TV home screen "Continue watching" (Watch Next)

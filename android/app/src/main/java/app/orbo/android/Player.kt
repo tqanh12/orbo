@@ -346,6 +346,20 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         }
     }
     fun seekTo(s: Double) { player.seekTo((s * 1000).toLong().coerceAtLeast(0)); time = s }
+    // Google Cast: a session that starts (or is already on) while the player is open takes over the current video
+    var castPick by remember { mutableStateOf(false) }; var casting by remember { mutableStateOf(false) }
+    fun startCasting() {
+        if (cur.offline || casting) return
+        player.pause()
+        val ep = currentEp?.let { "S${it.season} E${it.episode}" + (it.title.takeIf { t -> t.isNotBlank() }?.let { t -> " • $t" } ?: "") }
+        OrboCast.load(cur.url, cur.meta.name, ep, cur.meta.poster, time, primary, primary?.let { "${it.lang} · ${it.addon}" })
+        casting = true
+    }
+    DisposableEffect(Unit) {
+        if (!Flavor.tv) { OrboCast.onConnected = { startCasting() }; if (OrboCast.connected && !cur.offline) App.scope.launch { delay(1000); startCasting() } }
+        onDispose { OrboCast.onConnected = null }
+    }
+    LaunchedEffect(OrboCast.device) { if (OrboCast.device == null && casting) casting = false }
     fun playEpisode(v: Video) { scope.launch {
         switching = true; ready = false
         saveProgress(duration, duration)
@@ -424,7 +438,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     LaunchedEffect(showControls, paused, panel, hideTick) { if (showControls && !paused && panel == null) { delay(4000); showControls = false } }
     LaunchedEffect(hudTick) { if (hudTick > 0) { delay(900); hud = null } }
     LaunchedEffect(flashTick) { if (flashTick > 0) { delay(700); flash = null } }
-    DisposableEffect(Unit) { onDispose { if (duration > 0 && player.currentPosition > 5000) saveProgress(player.currentPosition / 1000.0, duration); App.scope.launch(Dispatchers.IO) { runCatching { App.flushHistory() } } } }
+    DisposableEffect(Unit) { onDispose { if (duration > 0 && player.currentPosition > 5000) saveProgress(player.currentPosition / 1000.0, duration); SmartDownloads.playerClosed(); App.scope.launch(Dispatchers.IO) { runCatching { App.flushHistory() } } } }
     // Android TV remote (APP_SPEC 16.6): OK = play/pause (or Skip intro / Next episode when shown), left/right = 10 s, up/down = controls,
     // media keys always work. With the controls up the D-pad moves between buttons; Back closes a panel, then the controls, then the player.
     val rootFr = remember { FocusRequester() }; val playFr = remember { FocusRequester() }; val fm = LocalFocusManager.current
@@ -564,7 +578,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                             PIcon(Icons.Outlined.Cloud) { panel = "sources" }
                             PIcon(if (fill) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen) { fill = !fill; scheduleHide() }
                             if (episodes.isNotEmpty()) PIcon(Icons.Outlined.Layers) { epSeason = currentEp?.season ?: 1; panel = "episodes" }
-                            if (!Flavor.tv) PIcon(Icons.Outlined.Cast) { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                            if (!Flavor.tv && !cur.offline) PIcon(if (OrboCast.device != null) Icons.Filled.CastConnected else Icons.Outlined.Cast) { castPick = true }   // Chromecast / Android TV (APP_SPEC 17.5)
                             Spacer(Modifier.weight(1f))
                             Text("${clock(time)} / ${clock(duration)}", color = Color.White, fontSize = 16.sp)
                         }
@@ -580,6 +594,10 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         if (locked && showControls) Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 14.dp, end = 22.dp), Alignment.TopEnd) { PIcon(Icons.Filled.LockOpen) { Haptic.medium(); locked = false; scheduleHide() } }
         if (locked) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { showControls = !showControls; if (showControls) scheduleHide() }) })
 
+        if (casting) CastingOverlay(cur.meta.name, cur.meta.poster, onStop = {
+            val p = OrboCast.positionSec; OrboCast.stop(); casting = false; if (p > 0) seekTo(p); player.play()
+        }, onClose = { onExit() })
+        if (castPick) CastPicker { castPick = false }
         // panels
         if (panel != null) Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (panel == "subs") 0.88f else 0.45f)).focusProperties { canFocus = !Flavor.tv }.tap { panel = null; scheduleHide() })

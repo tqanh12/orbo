@@ -61,9 +61,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
     private fun handle(i: Intent?) {
         if (i?.action == Intent.ACTION_SEARCH) i.getStringExtra(android.app.SearchManager.QUERY)?.let { DeepLink.search = it }
-        val u = i?.data ?: return; if (u.scheme == "orbo" && u.host == "auth") App.handleAuthUri(u) else if (u.scheme == "orbo" && u.host == "trakt") Trackers.onCallback(u) else DeepLink.handle(u)
+        val u = i?.data ?: return
+        // orbo://open?id=..&type=..&vid=.. (TV Watch Next) goes to DeepLink; orbo://open/<page>, title/, resume/ (widgets, shortcuts) to AppLinks
+        if (u.scheme == "orbo" && u.host == "open" && u.getQueryParameter("id") != null) { DeepLink.handle(u); return }
+        if (AppLinks.accept(u)) return
+        if (u.scheme == "orbo" && u.host == "auth") App.handleAuthUri(u) else if (u.scheme == "orbo" && u.host == "trakt") Trackers.onCallback(u) else DeepLink.handle(u)
     }
-    override fun onStop() { super.onStop(); App.scope.launch { App.flushSaves(); App.flushHistory() }; Flavor.onStop(this) }
+    override fun onStop() { super.onStop(); WidgetFeed.update(); App.scope.launch { App.flushSaves(); App.flushHistory() }; Flavor.onStop(this) }
     override fun onStart() { super.onStart(); App.scope.launch { App.pullTrackers() } }   // Trakt/Simkl -> Continue watching (throttled 15 min)
 }
 
@@ -71,6 +75,7 @@ class MainActivity : ComponentActivity() {
 fun OrboRoot() {
     var introDone by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { App.boot() }
+    LaunchedEffect(App.currentID, App.lang, App.booting) { if (!App.booting) { WidgetFeed.update(); AppShortcuts.install() } }
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         val show = introDone && !App.booting
         if (show) {
