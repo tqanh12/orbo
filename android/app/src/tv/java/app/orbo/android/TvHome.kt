@@ -285,7 +285,17 @@ fun TvHomePage(filter: String?) {
     var hero by remember { mutableStateOf(TvHeroMemo.m[memoKey]) }
     LaunchedEffect(memoKey) {
         if (hero != null) return@LaunchedEffect
-        val pool = withContext(Dispatchers.IO) { runCatching {
+        // Home hero is personal (Cane 18/12): the profile's own Cinesense recommendation rows, from the local cache (no extra request),
+        // minus anything already in the watch history or hidden. Series / Films tabs (or nothing cached yet) use their Top 10.
+        fun personal(): List<Meta> {
+            val seen = p.history.map { it.imdb }.toSet()
+            return App.unhidden(App.catalogRows.filter { it.key in rowKeys && it.addon.isCinesense }
+                .flatMap { runCatching { AddonClient.cachedCatalog(it.addon, it.cat).take(12) }.getOrDefault(emptyList()) })
+                .filter { it.imdbID !in seen }.distinctBy { it.id }
+        }
+        var mine = if (filter == null) withContext(Dispatchers.IO) { personal() } else emptyList()
+        if (filter == null && mine.isEmpty()) { delay(2500); mine = withContext(Dispatchers.IO) { personal() } }   // first launch: rows fill the cache
+        val pool = if (mine.isNotEmpty()) mine else withContext(Dispatchers.IO) { runCatching {
             val kid = if (p.kid) p.kidMaxAge else null
             when (filter) {
                 "movie" -> SharedTop10.load(false, kid, p.onlyReleased, App.lang)
