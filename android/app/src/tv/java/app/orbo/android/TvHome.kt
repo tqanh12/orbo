@@ -78,7 +78,7 @@ object TvFeature {
     /** Settings > Playback "Autoplay trailers" (key tvTrailers, default on). */
     val trailersOn get() = App.prefs.getBoolean("tvTrailers", true)
     /** Settings > Playback "Open the card wide on focus" (key tvExpand, default on). */
-    val expandOn get() = App.prefs.getBoolean("tvExpand", true)
+    var expandOn by mutableStateOf(App.prefs.getBoolean("tvExpand", true))   // a state, not a prefs read in every card on every frame (smoothness)
     fun known(id: String) = full[id]
     fun focus(m: Meta, withTrailer: Boolean = true) {
         if (meta?.id == m.id && (trailerFor == m.id || job?.isActive == true)) return
@@ -533,7 +533,8 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
             }
         }
         if (info && !skeleton) {
-            val m = TvFeature.meta
+            // only the focused row reads the focused title: other rows don't recompose on every D-pad step (smoothness, Cane 18/12)
+            val m = if (rowFocus) TvFeature.meta else null
             Column(Modifier.padding(start = ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp, top = 4.dp, end = ROW_PAD.dp).widthIn(max = 640.dp).heightIn(min = 70.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (m != null) {
                     TvInfoLine(m, 14)
