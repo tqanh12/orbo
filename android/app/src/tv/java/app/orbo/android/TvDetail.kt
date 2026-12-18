@@ -31,7 +31,7 @@ private fun clockTv(sec: Double): String { val s = sec.toInt(); return if (s >= 
 
 /** Title page for the remote (APP_SPEC 16.4): same data and play logic as the phone DetailScreen (5.2, 5.6): auto-pick or the stream list. */
 @Composable
-fun TvDetail(base: Meta) {
+fun TvDetail(base: Meta, autoPlay: Boolean = false) {
     val scope = rememberCoroutineScope()
     val lang = App.lang; val p = App.current
     var meta by remember { mutableStateOf(DetailMemo.get(base.id, lang)?.first ?: MetaPrefetch.get(base.id, lang)?.let { base.merged(it) } ?: base) }
@@ -41,6 +41,7 @@ fun TvDetail(base: Meta) {
     var picker by remember { mutableStateOf<Pair<String, String>?>(null) }   // videoID, title
     var streams by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
     var loadingStreams by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(base.id, lang) {
         withContext(Dispatchers.IO) {
             AddonClient.meta(App.addons, base.type, base.imdbID)?.let { meta = meta.merged(it) }
@@ -53,6 +54,7 @@ fun TvDetail(base: Meta) {
             similar = App.unhidden(runCatching { TmdbDetail.similar(base.imdbID, base.isSeries, lang) }.getOrDefault(emptyList()))
             DetailMemo.set(base.id, lang, meta, info, similar)
         }
+        loaded = true
     }
     val hist = p?.history?.filter { it.imdb == meta.imdbID }?.maxByOrNull { it.watchedAt }
     val today = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
@@ -91,6 +93,8 @@ fun TvDetail(base: Meta) {
         if (meta.isSeries && v != null) tr("Tiếp tục S${v.season} E${v.episode}", "Resume S${v.season} E${v.episode}") else tr("Tiếp tục · ${clockTv(hist!!.position)}", "Resume · ${clockTv(hist!!.position)}")
     } else t("play")
 
+    // "Play" on the Home hero (APP_SPEC 16.4): open the page and start right away, same pick as the Play button
+    LaunchedEffect(loaded) { if (autoPlay && loaded) startPick(playVideo, playTitle, false) }
     val h = LocalConfiguration.current.screenHeightDp.dp
     val playFr = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(120); runCatching { playFr.requestFocus() } }

@@ -89,7 +89,7 @@ final class OrboLan: ObservableObject {
         let (c, o) = await call(tv, "POST", "/play", body: ["item": item], timeout: 8)
         if c == 200 { playing = true; return nil }
         switch c {
-        case 409: return tr("Mở app Orbo trên TV một lần (hoặc cho phép Orbo tự mở trong Cài đặt của TV), rồi thử lại.", "Open the Orbo app on the TV once (or let Orbo open itself in the TV's settings), then try again.")
+        case 409: return tr("Mở app Orbo trên TV rồi thử lại.", "Open the Orbo app on the TV, then try again.")
         case 403: return tr("TV này đăng nhập tài khoản Orbo khác.", "That TV is signed in to another Orbo account.")
         default: return (o?["error"] as? String) ?? tr("Không kết nối được TV", "Could not reach the TV")
         }
