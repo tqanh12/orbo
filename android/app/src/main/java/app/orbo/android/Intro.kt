@@ -67,7 +67,7 @@ fun IntroScreen(done: () -> Unit) {
 
     // original purple-blue intro; screen edges a bit darker than before (fade to black, Cane 18/12)
     BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(0f to Color(0xFF0B0F35), 0.45f to Color(0xFF060820), 0.72f to Color(0xFF02030D), 1f to Color.Black, center = center, radius = maxOf(size.width, size.height) * 0.75f)) }) {
-        val k = minOf(maxWidth.value * 0.96f / 600f, maxHeight.value / 300f, 1f)
+        val k = minOf(maxWidth.value * 0.96f / 600f, maxHeight.value / 300f, 1f) * (if (Flavor.tv) 0.62f else 1f)   // TV: smaller logo (Cane 18/12)
         Box(Modifier.align(Alignment.Center).size(600.dp, 300.dp).graphicsLayer { scaleX = k; scaleY = k; alpha = fade.value }.onSizeChanged { boxSize = it }.onGloballyPositioned { boxCoords = it }) {
             // ripple
             if (rippleOn) Canvas(Modifier.fillMaxSize()) {
