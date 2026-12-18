@@ -82,6 +82,26 @@ private fun ProfileSec() {
     val p = App.current ?: return; App.rev
     var langPick by remember { mutableStateOf<String?>(null) }   // "ui" | "sub1" | "sub2"
     fun name(c: String?) = if (c.isNullOrBlank()) t("none") else Langs.all.firstOrNull { it.code == c }?.name ?: c
+    var sub by remember { mutableStateOf<String?>(null) }   // "hidden" | "history" (Cane 18/12; subtitle languages are set on the phone / in the player)
+    if (sub == "hidden") {
+        BackHandler { sub = null }
+        SecList {
+            if (p.hidden.isEmpty()) item { Note(t("noHidden")) }
+            items(p.hidden) { h -> TvRow(h.name, t("unhide")) { App.unhide(h.id) } }
+        }
+        return
+    }
+    if (sub == "history") {
+        BackHandler { sub = null }
+        SecList {
+            if (p.history.isEmpty()) item { Note(t("empty")) }
+            items(p.history.take(200)) { h ->
+                val ep = if (h.type == "series") h.videoID.split(":").takeIf { it.size >= 3 }?.let { " · S${it[1]} E${it[2]}" } ?: "" else ""
+                TvRow(h.name + ep, if (h.completed) "✓" else "${(h.progress * 100).toInt()}%") { TvNav.open(Meta(h.imdb, h.type, h.name, h.poster)) }
+            }
+        }
+        return
+    }
     if (langPick != null) {
         BackHandler { langPick = null }
         SecList {
@@ -104,10 +124,10 @@ private fun ProfileSec() {
     SecList {
         item { TvRow(tr("Profile", "Profile"), p.name + if (p.kid) "  ·  " + t("kidProfile") else "") {} }
         item { TvRow(t("language"), name(p.language)) { langPick = "ui" } }
-        item { TvRow(t("primarySub"), name(p.primarySub)) { langPick = "sub1" } }
-        item { TvRow(t("secondarySub"), name(p.secondarySub)) { langPick = "sub2" } }
+        item { TvRow(t("hiddenTitles"), "${p.hidden.size}") { sub = "hidden" } }
+        item { TvRow(tr("Lịch sử xem", "Watch history"), "${p.history.size}") { sub = "history" } }
         item { TvToggleRow(tr("Chỉ hiện phim đã ra", "Released titles only"), p.onlyReleased) { on -> App.mutate { it.onlyReleased = on }; p.cinesenseToken?.let { tk -> App.scope.launch(Dispatchers.IO) { Cine.saveFlags(tk, on) } }; App.reloadTick++ } }
-        item { Note(tr("Tên, avatar, PIN, giới hạn tuổi, hàng Home và nguồn tìm kiếm: chỉnh trên điện thoại.", "Name, avatar, PIN, age limit, home rows and search sources: edit them on your phone.")) }
+        item { Note(tr("Avatar, PIN, giới hạn tuổi, phụ đề, hàng Home và nguồn tìm kiếm: chỉnh trên điện thoại.", "Avatar, PIN, age limit, subtitles, home rows and search sources: edit them on your phone.")) }
     }
 }
 
