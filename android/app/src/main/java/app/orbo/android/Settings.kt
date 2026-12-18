@@ -643,6 +643,7 @@ fun AdvancedPage(back: () -> Unit) {
         Sect {
             row { Row2(t("downloads")) { Nav.page("dl") { b -> Page(t("downloads"), b) { DownloadsContent() } } } }
             row { Toggle(tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download"), tr("Bật: bấm tải sẽ hiện bảng phụ đề để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker. Off: the top two languages are downloaded automatically. Downloaded subtitles work offline."), pref("askDownloadSubs", false)) { setPref("askDownloadSubs", it) } }
+            row { Toggle(tr("Tải thông minh", "Smart downloads"), tr("Với series đã tải trên máy này: xem xong một tập thì tự tải tập kế khi có Wi-Fi, và tự xoá tập đã xem khi đóng trình phát.", "For series downloaded on this device: after you finish an episode, the next one downloads on Wi-Fi and the watched one is deleted when the player closes."), pref(SmartDownloads.KEY, false)) { setPref(SmartDownloads.KEY, it) } }
             row { Row2(t("clearCache")) { App.scope.launch(Dispatchers.IO) { Net.clearAll(); withContext(Dispatchers.Main) { App.reloadTick++; App.showToast(tr("Đã xoá bộ nhớ đệm", "Cache cleared")) } } } }
             row { Row2(t("resetHomeRows")) { App.edit(p.id) { it.homeRows = HomeRow.defaults }; App.reloadTick++ } }
         }
