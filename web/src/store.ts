@@ -10,6 +10,8 @@ export interface Profile {
   id: string; name: string; language: string; primarySub: string; secondarySub?: string | null; preferredSubs: string[];
   cinesenseToken?: string | null; appKey?: string | null; cinesenseNote?: string | null; addons: Addon[];
   watchlist: Saved[]; favorites: Saved[]; history: Hist[]; pending: Hist[]; ratings: Record<string, number>;
+  /** creation time (ms); profiles are listed by it (APP_SPEC 3.8) */
+  createdAt?: number;
   avatar: number; pin?: string | null; kid: boolean; kidMaxAge: number; onlyReleased: boolean; [k: string]: any;
 }
 export interface Saved { id: string; type: string; name: string; poster?: string | null }
@@ -25,8 +27,19 @@ export const state = {
 
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID().toUpperCase() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); }).toUpperCase());
 
+/** Same constant as iOS Profile.legacyCreated / Android LEGACY_CREATED (2026-12-13). */
+const LEGACY_CREATED = 1_797_000_000_000;
+/** Order of creation (APP_SPEC 3.8): createdAt, or for older profiles their oldest watch, or a fixed point before the field shipped. */
+export function createdKey(p: Profile): number {
+  if (p.createdAt && p.createdAt > 0) return p.createdAt;
+  const t = (p.history ?? []).map((h) => h.watchedAt).filter((x) => x > 0);
+  return t.length ? Math.min(...t) : LEGACY_CREATED;
+}
 export async function pull() {
-  state.profiles = await sb.loadProfiles();
+  const list: Profile[] = await sb.loadProfiles();
+  state.profiles = list.map((p, i) => [p, i] as const).sort((a, b) => createdKey(a[0]) - createdKey(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  // older profiles get their creation time written once, so every device and platform agrees on the order
+  for (const p of state.profiles) if (!(p.createdAt && p.createdAt > 0)) { p.createdAt = createdKey(p); persist(p); }
 }
 const saveTimers = new Map<string, number>();
 /** Debounced upsert so rapid edits (toggles, ratings) become one request. */
@@ -70,7 +83,7 @@ export async function createProfile(name: string, language: string, opts: { avat
     id: uuid(), name, language, primarySub: '', secondarySub: null,
     preferredSubs: [], addons: [OPENSUBTITLES], watchlist: [], favorites: [], history: [], pending: [],
     ratings: {}, avatar: opts.avatar ?? 12 + Math.floor(Math.random() * 16), pin: opts.pin?.length === 4 ? opts.pin : null,
-    kid: !!opts.kid, kidMaxAge: opts.kidMaxAge ?? 12, onlyReleased: false, hue: 0.55 + Math.random() * 0.25, homeRowsV: 3,
+    kid: !!opts.kid, kidMaxAge: opts.kidMaxAge ?? 12, onlyReleased: false, hue: 0.55 + Math.random() * 0.25, homeRowsV: 3, createdAt: Date.now(),
   };
   if (opts.subs?.length) { p.preferredSubs = opts.subs; p.primarySub = opts.subs[0]; p.secondarySub = opts.subs[1] ?? null; p.onlyPreferredSubs = true; }
   // "Copy add-ons from <first profile>": same list, order and on/off state; Cinesense is personal, ensureLink adds the new profile's own
