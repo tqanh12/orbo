@@ -966,7 +966,7 @@ struct PlayerScreen: View {
                     model.userPickedSub = true
                     if !on { Task { await model.choose(primary: nil, secondary: nil) } }
                     else if let f = orderedSubs.first(where: { !PlayerModel.isUnknown($0) }) ?? orderedSubs.first { Task { await model.choose(primary: f, secondary: nil) } }
-                })).labelsHidden().tint(Theme.accent).padding(.trailing, 14)
+                })).labelsHidden().tint(Theme.brand).padding(.trailing, 14)
                 icon("xmark") { panel = nil; scheduleHide() }
             }
             HStack(alignment: .top, spacing: 26) {
@@ -1014,7 +1014,7 @@ struct PlayerScreen: View {
                     Toggle(app.t("bilingual"), isOn: Binding(get: { model.bilingual }, set: { on in
                         model.bilingual = on
                         if !on, model.secondary != nil { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: nil) } }
-                    })).tint(Theme.accent).foregroundColor(.white).font(.subheadline)
+                    })).tint(Theme.brand).foregroundColor(.white).font(.subheadline)
                 }.frame(width: 240)
             }
         }.padding(.horizontal, 24).padding(.vertical, 12)

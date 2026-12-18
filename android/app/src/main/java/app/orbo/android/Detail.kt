@@ -94,7 +94,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
             if (full != null) meta = meta.merged(full)
             val seasons = meta.videos?.map { it.season }?.distinct() ?: emptyList()
             info = TmdbDetail.load(base.imdbID, base.isSeries, lang, seasons)
-            similar = TmdbDetail.similar(base.imdbID, base.isSeries, lang)
+            similar = App.unhidden(TmdbDetail.similar(base.imdbID, base.isSeries, lang))
         }
         DetailMemo.set(base.id, lang, meta, info, similar)
         info?.let { i ->
@@ -162,14 +162,18 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize(), state = detailList) {
             item {
                 // the art starts 44 dp lower (top edge kept, never centre-cropped) so faces are not lost under the status bar;
-                // a blurred copy fills the strip above it (spec 5.1)
+                // the strip above it is the art's own top edge mirrored upwards and blurred, so it continues the picture with no line (spec 5.1, 17/12)
                 Box(Modifier.fillMaxWidth().height(404.dp).background(Theme.deep).clipToBounds()) {
-                    OImage(meta.background ?: meta.poster, Modifier.fillMaxSize().blur(24.dp).alpha(0.55f), 300)
-                    Box(Modifier.fillMaxWidth().padding(top = 44.dp).height(360.dp)
-                        .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
-                        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.09f to Color.Black), blendMode = BlendMode.DstIn) }) {
+                    Box(Modifier.fillMaxWidth().padding(top = 44.dp).height(360.dp)) {
                         OImage(meta.background ?: meta.poster, Modifier.fillMaxSize(), 700, alignment = Alignment.TopCenter)
                         OImage((meta.background ?: meta.poster)?.hiRes(), Modifier.fillMaxSize(), 1500, alignment = Alignment.TopCenter)
+                    }
+                    // mirror: 56 dp tall (12 dp over the art, fading out there), flipped, blur 12
+                    Box(Modifier.fillMaxWidth().height(56.dp).clipToBounds()
+                        .graphicsLayer { scaleY = -1f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black), blendMode = BlendMode.DstIn) }) {
+                        OImage(meta.background ?: meta.poster, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(360.dp)
+                            .blur(12.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), 700, alignment = Alignment.TopCenter)
                     }
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to Theme.bg)))
                     Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp).padding(bottom = 8.dp)) { LogoView(meta, maxWidth = 240.dp, maxHeight = 80.dp) }
@@ -227,8 +231,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                         Box(Modifier.size(134.dp, 76.dp).clip(RoundedCornerShape(8.dp)).background(Theme.surface)) {
                                             OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
                                             Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
-                                            if (h != null && !h.completed && h.progress > 0.01) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.55f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(h.progress.toFloat()).background(Theme.accent)) }
-                                            if (h?.completed == true) Icon(Icons.Filled.CheckCircle, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(Theme.accent, CircleShape))
+                                            if (h != null && !h.completed && h.progress > 0.01) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.55f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(h.progress.toFloat()).background(Brush.horizontalGradient(Theme.heritageBar))) }
+                                            if (h?.completed == true) Icon(Icons.Filled.CheckCircle, null, tint = Theme.onAccent, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(Theme.accent, CircleShape))
                                         }
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -346,8 +350,8 @@ fun PersonScreen(ref: PersonRef, back: () -> Unit) {
     var bioOpen by remember { mutableStateOf(false) }
     val lang = App.lang
     LaunchedEffect(ref.id) {
-        if (ref.company) { items = withContext(Dispatchers.IO) { TmdbDetail.known(ref, lang) }.map { KnownItem(it, "", it.yearText?.take(4) ?: "", null) } }
-        else withContext(Dispatchers.IO) { TmdbDetail.person(ref, lang) }.let { info = it.first; items = it.second }
+        if (ref.company) { items = withContext(Dispatchers.IO) { TmdbDetail.known(ref, lang) }.let { App.unhidden(it) }.map { KnownItem(it, "", it.yearText?.take(4) ?: "", null) } }
+        else withContext(Dispatchers.IO) { TmdbDetail.person(ref, lang) }.let { info = it.first; val keep = App.unhidden(it.second.map { k -> k.meta }).map { m -> m.id }.toSet(); items = it.second.filter { k -> k.meta.id in keep } }
         loading = false
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
