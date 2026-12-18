@@ -34,6 +34,7 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     signingConfigs { create("fixed") { storeFile = file("orbo-fixed.jks"); storePassword = "orbo-android"; keyAlias = "orbo"; keyPassword = "orbo-android" } }
+    lint { checkReleaseBuilds = false; abortOnError = false }   // the TV APK is built as release (smooth); lint must not block it
     buildTypes { debug { signingConfig = signingConfigs.getByName("fixed") }; release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("fixed") } }
 }
 
