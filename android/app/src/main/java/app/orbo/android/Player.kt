@@ -779,7 +779,7 @@ private fun BoxScope.SpeedPanel(speed: Float, onSpeed: (Float) -> Unit) {
 @Composable
 private fun PRow(title: String, sub: String?, selected: Boolean, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.then(if (f) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier).clip(RoundedCornerShape(12.dp)).background(if (selected) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onClick() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.focusRing(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(if (selected) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onClick() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = if (selected) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (sub != null) Text(sub, color = if (selected) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2)
