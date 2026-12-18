@@ -60,6 +60,8 @@ private fun AccountSec() {
         item { TvRow(t("switchProfile"), App.current?.name) { App.currentID = null } }
         item { TvRow(tr("Đồng bộ lại từ tài khoản", "Sync from account now")) { scope.launch { App.refreshFromAccount(); App.pullTrackers(force = true); App.showToast("✓") } } }
         item { TvRow(t("signOut")) { scope.launch { App.signOut() } } }
+        item { TvRow(tr("Giao diện", "Layout"), if (TvUi.mode == "lite") "Orbo Lite" else "Orbo", tr("OK để đổi giữa Orbo và Orbo Lite (tối giản, không trailer)", "OK switches between Orbo and Orbo Lite (minimal, no trailers)")) {
+            TvUi.set(if (TvUi.mode == "lite") "full" else "lite") } }
         item { var on by remember { mutableStateOf(App.prefs.getBoolean("tvAutoProfile", true)) }
             TvToggleRow(tr("Mở thẳng profile lần trước", "Open the last profile"), on, tr("TV này nhớ profile riêng (profile có PIN vẫn hỏi)", "This TV remembers its own profile (PIN profiles still ask)")) { on = it; App.prefs.edit().putBoolean("tvAutoProfile", it).apply() } }
         item { val ctx = androidx.compose.ui.platform.LocalContext.current

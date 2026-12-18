@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,8 +48,10 @@ fun TvApp() {
                 val show = introDone && !App.booting
                 if (show) {
                     when {
+                        TvUi.mode == null -> TvUiChooser()   // first launch: Orbo or Orbo Lite (APP_SPEC 16.10)
                         App.email == null -> TvLogin()
                         App.current == null -> TvProfiles()
+                        TvUi.mode == "lite" -> TvLiteMain()
                         else -> TvMain()
                     }
                 }
@@ -171,4 +174,83 @@ fun TvFocalImage(url: String?, modifier: Modifier, tx: Float = 0.68f, ty: Float 
     }
     val a by animateFloatAsState(if (loaded != null) 1f else 0f, tween(350), label = "focal")
     loaded?.let { (img, fx, fy) -> TvFocalCanvas(img, fx, fy, modifier.graphicsLayer { alpha = a }, tx, ty) }
+}
+
+/** Which TV interface this TV uses (per device, key tvUi): "full" (Netflix-style) or "lite"; null = not chosen yet. */
+object TvUi {
+    var mode by mutableStateOf<String?>(App.prefs.getString("tvUi", null))
+    fun set(m: String) { App.prefs.edit().putString("tvUi", m).apply(); TvFocusMemo.last = null; TvFeature.stop(); mode = m }
+}
+
+/** First launch (Cane 18/12): choose between Orbo and Orbo Lite; changeable later in Settings > Account. */
+@Composable
+fun TvUiChooser() {
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); runCatching { fr.requestFocus() } }
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF15182A), Color.Black), center = androidx.compose.ui.geometry.Offset(960f, 0f), radius = 1400f))) {
+        Column(Modifier.fillMaxSize().padding(top = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Orbo", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+            Text(tr("Chọn giao diện cho TV", "Choose your TV layout"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+            Text(tr("Đổi lại lúc nào cũng được trong Cài đặt", "You can change it any time in Settings"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+            Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                UiCard("Orbo", tr("Khuyên dùng", "Recommended"), listOf(tr("Ảnh lớn đầu trang, trailer tự phát", "Big banner on top, trailers play by themselves"),
+                    tr("Phim đang chọn nở ngang, phát trailer ngay trong thẻ", "The focused title opens wide and plays its trailer inside the card"),
+                    tr("Như rạp chiếu tại nhà", "Feels like a cinema at home")), Modifier.focusRequester(fr), { FullSketch() }) { TvUi.set("full") }
+                UiCard("Orbo Lite", null, listOf(tr("Tối giản, nhẹ và nhanh, hợp TV/box yếu", "Minimal, light and fast, good for slower TVs/boxes"),
+                    tr("Không trailer, poster không phóng to khi chọn", "No trailers, posters don't open wide"),
+                    tr("Danh sách poster cổ điển", "Classic poster lists")), Modifier, { LiteSketch() }) { TvUi.set("lite") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UiCard(name: String, tag: String?, lines: List<String>, modifier: Modifier, sketch: @Composable () -> Unit, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val sh = RoundedCornerShape(16.dp)
+    Column(modifier.width(350.dp).height(330.dp).onFocusChanged { f = it.isFocused }.tvClick(sh, 1.04f, onClick = onClick)
+        .background(Color.White.copy(alpha = if (f) 0.12f else 0.07f), sh).padding(18.dp)) {
+        Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0B0C12)).padding(11.dp)) { sketch() }
+        Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            if (tag != null) Text(tag, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(Theme.brand, RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
+        }
+        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            lines.forEach { l -> Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.padding(top = 6.dp).size(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
+                Text(l, color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp, lineHeight = 15.sp)
+            } }
+        }
+    }
+}
+
+private val sketchColors = listOf(Color(0xFF4A5A7A), Color(0xFF7A4A4A), Color(0xFF4A7A5A), Color(0xFF7A6A3A), Color(0xFF5A4A7A))
+
+/** Picture of the Orbo layout: big hero with logo/lines/buttons, a row whose first card is wide. */
+@Composable
+private fun FullSketch() = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Box(Modifier.fillMaxWidth().height(80.dp).clip(RoundedCornerShape(6.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF3A4A7A), Color(0xFF8A5A6A), Color(0xFFC99A6A))))) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color(0xFF0B0C12), 0.6f to Color.Transparent)))
+        Column(Modifier.padding(start = 9.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(62.dp, 12.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
+            Box(Modifier.size(80.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.55f)))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { Box(Modifier.size(32.dp, 11.dp).clip(CircleShape).background(Color.White)); Box(Modifier.size(32.dp, 11.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.35f))) }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(72.dp, 40.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF4A5A8A)).border(1.5.dp, Color.White, RoundedCornerShape(4.dp)))
+        sketchColors.forEach { c -> Box(Modifier.size(27.dp, 40.dp).clip(RoundedCornerShape(3.dp)).background(c)) }
+    }
+}
+
+/** Picture of Orbo Lite: two rows of small upright posters. */
+@Composable
+private fun LiteSketch() = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    repeat(2) { r ->
+        Box(Modifier.size(if (r == 0) 52.dp else 38.dp, 5.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.5f)))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(8) { i -> Box(Modifier.size(30.dp, 45.dp).clip(RoundedCornerShape(3.dp)).background(sketchColors[(i + r * 3) % sketchColors.size])
+                .then(if (r == 0 && i == 0) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(3.dp)) else Modifier)) }
+        }
+    }
 }
