@@ -54,9 +54,9 @@ class OrboDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
     override fun onDestroy() { reg.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY); super.onDestroy() }
 }
 
-private data class Slide(val meta: Meta, val art: String, val tag: String)
+private data class DreamSlide(val meta: Meta, val art: String, val tag: String)
 
-private suspend fun dreamSlides(): List<Slide> = withContext(Dispatchers.IO) {
+private suspend fun dreamSlides(): List<DreamSlide> = withContext(Dispatchers.IO) {
     val p = App.prefs.getString("lastProfileID", null)?.let { id -> App.profiles.firstOrNull { it.id.equals(id, true) } } ?: App.profiles.firstOrNull()
     val lang = p?.language ?: App.lastLang
     if (Backend.access == null && App.email != null) runCatching { Backend.restore() }
@@ -65,16 +65,16 @@ private suspend fun dreamSlides(): List<Slide> = withContext(Dispatchers.IO) {
     val top = runCatching {
         val m = SharedTop10.load(false, kidAge, p?.onlyReleased ?: false, lang); val s = SharedTop10.load(true, kidAge, p?.onlyReleased ?: false, lang)
         (0 until maxOf(m.size, s.size)).flatMap { listOfNotNull(m.getOrNull(it), s.getOrNull(it)) }
-    }.getOrDefault(emptyList()).mapNotNull { m -> m.background?.let { Slide(m, it, "Top 10") } }
+    }.getOrDefault(emptyList()).mapNotNull { m -> m.background?.let { DreamSlide(m, it, "Top 10") } }
     val mine = if (p == null || p.pin != null || p.kid) emptyList() else p.watchlist.filter { it.id.startsWith("tt") }.take(20).map {
-        Slide(it.meta(), "https://images.metahub.space/background/large/${it.id.substringBefore(":")}/img", tr("Danh sách của tôi", "My List")) }
+        DreamSlide(it.meta(), "https://images.metahub.space/background/large/${it.id.substringBefore(":")}/img", tr("Danh sách của tôi", "My List")) }
     val seen = mutableSetOf<String>()
     (top + mine).filter { it.meta.id !in hid && it.meta.imdbID !in hid && seen.add(it.meta.imdbID) }.shuffled().take(40)
 }
 
 @Composable
 private fun DreamSlides() {
-    var slides by remember { mutableStateOf<List<Slide>>(emptyList()) }
+    var slides by remember { mutableStateOf<List<DreamSlide>>(emptyList()) }
     var i by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { slides = dreamSlides() }
     LaunchedEffect(slides) { if (slides.size > 1) while (true) { delay(10_000); i = (i + 1) % slides.size } }
