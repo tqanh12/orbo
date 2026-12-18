@@ -1,5 +1,6 @@
 package app.orbo.android
 
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.background
@@ -187,11 +188,14 @@ private fun PickRow(isActive: Boolean, onActive: () -> Unit, name: String, locke
 private object TvArtMemo { val m = HashMap<String, List<Slide>>() }
 
 /** Loads (saved set first, rebuilt when older than 12 h) the picker art of profile [key] ("" = generic) with its bitmaps into [TvArtMemo]. */
-private suspend fun tvLoadArt(key: String, lang: String, onSlides: (List<Slide>) -> Unit) {
+private suspend fun tvLoadArt(profileKey: String, appLang: String, onSlides: (List<Slide>) -> Unit) {
+    // a profile's art is in ITS language (logos, "Series • 2018"), so a profile switched to English on the phone never shows Vietnamese logos
+    val lang = App.profiles.firstOrNull { it.id == profileKey }?.language ?: appLang
+    val key = "$profileKey|$lang"; val gen = "|$lang"
     TvArtMemo.m[key]?.let { onSlides(it); return }
     val load: suspend (List<Slide>) -> List<Slide> = { l -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         l.pmap { sl -> Backdrop.loadBitmap(sl.url.tvHQ(), 1600)?.let { b -> sl.bmp = b.asImageBitmap(); sl.logoBmp = sl.logo?.let { u -> Backdrop.loadBitmap(u, 500)?.asImageBitmap() }; sl } }.filterNotNull() } }
-    val prof = App.profiles.firstOrNull { it.id == key }
+    val prof = App.profiles.firstOrNull { it.id == profileKey }
     if (prof != null) {
         val mine = Backdrop.loadFor(prof.id, lang, true)
         if (mine != null) load(mine.first).takeIf { it.isNotEmpty() }?.let { TvArtMemo.m[key] = it; onSlides(it) }
@@ -201,12 +205,12 @@ private suspend fun tvLoadArt(key: String, lang: String, onSlides: (List<Slide>)
         }
         if (TvArtMemo.m[key] != null) return
     }
-    if (TvArtMemo.m[""] == null) {
-        Backdrop.load(lang, true)?.let { l -> load(l).takeIf { it.isNotEmpty() }?.let { TvArtMemo.m[""] = it; onSlides(it) } }
+    if (TvArtMemo.m[gen] == null) {
+        Backdrop.load(lang, true)?.let { l -> load(l).takeIf { it.isNotEmpty() }?.let { TvArtMemo.m[gen] = it; onSlides(it) } }
         val fresh = Backdrop.build(lang, true)
-        if (fresh.isNotEmpty()) { Backdrop.save(lang, true, fresh); if (TvArtMemo.m[""] == null) load(fresh).takeIf { it.isNotEmpty() }?.let { TvArtMemo.m[""] = it; onSlides(it) } }
-    } else onSlides(TvArtMemo.m[""]!!)
-    if (key.isNotEmpty() && TvArtMemo.m[key] == null) TvArtMemo.m[""]?.let { TvArtMemo.m[key] = it }
+        if (fresh.isNotEmpty()) { Backdrop.save(lang, true, fresh); if (TvArtMemo.m[gen] == null) load(fresh).takeIf { it.isNotEmpty() }?.let { TvArtMemo.m[gen] = it; onSlides(it) } }
+    } else onSlides(TvArtMemo.m[gen]!!)
+    if (profileKey.isNotEmpty() && TvArtMemo.m[key] == null) TvArtMemo.m[gen]?.let { TvArtMemo.m[key] = it }
 }
 
 /**
@@ -241,12 +245,13 @@ object TvPrefetch {
 @Composable
 private fun TvPickerArt(pid: String?, modifier: Modifier) {
     val key = pid?.takeIf { it != "+" } ?: ""
-    var slides by remember { mutableStateOf(TvArtMemo.m[key] ?: TvArtMemo.m[""] ?: emptyList()) }
-    val lang = App.lastLang
-    LaunchedEffect(lang, key) {
-        TvArtMemo.m[key]?.let { slides = it; return@LaunchedEffect }
+    val lang = App.profiles.firstOrNull { it.id == key }?.language ?: App.lastLang
+    val memo = "$key|$lang"
+    var slides by remember { mutableStateOf(TvArtMemo.m[memo] ?: TvArtMemo.m["|$lang"] ?: emptyList()) }
+    LaunchedEffect(lang, key, App.langEpoch) {
+        TvArtMemo.m[memo]?.let { slides = it; return@LaunchedEffect }
         kotlinx.coroutines.delay(350)   // focus just passing through: don't fetch for every profile on the way
-        tvLoadArt(key, lang) { slides = it }
+        tvLoadArt(key, App.lastLang) { slides = it }
     }
     val hid = remember(App.profiles) { App.hiddenAnyProfile() }
     val shown = remember(slides, hid) { slides.filter { sl -> sl.bmp != null && sl.ids.none { it in hid } } }
@@ -261,7 +266,8 @@ private fun TvPickerArt(pid: String?, modifier: Modifier) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
                 Column(Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val lb = sl.logoBmp
-                    if (lb != null) androidx.compose.foundation.Image(lb, null, Modifier.size(300.dp, 96.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    if (lb != null) { val dk = remember(lb) { runCatching { LogoTone.isDark(lb.asAndroidBitmap()) }.getOrDefault(false) }
+                        androidx.compose.foundation.Image(lb, null, Modifier.size(300.dp, 96.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = if (dk) androidx.compose.ui.graphics.ColorFilter.tint(Color.White) else null) }
                     else Text(sl.name, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     if (sl.subtitle.isNotEmpty()) Text(sl.subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
                 }

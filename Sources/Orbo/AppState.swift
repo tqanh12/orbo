@@ -201,7 +201,13 @@ final class AppState: ObservableObject {
         d.set(id.uuidString, forKey: "lastProfileID")
         applyDebridKeys()
         if let p = current { lastLang = p.language; AddonClient.cineLang = p.language }
+        // the profile's language may have been changed on another device: data cached here in another language is dropped (Cane 18/12)
+        let lang = current?.language
+        let was = d.string(forKey: "dataLang.\(id.uuidString)")
+        let stale = lang != nil && was != nil && was != lang
+        if let lang { d.set(lang, forKey: "dataLang.\(id.uuidString)") }
         Task {
+            if stale { await ResponseCache.shared.clear() }
             await refreshAddons(); syncCatalogRows(); await flushHistory(); await pullTrackers()
             if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: false); await Cinesense.saveMaxAge(token: t, age: p.kid ? p.kidMaxAge : nil) }
         }
@@ -271,6 +277,7 @@ final class AppState: ObservableObject {
     func changeLanguage(_ id: UUID, to code: String) {
         edit(id) { $0.language = code }
         if id == currentID { lastLang = code; AddonClient.cineLang = code }
+        d.set(code, forKey: "dataLang.\(id.uuidString)")
         guard let p = profiles.first(where: { $0.id == id }) else { return }
         langError = nil
         switchingLanguage = true
