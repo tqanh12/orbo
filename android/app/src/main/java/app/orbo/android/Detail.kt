@@ -128,7 +128,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
             scope.launch {
                 val all = withContext(Dispatchers.IO) { collectStreams(addons, meta.type, videoID, prefs.timeout) }
                 resolving = false
-                val ranked = StreamPicker.order(all, prefs)
+                val ranked = StreamPicker.order(all, prefs, App.seriesPick(meta))
                 val first = ranked.firstOrNull()
                 if (first?.url != null) startPlay(PlayRequest(meta, videoID, title, first.url, start, ranked, prefs.fallback, first.subs, first))
                 else { streams = all; loadingStreams = false; pickVideo = videoID }
@@ -161,20 +161,10 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         CompositionLocalProvider(androidx.compose.foundation.LocalOverscrollConfiguration provides null) {
         LazyColumn(Modifier.fillMaxSize(), state = detailList) {
             item {
-                // the art starts 44 dp lower (top edge kept, never centre-cropped) so faces are not lost under the status bar;
-                // the strip above it is the art's own top edge mirrored upwards and blurred, so it continues the picture with no line (spec 5.1, 17/12)
-                Box(Modifier.fillMaxWidth().height(404.dp).background(Theme.deep).clipToBounds()) {
-                    Box(Modifier.fillMaxWidth().padding(top = 44.dp).height(360.dp)) {
-                        OImage(meta.background ?: meta.poster, Modifier.fillMaxSize(), 700, alignment = Alignment.TopCenter)
-                        OImage((meta.background ?: meta.poster)?.hiRes(), Modifier.fillMaxSize(), 1500, alignment = Alignment.TopCenter)
-                    }
-                    // mirror: 56 dp tall (12 dp over the art, fading out there), flipped, blur 12
-                    Box(Modifier.fillMaxWidth().height(56.dp).clipToBounds()
-                        .graphicsLayer { scaleY = -1f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black), blendMode = BlendMode.DstIn) }) {
-                        OImage(meta.background ?: meta.poster, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(360.dp)
-                            .blur(12.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), 700, alignment = Alignment.TopCenter)
-                    }
+                // art from the very top, as originally (Cane 18/12: the lowered art + strip above looked unnatural); overscroll stays off
+                Box(Modifier.fillMaxWidth().height(360.dp).background(Theme.deep).clipToBounds()) {
+                    OImage(meta.background ?: meta.poster, Modifier.fillMaxSize(), 700)
+                    OImage((meta.background ?: meta.poster)?.hiRes(), Modifier.fillMaxSize(), 1500)
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to Theme.bg)))
                     Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp).padding(bottom = 8.dp)) { LogoView(meta, maxWidth = 240.dp, maxHeight = 80.dp) }
                 }
@@ -291,11 +281,11 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     }
 
     pickVideo?.let { vid ->
-        Sheet({ pickVideo = null }) { StreamList(streams, loadingStreams, downloadMode) { s ->
+        Sheet({ pickVideo = null }) { StreamList(streams, loadingStreams, downloadMode, App.seriesPick(meta)) { s ->
             pickVideo = null
             if (downloadMode) Downloads.begin(meta, vid, pickTitle, s) else {
                 val start = p?.history?.firstOrNull { it.videoID == vid }?.let { if (it.progress < 0.95) it.position else 0.0 } ?: 0.0
-                startPlay(PlayRequest(meta, vid, pickTitle, s.url!!, start, StreamPicker.order(streams, StreamPrefs()), p?.stream?.fallback ?: false, s.subs, s))
+                startPlay(PlayRequest(meta, vid, pickTitle, s.url!!, start, StreamPicker.order(streams, StreamPrefs(), App.seriesPick(meta)), p?.stream?.fallback ?: false, s.subs, s))
             }
         } }
     }
@@ -318,8 +308,8 @@ private fun PersonChip(c: CastItem) {
 }
 
 @Composable
-private fun ColumnScope.StreamList(streams: List<StreamItem>, loading: Boolean, download: Boolean, onPick: (StreamItem) -> Unit) {
-    val ok = streams.filter { it.playable }
+private fun ColumnScope.StreamList(streams: List<StreamItem>, loading: Boolean, download: Boolean, pick: SeriesPick?, onPick: (StreamItem) -> Unit) {
+    val ok = StreamPicker.pickFirst(streams.filter { it.playable }, pick)
     val clip = LocalClipboardManager.current
     Text(t("streams"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
     if (loading) Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) { CircularProgressIndicator(color = Color.White) }

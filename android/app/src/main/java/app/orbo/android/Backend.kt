@@ -170,6 +170,7 @@ object Cine {
         val batch = events.take(500).toJsonArr { e ->
             val o = JSONObject().put("imdb", e.imdb).put("type", e.type).put("watchedAt", e.watchedAt.toLong()).put("progress", e.progress).put("completed", e.completed)
             e.favorite?.let { o.put("favorite", it) }; e.rating?.let { o.put("rating", it) }
+            e.secs?.takeIf { it > 0 }?.let { o.put("secs", it.toLong()).put("dev", if (Flavor.tv) "tv" else "android") }; e.day?.let { o.put("day", it) }; e.hour?.let { o.put("hour", it) }
             if (e.type == "series") { val p = e.videoID.split(":"); if (p.size >= 3) { p[p.size - 2].toIntOrNull()?.let { o.put("season", it) }; p.last().toIntOrNull()?.let { o.put("episode", it) } } }
             o
         }
