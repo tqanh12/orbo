@@ -280,6 +280,15 @@ private fun LiteContinueRow(firstFr: FocusRequester?, onFirstReady: () -> Unit) 
     }
 }
 
+/** Scrolls only as much as needed to keep the item (plus [margin]) on screen; 0 while it is already visible. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private class LiteMinScroll(private val margin: Float) : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val start = offset - margin; val end = offset + size + margin
+        return when { start < 0f -> start; end > containerSize -> minOf(end - containerSize, start); else -> 0f }
+    }
+}
+
 /** Scroll position of every Lite / Orbo row by its key, so a row comes back where IT was (switching tabs, coming back from a page). */
 object TvRowScroll { val m = HashMap<String, Pair<Int, Int>>() }
 
@@ -287,7 +296,7 @@ object TvRowScroll { val m = HashMap<String, Pair<Int, Int>>() }
  * A Lite row with its own memory (Cane 18/12): coming from another row lands on the first fully visible poster of THIS row (its start
  * when untouched), never the poster in the same column; the row keeps its own scroll position.
  */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun LiteRowList(key: String, count: Int, spacing: Dp, item: @Composable (Int, Modifier) -> Unit) {
     val saved = TvRowScroll.m[key]
@@ -295,9 +304,15 @@ private fun LiteRowList(key: String, count: Int, spacing: Dp, item: @Composable 
     DisposableEffect(key) { onDispose { TvRowScroll.m[key] = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset } }
     val enterFr = remember { FocusRequester() }
     val firstVis by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
-    LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } }.focusGroup(),
-        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-        items(count) { i -> item(i, if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier) }
+    // the row moves only when the focused poster would leave the screen (Android TV's default "pivot" scrolled it on every step,
+    // which made the row shake next to the growing poster, Cane 18/12)
+    val margin = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+    val spec = remember(margin) { LiteMinScroll(margin) }
+    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
+        LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } }.focusGroup(),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+            items(count) { i -> item(i, if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier) }
+        }
     }
 }
 
