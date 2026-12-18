@@ -438,7 +438,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         delay(80)
         runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> playFr.requestFocus(); else -> rootFr.requestFocus() } }
     }
-    BackHandler { if (panel != null) { panel = null; scheduleHide() } else if (Flavor.tv && showControls) showControls = false else onExit() }
+    BackHandler { if (panel != null) { panel = null; scheduleHide() } else if (Flavor.tv && nextCountdown != null) { nextCancelled = true; nextCountdown = null } else if (Flavor.tv && showControls) showControls = false else onExit() }
 
     val screenW = LocalContext.current.resources.displayMetrics.widthPixels.toFloat(); val screenH = LocalContext.current.resources.displayMetrics.heightPixels.toFloat()
     val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
@@ -503,6 +503,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             when {
                 nextCountdown != null -> Column(Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(14.dp)).padding(12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${t("nextEpIn")} ${nextCountdown}s", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    if (Flavor.tv) Text(tr("OK: xem ngay  ·  Back: huỷ", "OK: play now  ·  Back: cancel"), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(t("cancel"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.glass(CircleShape, 0.6f).tap { nextCancelled = true; nextCountdown = null }.padding(horizontal = 14.dp, vertical = 8.dp))
                         Text(t("playNow"), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).background(Color.White).tap { nextCancelled = true; nextCountdown = null; nextEp?.let { playEpisode(it) } }.padding(horizontal = 14.dp, vertical = 8.dp)) } }

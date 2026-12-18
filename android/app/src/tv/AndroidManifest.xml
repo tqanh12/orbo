@@ -16,5 +16,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Screen saver (APP_SPEC 16.9): backdrops + logos from Top 10 / My List -->
+        <service android:name=".OrboDream" android:exported="true" android:label="Orbo" android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
