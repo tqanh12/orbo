@@ -472,9 +472,17 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var revealTop by remember { mutableStateOf(false) }
     val optFr = remember { FocusRequester() }
     var tvFocused by remember { mutableStateOf(false) }
+    var tvRootFocused by remember { mutableStateOf(false) }   // the player itself, not one of its buttons
+    var tvBackArmed by remember { mutableStateOf(false) }
     fun tvToggle() { if (player.isPlaying) player.pause() else player.play(); showControls = true; scheduleHide() }
     fun tvPreview(e: KeyEvent): Boolean {
         if (e.type == KeyEventType.KeyUp && tvHold != null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) { seekTo(tvHold!!); tvHold = null; return true }
+        // one Back with the controls up hides them at once, whichever button is focused (Cane 18/12)
+        if (e.key == Key.Back) {
+            if (e.type == KeyEventType.KeyDown) { tvBackArmed = showControls && panel == null && !locked; return tvBackArmed }
+            if (e.type == KeyEventType.KeyUp && tvBackArmed) { tvBackArmed = false; showControls = false; runCatching { rootFr.requestFocus() }; return true }
+            return false
+        }
         if (e.type != KeyEventType.KeyDown) return false
         when (e.key) {
             Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.Spacebar -> { tvToggle(); return true }
@@ -502,6 +510,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     fun tvLeftover(e: KeyEvent): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
         if (e.key !in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter)) return false
+        if (!tvRootFocused) return false   // a button has focus: let the D-pad move between buttons
         if (panel != null) { fm.moveFocus(FocusDirection.Enter); return true }
         if (showControls) { runCatching { playFr.requestFocus() }; return true }
         return false
@@ -516,7 +525,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val screenW = LocalContext.current.resources.displayMetrics.widthPixels.toFloat(); val screenH = LocalContext.current.resources.displayMetrics.heightPixels.toFloat()
     val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
 
-    Box(Modifier.fillMaxSize().background(Color.Black).then(if (Flavor.tv) Modifier.onFocusChanged { tvFocused = it.hasFocus }.focusRequester(rootFr).onPreviewKeyEvent { tvPreview(it) }.onKeyEvent { tvLeftover(it) }.focusable() else Modifier)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).then(if (Flavor.tv) Modifier.onFocusChanged { tvFocused = it.hasFocus; tvRootFocused = it.isFocused }.focusRequester(rootFr).onPreviewKeyEvent { tvPreview(it) }.onKeyEvent { tvLeftover(it) }.focusable() else Modifier)) {
         AndroidView({ c -> PlayerView(c).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
             Modifier.fillMaxSize(), update = { it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT })
 
