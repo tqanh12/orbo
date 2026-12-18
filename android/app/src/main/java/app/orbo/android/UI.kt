@@ -15,6 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -184,5 +188,11 @@ fun Color.alphaMul(a: Float) = copy(alpha = alpha * a)
 @Composable
 fun Modifier.focusRing(shape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), width: Dp = 2.dp): Modifier {
     var f by remember { mutableStateOf(false) }
-    return this.onFocusChanged { f = it.isFocused }.then(if (f) Modifier.border(width, Color.White, shape) else Modifier)
+    // D-pad focus ring drawn OUTSIDE the item with a small gap (Cane 18/12): it stays visible on a selected (white) item too
+    return this.onFocusChanged { f = it.isFocused }.drawWithContent {
+        drawContent()
+        if (f) { val g = 4.dp.toPx(); val sw = width.toPx()
+            val o = shape.createOutline(androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g), layoutDirection, this)
+            translate(-g, -g) { drawOutline(o, Color.White, style = Stroke(sw)) } }
+    }
 }
