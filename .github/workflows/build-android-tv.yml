@@ -9,7 +9,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-concurrency: { group: androidtv-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: androidtv-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
