@@ -39,6 +39,7 @@ final class TVState: ObservableObject {
     func loadProfiles() async {
         profiles = (try? await backend.loadProfiles()) ?? []
         phase = .profiles
+        Task { await Devices.hello(backend) }   // shows up in the phone's device list (APP_SPEC 9.10)
     }
     func pick(_ p: Profile) {
         current = p
