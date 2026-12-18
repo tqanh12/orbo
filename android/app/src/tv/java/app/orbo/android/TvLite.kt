@@ -84,7 +84,12 @@ fun TvLiteMain() {
     LaunchedEffect(DeepLink.search) { if (DeepLink.search != null) { TvNav.stack.clear(); tab = 0 } }
     val covered = TvNav.stack.isNotEmpty() || Nav.stack.isNotEmpty()
     LaunchedEffect(covered) { if (!covered) { delay(160); TvFocusMemo.restore() } }
-    fun open(i: Int) { if (i != tab) { TvFocusMemo.last = null; tab = i } }
+    // same as Orbo's bar: focusing a menu item previews its page, OK enters it (Cane 18/12)
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pending) { val i = pending ?: return@LaunchedEffect; delay(300); if (i != tab) { TvBarPreview.active = true; TvFocusMemo.last = null; tab = i } }
+    fun open(i: Int) { pending = null; TvBarPreview.active = false; if (i != tab) { TvFocusMemo.last = null; tab = i }; scope.launch { delay(120); fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right) } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->   // the remote's search key opens Search
         if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) { TvNav.stack.clear(); tab = 0; true } else false }) {
         Row(Modifier.fillMaxSize()) {
@@ -104,7 +109,7 @@ fun TvLiteMain() {
         }
         val w by animateDpAsState(if (menuFocus) 240.dp else 76.dp, tween(180), label = "menu")
         Column(Modifier.fillMaxHeight().width(w).background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = if (menuFocus) 0.97f else 0.85f), Color.Black.copy(alpha = if (menuFocus) 0.85f else 0f))))
-            .focusProperties { enter = { tabFr[tab] } }.focusGroup().onFocusChanged { menuFocus = it.hasFocus }.padding(vertical = 26.dp, horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            .focusProperties { enter = { tabFr[tab] } }.focusGroup().onFocusChanged { menuFocus = it.hasFocus; if (!it.hasFocus) { pending = null; TvBarPreview.active = false } }.padding(vertical = 26.dp, horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().tvClick(RoundedCornerShape(10.dp), 1.04f) { menu = true }.padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TvAvatar(p, 40.dp)
                 if (menuFocus) Text(p.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -112,7 +117,7 @@ fun TvLiteMain() {
             Spacer(Modifier.weight(1f))
             liteTabs.forEachIndexed { i, tb ->
                 var f by remember { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth().focusRequester(tabFr[i]).onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(10.dp), 1f, ring = false) { open(i) }
+                Row(Modifier.fillMaxWidth().focusRequester(tabFr[i]).onFocusChanged { f = it.isFocused; if (it.isFocused) pending = i }.tvClick(RoundedCornerShape(10.dp), 1f, ring = false) { open(i) }
                     .background(if (f) Color.White else Color.Transparent).padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     val c = if (f) Color.Black else if (tab == i) Color.White else Color.White.copy(alpha = 0.55f)
                     Icon(tb.icon, null, tint = c, modifier = Modifier.size(26.dp))
@@ -128,6 +133,7 @@ fun TvLiteMain() {
 
 // ---------------- Home
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun LiteHomePage(filter: String?) {
     val p = App.current ?: return
@@ -144,13 +150,18 @@ fun LiteHomePage(filter: String?) {
     var firstSet by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         LiteFeatureArea(Modifier.fillMaxWidth().fillMaxHeight(0.52f))
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
-                LiteHomeRow(k, filter, if (!firstSet) first else null) { if (!firstSet) { firstSet = true } }
+        // the focused row always sits right under the info area: its title first, whole posters, nothing of the row above (Cane 18/12)
+        val lead = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.toPx() }
+        val spec = remember(lead) { LiteRowTop(lead) }
+        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
+                    LiteHomeRow(k, filter, if (!firstSet) first else null) { if (!firstSet) { firstSet = true } }
+                }
             }
         }
     }
-    LaunchedEffect(firstSet) { if (firstSet && TvFocusMemo.last == null) { delay(200); runCatching { first.requestFocus() } } }
+    LaunchedEffect(firstSet) { if (firstSet && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { first.requestFocus() } } }
 }
 
 /** Big area at the top: backdrop + logo/title + info of the focused title (no trailer in Lite). */
@@ -278,6 +289,12 @@ private fun LiteContinueRow(firstFr: FocusRequester?, onFirstReady: () -> Unit) 
                 }
         }
     }
+}
+
+/** Home column: puts the focused poster [lead] px below the top, i.e. its row's title at the very top of the list area. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private class LiteRowTop(private val lead: Float) : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - lead
 }
 
 /** Scrolls only as much as needed to keep the item (plus [margin]) on screen; 0 while it is already visible. */
