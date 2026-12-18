@@ -459,7 +459,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         delay(80)
         runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> playFr.requestFocus(); else -> rootFr.requestFocus() } }
     }
-    BackHandler { if (panel != null) { panel = null; scheduleHide() } else if (Flavor.tv && showControls) showControls = false else onExit() }
+    BackHandler { if (panel != null) { panel = null; scheduleHide() } else if (Flavor.tv && nextCountdown != null) { nextCancelled = true; nextCountdown = null } else if (Flavor.tv && showControls) showControls = false else onExit() }
 
     val screenW = LocalContext.current.resources.displayMetrics.widthPixels.toFloat(); val screenH = LocalContext.current.resources.displayMetrics.heightPixels.toFloat()
     val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
@@ -524,6 +524,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             when {
                 nextCountdown != null -> Column(Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(14.dp)).padding(12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${t("nextEpIn")} ${nextCountdown}s", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    if (Flavor.tv) Text(tr("OK: xem ngay  ·  Back: huỷ", "OK: play now  ·  Back: cancel"), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(t("cancel"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.glass(CircleShape, 0.6f).tap { nextCancelled = true; nextCountdown = null }.padding(horizontal = 14.dp, vertical = 8.dp))
                         Text(t("playNow"), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).background(Color.White).tap { nextCancelled = true; nextCountdown = null; nextEp?.let { playEpisode(it) } }.padding(horizontal = 14.dp, vertical = 8.dp)) } }
@@ -541,6 +542,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 75.dp).padding(top = 10.dp, bottom = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)) {
                         if (!Flavor.tv) PIcon(Icons.Filled.Lock) { Haptic.medium(); locked = true; showControls = true; scheduleHide() }
+                        if (!Flavor.tv) PIcon(Icons.Outlined.Tv) {   // "Play on TV": the Orbo TV app of this account continues from here (APP_SPEC 16.7)
+                            scope.launch { val ok = CastToTv.send(cur.meta, videoID, time, duration); if (ok) { player.pause(); App.showToast(tr("Đã gửi sang Orbo TV", "Sent to Orbo TV")) } else App.showToast(tr("Không gửi được sang TV", "Couldn't send to the TV")) } }
                         PIcon(Icons.Filled.ArrowBack) { onExit() }
                     }
                     Spacer(Modifier.weight(1f))

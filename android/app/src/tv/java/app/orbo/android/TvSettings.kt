@@ -60,6 +60,12 @@ private fun AccountSec() {
         item { TvRow(t("switchProfile"), App.current?.name) { App.currentID = null } }
         item { TvRow(tr("Đồng bộ lại từ tài khoản", "Sync from account now")) { scope.launch { App.refreshFromAccount(); App.pullTrackers(force = true); App.showToast("✓") } } }
         item { TvRow(t("signOut")) { scope.launch { App.signOut() } } }
+        item { var on by remember { mutableStateOf(App.prefs.getBoolean("tvAutoProfile", true)) }
+            TvToggleRow(tr("Mở thẳng profile lần trước", "Open the last profile"), on, tr("TV này nhớ profile riêng (profile có PIN vẫn hỏi)", "This TV remembers its own profile (PIN profiles still ask)")) { on = it; App.prefs.edit().putBoolean("tvAutoProfile", it).apply() } }
+        item { val ctx = androidx.compose.ui.platform.LocalContext.current
+            TvRow(tr("Bảo vệ màn hình Orbo", "Orbo screen saver"), null, tr("Ảnh nền + logo phim từ Top 10 và Danh sách. OK để mở cài đặt Android TV và chọn \"Orbo\".", "Backdrops + title logos from Top 10 and My List. OK opens Android TV settings: pick \"Orbo\".")) {
+                runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } } } }
         item { Note(tr("Profile, danh sách, lịch sử, add-on và key được đồng bộ với điện thoại qua tài khoản Orbo.", "Profiles, lists, history, add-ons and keys sync with your phone through the Orbo account.")) }
     }
 }
@@ -110,6 +116,8 @@ private fun PlaybackSec() {
             App.mutate { it.stream = it.stream.copy(mode = if (sp.mode == "manual") "highest" else "manual") } } }
         item { TvToggleRow(tr("Chỉ link debrid", "Only debrid links"), sp.onlyDebrid) { on -> App.mutate { it.stream = it.stream.copy(onlyDebrid = on) }; StreamMemo.clear() } }
         item { TvToggleRow(tr("Dùng lại link lần trước", "Reuse last link"), sp.reuseLast) { on -> App.mutate { it.stream = it.stream.copy(reuseLast = on) } } }
+        item { var tr0 by remember { mutableStateOf(TvFeature.trailersOn) }
+            TvToggleRow(tr("Tự phát trailer", "Autoplay trailers"), tr0, tr("Dừng ở một phim khoảng 3 giây thì trailer phát phía trên", "Rest on a title ~3 s and its trailer plays at the top")) { tr0 = it; App.prefs.edit().putBoolean("tvTrailers", it).apply(); if (!it) TvFeature.stop() } }
         item { TvToggleRow(t("autoNext"), autoNext) { autoNext = it; pr.edit().putBoolean("autoNext", it).apply() } }
         item { TvToggleRow(t("autoSkipIntro"), autoSkip) { autoSkip = it; pr.edit().putBoolean("autoSkipIntro", it).apply() } }
         item { TvToggleRow(t("bilingual"), bilingual) { bilingual = it; pr.edit().putBoolean("bilingual", it).apply() } }

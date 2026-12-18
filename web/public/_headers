@@ -4,3 +4,5 @@
   Cache-Control: public, max-age=2592000
 /index.html
   Cache-Control: no-cache
+/.well-known/assetlinks.json
+  Content-Type: application/json

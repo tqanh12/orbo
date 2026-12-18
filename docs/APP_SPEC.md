@@ -694,3 +694,18 @@ Tài khoản (email, đổi profile, đồng bộ lại, đăng xuất) · Profi
 
 ### 16.6 Player trên TV
 Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua intro"/"Tập kế" khi đang hiện), ◀ ▶ = lùi/tới 10 s, ▲ ▼ = hiện nút; khi nút hiện thì D-pad di chuyển giữa các nút (focus = đĩa trắng mờ), Back đóng panel -> ẩn nút -> thoát. Phím media (play/pause, tua) luôn chạy. Ẩn nút khoá màn hình và Cast; thanh seek không nhận focus.
+
+### 16.7 Phát trên TV (Cane 18/12)
+Player điện thoại (Android) có nút TV: gửi `{id, type, name, poster, videoID, position, duration}` lên Cinesense `POST /api/cast` (Bearer Supabase, lưu `cast:<user>` 10 phút, giao một lần) rồi dừng phát. App TV cùng tài khoản poll `GET /api/cast` mỗi 6 s khi đang mở, mở trang chi tiết và tiếp tục ở đúng vị trí (`launchContinue`). iOS: chưa có nút (việc sau).
+
+### 16.8 Thêm cho TV (Cane 18/12)
+- **Thẻ ngang khi focus**: poster trong các hàng (không phải lưới) nở thành thẻ 16:9 cao bằng poster: backdrop, logo, năm/thời lượng/IMDb, thể loại (+ tập đang xem ở Tiếp tục xem).
+- **Trailer**: dừng ~3 s trên một title thì trailer YouTube (TMDB videos, ngôn ngữ profile rồi tiếng Anh) phát có tiếng ở khu thông tin phía trên (WebView, không nhận focus); tắt khi rời title, mở chi tiết/player hoặc app ra nền. Cài đặt > Phát > "Tự phát trailer" (mặc định bật, key `tvTrailers`).
+- **Kênh "Tiếp tục xem" trên màn hình chính Android TV** (Watch Next, `androidx.tvprovider`): 10 title đang xem dở của profile, viết lại khi app rời màn hình; mở `orbo://open?id&type&vid` -> chi tiết + phát tiếp. (Google TV chỉ hiện Watch Next của một số app đối tác; launcher Android TV thường thì hiện.)
+- **Tìm bằng giọng nói**: nút mic ở trang Tìm (RecognizerIntent, ngôn ngữ profile), phím Search của remote mở trang Tìm, intent `ACTION_SEARCH` điền sẵn từ khoá.
+- **Nhớ profile theo thiết bị**: TV mở thẳng profile dùng lần trước trên chính TV đó (profile có PIN vẫn hỏi); Cài đặt > Tài khoản > "Mở thẳng profile lần trước" (key `tvAutoProfile`, mặc định bật). Avatar ở menu trái để đổi profile.
+- **QR của TV mở app điện thoại**: app Android điện thoại khai App Link `https://orbo-tv.pages.dev/tv.html` (xác minh bằng `web/public/.well-known/assetlinks.json`, SHA-256 của `orbo-fixed.jks`). Quét bằng camera -> app mở hộp xác nhận: đăng nhập (phiên riêng cho TV), hoặc gửi Trakt/MDBList/debrid key mà profile đang dùng có sẵn; không có thì "Mở bằng trình duyệt" (Custom Tab tới trang web). iPhone: camera mở trang web như trước (Universal Link cần tài khoản dev trả phí).
+
+### 16.9 Bảo vệ màn hình + chuyển tập (Cane 18/12)
+- **Bảo vệ màn hình Orbo** (`OrboDream`, DreamService): slideshow ảnh nền (đổi mỗi 10 s, crossfade 1.6 s, phóng chậm 1.0 -> 1.08) + logo title góc dưới-trái + nhãn nguồn ("Top 10" / "Danh sách của tôi"), đồng hồ góc trên-phải. Nguồn: Top 10 phim + series (xen kẽ) và Danh sách của profile dùng lần trước trên TV đó (ảnh nền metahub), trộn ngẫu nhiên, tối đa 40. Profile trẻ em: chỉ Top 10 trẻ em, không Danh sách; profile có PIN: không Danh sách. Title bị ẩn không bao giờ hiện. Chọn ở Cài đặt Android TV > Bảo vệ màn hình > "Orbo"; Cài đặt > Tài khoản > "Bảo vệ màn hình Orbo" mở thẳng trang đó.
+- **Chuyển tập**: không có phím riêng trên remote; player TV giống app điện thoại: nút Skip intro / Tập tiếp hiện như thường, OK bấm nút đang hiện; bật "Tự phát tập tiếp" thì đếm ngược 10 s rồi tự sang tập (OK = xem ngay, Back = huỷ đếm ngược).

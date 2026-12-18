@@ -29,7 +29,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,19 +43,32 @@ import kotlinx.coroutines.*
 /** What the big area at the top of Home shows: the title that has focus (Netflix TV), else a hero pick. */
 object TvFeature {
     var meta by mutableStateOf<Meta?>(null)
+    /** YouTube key of the trailer playing behind the info area (after the remote rests ~3 s on a title; setting "tvTrailers"). */
+    var trailer by mutableStateOf<String?>(null)
     private val full = HashMap<String, Meta>()
+    private val trailers = HashMap<String, String>()
     private var job: Job? = null
+    val trailersOn get() = App.prefs.getBoolean("tvTrailers", true)
     fun focus(m: Meta) {
-        meta = full[m.id] ?: m
+        if (meta?.id == m.id && (trailer != null || job?.isActive == true)) return
+        meta = full[m.id] ?: m; trailer = null
         job?.cancel()
-        if (full.containsKey(m.id) || (m.background != null && !m.description.isNullOrEmpty())) return
-        job = App.scope.launch {   // load the full meta (backdrop, description) once the remote rests on a title
-            delay(450)
-            val f = withContext(Dispatchers.IO) { MetaPrefetch.get(m.id, App.lang) ?: AddonClient.meta(App.addons, m.type, m.imdbID) } ?: return@launch
-            val merged = m.merged(f); if (full.size > 200) full.clear(); full[m.id] = merged
-            if (meta?.id == m.id) meta = merged
+        job = App.scope.launch {
+            delay(450)   // load the full meta (backdrop, description) once the remote rests on a title
+            if (!full.containsKey(m.id) && (m.background == null || m.description.isNullOrEmpty())) {
+                val f = withContext(Dispatchers.IO) { MetaPrefetch.get(m.id, App.lang) ?: AddonClient.meta(App.addons, m.type, m.imdbID) }
+                if (f != null) { val merged = m.merged(f); if (full.size > 200) full.clear(); full[m.id] = merged; if (meta?.id == m.id) meta = merged }
+            }
+            if (!trailersOn || !m.imdbID.startsWith("tt")) return@launch
+            delay(2500)
+            val k = trailers[m.id] ?: withContext(Dispatchers.IO) { runCatching { TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
+                ?: withContext(Dispatchers.IO) { if (App.lang == "en") null else runCatching { TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
+                ?: return@launch
+            trailers[m.id] = k
+            if (meta?.id == m.id && Nav.stack.isEmpty()) trailer = k
         }
     }
+    fun stop() { job?.cancel(); trailer = null }
 }
 
 private data class Tab(val icon: ImageVector, val label: () -> String)
@@ -68,7 +83,17 @@ fun TvMain() {
     val p = App.current ?: return
     LaunchedEffect(App.currentID) { withContext(Dispatchers.IO) { App.syncCatalogRows() } }
     BackHandler(TvNav.stack.isEmpty() && tab != 1) { tab = 1 }
-    Box(Modifier.fillMaxSize()) {
+    CastInbox()
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {   // no trailer sound once the app leaves the screen
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) TvFeature.stop() }
+        owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(DeepLink.open) { DeepLink.open?.let { DeepLink.open = null; tvOpenLink(it) } }
+    LaunchedEffect(DeepLink.search) { if (DeepLink.search != null) { TvNav.stack.clear(); tab = 0 } }
+    LaunchedEffect(tab) { if (tab > 3) TvFeature.stop() }
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->   // the remote's search key opens Search
+        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) { TvNav.stack.clear(); tab = 0; true } else false }) {
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.width(76.dp))
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -144,6 +169,13 @@ fun TvFeatureArea(modifier: Modifier) {
                 if (url != null) OImage(url, Modifier.fillMaxHeight().fillMaxWidth(0.78f).align(Alignment.TopEnd), maxPx = 1600, alignment = Alignment.TopCenter)
             }
         }
+        val tk = TvFeature.trailer
+        if (tk != null && Nav.stack.isEmpty() && TvNav.stack.isEmpty()) key(tk) {
+            var shown by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { delay(1200); shown = true }   // let YouTube start before covering the still
+            val a by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(700), label = "trailer")
+            TrailerView(tk, Modifier.fillMaxHeight().fillMaxWidth(0.78f).align(Alignment.TopEnd).graphicsLayer { alpha = a })
+        }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.18f to Theme.bg, 0.55f to Theme.bg.copy(alpha = 0.35f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Theme.bg)))
         if (m != null) Column(Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 18.dp).widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -218,20 +250,45 @@ fun TvMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusReques
                     val fm = if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier
                     if (ranked) Row(verticalAlignment = Alignment.Bottom) {
                         Text("${i + 1}", fontFamily = RankFont, fontSize = 118.sp, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.offset(y = 18.dp).padding(end = 2.dp))
-                        TvPoster(m, w, fm)
-                    } else TvPoster(m, w, fm)
+                        TvPoster(m, w, fm, expand = true)
+                    } else TvPoster(m, w, fm, expand = true)
                 }
             }
         }
     }
 }
 
+/**
+ * Poster for the remote. In rows ([expand]) the focused poster opens into a landscape card (backdrop, logo, year, rating, genres),
+ * like Netflix TV (Cane 18/12); grids keep plain posters.
+ */
 @Composable
-fun TvPoster(m: Meta, w: Dp, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun TvPoster(m: Meta, w: Dp, modifier: Modifier = Modifier, expand: Boolean = false, progress: Double? = null, badge: String? = null, onClick: (() -> Unit)? = null) {
     val fb = if (m.id.startsWith("tt")) "https://images.metahub.space/poster/medium/${m.imdbID}/img" else null
-    Box(modifier.width(w).aspectRatio(1f / 1.5f).tvClick(RoundedCornerShape(8.dp), 1.1f, onFocus = { TvFeature.focus(m) }) { onClick?.invoke() ?: TvNav.open(m) }.background(Theme.surface)) {
+    var f by remember { mutableStateOf(false) }
+    val open = expand && f
+    val h = w * 1.5f
+    val width by animateDpAsState(if (open) h * 16f / 9f else w, tween(220), label = "card")
+    Box(modifier.width(width).height(h).onFocusChanged { f = it.isFocused }
+        .tvClick(RoundedCornerShape(8.dp), if (expand) 1.04f else 1.1f, onFocus = { TvFeature.focus(m) }) { onClick?.invoke() ?: TvNav.open(m) }.background(Theme.surface)) {
         Text(m.name, color = Theme.text, fontSize = 12.sp, modifier = Modifier.padding(6.dp))
-        if (!m.poster.isNullOrEmpty() || fb != null) OImage(m.poster?.takeIf { it.isNotEmpty() }?.hiRes() ?: fb, Modifier.fillMaxSize(), maxPx = 420, fallback = fb)
+        if (!m.poster.isNullOrEmpty() || fb != null) OImage(m.poster?.takeIf { it.isNotEmpty() }?.hiRes() ?: fb, Modifier.width(w).fillMaxHeight(), maxPx = 420, fallback = fb)
+        if (open) {
+            val full = TvFeature.meta?.takeIf { it.id == m.id } ?: m
+            full.bgURL?.let { OImage(it, Modifier.fillMaxSize(), maxPx = 900) }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+            Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LogoView(full, 200.dp, 54.dp, fontSize = 20)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    full.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp) }
+                    full.runtime?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp) }
+                    full.imdbRating?.let { IMDbBadge(it) }
+                }
+                full.genres?.takeIf { it.isNotEmpty() }?.let { Text(it.take(3).joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1) }
+                if (badge != null) Text(badge, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        } else if (badge != null) Text(badge, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp))
+        if (progress != null) ProgressBar(progress, Modifier.fillMaxWidth().align(Alignment.BottomStart), 4.dp)
     }
 }
 
@@ -249,14 +306,10 @@ private fun TvContinueRow(firstFr: FocusRequester?, onFirstReady: () -> Unit) {
             itemsIndexed(items, key = { _, h -> h.videoID }) { i, h ->
                 val m = Meta(h.imdb, h.type, h.name, h.poster)
                 val ep = if (h.type == "series") h.videoID.split(":").takeIf { it.size >= 3 }?.let { "S${it[1]} E${it[2]}" } else null
-                Column(Modifier.width(128.dp)) {
-                    Box {
-                        TvPoster(m, 128.dp, if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier) {
-                            if (busy == null) { busy = h.videoID; scope.launch { try { launchContinue(h, m) } finally { busy = null } } } }
-                        if (busy == h.videoID) TvSpinner(Modifier.align(Alignment.Center))
-                    }
-                    ProgressBar(h.progress, Modifier.fillMaxWidth().padding(top = 4.dp))
-                    ep?.let { Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp)) }
+                Box {
+                    TvPoster(m, 128.dp, if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier, expand = true, progress = h.progress, badge = ep) {
+                        if (busy == null) { busy = h.videoID; scope.launch { try { launchContinue(h, m) } finally { busy = null } } } }
+                    if (busy == h.videoID) TvSpinner(Modifier.align(Alignment.Center))
                 }
             }
         }
@@ -290,6 +343,12 @@ fun TvSearch() {
     var recommended by remember { mutableStateOf<List<Meta>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
+    LaunchedEffect(DeepLink.search) { DeepLink.search?.let { q = it; DeepLink.search = null } }
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { q = it } }
+    fun listen() = runCatching { voice.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, App.lang)) }.onFailure { App.showToast(tr("TV này không có nhận giọng nói", "No voice input on this TV")) }
     LaunchedEffect(Unit) { delay(150); runCatching { fr.requestFocus() }; if (recommended.isEmpty()) recommended = withContext(Dispatchers.IO) { App.unhidden(Tmdb.trending(App.lang).ifEmpty { AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]) }) } }
     LaunchedEffect(q) {
         val term = q.trim(); if (term.length < 2) { results = emptyList(); searching = false; return@LaunchedEffect }
@@ -299,6 +358,7 @@ fun TvSearch() {
     }
     Column(Modifier.fillMaxSize().padding(top = 30.dp)) {
         Row(Modifier.padding(horizontal = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            TvButton("", Icons.Filled.Mic) { listen() }
             Box(Modifier.width(520.dp)) { TvField(tr("Tìm phim, series…", "Search titles…"), q, { q = it }, Modifier.focusRequester(fr), onDone = { }) }
             if (searching) TvSpinner()
         }
