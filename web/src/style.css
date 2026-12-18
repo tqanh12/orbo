@@ -736,3 +736,7 @@ html:has(.picker) { background:#000; } .picker::after { background:#000; } .show
 .pf .sq.editsq { background:rgba(255,255,255,.12); }
 
 /* app colour picker (Settings > Appearance): 6 round swatches, the chosen one ringed and glowing */
+
+/* picker title layers: stacked in one cell, cross-fade with the slide (1.6 s) */
+.picker .hero-art#ha { display:grid; align-items:end; justify-items:center; }
+.picker .hero-art#ha .ttl { grid-area:1 / 1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:10px; transition:opacity 1.6s; }
