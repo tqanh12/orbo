@@ -241,6 +241,7 @@ object App {
             p.history = (listOf(it) + p.history.filter { h -> h.videoID != videoID }).take(200)
             p.pending = p.pending.filter { x -> !(x.imdb == it.imdb && x.favorite == null && x.rating == null) } + it
         }
+        if (done) SmartDownloads.watched(meta, videoID)   // next episode on Wi-Fi (APP_SPEC 17.4)
     }
 
     private val flushLock = kotlinx.coroutines.sync.Mutex()
