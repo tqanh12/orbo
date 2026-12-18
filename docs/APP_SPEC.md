@@ -186,7 +186,7 @@ Sheet cuộn, nền `bg`; tiêu đề "Thêm profile"; nút Hủy. Thứ tự:
 1. Avatar tròn 104 + nút bút chì → sheet lưới avatar **4 cột** (74, viền trắng 3 pt khi đã chọn).
 2. Tên (title3 semibold, giữa, nền trắng 10%, bo 14).
 3. Thẻ **Ngôn ngữ**: menu chọn (mặc định = ngôn ngữ thiết bị).
-4. Thẻ **Ngôn ngữ phụ đề**: danh sách đánh số theo thứ tự ưu tiên (chấm tròn trắng số 1,2,…, nút ✕), nút "+" mở danh sách chọn; để trống = [ngôn ngữ profile].
+4. Thẻ **Ngôn ngữ phụ đề**: danh sách đánh số theo thứ tự ưu tiên (chấm tròn trắng số 1,2,…, nút ✕), nút "+" mở danh sách chọn. **Để trống = không ưu tiên ngôn ngữ nào** (Cane 18/12, mọi nền tảng): profile mới có `preferredSubs=[]`, `primarySub=""`, `secondarySub=null` (trước đây mặc định [ngôn ngữ profile, en]); vào phim thì danh sách phụ đề hiện **tất cả ngôn ngữ** (giữ thứ tự addon), "chỉ ngôn ngữ ưu tiên" không lọc gì khi danh sách trống, và không tự chọn sub theo ngôn ngữ. Xóa hết ngôn ngữ trong Cài đặt cũng về trạng thái này (khi lưu `preferredSubs` thì đồng bộ `primarySub`=mục 1 hoặc "", `secondarySub`=mục 2); `subPriority` bỏ chuỗi rỗng.
 5. Thẻ **Profile trẻ em**: toggle; bật → segmented tuổi **7 / 12 / 16**.
 6. Thẻ **PIN**: nút đặt PIN → `PinFlowSheet` (nhập PIN 4 số mới → xác nhận; đổi PIN cần PIN cũ hoặc "quên" → nhập mật khẩu tài khoản); đã có thì "Đã đặt PIN" + nút Đổi.
 6b. (Cane 17/12, mọi nền tảng) Khi đã có ít nhất 1 profile: ô tích **"Sao chép add-on từ <tên profile đầu tiên>"** (mặc định bỏ tích). Tích → profile mới nhận danh sách addon của profile đầu (cùng thứ tự, bật/tắt), **trừ Cinesense** (profile mới vẫn tạo link Cinesense riêng, chèn đầu danh sách).
@@ -384,7 +384,7 @@ Nền đen + backdrop (opacity 35%) + gradient đen 70% xuống đáy; ở giữ
 ### 6.3 Điều khiển (hiện khi chạm; tự ẩn sau **4 s** nếu không pause/panel)
 - Gradient đen 55% trên → trong → 65% dưới. Hàng trên (phải): 🔒 khóa (haptic medium), ← thoát.
 - Giữa: **⏪10** (34 pt) · **Play/Pause** (48 pt) · **⏩10**, cách nhau 64.
-- Dưới-trái: **tên phim** (title2 bold), dòng tập "S2 E3 • Tên tập"; **thanh tiến độ** (Slider trắng) — khi kéo hiện bong bóng giờ (headline monospaced, nền đen 55%, nằm trên đầu núm); hàng icon: ⏭ Tập kế (nếu có), 💬 Phụ đề, 🔊 Âm thanh, ☁ Nguồn, AirPlay (AVPlayer) hoặc "nhân đôi màn hình" (mpv: hiện gợi ý dùng Screen Mirroring), ⤢ Fill/Fit (đổi icon), ⧉ Tập (series); phải: `thời gian / tổng`.
+- Dưới-trái: **tên phim** (title2 bold), dòng tập "S2 E3 • Tên tập"; **thanh tiến độ** (Slider trắng) — khi kéo hiện bong bóng giờ (headline monospaced, nền đen 55%, nằm trên đầu núm); hàng icon: ⏭ Tập kế (nếu có), 💬 Phụ đề, 🔊 Âm thanh, ☁ Nguồn, ⏲ **Tốc độ** (Cane 18/12: icon đồng hồ khi 1x, khác 1x thì hiện chữ "1.5x"; mở panel Tốc độ), AirPlay (AVPlayer) hoặc "nhân đôi màn hình" (mpv: hiện gợi ý dùng Screen Mirroring), ⤢ Fill/Fit (đổi icon), ⧉ Tập (series); phải: `thời gian / tổng`.
 - **Khóa**: chặn mọi cử chỉ; chạm màn hình chỉ hiện nút 🔓 (haptic medium để mở).
 - Hiệu ứng điều khiển: fade 0.2 s (`easeInOut`).
 
@@ -404,6 +404,7 @@ Nền đen + backdrop (opacity 35%) + gradient đen 70% xuống đáy; ở giữ
   2. *Phụ đề*: danh sách trong nhóm; mỗi dòng: tên addon (+ " · Khớp bản" nếu `matched`), dòng phụ = id/tên file; đang chọn = nền trắng, ✓ (hoặc số 1/2 khi song ngữ).
   3. *Kiểu* (rộng 240): **Độ trễ phụ đề** bước ±0.1 s (hiện `+0.000s`, nút Reset vàng), **Cỡ chữ** 12–40 bước 2 (mặc định 20), **Vị trí** 0–100% bước 5 (mặc định **5%** từ đáy), công tắc **Song ngữ**.
   Công tắc lớn bật/tắt toàn bộ phụ đề (tắt → hiện chú thích `subsOffNote`).
+- **Tốc độ** (Cane 18/12, iOS + Android + Android TV; kiểu YouTube): thẻ dưới đáy (nền xám 13%, bo 24, rộng ≤720): vạch kéo, số lớn "1.00x", hàng **− [slider] +** (0.25x–4x, bước 0.05, nút tròn 56–60 trắng 12%), hàng chip **0.25 · 0.5 · 0.75 · 1.0 · 1.25 · 1.5 · 2.0 · 3.0 · 4.0** (đang chọn = trắng chữ đen), chú thích "1.0 = Bình thường". Tốc độ giữ suốt phiên player (đổi nguồn, tập kế), mở player mới = 1x. iOS: AVPlayer `defaultRate` + `rate`, `audioTimePitchAlgorithm = .spectral` (giữ cao độ giọng tới 4x); mpv property `speed`. Android: `ExoPlayer.setPlaybackSpeed`. tvOS (AVPlayerViewController): menu tốc độ hệ thống với cùng 9 mức. Web không có player.
 - Thứ tự sub trong UI: Unknown trước, rồi theo `subPriority`, rồi còn lại **giữ thứ tự addon** (sắp ổn định bằng chỉ số gốc); "chỉ ngôn ngữ ưu tiên" (`onlyPreferredSubs`) ẩn phần còn lại.
 
 ### 6.6 Phụ đề – nạp, chọn tự động, vẽ
