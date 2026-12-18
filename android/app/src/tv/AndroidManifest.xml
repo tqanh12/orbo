@@ -2,5 +2,26 @@
 <!-- Android TV build (app.orbo.tv): TV launcher banner, leanback required. Everything else comes from src/main. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-feature android:name="android.software.leanback" android:required="true" tools:replace="android:required" />
-    <application android:banner="@drawable/tv_banner" android:label="Orbo TV" tools:replace="android:banner,android:label" />
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
+    <application android:banner="@drawable/tv_banner" android:label="Orbo TV" tools:replace="android:banner,android:label">
+        <!-- "Continue watching" on the Android TV home screen (Watch Next) opens orbo://open?... -->
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="orbo" android:host="open" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <!-- Screen saver (APP_SPEC 16.9): backdrops + logos from Top 10 / My List -->
+        <service android:name=".OrboDream" android:exported="true" android:label="Orbo" android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+    </application>
 </manifest>
