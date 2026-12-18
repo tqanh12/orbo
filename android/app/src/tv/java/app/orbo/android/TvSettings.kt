@@ -74,17 +74,19 @@ private fun AccountSec() {
 private fun ProfileSec() {
     val p = App.current ?: return; App.rev
     var langPick by remember { mutableStateOf<String?>(null) }   // "ui" | "sub1" | "sub2"
-    fun name(c: String?) = if (c == null) t("none") else Langs.all.firstOrNull { it.code == c }?.name ?: c
+    fun name(c: String?) = if (c.isNullOrBlank()) t("none") else Langs.all.firstOrNull { it.code == c }?.name ?: c
     if (langPick != null) {
         BackHandler { langPick = null }
         SecList {
-            if (langPick == "sub2") item { TvRow(t("none")) { App.mutate { it.secondarySub = null; it.preferredSubs = listOf(it.primarySub) }; langPick = null } }
+            // "None" = no preferred subtitle language: the player lists every language (APP_SPEC 3.8)
+            if (langPick == "sub1") item { TvRow(t("none")) { App.mutate { it.primarySub = ""; it.secondarySub = null; it.preferredSubs = emptyList() }; langPick = null } }
+            if (langPick == "sub2") item { TvRow(t("none")) { App.mutate { it.secondarySub = null; it.preferredSubs = listOf(it.primarySub).filter { c -> c.isNotBlank() } }; langPick = null } }
             items(Langs.all) { l ->
                 TvRow(l.name, if ((langPick == "ui" && p.language == l.code) || (langPick == "sub1" && p.primarySub == l.code) || (langPick == "sub2" && p.secondarySub == l.code)) "✓" else null) {
                     when (langPick) {
                         "ui" -> App.changeLanguage(p.id, l.code)
                         "sub1" -> App.mutate { it.primarySub = l.code; it.preferredSubs = listOfNotNull(l.code, it.secondarySub).distinct() }
-                        else -> App.mutate { it.secondarySub = l.code; it.preferredSubs = listOfNotNull(it.primarySub, l.code).distinct() }
+                        else -> App.mutate { it.secondarySub = l.code; it.preferredSubs = listOfNotNull(it.primarySub, l.code).filter { c -> c.isNotBlank() }.distinct() }
                     }
                     langPick = null
                 }
