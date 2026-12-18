@@ -92,6 +92,7 @@ fun HomeScreen() {
     var heroes by remember { mutableStateOf<List<Meta>>(emptyList()) }
     val ps = remember { PullState() }
     var showDownloads by remember { mutableStateOf(false) }; var showNotifs by remember { mutableStateOf(false) }
+    LaunchedEffect(AppLinks.openDownloads) { if (AppLinks.openDownloads) { AppLinks.openDownloads = false; showDownloads = true } }   // app shortcut / download notification
     val p = App.current ?: return
     val threshold = with(dens) { 80.dp.toPx() }
 
@@ -317,6 +318,7 @@ fun Top10Row(title: String, id: String, shared: Boolean = false, load: suspend (
         var r = withContext(Dispatchers.IO) { load() }
         if (!shared) { if (p.kid) r = Kids.filter(r, p.kidMaxAge); if (p.onlyReleased) r = Released.filter(r) }
         items = App.unhidden(r).take(10); loaded = true
+        if (shared) WidgetFeed.top(id.endsWith("s"), items)   // Home-screen widget (APP_SPEC 17.1)
         if (!p.kid) Snap.save(snapKey, items)
     }
     if (items.isNotEmpty() || !loaded) Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
