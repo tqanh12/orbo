@@ -641,7 +641,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                                         if (h != null) { seekTo(h); barHold = null; scrubbing = false } else tvSeek(dir * 10)
                                         scheduleHide(); true }
                                     else -> false
-                                } }.focusable()
+                                } }.focusProperties { down = playFr }.focusable()   // ▼ from the bar always lands on play/pause (Cane 19/12)
                         Box(barMod) {
                             Slider(if (scrubbing) scrubVal else (if (duration > 0) (time / duration).toFloat() else 0f), { scrubbing = true; scrubVal = it; scheduleHide() }, Modifier.fillMaxWidth().focusProperties { canFocus = !Flavor.tv },
                                 onValueChangeFinished = { seekTo(scrubVal * duration); scrubbing = false }, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
