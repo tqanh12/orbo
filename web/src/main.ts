@@ -5,7 +5,6 @@ import { $, esc, clearCache, haptic } from './util';
 import { boot, state, pull, select } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
-import { spring, reduceMotion, project, Tracker, liveTranslate } from './motion';
 import { pendingTrakt } from './tracking';
 import { pullTrackers } from './trackerpull';
 import { loginView, pickerView, preloadArt } from './auth-views';
@@ -141,17 +140,14 @@ async function render() {
   // going back just hides the overlay - nothing is re-attached, re-decoded or re-scrolled, so nothing can flash.
   const dview = $('#dview');
   if (dview && r.name !== 'title' && overlayOpen) {
-    overlayOut(dview); overlayOpen = false;
+    dview.innerHTML = ''; dview.classList.remove('on'); overlayOpen = false;
     if (key === underKey) { curKey = key; setBarHidden(!barVisible()); $('#tabs')!.classList.remove('hidden'); syncBar(); return; }
     kept.clear(); underKey = '';
   }
   if (dview && r.name === 'title' && (overlayOpen || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
-    const fresh = !overlayOpen;
     if (!overlayOpen) underKey = curKey;
     overlayOpen = true; curKey = key;
-    stopOverlayOut(dview);
     dview.classList.add('on'); dview.scrollTop = 0; dview.innerHTML = '<div id="dcard"></div>';
-    if (fresh) overlayIn(dview);
     // wide screens: the detail page is a centred card over the blurred Home, so the bars stay (blurred) behind it
     if (innerWidth < 700) { setBarHidden(true); $('#tabs')!.classList.add('hidden'); }
     dview.onclick = (e) => { if (e.target === dview && innerWidth >= 700) history.back(); };
@@ -191,58 +187,6 @@ async function render() {
   };
   view.innerHTML = '';
   await (map[r.name] ?? map.home)(view, r.params);
-}
-
-// Detail overlay motion (APP_SPEC 1.3.1): phones push in from the right and leave the same way (and in the home-screen app,
-// where Safari has no back swipe, the left edge can be dragged 1:1 to go back); wide screens: the card scales up in place
-// over the fading blur and shrinks back the same way. Reduced motion: a plain cross-fade.
-let outAnim: Animation[] = [], swipedOut = false;
-const springAnim = (el: Element, kf: Keyframe[], o: { damping?: number; response?: number; velocity?: number } = {}) => { const sp = spring(o); return el.animate(kf, { duration: sp.duration, easing: sp.easing, fill: 'forwards' }); };
-function stopOverlayOut(d: HTMLElement) { outAnim = []; swipedOut = false; d.getAnimations().forEach((a) => a.cancel()); d.querySelector('#dcard')?.getAnimations().forEach((a) => a.cancel()); d.style.pointerEvents = ''; d.style.transform = ''; d.style.opacity = ''; }
-function overlayIn(d: HTMLElement) {
-  const card = d.querySelector('#dcard');
-  if (reduceMotion()) { d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' }); return; }
-  if (innerWidth < 700) { springAnim(d, [{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], { damping: 1, response: 0.42 }).finished.then((a) => a.cancel(), () => undefined); return; }
-  d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-  if (card) springAnim(card, [{ transform: 'scale(.94)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { damping: 1, response: 0.36 }).finished.then((a) => a.cancel(), () => undefined);
-}
-function overlayOut(d: HTMLElement) {
-  const clear = () => { outAnim = []; d.innerHTML = ''; d.classList.remove('on'); d.style.pointerEvents = ''; d.style.transform = ''; d.getAnimations().forEach((a) => a.cancel()); };
-  if (swipedOut) { swipedOut = false; clear(); return; }
-  d.style.pointerEvents = 'none';
-  const card = d.querySelector('#dcard');
-  if (reduceMotion()) outAnim = [d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease', fill: 'forwards' })];
-  else if (innerWidth < 700) { const x = liveTranslate(d).x; d.getAnimations().forEach((a) => a.cancel()); outAnim = [springAnim(d, [{ transform: `translateX(${x}px)` }, { transform: 'translateX(100%)' }], { damping: 1, response: 0.34 })]; }
-  else outAnim = [d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' }), ...(card ? [springAnim(card, [{ transform: 'scale(1)' }, { transform: 'scale(.96)' }], { damping: 1, response: 0.26 })] : [])];
-  const mine = outAnim;
-  Promise.all(mine.map((a) => a.finished)).then(() => { if (outAnim === mine) clear(); }, () => undefined);
-}
-{
-  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
-  let sx = 0, sy = 0, on = false, horiz: boolean | null = null; const tr = new Tracker();
-  const d = () => document.getElementById('dview');
-  addEventListener('touchstart', (e) => {
-    const v = d(); on = false;
-    if (!standalone || innerWidth >= 700 || !v?.classList.contains('on') || document.querySelector('.scrim:not(.closing)')) return;
-    if (e.touches[0].clientX > 24) return;
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY; on = true; horiz = null;
-  }, { passive: true, capture: true });
-  addEventListener('touchmove', (e) => {
-    if (!on) return; const v = d()!; const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
-    if (horiz === null) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; horiz = dx > 0 && Math.abs(dx) > Math.abs(dy); if (!horiz) { on = false; return; } v.getAnimations().forEach((a) => a.cancel()); }
-    e.preventDefault(); tr.add(e.touches[0].clientX, 0);
-    v.style.transform = `translateX(${Math.max(0, dx)}px)`; // glued to the finger
-  }, { passive: false, capture: true });
-  const end = () => {
-    if (!on || !horiz) { on = false; return; } on = false;
-    const v = d()!, x = liveTranslate(v).x, vel = tr.velocity().x, w = innerWidth;
-    if (x + project(vel) > w * 0.4) {
-      const a = springAnim(v, [{ transform: `translateX(${x}px)` }, { transform: `translateX(${w}px)` }], { damping: 1, response: 0.3, velocity: Math.max(0, vel) / Math.max(1, w - x) });
-      v.style.pointerEvents = 'none'; haptic();
-      a.finished.then(() => { swipedOut = true; history.back(); }, () => undefined);
-    } else springAnim(v, [{ transform: `translateX(${x}px)` }, { transform: 'translateX(0)' }], { damping: 1, response: 0.3, velocity: x > 0 ? -vel / x : 0 }).finished.then((a) => { v.style.transform = ''; a.cancel(); }, () => undefined);
-  };
-  addEventListener('touchend', end, { capture: true }); addEventListener('touchcancel', end, { capture: true });
 }
 
 // the moment a finger lands on a poster, its detail data starts loading (cached for 7 days), so the page opens already filled
@@ -327,7 +271,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
     });
   };
   const place = (t: number, show: boolean) => { el.style.opacity = show ? String(Math.min(1, pull / 40)) : '0'; el.style.transform = `translateY(${-54 + t * (74 + 54)}px)`; };
-  addEventListener('touchstart', (e) => { const top = (document.scrollingElement?.scrollTop ?? 0) <= 0 && !document.querySelector('.scrim:not(.closing)') && !document.querySelector('#dview.on') && !!document.querySelector('.shell') && !document.querySelector('.picker') && /^#\/(home|library)?(\/|$)/.test(location.hash || '#/home'); active = top && !busy; sy = e.touches[0].clientY; pull = 0; }, { passive: true });
+  addEventListener('touchstart', (e) => { const top = (document.scrollingElement?.scrollTop ?? 0) <= 0 && !document.querySelector('.scrim') && !document.querySelector('#dview.on') && !!document.querySelector('.shell') && !document.querySelector('.picker') && /^#\/(home|library)?(\/|$)/.test(location.hash || '#/home'); active = top && !busy; sy = e.touches[0].clientY; pull = 0; }, { passive: true });
   addEventListener('touchmove', (e) => {
     if (!active) return;
     const dy = e.touches[0].clientY - sy; if (dy <= 0) { pull = 0; place(0, false); return; }
@@ -367,7 +311,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   }, true);
 }
 
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && innerWidth >= 700 && document.querySelector('#dview.on') && !document.querySelector('.scrim:not(.closing)')) history.back(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && innerWidth >= 700 && document.querySelector('#dview.on') && !document.querySelector('.scrim')) history.back(); });
 
 /** Desktop (mouse) only: ‹ › buttons on every horizontal row, since scrollbars are hidden and a wheel only scrolls vertically. */
 function rowArrows() {

@@ -45,18 +45,6 @@ Mọi chỗ có màu đều đọc **token** `Theme.*` (iOS `Theme` trong `Util.
 - `tap` = impact light (mặc định); `tick` = impact rigid cường độ 1 (generator giữ sống + `prepare()` để bắn tức thì giữa lúc kéo thanh tua); `select` = selection changed; `success` = notification success.
 - Android: `HapticFeedbackConstants` (CONFIRM/CLOCK_TICK/CONTEXT_CLICK) hoặc `VibrationEffect.createPredefined(EFFECT_TICK/CLICK)`.
 
-### 1.3.1 Chuyển động & vật liệu kiểu Apple (web, 18/12; skill "apple-design")
-Web dùng cùng nguyên tắc với app iOS (SwiftUI spring). Màu và bố cục không đổi.
-- Spring thật (damping ratio + response, như `.spring(response:dampingFraction:)`): `web/src/motion.ts` tính đường cong rồi đưa vào easing CSS `linear()`; CSS dùng `--spring` (damping 1, response 0.35 s). Mặc định không nảy; chỉ nảy nhẹ khi cử chỉ có đà (vuốt mạnh).
-- Mọi chuyển động bắt đầu từ vị trí đang hiển thị (ngắt giữa chừng không giật) và nhận vận tốc ngón tay; vuốt nhanh được "phóng" (projection 0.998) để quyết định đóng/mở; quá biên thì có lực cản (rubber-band).
-- Bottom sheet (điện thoại): trượt lên từ đáy, đóng theo đúng đường cũ, có thanh kéo; kéo xuống theo ngón tay 1:1 để đóng. iPad/PC: thẻ phóng to tại chỗ, đóng thu nhỏ. Menu bấm giữ: mọc ra từ điểm chạm. Menu Rate: thu về nút khi bấm ra ngoài.
-- Trang chi tiết: điện thoại trượt vào từ phải, quay lại trượt ra phải; ở chế độ app màn hình chính (Safari không có vuốt lùi) kéo mép trái để quay lại. iPad: thẻ phóng to trên nền mờ.
-- Hero Home: khi vuốt ngang, thông tin title đi theo ngón tay; title kế vào từ phía ngón tay hướng tới; vuốt ngắn thì bật về.
-- Phản hồi khi chạm (ngay lúc đặt tay): nút/poster/tab thu nhẹ (0.96-0.97), hàng danh sách sáng lên; công tắc: núm dãn ra khi giữ.
-- Vật liệu: sheet, toast, menu là kính mờ; chữ tiêu đề lớn tracking âm (-0.02em), chữ thường giữ nguyên.
-- Trợ năng: Giảm chuyển động = chỉ mờ dần (không trượt/zoom Ken Burns/nhấp nháy); Giảm trong suốt = nền đặc; Tăng tương phản = viền rõ.
-- App iOS/Android đã có các hành vi native tương ứng nên không cần port.
-
 ### 1.4 Mô hình dữ liệu (`Models.swift`)
 - **Meta**: id, type (`movie`/`series`), name, poster, background, logo, description, releaseInfo, imdbRating, runtime, year, originalName (tên gốc chưa dịch, dùng xếp hạng search), genres[], cast[], videos[] (Video: id `tt:S:E`, season, episode, title, released, thumbnail, overview), `fromCinesense` (text đã được bản địa hóa theo ngôn ngữ profile). `imdbID` = phần trước dấu `:` đầu tiên. Giải mã **lenient** (string/int/double lẫn lộn, `Lossy` để phần tử hỏng không làm hỏng cả list).
 - **Meta.merged(with:)**: ghép dữ liệu nhiều addon cho cùng 1 title. Nếu nguồn kia là Cinesense thì logo/description/genres/name của Cinesense **thắng**; còn lại chỉ điền chỗ trống (poster, background, logo, description, releaseInfo, imdbRating, runtime, year, genres, cast); danh sách tập = **hợp** theo id.
