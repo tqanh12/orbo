@@ -96,21 +96,10 @@ struct DetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                // the art starts ~44 pt lower (top edge kept, never centre-cropped) so faces are not lost under the status bar;
-                // the strip above it is the art's own top edge mirrored upwards and blurred, so it continues the picture with no line (spec 5.1, 17/12)
-                Theme.deep.frame(height: 404).frame(maxWidth: .infinity)
-                    .overlay(alignment: .top) {
+                // art from the very top, as originally (Cane 18/12: the lowered art + strip above looked unnatural); no pull-down past the top
+                Theme.deep.frame(height: 360).frame(maxWidth: .infinity)
+                    .overlay {
                         CachedImage(url: (meta.background ?? meta.poster ?? "").hiRes, maxPixel: 1500) { Color.clear }
-                            .frame(height: 360).padding(.top, 44)
-                    }
-                    .overlay(alignment: .top) {
-                        // 56 pt: the top 56 pt of the art, flipped (12 pt reach over the art and fade out there), blur 12
-                        CachedImage(url: (meta.background ?? meta.poster ?? "").hiRes, maxPixel: 1500) { Color.clear }
-                            .frame(height: 360)
-                            .frame(height: 56, alignment: .top).clipped()
-                            .scaleEffect(x: 1, y: -1)
-                            .blur(radius: 12, opaque: true)
-                            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                     }
                     .clipped()
                     .overlay { LinearGradient(colors: [.clear, Theme.bg], startPoint: .center, endPoint: .bottom) }
