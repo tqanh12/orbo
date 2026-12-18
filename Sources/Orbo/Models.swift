@@ -229,7 +229,7 @@ extension Profile {
     /// Subtitle language priority, best first (older profiles fall back to their former main/second language).
     var subPriority: [String] {
         let l = preferredSubs.isEmpty ? [primarySub, secondarySub].compactMap { $0 } : preferredSubs
-        var seen = Set<String>(); return l.filter { seen.insert($0).inserted }
+        var seen = Set<String>(); return l.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 }
 
@@ -366,9 +366,10 @@ struct Profile: Codable, Identifiable, Hashable {
     init(name: String, language: String) {
         self.name = name
         self.language = language
-        self.primarySub = language
-        self.secondarySub = language == "en" ? nil : "en"
-        self.preferredSubs = language == "en" ? ["en"] : [language, "en"]
+        // No subtitle language by default (APP_SPEC 3.8): an empty priority lists every language in the player
+        self.primarySub = ""
+        self.secondarySub = nil
+        self.preferredSubs = []
         self.addons = [Addon.openSubtitles]
         self.avatar = Int.random(in: 12..<28)
     }

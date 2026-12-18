@@ -90,6 +90,7 @@ final class MPVHostView: UIView {
         mpv_set_option_string(h, "sub-visibility", "no")   // embedded tracks are read through sub-text and drawn by Orbo too
         mpv_set_option_string(h, "sub-auto", "no")
         mpv_set_option_string(h, "keep-open", "yes")
+        mpv_set_option_string(h, "speed", String(speed))
         mpv_set_option_string(h, "network-timeout", "20")
         mpv_set_option_string(h, "demuxer-lavf-probesize", "2000000")
         mpv_set_option_string(h, "demuxer-lavf-analyzeduration", "1")
@@ -171,6 +172,9 @@ final class MPVHostView: UIView {
     func setSubDelay(_ d: Double) { if let h = mpv { mpv_set_property_string(h, "sub-delay", String(d)) } }
     func setAudio(_ id: String) { if let h = mpv { mpv_set_property_string(h, "aid", id) } }
 
+    /// Playback speed (0.25–4); mpv keeps it across loadfile, and setup() applies it when the handle is created later.
+    private var speed = 1.0
+    func setSpeed(_ s: Double) { speed = s; if let h = mpv { mpv_set_property_string(h, "speed", String(s)) } }
     func setFill(_ f: Bool) { if let h = mpv { mpv_set_property_string(h, "panscan", f ? "1.0" : "0.0") } }
     func setPaused(_ p: Bool) { if let h = mpv { mpv_set_property_string(h, "pause", p ? "yes" : "no") } }
     func seek(to s: Double) { run(["seek", String(s), "absolute"]) }
