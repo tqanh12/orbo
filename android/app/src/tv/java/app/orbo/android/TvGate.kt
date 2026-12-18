@@ -1,5 +1,7 @@
 package app.orbo.android
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -115,6 +117,7 @@ fun TvField(placeholder: String, value: String, onChange: (String) -> Unit, modi
  * = edit). Right side: key art + title logo that fades into black towards the left (no blur, no mirror). Order = creation.
  * PIN profiles ask for the PIN with the remote's number keys or the on-screen pad.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TvProfiles() {
     var pinFor by remember { mutableStateOf<Prof?>(null) }
@@ -133,7 +136,8 @@ fun TvProfiles() {
             val fr = remember { FocusRequester() }
             val last = App.prefs.getString("lastProfileID", null)
             val list = App.profiles
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // focus never leaves the column: Up on the top profile / Down on "+" do nothing (Cane 18/12)
+            Column(Modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 list.forEach { p ->
                     val first = p.id == last || (list.none { it.id == last } && p == list.first())
                     PickRow(p.id == active, { active = p.id }, p.name, p.pin != null, if (first) Modifier.focusRequester(fr) else Modifier,
@@ -237,6 +241,7 @@ private fun TvPickerArt(pid: String?, modifier: Modifier) {
  * Edit a profile on the TV (Cane 18/12): name, avatar, language, PIN, kids + age limit, delete; from the picker's pencil and
  * Settings > Profile & language. Same fields and sync as the phone (APP_SPEC 3.x); [onSignOut] only from the picker.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
     App.rev
@@ -255,7 +260,7 @@ fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
                 Text(p.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 TvDim(tr("Sửa profile", "Edit profile"), size = 15)
             }
-            Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { inside = it.hasFocus }) {
+            Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { inside = it.hasFocus }.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
                 when (sub) {
                     "name" -> Column(Modifier.width(480.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         var name by remember { mutableStateOf(p.name) }
@@ -267,8 +272,10 @@ fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(8.dp)) {
                         val list = Mascot.picker(App.email)
                         items(list.size) { i -> val a = list[i]
-                            Box(Modifier.then(if (i == 0) Modifier.focusRequester(fr) else Modifier)
-                                .tvClick(RoundedCornerShape(18.dp), 1.1f) { App.edit(id) { it.avatar = a }; sub = null }) { MascotTile(a, 96.dp) } }
+                            // the focus ring hugs the tile (same size and corner as MascotTile), centred in its cell (Cane 18/12)
+                            Box(Modifier.fillMaxWidth(), Alignment.Center) {
+                                Box(Modifier.size(96.dp).then(if (i == 0) Modifier.focusRequester(fr) else Modifier)
+                                    .tvClick(RoundedCornerShape(19.2.dp), 1.1f) { App.edit(id) { it.avatar = a }; sub = null }) { MascotTile(a, 96.dp) } } }
                     }
                     "lang" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(Langs.all.size) { i -> val l = Langs.all[i]
