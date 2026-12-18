@@ -108,7 +108,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
     var trailerKey by remember(meta.id) { mutableStateOf<String?>(null) }
     var trailerOpen by remember { mutableStateOf<String?>(null) }
     val trailerFr = remember { FocusRequester() }
-    val seasonFr = remember { FocusRequester() }; val epFr = remember { FocusRequester() }
+    val seasonFr = remember { FocusRequester() }; val epFr = remember { FocusRequester() }; val simFr = remember { FocusRequester() }
     LaunchedEffect(meta.imdbID) {
         if (!meta.imdbID.startsWith("tt")) return@LaunchedEffect
         trailerKey = withContext(Dispatchers.IO) { runCatching { TmdbDetail.load(meta.imdbID, meta.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
@@ -184,8 +184,11 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
             if (similar.isNotEmpty()) item {
                 Column {
                     Text(t("moreLikeThis"), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 60.dp, top = 16.dp, bottom = 4.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 60.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(similar.take(20), key = { it.id }) { m -> TvPoster(m, 128.dp) }
+                    // ▼ into "More like this" lands on the first visible poster, not the one under the button above (Cane 19/12)
+                    val simState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    val simFirst by remember { derivedStateOf { simState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: simState.firstVisibleItemIndex } }
+                    LazyRow(Modifier.focusProperties { enter = { simFr } }.focusGroup(), state = simState, contentPadding = PaddingValues(horizontal = 60.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        itemsIndexed(similar.take(20), key = { _, m -> m.id }) { i, m -> TvPoster(m, 128.dp, if (i == simFirst) Modifier.focusRequester(simFr) else Modifier) }
                     }
                 }
             }
