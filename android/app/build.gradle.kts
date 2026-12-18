@@ -64,4 +64,6 @@ dependencies {
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
     // QR codes for the TV sign-in / linking screens
     "tvImplementation"("com.google.zxing:core:3.5.3")
+    // Android TV home screen "Continue watching" (Watch Next)
+    "tvImplementation"("androidx.tvprovider:tvprovider:1.0.0")
 }

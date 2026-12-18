@@ -3,7 +3,10 @@ package app.orbo.android
 import androidx.compose.runtime.Composable
 
 /** Phone / tablet build (app.orbo.android). The TV build has its own copy of this file in src/tv. */
-object Flavor { const val tv = false }
+object Flavor {
+    const val tv = false
+    fun onStop(a: android.app.Activity) {}
+}
 
 @Composable
 fun FlavorContent(phone: @Composable () -> Unit) = phone()
