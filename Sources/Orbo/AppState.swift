@@ -502,6 +502,7 @@ final class AppState: ObservableObject {
             p.pending.removeAll { $0.imdb == item.imdb && $0.favorite == nil && $0.rating == nil }
             p.pending.append(item)
         }
+        if done { SmartDownloads.watched(meta: meta, videoID: videoID, app: self) }   // next episode on Wi-Fi (APP_SPEC 17.4)
     }
 
     /// Trakt / Simkl -> history + Continue watching (what was paused or watched in other apps). Throttled per service (15 min).

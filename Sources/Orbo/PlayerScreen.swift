@@ -618,6 +618,8 @@ struct PlayerScreen: View {
     @StateObject private var model: PlayerModel
     @State private var showControls = true
     @State private var showMirrorHint = false
+    @ObservedObject private var cast = CastBridge.shared
+    @State private var casting = false
     @State private var locked = false
     @State private var origBrightness: CGFloat?
     @State private var lastScrubMinute = -1
@@ -688,7 +690,15 @@ struct PlayerScreen: View {
             if let p = panel { panelView(p).transition(.opacity) }
             if model.failed { failureView }
             if !model.ready && !model.failed { loadingView }
+            if casting {
+                CastingOverlay(title: titleText, poster: request.meta.poster, onStop: stopCasting, onClose: { dismiss() }).transition(.opacity)
+            }
         }
+        .onAppear {
+            CastBridge.shared.onConnected = { startCasting() }
+            if CastBridge.shared.connected, !request.offline { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { startCasting() } }   // TV picked before opening the player
+        }
+        .onChange(of: cast.device) { d in if d == nil && casting { casting = false } }
         .task { await model.loadSegments() }
         .onChange(of: model.fireNext) { v in if v { model.fireNext = false; playNext() } }
         .animation(.easeInOut(duration: 0.2), value: showControls)
@@ -741,6 +751,8 @@ struct PlayerScreen: View {
             UIApplication.shared.isIdleTimerDisabled = false
             if let b = origBrightness { UIScreen.main.brightness = b }   // give the screen its brightness back
             model.stop()
+            CastBridge.shared.onConnected = nil
+            SmartDownloads.playerClosed()
             Task { await app.flushHistory() }
         }
     }
@@ -792,6 +804,7 @@ struct PlayerScreen: View {
                         } else {
                             AirPlayButton().frame(width: 44, height: 44)
                         }
+                        if !request.offline { CastButton().frame(width: 44, height: 44) }   // Chromecast / Android TV (APP_SPEC 17.5)
                         icon(model.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") { model.fill.toggle(); scheduleHide() }
                         if !model.episodes.isEmpty { icon("square.on.square") { epSeason = model.currentEpisode?.season ?? 1; openPanel(.episodes) } }
                         Spacer()
@@ -1156,6 +1169,24 @@ struct PlayerScreen: View {
         }
     }
 
+    /// Hand the current stream to the TV at the current position; the phone player pauses under the casting screen.
+    private func startCasting() {
+        guard !request.offline, !casting else { return }
+        if !model.paused { model.togglePause() }
+        let subName = model.primary.map { subLabel($0) }
+        cast.load(url: model.currentURL, title: titleText, subtitle: episodeText, poster: request.meta.poster, start: model.time,
+                  mkv: model.useMPV, sub: model.primary, subName: subName)
+        withAnimation { casting = true }
+    }
+
+    private func stopCasting() {
+        let p = cast.position
+        cast.stop()
+        withAnimation { casting = false }
+        if p > 0 { model.seek(to: p) }
+        if model.paused { model.togglePause() }
+    }
+
     private func playNext() {
         guard let v = model.nextEpisode else { return }
         Task { await model.playEpisode(v, addons: app.addons, profile: app.current) }
@@ -1230,6 +1261,24 @@ struct PlayerScreen: View {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     static var lock: UIInterfaceOrientationMask = .allButUpsideDown
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask { AppDelegate.lock }
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        CastBridge.setup()
+        return true
+    }
+
+    /// App-icon shortcuts arrive through the scene delegate (APP_SPEC 17.2).
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let c = UISceneConfiguration(name: nil, sessionRole: session.role)
+        c.delegateClass = OrboSceneDelegate.self
+        return c
+    }
+
+    /// iOS woke Orbo because background downloads finished: let the download session deliver its events, then tell iOS we're done.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        guard identifier == DownloadManager.sessionID else { completionHandler(); return }
+        Task { @MainActor in DownloadManager.backgroundDone = completionHandler; _ = DownloadManager.shared }
+    }
 }
 
 /// Container sniffing from the first bytes (Range request).
