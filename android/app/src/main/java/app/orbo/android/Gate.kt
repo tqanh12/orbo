@@ -1,5 +1,6 @@
 package app.orbo.android
 
+import androidx.compose.ui.graphics.asAndroidBitmap
 import android.app.Activity
 import android.graphics.Bitmap
 import androidx.compose.animation.*
@@ -339,6 +340,7 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
     val prof = remember(App.profiles) { App.prefs.getString("lastProfileID", null)?.let { id -> App.profiles.firstOrNull { it.id.equals(id, true) } } }
     LaunchedEffect(lang, wide, prof?.id) {
         if (prof != null) {
+            val lang = prof.language   // the profile's own language: logos never stay in an old one (Cane 18/12)
             val mine = Backdrop.loadFor(prof.id, lang, wide)
             if (mine != null) slides = withContext(Dispatchers.IO) { mine.first.pmap { s -> Backdrop.loadBitmap(s.url, 780)?.let { s.bmp = it.asImageBitmap(); s.logoBmp = s.logo?.let { l -> Backdrop.loadBitmap(l, 500)?.asImageBitmap() }; s } }.filterNotNull() }
             if (mine == null || !mine.second) {
@@ -389,7 +391,8 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
                 val s = shown[((j % n) + n) % n]
                 Column(Modifier.fillMaxSize().alpha(alpha).padding(bottom = maxOf(maxHeight * 0.30f, sheetTop + 18.dp)), Arrangement.Bottom, Alignment.CenterHorizontally) {
                     val lb = s.logoBmp
-                    if (lb != null) androidx.compose.foundation.Image(lb, null, Modifier.size(260.dp, 84.dp), contentScale = ContentScale.Fit)
+                    if (lb != null) { val dk = remember(lb) { runCatching { LogoTone.isDark(lb.asAndroidBitmap()) }.getOrDefault(false) }
+                        androidx.compose.foundation.Image(lb, null, Modifier.size(260.dp, 84.dp), contentScale = ContentScale.Fit, colorFilter = if (dk) androidx.compose.ui.graphics.ColorFilter.tint(Color.White) else null) }
                     else Text(s.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 30.dp))
                     Text(s.subtitle, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 }

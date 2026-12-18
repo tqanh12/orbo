@@ -17,6 +17,8 @@ object App {
     var email by mutableStateOf<String?>(null)
     var profiles by mutableStateOf<List<Prof>>(emptyList())
     var currentID by mutableStateOf<String?>(null)
+    /** bumped when the language of the open profile's data changes (here or on another device): in-memory caches drop their entries */
+    var langEpoch by mutableIntStateOf(0)
     var booting by mutableStateOf(true)
     var reloadTick by mutableIntStateOf(0)
     var toast by mutableStateOf<String?>(null)
@@ -119,7 +121,15 @@ object App {
         currentID = id; prefs.edit().putString("lastProfileID", id).apply()
         current?.let { Sync.applyDebrid(it) }
         current?.let { lastLang = it.language; AddonClient.cineLang = it.language; I18n.set(it.language) }
+        // the profile's language may have been changed on another device: data cached on THIS device in another language
+        // (catalogs, metas, logos, hero, picker art) is dropped and loaded again (Cane 18/12)
+        val lang = current?.language
+        val was = prefs.getString("dataLang.$id", null)
+        val stale = lang != null && was != null && was != lang
+        if (lang != null) prefs.edit().putString("dataLang.$id", lang).apply()
+        if (stale) langEpoch++
         scope.launch(Dispatchers.IO) {
+            if (stale) { Net.clearAll(); reloadTick++ }
             refreshAddons(); syncCatalogRows(); flushHistory(); pullTrackers()
             current?.let { p -> p.cinesenseToken?.let { Cine.saveFlags(it, p.onlyReleased); Cine.saveMaxAge(it, if (p.kid) p.kidMaxAge else null) } }
         }
@@ -161,6 +171,7 @@ object App {
 
     fun changeLanguage(id: String, code: String) {
         edit(id) { it.language = code }
+        prefs.edit().putString("dataLang.$id", code).apply(); langEpoch++
         if (id == currentID) { lastLang = code; AddonClient.cineLang = code; I18n.set(code) }
         val p = profiles.firstOrNull { it.id == id } ?: return
         langError = null; switchingLanguage = true

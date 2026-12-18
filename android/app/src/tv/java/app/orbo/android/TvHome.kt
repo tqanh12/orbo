@@ -63,6 +63,9 @@ import kotlinx.coroutines.*
  * Full meta (backdrop, description, genres) loads ~0.35 s after the remote stops; the YouTube key ~3 s after, from TMDB
  * videos (cached by TmdbDetail, no Orbo server request). Only one trailer plays at a time.
  */
+/** A tab's page is only being previewed from the bar: it must not take focus (Cane 18/12). */
+object TvBarPreview { var active by mutableStateOf(false) }
+
 object TvFeature {
     var meta by mutableStateOf<Meta?>(null)
     /** YouTube key of the trailer for [trailerFor] (null = none / not yet). */
@@ -70,6 +73,7 @@ object TvFeature {
     var trailerFor by mutableStateOf<String?>(null)
     private val full = HashMap<String, Meta>()
     private val trailers = HashMap<String, String>()
+    fun clearLang() { full.clear(); trailers.clear(); stop(); meta = null }
     private var job: Job? = null
     /** Settings > Playback "Autoplay trailers" (key tvTrailers, default on). */
     val trailersOn get() = App.prefs.getBoolean("tvTrailers", true)
@@ -81,13 +85,15 @@ object TvFeature {
         meta = full[m.id] ?: m; trailer = null; trailerFor = null
         job?.cancel()
         job = App.scope.launch {
-            delay(350)
-            if (!full.containsKey(m.id) && (m.background == null || m.description.isNullOrEmpty() || m.genres.isNullOrEmpty())) {
-                val f = withContext(Dispatchers.IO) { MetaPrefetch.get(m.id, App.lang) ?: runCatching { AddonClient.meta(App.addons, m.type, m.imdbID) }.getOrNull() }
-                if (f != null) { val merged = m.merged(f); if (full.size > 300) full.clear(); full[m.id] = merged; if (meta?.id == m.id) meta = merged }
+            delay(350)   // focus only passing through: nothing is loaded
+            // the trailer starts loading now, hidden, next to the details; it shows once it really plays (~1 s after focus, Cane 18/12)
+            launch {
+                if (!full.containsKey(m.id) && (m.background == null || m.description.isNullOrEmpty() || m.genres.isNullOrEmpty())) {
+                    val f = withContext(Dispatchers.IO) { MetaPrefetch.get(m.id, App.lang) ?: runCatching { AddonClient.meta(App.addons, m.type, m.imdbID) }.getOrNull() }
+                    if (f != null) { val merged = m.merged(f); if (full.size > 300) full.clear(); full[m.id] = merged; if (meta?.id == m.id) meta = merged }
+                }
             }
             if (!withTrailer || !trailersOn || !m.imdbID.startsWith("tt")) return@launch
-            delay(1650)   // ~2 s after focus (Cane 18/12)
             val k = trailers[m.id] ?: withContext(Dispatchers.IO) { runCatching { TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
                 ?: withContext(Dispatchers.IO) { if (App.lang == "en") null else runCatching { TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
                 ?: return@launch
@@ -97,7 +103,7 @@ object TvFeature {
     }
     fun stop() { job?.cancel(); trailer = null; trailerFor = null }
     /** the trailer finished: back to the picture (never YouTube's end screen); refocusing the title plays it again */
-    fun ended(k: String) { if (trailer == k) { trailer = null; trailerFor = null } }
+    fun ended(k: String) { App.scope.launch(Dispatchers.Main) { delay(600); if (trailer == k) { trailer = null; trailerFor = null } } }   // after the fade back to the picture
     fun playing(id: String) = trailerFor == id && trailer != null && Nav.stack.isEmpty() && TvNav.stack.isEmpty()
 }
 
@@ -165,7 +171,13 @@ fun TvMain() {
     // back from a title page / the player: focus returns to where it was
     val covered = TvNav.stack.isNotEmpty() || Nav.stack.isNotEmpty()
     LaunchedEffect(covered) { if (!covered) { delay(160); TvFocusMemo.restore() } else TvFeature.stop() }
-    fun open(i: Int) { if (i != tab) { TvFocusMemo.last = null; tab = i } else runCatching { tabFr[i].requestFocus() } }
+    // focusing a tab shows its page right away (after a short pause, so fast moves don't load every tab) while focus stays on the bar;
+    // OK enters the page (Cane 18/12). Pages don't grab focus while they are only previewed.
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pending) { val i = pending ?: return@LaunchedEffect; delay(300); if (i != tab) { TvBarPreview.active = true; TvFocusMemo.last = null; tab = i } }
+    fun open(i: Int) { pending = null; TvBarPreview.active = false; if (i != tab) { TvFocusMemo.last = null; tab = i }; scope.launch { delay(120); fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->   // the remote's search key opens Search
         if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) { TvNav.stack.clear(); tab = 0; true } else false }) {
         val glowA by animateFloatAsState(if (TvGlow.on && tab in 1..3 && TvNav.stack.isEmpty()) 1f else 0f, tween(600), label = "glow")
@@ -179,7 +191,7 @@ fun TvMain() {
             // ---- top bar
             Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 40.dp)
                 .focusProperties { enter = { tabFr[tab] } }.focusGroup()
-                .onFocusChanged { barFocus = it.hasFocus }) {
+                .onFocusChanged { barFocus = it.hasFocus; if (!it.hasFocus) { pending = null; TvBarPreview.active = false } }) {
                 var af by remember { mutableStateOf(false) }
                 Row(Modifier.align(Alignment.CenterStart).onFocusChanged { af = it.isFocused }.tvClick(RoundedCornerShape(10.dp), 1.08f, ring = false) { menu = true }
                     .background(if (af) Color.White.copy(alpha = 0.22f) else Color.Transparent, RoundedCornerShape(10.dp)).padding(5.dp),
@@ -192,7 +204,7 @@ fun TvMain() {
                         var f by remember { mutableStateOf(false) }
                         val bg = when { f -> Color.White; tab == i -> Color.White.copy(alpha = 0.2f); else -> Color.Transparent }
                         val fg = if (f) Color.Black else if (tab == i) Color.White else Color.White.copy(alpha = 0.75f)
-                        Box(Modifier.focusRequester(tabFr[i]).onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(50), 1.04f, ring = false) { open(i) }
+                        Box(Modifier.focusRequester(tabFr[i]).onFocusChanged { f = it.isFocused; if (it.isFocused) pending = i }.tvClick(RoundedCornerShape(50), 1.04f, ring = false) { open(i) }
                             .background(bg, RoundedCornerShape(50)).padding(horizontal = if (tb.icon != null) 14.dp else 18.dp, vertical = 7.dp), Alignment.Center) {
                             if (tb.icon != null) Icon(tb.icon, tb.label(), tint = fg, modifier = Modifier.size(22.dp))
                             else Text(tb.label(), color = fg, fontSize = 17.sp, fontWeight = if (tab == i || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
@@ -238,7 +250,7 @@ fun TvAvatarMenu(p: Prof, onClose: () -> Unit) {
         Column(Modifier.padding(start = 34.dp, top = 10.dp).width(330.dp).background(Color(0xF0262833), RoundedCornerShape(16.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             MenuItem(Modifier.focusRequester(fr).onFocusChanged { if (it.isFocused) at = 0 }, { MascotTile(p.avatar, 46.dp) }, p.name, t("switchProfile")) { TvFeature.stop(); TvFocusMemo.last = null; App.currentID = null }
             MenuItem(Modifier.onFocusChanged { if (it.isFocused) at = 1 }, { Icon(Icons.Outlined.ExitToApp, null, tint = it, modifier = Modifier.size(28.dp)) }, tr("Thoát Orbo", "Exit Orbo"), null) {
-                TvFeature.stop(); var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; (c as? android.app.Activity)?.finish() }
+                TvFeature.stop(); TvFocusMemo.last = null; App.currentID = null; var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; (c as? android.app.Activity)?.finish() }
         }
     }
 }
@@ -323,7 +335,7 @@ fun TvHomePage(filter: String?) {
     val heroShown by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     LaunchedEffect(heroShown) { TvGlow.on = heroShown }
     DisposableEffect(Unit) { onDispose { TvGlow.on = false } }
-    LaunchedEffect(hero != null) { if (hero != null && TvFocusMemo.last == null) { delay(150); runCatching { playFr.requestFocus() } } }
+    LaunchedEffect(hero != null) { if (hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); runCatching { playFr.requestFocus() } } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroH = maxHeight - 58.dp
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoScrollSpec) {
@@ -356,13 +368,12 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
         val playing = inHero && TvFeature.playing(m.id)
         if (playing) key(TvFeature.trailer) {
             var shown by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) { delay(900); shown = true }
-            val a by animateFloatAsState(if (shown) 1f else 0f, tween(700), label = "heroTrailer")
+            val a by animateFloatAsState(if (shown) 1f else 0f, tween(500), label = "heroTrailer")
             val tk = TvFeature.trailer!!
-            TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }) { TvFeature.ended(tk) }
+            TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }, onPlaying = { shown = true }, onEnded = { shown = false; TvFeature.ended(tk) })
         }
         var hideDesc by remember(m.id) { mutableStateOf(false) }
-        LaunchedEffect(playing) { if (playing) { delay(900 + 5000); hideDesc = true } else hideDesc = false }
+        LaunchedEffect(playing) { if (playing) { delay(1000 + 5000); hideDesc = true } else hideDesc = false }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.82f), 0.42f to Color.Black.copy(alpha = 0.35f), 0.62f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 28.dp).widthIn(max = 470.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -447,6 +458,9 @@ private suspend fun filtered(l: List<Meta>, p: Prof, cinesense: Boolean): List<M
 }
 
 private object TvRowMemo { val m = java.util.concurrent.ConcurrentHashMap<String, List<Meta>>() }
+
+/** The open profile's language changed (here or on another device): drop every in-memory TV cache that holds text or logos (Cane 18/12). */
+fun tvLangReset() { TvFeature.clearLang(); TvRowMemo.m.clear(); TvHeroMemo.m.clear(); liteLangReset() }
 
 /** Typical visible part of a Top 10 number (for where the focus box sits in that row); each number is measured, see [RankedSlot]. */
 private val RANK_SLOT = 56.dp
@@ -544,10 +558,9 @@ private fun TvRowCard(m: Meta, modifier: Modifier, rank: Int? = null, progress: 
                 OImage(full.bgURL, Modifier.fillMaxSize(), maxPx = 1000)
                 if (TvFeature.playing(m.id)) key(TvFeature.trailer) {
                     var shown by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { delay(900); shown = true }
-                    val a by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "cardTrailer")
+                    val a by animateFloatAsState(if (shown) 1f else 0f, tween(500), label = "cardTrailer")
                     val tk = TvFeature.trailer!!
-            TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }) { TvFeature.ended(tk) }
+            TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }, onPlaying = { shown = true }, onEnded = { shown = false; TvFeature.ended(tk) })
                 }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
                 LogoView(full, 170.dp, 58.dp, Modifier.align(Alignment.BottomStart).padding(12.dp), fontSize = 18)
@@ -626,7 +639,7 @@ fun TvMyList() {
         LazyVerticalGrid(GridCells.Adaptive(POSTER_W), contentPadding = PaddingValues(horizontal = ROW_PAD.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             items(items, key = { it.id }) { m -> TvPoster(m, POSTER_W, (if (m == items.first()) Modifier.focusRequester(fr) else Modifier).memoFocus()) }
         }
-        LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && TvFocusMemo.last == null) { delay(200); runCatching { fr.requestFocus() } } }
+        LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { fr.requestFocus() } } }
     }
 }
 
@@ -658,7 +671,7 @@ fun TvSearch() {
         .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, App.lang)) }.onFailure { App.showToast(tr("TV này không có nhận giọng nói", "No voice input on this TV")) }
     LaunchedEffect(Unit) {
-        if (TvFocusMemo.last == null) { delay(150); runCatching { firstKey.requestFocus() } }
+        if (TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); runCatching { firstKey.requestFocus() } }
         // recommendations = the two shared Top 10 lists (already cached for Home; no extra request)
         if (recommended.isEmpty()) recommended = withContext(Dispatchers.IO) { runCatching {
             val kid = if (p.kid) p.kidMaxAge else null
