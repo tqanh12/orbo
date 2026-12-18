@@ -474,6 +474,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var tvFocused by remember { mutableStateOf(false) }
     var tvRootFocused by remember { mutableStateOf(false) }   // the player itself, not one of its buttons
     var tvBackArmed by remember { mutableStateOf(false) }
+    /** TV: the controls open on play/pause (Cane 18/12); only after closing a panel with Back does focus go back to the button that opened it. */
+    var tvToOpt by remember { mutableStateOf(false) }
     fun tvToggle() { if (player.isPlaying) player.pause() else player.play(); showControls = true; scheduleHide() }
     fun tvPreview(e: KeyEvent): Boolean {
         if (e.type == KeyEventType.KeyUp && tvHold != null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) { seekTo(tvHold!!); tvHold = null; return true }
@@ -481,7 +483,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         if (e.key == Key.Back) {
             // a panel (subtitles, audio…): one Back closes it straight back to the controls; Compose's own Back would only drop
             // the focus inside the panel and leave it open (Cane 18/12)
-            if (panel != null) { if (e.type == KeyEventType.KeyUp) { panel = null; revealTop = false; showControls = true; scheduleHide() }; return true }
+            if (panel != null) { if (e.type == KeyEventType.KeyUp) { tvToOpt = true; panel = null; revealTop = false; showControls = true; scheduleHide() }; return true }
             if (e.type == KeyEventType.KeyDown) { tvBackArmed = showControls && panel == null && !locked; return tvBackArmed }
             if (e.type == KeyEventType.KeyUp && tvBackArmed) { tvBackArmed = false; showControls = false; runCatching { rootFr.requestFocus() }; return true }
             return false
@@ -520,7 +522,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     }
     if (Flavor.tv) LaunchedEffect(showControls, panel, locked) {
         delay(80)
-        runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> (if (revealTop) playFr else optFr).requestFocus(); else -> rootFr.requestFocus() } }
+        runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> (if (Flavor.tv && !tvToOpt) playFr else if (revealTop) playFr else optFr).requestFocus().also { tvToOpt = false }; else -> rootFr.requestFocus() } }
     }
     if (Flavor.tv) LaunchedEffect(tvFocused) { if (!tvFocused) { delay(60); runCatching { if (showControls && !locked && panel == null) playFr.requestFocus() else rootFr.requestFocus() } } }
     BackHandler { if (panel != null) { panel = null; scheduleHide() } else if (Flavor.tv && nextCountdown != null) { nextCancelled = true; nextCountdown = null } else if (Flavor.tv && showControls) showControls = false else onExit() }
@@ -777,7 +779,7 @@ private fun BoxScope.SpeedPanel(speed: Float, onSpeed: (Float) -> Unit) {
 @Composable
 private fun PRow(title: String, sub: String?, selected: Boolean, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.then(if (f) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier).clip(RoundedCornerShape(12.dp)).background(if (selected) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onClick() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.focusRing(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(if (selected) Color.White else Color.White.copy(alpha = 0.1f)).tap { Haptic.select(); onClick() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = if (selected) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (sub != null) Text(sub, color = if (selected) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2)
@@ -830,7 +832,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("subtitles"), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Switch(subsOn, onSubsOn, colors = IosSwitch); Spacer(Modifier.width(14.dp))
+            Switch(subsOn, onSubsOn, Modifier.focusRing(RoundedCornerShape(50), 3.dp), colors = IosSwitch); Spacer(Modifier.width(14.dp))
             PIcon(Icons.Filled.Close, 22) { onClose() }
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -867,7 +869,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                 Text(t("subPosition"), color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.ArrowDownward) { onPos(maxOf(0f, pos - 0.05f)) }; Text("${(pos * 100).toInt()}%", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(60.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.ArrowUpward) { onPos(minOf(1f, pos + 0.05f)) } }
               }
-                Row(verticalAlignment = Alignment.CenterVertically) { Text(t("bilingual"), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f)); Switch(bilingual, onBilingual, colors = IosSwitch) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(t("bilingual"), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f)); Switch(bilingual, onBilingual, Modifier.focusRing(RoundedCornerShape(50), 3.dp), colors = IosSwitch) }
             }
         }
     }

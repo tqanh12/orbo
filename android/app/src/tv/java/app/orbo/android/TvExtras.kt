@@ -116,22 +116,39 @@ internal fun trailerCover(w: Float, h: Float): FloatArray {
     return floatArrayOf(pw, ph, (w - pw) / 2f, (h - ph) / 2f)
 }
 
+/**
+ * CSS + JS put into YouTube's own embed page (Cane 18/12, real TV): only the <video> is left, covering the box (object-fit: cover,
+ * centred, no extra zoom); every YouTube layer (title bar, channel logo, play/pause bezel, captions, "more videos", end screen,
+ * spinner, watermark) is hidden. The page reports "playing" only once frames really move, keeps the video playing if YouTube pauses
+ * it, stops ~2 s before the end, and gives up after 10 s without playing (back to the picture).
+ */
+private const val TRAILER_CSS = "html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important}" +
+    "#movie_player>*:not(.html5-video-container){display:none!important;opacity:0!important;visibility:hidden!important}" +
+    ".ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-bezel,.ytp-bezel-text-wrapper,.ytp-pause-overlay,.ytp-watermark,.ytp-ce-element,.ytp-endscreen-content,.ytp-spinner,.ytp-caption-window-container,.ytp-cards-teaser,.ytp-paid-content-overlay,.ytp-large-play-button,.ytp-cued-thumbnail-overlay,.ytp-title,.ytp-youtube-button,.ytp-impression-link,.ytp-error,.ytp-contextmenu,.ytp-tooltip{display:none!important}" +
+    ".html5-video-container{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important}" +
+    "video{position:absolute!important;left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:cover!important}"
+
+private val TRAILER_JS = """(function(){if(window.__orbo)return;window.__orbo=1;
+var st=document.createElement('style');st.textContent='$TRAILER_CSS';(document.head||document.documentElement).appendChild(st);
+var shown=false,done=false,tries=0;
+function end(){if(done)return;done=true;try{var v=document.querySelector('video');if(v)v.pause();}catch(e){}OrboT.ended();}
+setInterval(function(){if(done)return;tries++;
+ var p=document.getElementById('movie_player');
+ try{if(p&&p.unloadModule)p.unloadModule('captions');}catch(e){}
+ try{if(p&&p.setPlaybackQualityRange)p.setPlaybackQualityRange('hd1080','hd1080');}catch(e){}
+ var v=document.querySelector('video');
+ if(v){if(v.paused&&!v.ended){v.muted=false;try{var r=v.play();if(r&&r.catch)r.catch(function(){});}catch(e){}}
+  if(!shown&&!v.paused&&v.currentTime>0.3&&v.readyState>=3){shown=true;setTimeout(function(){OrboT.playing();},300);}
+  var d=v.duration;if(v.ended||(shown&&d>10&&v.currentTime>1&&d-v.currentTime<2))end();}
+ if(!shown&&tries>40)end();
+},250);})();"""
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun TrailerWeb(key: String, bw: Float, bh: Float, onPlaying: () -> Unit, onEnded: () -> Unit) {
-    val c0 = remember { trailerCover(bw, bh) }
-    val html = """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}
-        #w{position:absolute;overflow:hidden}#w iframe,#p{position:absolute;left:0;top:0;width:100%;height:100%;border:0;pointer-events:none}</style></head>
-        <body><div id="w" style="width:${c0[0]}px;height:${c0[1]}px;left:${c0[2]}px;top:${c0[3]}px"><div id="p"></div></div>
-        <script>var pl,shown=false,done=false,w=document.getElementById('w');
-        function fit(a,b,l,t){w.style.width=a+'px';w.style.height=b+'px';w.style.left=l+'px';w.style.top=t+'px';}
-        function end(){if(!done){done=true;try{pl.pauseVideo();}catch(x){}OrboT.ended();}}
-        function onYouTubeIframeAPIReady(){pl=new YT.Player('p',{host:'https://www.youtube-nocookie.com',videoId:'$key',width:'100%',height:'100%',
-          playerVars:{autoplay:1,mute:0,controls:0,modestbranding:1,rel:0,playsinline:1,iv_load_policy:3,disablekb:1,fs:0,cc_load_policy:0,showinfo:0,start:4,origin:'https://orbo-tv.pages.dev'},
-          events:{onReady:function(e){try{e.target.setPlaybackQuality('hd1080');}catch(x){}e.target.playVideo();},
-                  onStateChange:function(e){if(e.data===1&&!shown){shown=true;setTimeout(function(){OrboT.playing();},400);}if(e.data===0)end();}}});
-          setInterval(function(){try{var d=pl.getDuration(),t=pl.getCurrentTime();if(d>10&&t>1&&d-t<2)end();}catch(x){}},250);}
-        </script><script src="https://www.youtube.com/iframe_api"></script></body></html>"""
+private fun TrailerWeb(key: String, @Suppress("UNUSED_PARAMETER") bw: Float, @Suppress("UNUSED_PARAMETER") bh: Float, onPlaying: () -> Unit, onEnded: () -> Unit) {
+    // YouTube's embed page is opened as the WebView's own page (not inside an iframe), so the CSS/JS above can reach its player.
+    // The WebView is exactly the box, so the video's object-fit: cover fits it whatever its size (card growing included).
+    val url = "https://www.youtube-nocookie.com/embed/$key?autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&start=4&cc_load_policy=0&enablejsapi=1&origin=https%3A%2F%2Forbo-tv.pages.dev&widget_referrer=https%3A%2F%2Forbo-tv.pages.dev%2F"
     val endCb = rememberUpdatedState(onEnded)
     val playCb = rememberUpdatedState(onPlaying)
     AndroidView({ c -> WebView(c).apply {
@@ -141,7 +158,7 @@ private fun TrailerWeb(key: String, bw: Float, bh: Float, onPlaying: () -> Unit,
         settings.javaScriptEnabled = true; settings.mediaPlaybackRequiresUserGesture = false; settings.domStorageEnabled = true
         settings.useWideViewPort = false; settings.loadWithOverviewMode = false; settings.textZoom = 100
         setInitialScale(0)
-        // desktop Chrome: the desktop embed has no centre play/pause icon (the mobile one keeps showing it)
+        // desktop Chrome: the desktop embed (no mobile centre button)
         settings.userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
         addJavascriptInterface(object {
@@ -150,11 +167,14 @@ private fun TrailerWeb(key: String, bw: Float, bh: Float, onPlaying: () -> Unit,
         }, "OrboT")
         // no grey play / pause icon from the WebView's default video poster
         webChromeClient = object : WebChromeClient() { override fun getDefaultVideoPoster(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888) }
-        loadDataWithBaseURL("https://orbo-tv.pages.dev/", html, "text/html", "utf-8", null)
-    } }, Modifier.fillMaxSize(), update = { v ->
-        // the box can change size (card growing): re-cover without reloading the video
-        val c = trailerCover(bw, bh)
-        v.evaluateJavascript("if(window.fit)fit(${c[0]},${c[1]},${c[2]},${c[3]})", null)
-    }, onRelease = { w -> w.loadUrl("about:blank"); w.destroy() })
+        webViewClient = object : android.webkit.WebViewClient() {
+            override fun onPageStarted(v: WebView, u: String?, f: android.graphics.Bitmap?) { v.postDelayed({ v.evaluateJavascript(TRAILER_JS, null) }, 300) }
+            override fun onPageFinished(v: WebView, u: String?) { v.evaluateJavascript(TRAILER_JS, null) }
+            // never leave the embed (no clicks reach it anyway)
+            override fun shouldOverrideUrlLoading(v: WebView, r: android.webkit.WebResourceRequest) = !r.url.host.orEmpty().contains("youtube")
+        }
+        // YouTube refuses embeds with no referrer (error 153): send the Orbo site as the page that embeds it
+        loadUrl(url, mapOf("Referer" to "https://orbo-tv.pages.dev/"))
+    } }, Modifier.fillMaxSize(), onRelease = { w -> w.loadUrl("about:blank"); w.destroy() })
 }
 
