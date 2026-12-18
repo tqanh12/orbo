@@ -520,6 +520,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 75.dp).padding(top = 10.dp, bottom = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)) {
                         if (!Flavor.tv) PIcon(Icons.Filled.Lock) { Haptic.medium(); locked = true; showControls = true; scheduleHide() }
+                        if (!Flavor.tv) PIcon(Icons.Outlined.Tv) {   // "Play on TV": the Orbo TV app of this account continues from here (APP_SPEC 16.7)
+                            scope.launch { val ok = CastToTv.send(cur.meta, videoID, time, duration); if (ok) { player.pause(); App.showToast(tr("Đã gửi sang Orbo TV", "Sent to Orbo TV")) } else App.showToast(tr("Không gửi được sang TV", "Couldn't send to the TV")) } }
                         PIcon(Icons.Filled.ArrowBack) { onExit() }
                     }
                     Spacer(Modifier.weight(1f))
