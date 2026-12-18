@@ -1,5 +1,6 @@
 package app.orbo.android
 
+import androidx.compose.foundation.focusGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
@@ -103,7 +104,7 @@ fun TvLiteMain() {
         }
         val w by animateDpAsState(if (menuFocus) 240.dp else 76.dp, tween(180), label = "menu")
         Column(Modifier.fillMaxHeight().width(w).background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = if (menuFocus) 0.97f else 0.85f), Color.Black.copy(alpha = if (menuFocus) 0.85f else 0f))))
-            .focusProperties { enter = { tabFr[tab] } }.onFocusChanged { menuFocus = it.hasFocus }.padding(vertical = 26.dp, horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            .focusProperties { enter = { tabFr[tab] } }.focusGroup().onFocusChanged { menuFocus = it.hasFocus }.padding(vertical = 26.dp, horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().tvClick(RoundedCornerShape(10.dp), 1.04f) { menu = true }.padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TvAvatar(p, 40.dp)
                 if (menuFocus) Text(p.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

@@ -1,5 +1,6 @@
 package app.orbo.android
 
+import androidx.compose.foundation.focusGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -33,7 +34,7 @@ fun TvSettings() {
     Row(Modifier.fillMaxSize().padding(top = 8.dp)) {
         val secFr = remember { List(sections.size) { androidx.compose.ui.focus.FocusRequester() } }
         // coming back from the right side (◀) always lands on the open section, never the item at the same height (Cane 18/12)
-        Column(Modifier.width(260.dp).padding(start = 40.dp).focusProperties { enter = { secFr[sec] } }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.width(260.dp).padding(start = 40.dp).focusProperties { enter = { secFr[sec] } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TvTitle(t("settings"), Modifier.padding(bottom = 14.dp))
             sections.forEachIndexed { i, s ->
                 var f by remember { mutableStateOf(false) }
@@ -43,16 +44,33 @@ fun TvSettings() {
             }
         }
         Box(Modifier.weight(1f).fillMaxHeight().padding(start = 30.dp, end = 50.dp)) {
-            when (sec) {
-                0 -> AccountSec(); 1 -> ProfileSec(); 2 -> PlaybackSec(); 3 -> TrackingSec(); 4 -> AddonsSec(); 5 -> DebridSec(); else -> AboutSec()
+            CompositionLocalProvider(LocalSecFocus provides { runCatching { secFr[sec].requestFocus() } }) {
+                when (sec) {
+                    0 -> AccountSec(); 1 -> ProfileSec(); 2 -> PlaybackSec(); 3 -> TrackingSec(); 4 -> AddonsSec(); 5 -> DebridSec(); else -> AboutSec()
+                }
             }
         }
     }
 }
 
+/** Focus the open section in the left column: used by screens with nothing to focus (QR pages), so focus never falls to the top bar. */
+private val LocalSecFocus = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** Park focus on the open section while a screen with nothing focusable (QR page) is shown. */
 @Composable
-private fun SecList(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) =
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 52.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+private fun ParkFocus() { val park = LocalSecFocus.current; LaunchedEffect(Unit) { delay(60); park() } }
+
+/**
+ * A settings list. [grab] != null: the list takes focus on its FIRST row when it appears (a sub-list was opened, or the user came back
+ * from one), so focus never drops to the avatar / bar (Cane 18/12). Without it (switching sections in the left column) focus stays put.
+ */
+@Composable
+private fun SecList(grab: Any? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    if (grab != null) LaunchedEffect(grab) { repeat(4) { delay(70L * (it + 1)); if (has) return@LaunchedEffect; runCatching { fr.requestFocus() } } }
+    LazyColumn(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }.focusRequester(fr).focusGroup(), contentPadding = PaddingValues(top = 52.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+}
 
 @Composable
 private fun Note(s: String) = TvDim(s, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), 14)
@@ -83,17 +101,18 @@ private fun ProfileSec() {
     var langPick by remember { mutableStateOf<String?>(null) }   // "ui" | "sub1" | "sub2"
     fun name(c: String?) = if (c.isNullOrBlank()) t("none") else Langs.all.firstOrNull { it.code == c }?.name ?: c
     var sub by remember { mutableStateOf<String?>(null) }   // "hidden" | "history" (Cane 18/12; subtitle languages are set on the phone / in the player)
+    var back by remember { mutableIntStateOf(0) }   // came back from a sub-list: the main list takes focus again
     if (sub == "hidden") {
-        BackHandler { sub = null }
-        SecList {
+        BackHandler { sub = null; back++ }
+        SecList(grab = "sub") {
             if (p.hidden.isEmpty()) item { Note(t("noHidden")) }
             items(p.hidden) { h -> TvRow(h.name, t("unhide")) { App.unhide(h.id) } }
         }
         return
     }
     if (sub == "history") {
-        BackHandler { sub = null }
-        SecList {
+        BackHandler { sub = null; back++ }
+        SecList(grab = "sub") {
             if (p.history.isEmpty()) item { Note(t("empty")) }
             items(p.history.take(200)) { h ->
                 val ep = if (h.type == "series") h.videoID.split(":").takeIf { it.size >= 3 }?.let { " · S${it[1]} E${it[2]}" } ?: "" else ""
@@ -103,11 +122,11 @@ private fun ProfileSec() {
         return
     }
     if (langPick != null) {
-        BackHandler { langPick = null }
-        SecList {
+        BackHandler { langPick = null; back++ }
+        SecList(grab = "lang") {
             // "None" = no preferred subtitle language: the player lists every language (APP_SPEC 3.8)
-            if (langPick == "sub1") item { TvRow(t("none")) { App.mutate { it.primarySub = ""; it.secondarySub = null; it.preferredSubs = emptyList() }; langPick = null } }
-            if (langPick == "sub2") item { TvRow(t("none")) { App.mutate { it.secondarySub = null; it.preferredSubs = listOf(it.primarySub).filter { c -> c.isNotBlank() } }; langPick = null } }
+            if (langPick == "sub1") item { TvRow(t("none")) { App.mutate { it.primarySub = ""; it.secondarySub = null; it.preferredSubs = emptyList() }; langPick = null; back++ } }
+            if (langPick == "sub2") item { TvRow(t("none")) { App.mutate { it.secondarySub = null; it.preferredSubs = listOf(it.primarySub).filter { c -> c.isNotBlank() } }; langPick = null; back++ } }
             items(Langs.all) { l ->
                 TvRow(l.name, if ((langPick == "ui" && p.language == l.code) || (langPick == "sub1" && p.primarySub == l.code) || (langPick == "sub2" && p.secondarySub == l.code)) "✓" else null) {
                     when (langPick) {
@@ -115,13 +134,13 @@ private fun ProfileSec() {
                         "sub1" -> App.mutate { it.primarySub = l.code; it.preferredSubs = listOfNotNull(l.code, it.secondarySub).distinct() }
                         else -> App.mutate { it.secondarySub = l.code; it.preferredSubs = listOfNotNull(it.primarySub, l.code).filter { c -> c.isNotBlank() }.distinct() }
                     }
-                    langPick = null
+                    langPick = null; back++
                 }
             }
         }
         return
     }
-    SecList {
+    SecList(grab = back.takeIf { it > 0 }) {
         item { TvRow(tr("Sửa profile", "Edit profile"), p.name + if (p.kid) "  ·  " + t("kidProfile") else "", tr("Tên, avatar, ngôn ngữ, PIN, trẻ em, xoá", "Name, avatar, language, PIN, kids, delete")) { val pid = p.id; TvNav.push { TvProfileEditor(pid, null) { TvNav.pop() } } } }
         item { TvRow(t("language"), name(p.language)) { langPick = "ui" } }
         item { TvRow(t("hiddenTitles"), "${p.hidden.size}") { sub = "hidden" } }
@@ -165,8 +184,9 @@ private fun TrackingSec() {
     val p = App.current ?: return; App.rev; Trackers.rev
     var linking by remember { mutableStateOf<String?>(null) }
     val names = mapOf("trakt" to "Trakt", "simkl" to "Simkl", "mdblist" to "MDBList", "wetrakr" to "WeTrakr")
-    linking?.let { svc -> TrackerLink(svc, names[svc] ?: svc) { linking = null }; return }
-    SecList {
+    var back by remember { mutableIntStateOf(0) }
+    linking?.let { svc -> TrackerLink(svc, names[svc] ?: svc) { linking = null; back++ }; return }
+    SecList(grab = back.takeIf { it > 0 }) {
         items(Trackers.services) { svc ->
             val linked = Trackers.isLinked(svc, p.id)
             val user = Trackers.username(svc, p.id)
@@ -182,6 +202,7 @@ private fun TrackingSec() {
 private fun TrackerLink(svc: String, name: String, onDone: () -> Unit) {
     val p = App.current ?: return
     BackHandler { onDone() }
+    ParkFocus()
     var status by remember { mutableStateOf<String?>(null) }
     suspend fun finish() {
         status = tr("Đã kết nối, đang nhập lịch sử…", "Linked, importing history…")
@@ -248,20 +269,22 @@ private fun AddonsSec() {
     val p = App.current ?: return; App.rev
     var adding by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var back by remember { mutableIntStateOf(0) }
     if (adding) {
-        BackHandler { adding = false }
+        BackHandler { adding = false; back++ }
+        ParkFocus()
         Column(Modifier.fillMaxSize().padding(top = 62.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(tr("Thêm add-on", "Add an add-on"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             TvDim(tr("Quét mã, dán link manifest trên điện thoại.", "Scan and paste the manifest link on your phone."))
             PairQr("addon", mapOf("profile" to p.name)) { r ->
                 val ok = App.addAddon(r.getString("url"))
-                status = if (ok) "✓" else tr("Không đọc được add-on này", "Couldn't load this add-on"); if (ok) { App.syncCatalogRows(); adding = false }
+                status = if (ok) "✓" else tr("Không đọc được add-on này", "Couldn't load this add-on"); if (ok) { App.syncCatalogRows(); adding = false; back++ }
             }
             status?.let { TvDim(it) }
         }
         return
     }
-    SecList {
+    SecList(grab = back.takeIf { it > 0 }) {
         item { TvRow("+ " + tr("Thêm add-on (QR)", "Add add-on (QR)")) { status = null; adding = true } }
         items(p.addons, key = { it.base }) { a ->
             TvRow(a.name, if (a.disabled) tr("Tắt", "Off") else tr("Bật", "On"), if (a.isCinesense) tr("Add-on cá nhân của profile", "This profile's personal add-on") else a.base.removePrefix("https://").take(60)) {
@@ -280,21 +303,23 @@ private fun DebridSec() {
     val p = App.current ?: return; App.rev; Debrid.rev
     var adding by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
+    var back by remember { mutableIntStateOf(0) }
     adding?.let { svc ->
-        BackHandler { adding = null }
+        BackHandler { adding = null; back++ }
+        ParkFocus()
         Column(Modifier.fillMaxSize().padding(top = 62.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(Debrid.services.firstOrNull { it.first == svc }?.second ?: svc, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             TvDim(tr("Quét mã, dán API key trên điện thoại.", "Scan and paste the API key on your phone."))
             PairQr("debrid", mapOf("service" to svc, "profile" to p.name)) { r ->
                 val s = r.optString("service", svc); val k = r.getString("key").trim()
                 val who = withContext(Dispatchers.IO) { Debrid.verify(s, k) }
-                if (who != null) { Debrid.setKey(s, k); App.showToast("✓ $who"); adding = null } else status = tr("Key không hợp lệ, thử lại", "Invalid key, try again")
+                if (who != null) { Debrid.setKey(s, k); App.showToast("✓ $who"); adding = null; back++ } else status = tr("Key không hợp lệ, thử lại", "Invalid key, try again")
             }
             status?.let { TvDim(it) }
         }
         return
     }
-    SecList {
+    SecList(grab = back.takeIf { it > 0 }) {
         items(Debrid.services) { (id, name) ->
             val k = Debrid.key(id)
             TvRow(name, if (k != null) "✓" else tr("Thêm key", "Add key"), if (k != null) tr("OK để xoá key", "OK to remove the key") else null) {
