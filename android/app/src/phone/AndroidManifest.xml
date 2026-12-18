@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phone build: the Orbo TV QR (https://orbo-tv.pages.dev/tv.html?c=CODE) opens this app straight from the camera (App Link,
+     verified by web/public/.well-known/assetlinks.json) to approve the TV with the phone's own session (APP_SPEC 16.2). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="orbo-tv.pages.dev" android:path="/tv.html" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
