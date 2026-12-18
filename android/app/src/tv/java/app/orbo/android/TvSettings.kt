@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -23,17 +25,20 @@ import kotlinx.coroutines.*
  * subtitle styling, avatars, PIN, kid limits, notifications, downloads) is edited on the phone and arrives through the account sync.
  * Values typed badly with a remote (tracker logins, MDBList / debrid keys, add-on URLs) come in through a QR code from the phone.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TvSettings() {
     var sec by remember { mutableIntStateOf(0) }
     val sections = listOf(tr("Tài khoản", "Account"), tr("Profile & ngôn ngữ", "Profile & language"), t("playback"), t("tracking"), t("addons"), "Debrid", t("about"))
     Row(Modifier.fillMaxSize().padding(top = 8.dp)) {
-        Column(Modifier.width(260.dp).padding(start = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val secFr = remember { List(sections.size) { androidx.compose.ui.focus.FocusRequester() } }
+        // coming back from the right side (◀) always lands on the open section, never the item at the same height (Cane 18/12)
+        Column(Modifier.width(260.dp).padding(start = 40.dp).focusProperties { enter = { secFr[sec] } }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TvTitle(t("settings"), Modifier.padding(bottom = 14.dp))
             sections.forEachIndexed { i, s ->
                 var f by remember { mutableStateOf(false) }
                 Text(s, color = if (f) Color.Black else if (sec == i) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 18.sp, fontWeight = if (sec == i) FontWeight.Bold else FontWeight.Medium,
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused; if (it.isFocused) sec = i }.tvClick(RoundedCornerShape(8.dp), 1.02f, ring = false) { sec = i }
+                    modifier = Modifier.fillMaxWidth().focusRequester(secFr[i]).onFocusChanged { f = it.isFocused; if (it.isFocused) sec = i }.tvClick(RoundedCornerShape(8.dp), 1.02f, ring = false) { sec = i }
                         .background(if (f) Color.White else Color.Transparent).padding(horizontal = 14.dp, vertical = 10.dp))
             }
         }

@@ -10,6 +10,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.*
@@ -580,6 +582,7 @@ private val genres = listOf(Genre("Action", "Hành động", "Action"), Genre("C
     Genre("Mystery", "Bí ẩn", "Mystery"), Genre("Adventure", "Phiêu lưu", "Adventure"), Genre("Animation", "Hoạt hình", "Animation"),
     Genre("Family", "Gia đình", "Kids & Family"), Genre("Documentary", "Tài liệu", "Documentaries"))
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun TvSearch() {
     val p = App.current ?: return
@@ -651,12 +654,13 @@ fun TvSearch() {
         }
         Box(Modifier.padding(top = 10.dp, bottom = 12.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.35f)))
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.width(250.dp).fillMaxHeight(), contentPadding = PaddingValues(top = 26.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(genres.size) { i ->
+            val gFr = remember { List(genres.size) { FocusRequester() } }
+            Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 26.dp, bottom = 40.dp).focusProperties { enter = { genre?.let { g -> gFr[genres.indexOf(g)] } ?: FocusRequester.Default } }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                genres.indices.forEach { i ->
                     val g = genres[i]; var f by remember { mutableStateOf(false) }
                     Text(tr(g.vi, g.en), color = if (f) Color.Black else if (genre == g) Color.White else Color.White.copy(alpha = 0.8f), fontSize = 17.sp,
                         fontWeight = if (genre == g || f) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier.onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(8.dp), 1.03f, ring = false) { genre = g; q = "" }
+                        modifier = Modifier.focusRequester(gFr[i]).onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(8.dp), 1.03f, ring = false) { genre = g; q = "" }
                             .background(if (f) Color.White else Color.Transparent, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 7.dp))
                 }
             }
