@@ -95,10 +95,19 @@ fun CastInbox() {
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun TrailerView(key: String, modifier: Modifier = Modifier) {
+fun TrailerView(key: String, modifier: Modifier = Modifier, onEnded: () -> Unit = {}) {
+    // fits the frame (no zoom / shift, Cane 18/12); a 1920 px page so YouTube picks HD. The IFrame API (postMessage) reports the end:
+    // the card / hero goes back to its picture ~0.6 s before the end, so YouTube's end screen never shows.
     val html = """<html><head><meta name="viewport" content="width=1920"><style>html,body{margin:0;width:1920px;height:100%;background:#000;overflow:hidden}
-        #f{position:absolute;left:50%;top:50%;width:max(1920px,calc(100vh*16/9));aspect-ratio:16/9;height:auto;transform:translate(-50%,-50%) scale(1.12);border:0}</style></head>
-        <body><iframe id="f" src="https://www.youtube-nocookie.com/embed/$key?autoplay=1&controls=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&disablekb=1&fs=0&start=4&vq=hd1080" allow="autoplay; encrypted-media"></iframe></body></html>"""
+        #f{position:absolute;left:0;top:0;width:100%;height:100%;border:0}</style></head>
+        <body><iframe id="f" src="https://www.youtube-nocookie.com/embed/$key?autoplay=1&controls=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&disablekb=1&fs=0&start=4&vq=hd1080&enablejsapi=1&origin=https://orbo-tv.pages.dev" allow="autoplay; encrypted-media"></iframe>
+        <script>var f=document.getElementById('f'),done=false;function end(){if(!done){done=true;OrboT.ended();}}
+        function hello(){f.contentWindow.postMessage(JSON.stringify({event:'listening',id:1,channel:'widget'}),'*');f.contentWindow.postMessage(JSON.stringify({event:'command',func:'addEventListener',args:['onStateChange'],id:1,channel:'widget'}),'*');}
+        f.addEventListener('load',function(){hello();setTimeout(hello,800);setTimeout(hello,2500);});
+        window.addEventListener('message',function(e){try{var d=typeof e.data==='string'?JSON.parse(e.data):e.data;
+          if(d.event==='onStateChange'&&d.info===0)end();
+          var i=d.info||{};if(i.playerState===0)end();if(i.duration>0&&i.currentTime>0&&i.duration-i.currentTime<0.6)end();}catch(x){}});</script></body></html>"""
+    val endCb = androidx.compose.runtime.rememberUpdatedState(onEnded)
     AndroidView({ c -> WebView(c).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         isFocusable = false; isFocusableInTouchMode = false; descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -106,7 +115,9 @@ fun TrailerView(key: String, modifier: Modifier = Modifier) {
         settings.javaScriptEnabled = true; settings.mediaPlaybackRequiresUserGesture = false; settings.domStorageEnabled = true
         settings.useWideViewPort = true; settings.loadWithOverviewMode = true
         isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
-        webChromeClient = WebChromeClient()
+        addJavascriptInterface(object { @android.webkit.JavascriptInterface fun ended() { post { endCb.value() } } }, "OrboT")
+        // no grey play / pause icon from the WebView's default video poster (Cane 18/12)
+        webChromeClient = object : WebChromeClient() { override fun getDefaultVideoPoster(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888) }
         loadDataWithBaseURL("https://orbo-tv.pages.dev/", html, "text/html", "utf-8", null)
     } }, modifier, onRelease = { w -> w.loadUrl("about:blank"); w.destroy() })
 }
