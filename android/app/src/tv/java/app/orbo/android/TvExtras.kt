@@ -123,10 +123,11 @@ internal fun trailerCover(w: Float, h: Float): FloatArray {
  * it, stops ~2 s before the end, and gives up after 10 s without playing (back to the picture).
  */
 private const val TRAILER_CSS = "html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important}" +
+    "body *{visibility:hidden!important}video{visibility:visible!important}" +
     "#movie_player>*:not(.html5-video-container){display:none!important;opacity:0!important;visibility:hidden!important}" +
     ".ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-bezel,.ytp-bezel-text-wrapper,.ytp-pause-overlay,.ytp-watermark,.ytp-ce-element,.ytp-endscreen-content,.ytp-spinner,.ytp-caption-window-container,.ytp-cards-teaser,.ytp-paid-content-overlay,.ytp-large-play-button,.ytp-cued-thumbnail-overlay,.ytp-title,.ytp-youtube-button,.ytp-impression-link,.ytp-error,.ytp-contextmenu,.ytp-tooltip{display:none!important}" +
     ".html5-video-container{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important}" +
-    "video{position:absolute!important;left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:cover!important}"
+    "video{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;object-fit:cover!important;transform-origin:50% 50%!important}"
 
 private val TRAILER_JS = """(function(){if(window.__orbo)return;window.__orbo=1;
 var st=document.createElement('style');st.id='orboCss';st.textContent='$TRAILER_CSS';(document.head||document.documentElement).appendChild(st);
@@ -136,7 +137,7 @@ setInterval(function(){if(done)return;tries++;
  var p=document.getElementById('movie_player');
  if(!document.getElementById('orboCss')){st.id='orboCss';(document.head||document.documentElement).appendChild(st);}
  if(p&&!window.__orboQ&&p.setPlaybackQualityRange){window.__orboQ=1;try{p.unloadModule('captions');}catch(e){}try{p.setPlaybackQualityRange('hd1080','hd1080');}catch(e){}}
- try{var hs=document.querySelectorAll('.ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-bezel,.ytp-pause-overlay,.ytp-watermark,.ytp-caption-window-container,.ytp-ce-element,.ytp-endscreen-content,.ytp-spinner,.ytp-cued-thumbnail-overlay,.ytp-large-play-button');for(var i=0;i<hs.length;i++)hs[i].style.setProperty('display','none','important');}catch(e){}
+ try{var all=document.body?document.body.getElementsByTagName('*'):[];for(var i=0;i<all.length;i++){var e=all[i];if(e.tagName==='VIDEO'){e.style.setProperty('visibility','visible','important');}else if(e.style.visibility!=='hidden'){e.style.setProperty('visibility','hidden','important');}}}catch(e){}
  var v=document.querySelector('video');
  if(v&&window.__orboZ>1.001)v.style.setProperty('transform','scale('+window.__orboZ+')','important');
  if(v){if(v.paused&&!v.ended){v.muted=false;try{var r=v.play();if(r&&r.catch)r.catch(function(){});}catch(e){}}
