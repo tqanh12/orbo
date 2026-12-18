@@ -140,6 +140,8 @@ setInterval(function(){if(done)return;tries++;
  try{var all=document.body?document.body.getElementsByTagName('*'):[];for(var i=0;i<all.length;i++){var e=all[i];if(e.tagName==='VIDEO'){e.style.setProperty('visibility','visible','important');}else if(e.style.visibility!=='hidden'){e.style.setProperty('visibility','hidden','important');}}}catch(e){}
  var v=document.querySelector('video');
  if(v&&window.__orboZ>1.001)v.style.setProperty('transform','scale('+window.__orboZ+')','important');
+ try{if(p&&p.isMuted&&p.isMuted()){p.unMute();p.setVolume(100);}}catch(e){}
+ if(v&&(v.muted||v.volume<1)){v.muted=false;v.volume=1;}
  if(v){if(v.paused&&!v.ended){v.muted=false;try{var r=v.play();if(r&&r.catch)r.catch(function(){});}catch(e){}}
   if(!shown&&!v.paused&&v.currentTime>0.3&&v.readyState>=3){shown=true;setTimeout(function(){OrboT.playing();},300);}
   var d=v.duration;if(v.ended||(shown&&d>10&&v.currentTime>1&&d-v.currentTime<2))end();}
