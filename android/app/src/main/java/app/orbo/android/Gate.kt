@@ -228,7 +228,7 @@ fun NewPasswordSheet(onDone: () -> Unit) {
 
 // ---------------- profile backdrop (Netflix-style key art)
 /** ids = "tmdb:…" + IMDb id, used to leave out titles hidden on any profile (APP_SPEC 6.6). */
-class Slide(val url: String, val logo: String?, val subtitle: String, val name: String = "", var focalX: Float = 0.5f, var focalY: Float = 0.4f, var bmp: ImageBitmap? = null, val ids: List<String> = emptyList())
+class Slide(val url: String, val logo: String?, val subtitle: String, val name: String = "", var focalX: Float = 0.5f, var focalY: Float = 0.4f, var bmp: ImageBitmap? = null, val ids: List<String> = emptyList(), var logoBmp: ImageBitmap? = null)
 
 object Backdrop {
     private val file get() = File(Net.ctx.filesDir, "orbo-backdrop.json")
@@ -272,7 +272,9 @@ object Backdrop {
             val year = (it.str("release_date") ?: it.str("first_air_date") ?: "").take(4)
             val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $year", it.str("title") ?: it.str("name") ?: "", ids = ids)
             val bmp = loadBitmap(s.url, 780) ?: return@pmap null
-            val (fx, fy) = focal(bmp); s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap(); s
+            val (fx, fy) = focal(bmp); s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap()
+            s.logoBmp = s.logo?.let { l -> loadBitmap(l, 500)?.asImageBitmap() }   // logo ready with its picture, so both appear together
+            s
         }.filterNotNull()
     }
 }
@@ -300,7 +302,7 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
     LaunchedEffect(lang, wide) {
         val saved = Backdrop.load(lang, wide)
         if (saved != null) {
-            slides = withContext(Dispatchers.IO) { saved.pmap { s -> Backdrop.loadBitmap(s.url, 780)?.let { s.bmp = it.asImageBitmap(); s } }.filterNotNull() }
+            slides = withContext(Dispatchers.IO) { saved.pmap { s -> Backdrop.loadBitmap(s.url, 780)?.let { s.bmp = it.asImageBitmap(); s.logoBmp = s.logo?.let { l -> Backdrop.loadBitmap(l, 500)?.asImageBitmap() }; s } }.filterNotNull() }
         }
         val fresh = Backdrop.build(lang, wide)
         if (fresh.isNotEmpty()) { Backdrop.save(lang, wide, fresh); if (slides.isEmpty()) slides = fresh }
@@ -331,17 +333,23 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
             }
             if (k >= 1) L(k - 1, 1f)
             L(k, if (k == 0) 1f else ((time - k * period) / fade).coerceIn(0f, 1f))
-            val logoIdx = ((time - fade) / period).toInt().coerceAtLeast(0)
-            val cur = shown[logoIdx % n]
             // black fade: phone starts ~62 %, tablet a little higher (~56 %), same numbers as iOS / web
             Box(Modifier.fillMaxSize().background(if (wide) Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.14f to Color.Transparent, 0.56f to Color.Transparent, 0.84f to Color.Black.copy(alpha = 0.8f), 0.96f to Color.Black)
                 else Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.18f to Color.Transparent, 0.62f to Color.Transparent, 0.86f to Color.Black.copy(alpha = 0.8f), 0.97f to Color.Black)))
-            Crossfade(cur, animationSpec = tween(600), label = "logo") { s ->
-                Column(Modifier.fillMaxSize().padding(bottom = maxOf(maxHeight * 0.30f, sheetTop + 18.dp)), Arrangement.Bottom, Alignment.CenterHorizontally) {
-                    if (s.logo != null) OImage(s.logo, Modifier.size(260.dp, 84.dp), maxPx = 500, scale = ContentScale.Fit) else Text(s.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 30.dp))
+            // logo + subtitle on the SAME clock as the pictures (Cane 18/12): the new title fades in while its picture fades in, the old one fades out meanwhile
+            @Composable fun T(j: Int, alpha: Float) {
+                if (alpha <= 0f) return
+                val s = shown[((j % n) + n) % n]
+                Column(Modifier.fillMaxSize().alpha(alpha).padding(bottom = maxOf(maxHeight * 0.30f, sheetTop + 18.dp)), Arrangement.Bottom, Alignment.CenterHorizontally) {
+                    val lb = s.logoBmp
+                    if (lb != null) androidx.compose.foundation.Image(lb, null, Modifier.size(260.dp, 84.dp), contentScale = ContentScale.Fit)
+                    else Text(s.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 30.dp))
                     Text(s.subtitle, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             }
+            val aNew = if (k == 0) 1f else ((time - k * period) / fade).coerceIn(0f, 1f)
+            if (k >= 1) T(k - 1, 1f - aNew)
+            T(k, aNew)
         }
     }
 }

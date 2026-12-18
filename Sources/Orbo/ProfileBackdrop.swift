@@ -96,11 +96,21 @@ struct ProfileBackdrop: View {
                         : [.init(color: .black.opacity(0.45), location: 0), .init(color: .clear, location: 0.18), .init(color: .clear, location: 0.62), .init(color: .black.opacity(0.8), location: 0.86), .init(color: .black, location: 0.97)],
                         startPoint: .top, endPoint: .bottom)
                     if showTitle {
-                        TimelineView(.periodic(from: t0, by: 0.5)) { tl in
-                            // the logo changes only once the new picture has fully faded in
-                            let idx = Int(max(0, tl.date.timeIntervalSince(t0) - fade) / period) % max(1, shown.count)
-                            ZStack { titleBlock(shown[idx], height: g.size.height).id(shown[idx].id).transition(.opacity) }
-                                .animation(.easeInOut(duration: 0.6), value: idx)
+                        // logo + subtitle ride the SAME clock as the pictures (Cane 18/12: they must never disagree): the new title fades in
+                        // exactly while its picture fades in, and the old title fades out over the same seconds
+                        TimelineView(.animation) { tl in
+                            let t = tl.date.timeIntervalSince(t0)
+                            let n = shown.count
+                            let cycle = period * Double(n)
+                            ZStack {
+                                ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
+                                    let local = (t - Double(i) * period).truncatingRemainder(dividingBy: cycle)
+                                    let l = local < 0 ? local + cycle : local
+                                    let firstRound = t < cycle && i == 0
+                                    let a: Double = n == 1 ? 1 : (l < fade ? (firstRound ? 1 : l / fade) : (l < period ? 1 : (l < period + fade ? 1 - (l - period) / fade : 0)))
+                                    if a > 0 { titleBlock(s, height: g.size.height).opacity(a) }
+                                }
+                            }
                         }
                     }
                 }
