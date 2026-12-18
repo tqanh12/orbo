@@ -157,8 +157,9 @@ private fun PlaybackSec() {
     var autoSkip by remember { mutableStateOf(pr.getBoolean("autoSkipIntro", false)) }
     val sp = p.stream
     SecList {
-        item { TvRow(tr("Chọn nguồn", "Source choice"), if (sp.mode == "manual") tr("Tự chọn", "Manual") else tr("Tự động (tốt nhất)", "Automatic (best)")) {
-            App.mutate { it.stream = it.stream.copy(mode = if (sp.mode == "manual") "highest" else "manual") } } }
+        // Cane 18/12: on (default) = Play starts the best source by itself; off = Play opens the source list (no separate Streams button)
+        item { TvToggleRow(tr("Tự chọn nguồn chất lượng cao nhất", "Pick the best quality source"), sp.mode != "manual",
+            tr("Tắt: bấm Phát sẽ mở danh sách nguồn để chọn", "Off: Play opens the source list")) { on -> App.mutate { it.stream = it.stream.copy(mode = if (on) "highest" else "manual") } } }
         item { TvToggleRow(tr("Chỉ link debrid", "Only debrid links"), sp.onlyDebrid) { on -> App.mutate { it.stream = it.stream.copy(onlyDebrid = on) }; StreamMemo.clear() } }
         item { TvToggleRow(tr("Dùng lại link lần trước", "Reuse last link"), sp.reuseLast) { on -> App.mutate { it.stream = it.stream.copy(reuseLast = on) } } }
         item { var tr0 by remember { mutableStateOf(TvFeature.trailersOn) }
