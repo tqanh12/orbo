@@ -240,6 +240,12 @@ struct ProfileSettingsView: View {
             LabeledContent("Sync", value: app.backend.isRemote ? "Supabase" : app.t("localOnly"))
             LabeledContent(app.t("profile"), value: "\(app.profiles.count)/\(AppState.maxProfiles)")
         }
+        if app.backend.isRemote {
+            Section {
+                NavigationLink { DevicesView() } label: { Label(app.tr("Thiết bị đã đăng nhập", "Signed-in devices"), systemImage: "laptopcomputer.and.iphone") }
+                NavigationLink { ChangePasswordView() } label: { Label(app.tr("Đổi mật khẩu", "Change password"), systemImage: "key.fill") }
+            }
+        }
         Section { Button(app.t("signOut"), role: .destructive) { Task { await app.signOut() } } }
     }
 
@@ -294,7 +300,7 @@ struct ProfileSettingsView: View {
         }
     }
 
-    private func saveSubOrder() { let l = subOrder; app.edit(profileID) { $0.preferredSubs = l } }
+    private func saveSubOrder() { let l = subOrder; app.edit(profileID) { $0.preferredSubs = l; $0.primarySub = l.first ?? ""; $0.secondarySub = l.count > 1 ? l[1] : nil } }
 
     @ViewBuilder private func subtitlesSection(_ prof: Profile) -> some View {
         Section(app.t("subPriority")) {

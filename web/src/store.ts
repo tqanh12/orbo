@@ -65,9 +65,10 @@ export async function ensureLink(p: Profile): Promise<boolean> {
 
 export async function createProfile(name: string, language: string, opts: { avatar?: number; kid?: boolean; kidMaxAge?: number; pin?: string; subs?: string[]; copyAddons?: boolean } = {}) {
   if (state.profiles.length >= MAX_PROFILES) return;
+  // no subtitle language by default (APP_SPEC 3.8): the player lists every language
   const p: Profile = {
-    id: uuid(), name, language, primarySub: language, secondarySub: language === 'en' ? null : 'en',
-    preferredSubs: language === 'en' ? ['en'] : [language, 'en'], addons: [OPENSUBTITLES], watchlist: [], favorites: [], history: [], pending: [],
+    id: uuid(), name, language, primarySub: '', secondarySub: null,
+    preferredSubs: [], addons: [OPENSUBTITLES], watchlist: [], favorites: [], history: [], pending: [],
     ratings: {}, avatar: opts.avatar ?? 12 + Math.floor(Math.random() * 16), pin: opts.pin?.length === 4 ? opts.pin : null,
     kid: !!opts.kid, kidMaxAge: opts.kidMaxAge ?? 12, onlyReleased: false, hue: 0.55 + Math.random() * 0.25, homeRowsV: 3,
   };

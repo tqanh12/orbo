@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 object Flavor {
     const val tv = false
     fun onStop(a: android.app.Activity) {}
+    fun onStart(a: android.app.Activity) {}
 }
 
 @Composable

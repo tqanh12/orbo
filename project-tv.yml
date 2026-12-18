@@ -22,11 +22,14 @@ targets:
           - Models.swift
           - AddonClient.swift
           - Backend.swift
+          - Devices.swift
+          - Debrid.swift
           - Cinesense.swift
           - Util.swift
           - Keychain.swift
           - Config.swift
           - StreamSelect.swift
+          - Debrid.swift        # Models + StreamSelect use Debrid.scheme (tvOS CI was red since the debrid PR)
           - Loc.swift
           - Loc2.swift
           - LocMore.swift
