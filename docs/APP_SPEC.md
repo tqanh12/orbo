@@ -734,4 +734,4 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 
 ### 17.5 Cast (Chromecast / Android TV / Google TV)
 - Nút Cast trong thanh nút player (iOS nút Google, Android danh sách thiết bị tự vẽ). Chọn TV khi player đang mở (hoặc đã nối từ trước) = TV phát link hiện tại từ vị trí hiện tại, player trên máy tạm dừng dưới màn "Đang phát trên <TV>" (tua ±10 s, phát/dừng, "Dừng truyền, xem tiếp trên máy này" = tiếp ở vị trí của TV). File đã tải (offline) không cast được.
-- Receiver mặc định của Google (CC1AD845). Phụ đề chính gửi kèm dạng WebVTT qua Cinesense `GET /api/vtt?u=&lang=` (đổi SRT, cache CDN 1 ngày). Giới hạn: TV tự tải link nên link cần header riêng sẽ lỗi; MKV với HEVC/DTS/TrueHD có thể không phát được trên Chromecast đời cũ.
+- Receiver mặc định của Google (CC1AD845). Phụ đề chính gửi kèm dạng WebVTT qua hàm Cloudflare của web `https://orbo-tv.pages.dev/api/vtt?u=&lang=` (`web/functions/api/vtt.ts`, đổi SRT, cache 1 ngày; không dùng Cinesense/Vercel để khỏi tốn tải, Cane 18/12). Giới hạn: TV tự tải link nên link cần header riêng sẽ lỗi; MKV với HEVC/DTS/TrueHD có thể không phát được trên Chromecast đời cũ.
