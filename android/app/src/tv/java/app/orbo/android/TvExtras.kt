@@ -101,11 +101,12 @@ fun CastInbox() {
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun TrailerView(key: String, modifier: Modifier = Modifier, onPlaying: () -> Unit = {}, onEnded: () -> Unit = {}) {
+/** [zoomBars] = zoom a 21:9 trailer (letterbox baked into the 16:9 video) to fill the box; off for the full-screen Trailer button (Cane 19/12: shown as is). */
+fun TrailerView(key: String, modifier: Modifier = Modifier, zoomBars: Boolean = true, onPlaying: () -> Unit = {}, onEnded: () -> Unit = {}) {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val bw = maxWidth.value; val bh = maxHeight.value
         if (bw <= 0f || bh <= 0f || bw.isInfinite() || bh.isInfinite()) return@BoxWithConstraints
-        TrailerWeb(key, bw, bh, onPlaying, onEnded)
+        TrailerWeb(key, bw, bh, zoomBars, onPlaying, onEnded)
     }
 }
 
@@ -180,9 +181,9 @@ object TrailerAspect {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun TrailerWeb(key: String, bw: Float, bh: Float, onPlaying: () -> Unit, onEnded: () -> Unit) {
+private fun TrailerWeb(key: String, bw: Float, bh: Float, zoomBars: Boolean, onPlaying: () -> Unit, onEnded: () -> Unit) {
     var aspect by remember(key) { mutableStateOf(16f / 9f) }
-    LaunchedEffect(key) { aspect = TrailerAspect.of(key) }
+    LaunchedEffect(key) { if (zoomBars) aspect = TrailerAspect.of(key) }
     val zoom = TrailerAspect.zoom(aspect, bw, bh)
     val zoomNow = rememberUpdatedState(zoom)
     // YouTube's embed page is opened as the WebView's own page (not inside an iframe), so the CSS/JS above can reach its player.

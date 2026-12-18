@@ -200,7 +200,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
             Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(fr)
                 .onPreviewKeyEvent { e -> if (e.key == androidx.compose.ui.input.key.Key.Back) false else { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp && (e.key == androidx.compose.ui.input.key.Key.DirectionCenter || e.key == androidx.compose.ui.input.key.Key.Enter)) close(); true } }
                 .focusable()) {
-                TrailerView(k, Modifier.fillMaxSize(), onEnded = { close() })
+                TrailerView(k, Modifier.fillMaxSize(), zoomBars = false, onEnded = { close() })
             }
         }
     }
