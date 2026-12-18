@@ -71,7 +71,7 @@ final class CastBridge: NSObject, ObservableObject, GCKSessionManagerListener, G
         b.metadata = md
         var active: [NSNumber]?
         if let sub, let enc = sub.url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=?+"))),
-           let vtt = URL(string: Cinesense.base + "/api/vtt?u=" + enc) {
+           let vtt = URL(string: Cinesense.base + "/api/vtt?u=" + enc + "&lang=" + sub.lang) {
             let t = GCKMediaTrack(identifier: 1, contentIdentifier: vtt.absoluteString, contentType: "text/vtt", type: .text, textSubtype: .subtitles,
                                   name: subName ?? sub.lang, languageCode: sub.lang, customData: nil)
             b.mediaTracks = [t]
