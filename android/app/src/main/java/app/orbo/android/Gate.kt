@@ -304,8 +304,12 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
         if (saved != null) {
             slides = withContext(Dispatchers.IO) { saved.pmap { s -> Backdrop.loadBitmap(s.url, 780)?.let { s.bmp = it.asImageBitmap(); s.logoBmp = s.logo?.let { l -> Backdrop.loadBitmap(l, 500)?.asImageBitmap() }; s } }.filterNotNull() }
         }
-        val fresh = Backdrop.build(lang, wide)
-        if (fresh.isNotEmpty()) { Backdrop.save(lang, wide, fresh); if (slides.isEmpty()) slides = fresh }
+        // a slow or offline start (seen on tablets) used to leave the picker black for good: retry until pictures arrive
+        for (wait in listOf(0L, 3_000L, 8_000L, 20_000L, 60_000L)) {
+            delay(wait)
+            val fresh = Backdrop.build(lang, wide)
+            if (fresh.isNotEmpty()) { Backdrop.save(lang, wide, fresh); if (slides.isEmpty()) slides = fresh; break }
+        }
     }
     val hid = remember(App.profiles) { App.hiddenAnyProfile() }
     val shown = remember(slides, hid) { if (hid.isEmpty()) slides else slides.filter { s -> s.ids.none { it in hid } } }
@@ -320,16 +324,12 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
             @Composable fun L(j: Int, alpha: Float) {
                 val s = shown[((j % n) + n) % n]; val local = time - j * period
                 val z = 1f + 0.16f * (local / (period + fade)).coerceIn(0f, 1f)
-                s.bmp?.let { b -> Column(Modifier.fillMaxWidth().alpha(alpha)) {
-                    FocusCanvas(b, s.focalX, s.focalY, ty, z, Modifier.fillMaxWidth().height(frameH))
-                    // upside-down, blurred copy of the art's foot (APP_SPEC 3.8): the picture never ends in a hard edge
-                    Box(Modifier.fillMaxWidth().height(frameH * 0.5f).offset(y = (-1).dp).clipToBounds()
+                s.bmp?.let { b ->
+                    // no blurred / mirrored strip (Cane 18/12): the art's own foot fades to 100 % black, black below it
+                    FocusCanvas(b, s.focalX, s.focalY, ty, z, Modifier.fillMaxWidth().height(frameH).alpha(alpha)
                         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Black, 0.16f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }) {
-                        FocusCanvas(b, s.focalX, s.focalY, ty, z, Modifier.fillMaxWidth().requiredHeight(frameH).align(Alignment.TopCenter)
-                            .graphicsLayer { scaleY = -1f; translationY = frameH.toPx() * 0.25f }.blur(6.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle))
-                    }
-                } }
+                        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Black, 0.62f to Color.Black, 0.97f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) })
+                }
             }
             if (k >= 1) L(k - 1, 1f)
             L(k, if (k == 0) 1f else ((time - k * period) / fade).coerceIn(0f, 1f))
