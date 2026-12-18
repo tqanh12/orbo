@@ -832,7 +832,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("subtitles"), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Switch(subsOn, onSubsOn, colors = IosSwitch); Spacer(Modifier.width(14.dp))
+            Switch(subsOn, onSubsOn, Modifier.focusRing(RoundedCornerShape(50), 3.dp), colors = IosSwitch); Spacer(Modifier.width(14.dp))
             PIcon(Icons.Filled.Close, 22) { onClose() }
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -869,7 +869,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                 Text(t("subPosition"), color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.ArrowDownward) { onPos(maxOf(0f, pos - 0.05f)) }; Text("${(pos * 100).toInt()}%", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(60.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.ArrowUpward) { onPos(minOf(1f, pos + 0.05f)) } }
               }
-                Row(verticalAlignment = Alignment.CenterVertically) { Text(t("bilingual"), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f)); Switch(bilingual, onBilingual, colors = IosSwitch) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(t("bilingual"), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f)); Switch(bilingual, onBilingual, Modifier.focusRing(RoundedCornerShape(50), 3.dp), colors = IosSwitch) }
             }
         }
     }
