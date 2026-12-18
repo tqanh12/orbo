@@ -40,13 +40,7 @@ fun TvApp() {
             BackHandler { }
             var introDone by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { App.boot() }
-            // per-device profile memory (APP_SPEC 16.3): this TV opens straight into the profile it used last (no PIN), toggle in Settings
-            var autoTried by remember { mutableStateOf(false) }
-            LaunchedEffect(App.booting, App.profiles.size, App.email) {
-                if (autoTried || App.booting || App.email == null || App.current != null || App.profiles.isEmpty()) return@LaunchedEffect
-                autoTried = true
-                if (App.prefs.getBoolean("tvAutoProfile", true)) App.prefs.getString("lastProfileID", null)?.let { id -> App.profiles.firstOrNull { it.id.equals(id, true) && it.pin == null }?.let { App.select(it.id) } }
-            }
+            // the profile picker shows on every app open (Cane 18/12: no "open the last profile" option)
             // holding OK acts once (Cane 18/12): auto-repeated OK presses are dropped app-wide, so a held OK can't open the player again and again
             Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                 val ok = e.key == androidx.compose.ui.input.key.Key.DirectionCenter || e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
