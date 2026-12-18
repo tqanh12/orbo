@@ -710,6 +710,7 @@ struct AddonsView: View {
     @State private var url = ""
     @State private var error: String?
     @State private var showSeeds = false
+    @State private var delAddon: Addon?
 
     private var prof: Profile? { app.profiles.first { $0.id == profileID } }
 
@@ -752,12 +753,11 @@ struct AddonsView: View {
                             if a.base.hasPrefix(Cinesense.base) {
                                 if prof?.cinesenseToken != nil { Button { showSeeds = true } label: { Image(systemName: "gearshape.fill").foregroundColor(Theme.light) }.buttonStyle(.plain) }
                             } else if let u = configURL(a) { Link(destination: u) { Image(systemName: "gearshape.fill").foregroundColor(Theme.light) } }
+                            // uninstall (Cane 18/12): visible trash button, since swipe-to-delete is off while the list is in edit mode; built-ins (Cinesense, OpenSubtitles) stay
+                            if !(a.builtin || a.base.hasPrefix(Cinesense.base) || a.base == Addon.openSubtitles.base) { Button { delAddon = a } label: { Image(systemName: "trash").foregroundColor(.red.opacity(0.85)) }.buttonStyle(.plain) }
                         }
                     }
                     .padding(.vertical, 4)
-                    .swipeActions {
-                        if !a.builtin { Button(app.t("delete"), role: .destructive) { app.edit(profileID) { x in x.addons.removeAll { $0.id == a.id } } } }
-                    }
                 }
                 .onMove { from, to in app.edit(profileID) { $0.addons.move(fromOffsets: from, toOffset: to) } }
             }
@@ -765,6 +765,13 @@ struct AddonsView: View {
         .environment(\.editMode, .constant(.active))
         .navigationTitle(app.t("addons"))
         .sheet(isPresented: $showSeeds) { NavigationStack { SeedsView(profileID: profileID) } }
+        .confirmationDialog(delAddon?.name ?? "", isPresented: Binding(get: { delAddon != nil }, set: { if !$0 { delAddon = nil } }), titleVisibility: .visible) {
+            Button(app.t("delete"), role: .destructive) {
+                if let d = delAddon { app.edit(profileID) { x in x.addons.removeAll { $0.base == d.base } } }
+                delAddon = nil
+            }
+            Button(app.t("cancel"), role: .cancel) { delAddon = nil }
+        } message: { Text(app.tr("Gỡ addon này khỏi profile?", "Remove this addon from the profile?")) }
     }
 }
 
