@@ -1,5 +1,7 @@
 package app.orbo.android
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -125,10 +127,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                         TvButton(t("streams"), Icons.Outlined.Cloud) { startPick(playVideo, playTitle, true) }
                         val inList = App.inWatchlist(meta)
                         TvButton(t("myList"), if (inList) Icons.Filled.Check else Icons.Filled.Add) { App.toggleWatchlist(meta) }
-                        val r = App.rating(meta)
-                        TvButton("", if (r == 1) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown) { App.rate(meta, 1) }
-                        TvButton("", if (r == 2) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp) { App.rate(meta, 2) }
-                        TvButton("", if (r == 3) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder) { App.rate(meta, 3) }
+                        TvRateButton(meta)
                     }
                 }
             }
@@ -195,5 +194,44 @@ private fun TvStreamPicker(meta: Meta, videoID: String, title: String, all: List
                 }
             }
         }
+    }
+}
+
+
+/**
+ * Rating like Netflix TV (Cane 18/12, APP_SPEC 16.8): one thumbs-up button showing the current rating; OK opens three choices in place
+ * (icon + label: Not for me / I like this / I love this), focus starts on the current one, ◀▶ stay inside, OK saves, Back closes.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun TvRateButton(meta: Meta) {
+    val r = App.rating(meta)
+    var open by remember { mutableStateOf(false) }
+    var back by remember { mutableIntStateOf(0) }
+    val btnFr = remember { FocusRequester() }
+    val optFr = remember { List(3) { FocusRequester() } }
+    val icon = when (r) { 1 -> Icons.Filled.ThumbDown; 2 -> Icons.Filled.ThumbUp; 3 -> Icons.Filled.Favorite; else -> Icons.Outlined.ThumbUp }
+    if (!open) {
+        TvButton("", icon, Modifier.focusRequester(btnFr)) { open = true }
+        LaunchedEffect(back) { if (back > 0) { delay(60); runCatching { btnFr.requestFocus() } } }   // closed: focus returns to the button
+        return
+    }
+    fun close() { open = false; back++ }
+    androidx.activity.compose.BackHandler { close() }
+    LaunchedEffect(Unit) { delay(60); runCatching { optFr[((r ?: 2) - 1).coerceIn(0, 2)].requestFocus() } }
+    Row(Modifier.background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(6.dp)
+        .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Left || d == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
+        .focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(Triple(1, Icons.Filled.ThumbDown, tr("Không hợp", "Not for me")), Triple(2, Icons.Filled.ThumbUp, tr("Thích", "I like this")), Triple(3, Icons.Filled.Favorite, tr("Rất thích", "I love this")))
+            .forEachIndexed { i, (v, ic, label) ->
+                var f by remember { mutableStateOf(false) }
+                Column(Modifier.focusRequester(optFr[i]).onFocusChanged { f = it.isFocused }
+                    .tvClick(RoundedCornerShape(10.dp), 1.04f, ring = false) { App.rate(meta, v); close() }
+                    .background(if (f) Color.White else Color.Transparent, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(ic, null, tint = if (f) Color.Black else if (r == v) Color(0xFFFF2D93) else Color.White, modifier = Modifier.size(24.dp))
+                    Text(label, color = if (f) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
     }
 }

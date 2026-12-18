@@ -681,7 +681,7 @@ Title đã "Ẩn" (`profile.hidden`) không được hiện ở **bất kỳ đ�
 ### 16.1 Build
 - Một code base, hai flavor Gradle: `phone` (`app.orbo.android`, như cũ) và `tv` (`app.orbo.tv`, cài song song). Toàn bộ logic (tài khoản, profile, add-on, Cinesense, lịch sử, tracker, debrid, player) ở `src/main`; `src/tv` chỉ có giao diện 10-foot (`TvCore/TvGate/TvHome/TvDetail/TvSettings/TvPair.kt`). `Flavor.tv` cho code chung biết đang chạy trên TV (player nhận phím remote, khoá xoay tắt).
 - Workflow `build-android-tv.yml`: `assembleTvDebug` -> release **`latest-androidtv`** / `Orbo-androidtv.apk` (push lên main hoặc nhánh `claude/**`). APK điện thoại: `build-android.yml` giờ chạy `assemblePhoneDebug` (đường dẫn `apk/phone/debug/app-phone-debug.apk`), tag `latest-android` giữ nguyên. Build cục bộ: `gradle compilePhoneDebugKotlin` / `compileTvDebugKotlin`.
-- Manifest TV: leanback required, banner 320x180 (`tv_banner.xml`: quả cầu trên nền xanh đêm của intro), tên "Orbo TV".
+- Manifest TV: leanback required, banner 320x180 (`tv_banner.xml`: quả cầu trên nền xanh đêm của intro), tên "Orbo" (Cane 18/12: bỏ chữ TV; package vẫn app.orbo.tv).
 
 ### 16.2 Đăng nhập & chuyển giá trị bằng QR (giống Netflix)
 - Màn đăng nhập mặc định hiện **QR** + 3 bước; nút "Đăng nhập bằng email và mật khẩu" ở dưới (form 2 ô + nút "Dùng mã QR" để quay lại).
@@ -727,6 +727,8 @@ Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua i
 - tvOS (Apple TV): chưa nhận (việc sau).
 
 ### 16.8 Thêm cho TV (Cane 18/12)
+- **Đánh giá** ở trang chi tiết: một nút ngón cái (hiện đánh giá hiện tại); OK mở 3 lựa chọn ngay tại chỗ, có icon + chữ: "Không hợp" (1) / "Thích" (2) / "Rất thích" (3), focus ở lựa chọn hiện tại (chưa có thì Thích), ◀▶ không ra ngoài, OK lưu, Back đóng; dữ liệu giống điện thoại (`App.rate`).
+- **Tải trước trong lúc intro**: ảnh màn chọn profile của profile dùng lần trước trên TV (kèm ảnh) + 2 danh sách Top 10 và poster của chúng, nên màn sau intro hiện ngay.
 - **Thẻ ngang khi focus**: xem 16.4 (chỉ logo trong thẻ, thông tin + mô tả dưới hàng; tắt được bằng `tvExpand`).
 - **Trailer**: dừng ~2 s trên một title (Cane 18/12, trước là 3 s) thì trailer YouTube (TMDB videos qua cache TmdbDetail, ngôn ngữ profile rồi tiếng Anh; không request server Orbo) phát có tiếng **trong thẻ đang focus / thẻ hero** (WebView, không nhận focus). **Ưu tiên chất lượng cao**: trang dựng rộng 1920 px rồi thu nhỏ vào khung để YouTube chọn HD, thêm gợi ý `vq=hd1080`. Video **vừa khung, không phóng/dịch** (chỉ ảnh tĩnh của hero mới phóng và dịch sang phải); không hiện icon play/pause xám của WebView; **hết trailer** (IFrame API báo kết thúc, ~0,6 s trước cuối) thì quay về ảnh ngang, không bao giờ để màn hình kết thúc của YouTube; chọn lại title thì phát lại. Tắt khi rời title, đổi tab, mở chi tiết/player hoặc app ra nền. Cài đặt > Phát > "Tự phát trailer" (mặc định bật, key `tvTrailers`).
 - **Kênh "Tiếp tục xem" trên màn hình chính Android TV** (Watch Next, `androidx.tvprovider`): 10 title đang xem dở của profile, viết lại khi app rời màn hình; mở `orbo://open?id&type&vid` -> chi tiết + phát tiếp. (Google TV chỉ hiện Watch Next của một số app đối tác; launcher Android TV thường thì hiện.)
