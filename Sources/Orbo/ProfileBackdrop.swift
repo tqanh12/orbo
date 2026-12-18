@@ -29,11 +29,13 @@ struct ProfileBackdrop: View {
         }
     }
     private static var cached: [Slide] = []
+    /** per-profile sets already in memory (APP_SPEC 3.6) */
+    private static var cachedFor: [String: [Slide]] = [:]
     private static let base = Color.black
     private let period = 9.0, fade = 1.4, maxZoom = 0.16
 
     private struct Trend: Decodable {
-        struct I: Decodable { var id: Int; var media_type: String?; var title: String?; var name: String?; var release_date: String?; var first_air_date: String? }
+        struct I: Decodable { var id: Int; var media_type: String?; var title: String?; var name: String?; var release_date: String?; var first_air_date: String?; var genre_ids: [Int]? }
         var results: [I]
     }
     private struct Imgs: Decodable {
@@ -43,6 +45,7 @@ struct ProfileBackdrop: View {
     private struct Detail: Decodable {
         struct X: Decodable { var imdb_id: String? }
         var imdb_id: String?; var images: Imgs?; var external_ids: X?
+        var title: String?; var name: String?; var release_date: String?; var first_air_date: String?
     }
     @State private var hiddenIDs: Set<String> = []
     /// slides without titles hidden on any profile of the account (APP_SPEC 6.6)
@@ -136,8 +139,24 @@ struct ProfileBackdrop: View {
     }
 
     private func load() async {
-        if !Self.cached.isEmpty { slides = Self.cached; t0 = Date(); return }
         let lang = app.lang
+        // the profile last used on this device gets its own set: what it watched lately / My List + related titles (Cane 18/12)
+        if let pid = UserDefaults.standard.string(forKey: "lastProfileID"), let p = app.profiles.first(where: { $0.id.uuidString == pid }) {
+            let key = "orbo-backdrop-" + pid
+            if let mem = Self.cachedFor[pid], !mem.isEmpty { slides = mem; t0 = Date(); return }
+            let disk = Self.loadDisk(lang: lang, name: key)
+            if let disk, !disk.isEmpty { Self.cachedFor[pid] = disk; slides = disk; t0 = Date() }
+            if disk == nil || Self.age(key) > 12 * 3600 {
+                let sl = app.t("series"), fl = app.t("films")
+                let mine = await Self.buildFor(p, lang: lang, seriesLabel: sl, filmLabel: fl)
+                if !mine.isEmpty {
+                    Self.saveDisk(mine, lang: lang, name: key)
+                    if slides.isEmpty { Self.cachedFor[pid] = mine; slides = mine; t0 = Date() }
+                }
+            }
+            if !slides.isEmpty { return }
+        }
+        if !Self.cached.isEmpty { slides = Self.cached; t0 = Date(); return }
         // the picture set prepared during the last visit appears at once; a new one is prepared now for the next visit
         if let disk = Self.loadDisk(lang: lang), !disk.isEmpty {
             Self.cached = disk; slides = disk; t0 = Date()
@@ -157,7 +176,8 @@ struct ProfileBackdrop: View {
     private static func buildSet(lang: String, seriesLabel: String, filmLabel: String) async -> [Slide] {
         guard let d = await Tmdb.get("/trending/all/week", ["language=\(lang)"]),
               let t = try? JSONDecoder().decode(Trend.self, from: d) else { return [] }
-        let items = Array(t.results.filter { $0.media_type == "movie" || $0.media_type == "tv" }.prefix(12).shuffled().prefix(6))   // 6: one spare for titles hidden on a profile
+        // never horror in the generic set (genre 27; Cane 18/12)
+        let items = Array(t.results.filter { ($0.media_type == "movie" || $0.media_type == "tv") && !($0.genre_ids ?? []).contains(27) }.prefix(12).shuffled().prefix(6))   // 6: one spare for titles hidden on a profile
         let wide = UIDevice.current.userInterfaceIdiom == .pad
         var out: [Int: Slide] = [:]
         await withTaskGroup(of: (Int, Slide?).self) { g in
@@ -171,21 +191,63 @@ struct ProfileBackdrop: View {
         return out.keys.sorted().compactMap { out[$0] }
     }
 
+    private struct Found: Decodable { struct R: Decodable { var id: Int }; var movie_results: [R]?; var tv_results: [R]? }
+
+    /// Per-profile set (APP_SPEC 3.6): up to 4 titles it watched lately / saved in My List + TMDB recommendations of the 2 most recent.
+    /// Fewer than 3 usable titles -> the generic set. TMDB only (no Orbo server); saved per profile, rebuilt after 12 h.
+    private static func buildFor(_ p: Profile, lang: String, seriesLabel: String, filmLabel: String) async -> [Slide] {
+        let hid = Set(p.hidden.map(\.id))
+        var seen = Set<String>()
+        let seeds = (p.history.sorted { $0.watchedAt > $1.watchedAt }.map(\.imdb) + p.watchlist.map(\.id))
+            .filter { $0.hasPrefix("tt") && !hid.contains($0) && seen.insert($0).inserted }.prefix(6)
+        var found: [(String, Int)] = []
+        for tt in seeds {
+            guard let d = await Tmdb.get("/find/\(tt)", ["external_source=imdb_id"]), let f = try? JSONDecoder().decode(Found.self, from: d) else { continue }
+            if let m = f.movie_results?.first { found.append(("movie", m.id)) } else if let t = f.tv_results?.first { found.append(("tv", t.id)) }
+        }
+        var related: [(String, Int)] = []
+        for (k, id) in found.prefix(2) {
+            guard let d = await Tmdb.get("/\(k)/\(id)/recommendations", ["language=\(lang)"]), let t = try? JSONDecoder().decode(Trend.self, from: d) else { continue }
+            related += t.results.filter { !($0.genre_ids ?? []).contains(27) }.prefix(4).map { (k, $0.id) }
+        }
+        var ids = Set<Int>(); var pool: [(String, Int)] = []
+        for x in Array(found.prefix(4)) + Array(related.filter { r in !found.contains { $0.1 == r.1 } }.prefix(4)) where ids.insert(x.1).inserted { pool.append(x) }
+        if pool.count < 3 { return await buildSet(lang: lang, seriesLabel: seriesLabel, filmLabel: filmLabel) }
+        let wide = UIDevice.current.userInterfaceIdiom == .pad
+        var out: [Int: Slide] = [:]
+        let shuffled = pool.shuffled()
+        await withTaskGroup(of: (Int, Slide?).self) { g in
+            for (i, x) in shuffled.enumerated() {
+                g.addTask { (i, await Self.makeSlide(x.1, name: "", x.0, lang: lang, wide: wide, year: "", tv: x.0 == "tv", seriesLabel: seriesLabel, filmLabel: filmLabel)) }
+            }
+            for await (i, s) in g { if let s, !s.ids.contains(where: { hid.contains($0) }) { out[i] = s } }
+        }
+        let list = out.keys.sorted().compactMap { out[$0] }
+        return list.isEmpty ? await buildSet(lang: lang, seriesLabel: seriesLabel, filmLabel: filmLabel) : list
+    }
+
     // MARK: saved set (Application Support)
     private struct Manifest: Codable {
         struct S: Codable { var img: String; var logo: String?; var fx: Double; var fy: Double; var subtitle: String; var name: String?; var ids: [String]? }
         var lang: String; var wide: Bool; var slides: [S]
     }
-    private static var dir: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("orbo-backdrop", isDirectory: true)
+    private static var dir: URL { dir("orbo-backdrop") }
+    private static func dir(_ name: String) -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(name, isDirectory: true)
+    }
+    /// seconds since the saved set was written (infinite when none)
+    private static func age(_ name: String) -> TimeInterval {
+        let d = (try? FileManager.default.attributesOfItem(atPath: dir(name).appendingPathComponent("manifest.json").path))?[.modificationDate] as? Date
+        return d.map { Date().timeIntervalSince($0) } ?? .infinity
     }
     /// Loads the saved picture set into memory ahead of time (called during the intro).
     static func prewarm(lang: String) async {
         guard cached.isEmpty, let d = loadDisk(lang: lang) else { return }
         cached = d
     }
-    private static func saveDisk(_ list: [Slide], lang: String) {
+    private static func saveDisk(_ list: [Slide], lang: String, name: String = "orbo-backdrop") {
         guard !list.isEmpty else { return }
+        let dir = dir(name)
         let fm = FileManager.default
         try? fm.removeItem(at: dir)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -199,7 +261,8 @@ struct ProfileBackdrop: View {
         }
         if let d = try? JSONEncoder().encode(m) { try? d.write(to: dir.appendingPathComponent("manifest.json")) }
     }
-    private static func loadDisk(lang: String) -> [Slide]? {
+    private static func loadDisk(lang: String, name: String = "orbo-backdrop") -> [Slide]? {
+        let dir = dir(name)
         guard let d = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")), let m = try? JSONDecoder().decode(Manifest.self, from: d),
               m.lang == lang, m.wide == (UIDevice.current.userInterfaceIdiom == .pad),
               m.slides.allSatisfy({ $0.name != nil && $0.ids != nil }) else { return nil }   // a set saved before titles were stored (no logo fallback text) is rebuilt at once
@@ -215,6 +278,8 @@ struct ProfileBackdrop: View {
         // one request: images + the IMDb id (to leave out hidden titles)
         guard let d = await Tmdb.get("/\(kind)/\(id)", ["append_to_response=images,external_ids", "include_image_language=\(String(lang.prefix(2))),en,null"]),
               let det = try? JSONDecoder().decode(Detail.self, from: d), let im = det.images else { return nil }
+        let name = name.isEmpty ? (det.title ?? det.name ?? "") : name
+        let year = year.isEmpty ? String((det.release_date ?? det.first_air_date ?? "").prefix(4)) : year
         let ids = ["tmdb:\(id)", "tmdb:\(kind):\(id)"] + [det.imdb_id ?? det.external_ids?.imdb_id].compactMap { $0 }.filter { !$0.isEmpty }
         func best(_ l: [Imgs.L]?, _ code: String??) -> String? {
             (l ?? []).filter { $0.file_path != nil && (code == nil || $0.iso_639_1 == code!) }
