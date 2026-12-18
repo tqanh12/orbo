@@ -224,7 +224,8 @@ fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler { if (sub != null) sub = null else onDone() }
     val fr = remember(sub) { FocusRequester() }
-    LaunchedEffect(sub) { kotlinx.coroutines.delay(120); runCatching { fr.requestFocus() } }
+    var inside by remember { mutableStateOf(false) }
+    LaunchedEffect(sub) { repeat(4) { kotlinx.coroutines.delay(80L * (it + 1)); if (it > 0 && inside) return@LaunchedEffect; runCatching { fr.requestFocus() } } }   // a sub-screen always starts on its first item
     fun saveAge(v: Int?) { p.cinesenseToken?.let { tk -> App.scope.launch(kotlinx.coroutines.Dispatchers.IO) { Cine.saveMaxAge(tk, v) } } }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.95f))) {
         Row(Modifier.fillMaxSize().padding(horizontal = 70.dp, vertical = 40.dp), horizontalArrangement = Arrangement.spacedBy(50.dp)) {
@@ -233,7 +234,7 @@ fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
                 Text(p.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 TvDim(tr("Sửa profile", "Edit profile"), size = 15)
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { inside = it.hasFocus }) {
                 when (sub) {
                     "name" -> Column(Modifier.width(480.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         var name by remember { mutableStateOf(p.name) }
@@ -245,12 +246,12 @@ fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(8.dp)) {
                         val list = Mascot.picker(App.email)
                         items(list.size) { i -> val a = list[i]
-                            Box(Modifier.then(if (a == p.avatar || (i == 0 && list.none { it == p.avatar })) Modifier.focusRequester(fr) else Modifier)
+                            Box(Modifier.then(if (i == 0) Modifier.focusRequester(fr) else Modifier)
                                 .tvClick(RoundedCornerShape(18.dp), 1.1f) { App.edit(id) { it.avatar = a }; sub = null }) { MascotTile(a, 96.dp) } }
                     }
                     "lang" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(Langs.all.size) { i -> val l = Langs.all[i]
-                            TvRow(l.name, if (p.language == l.code) "✓" else null, modifier = if (p.language == l.code || (i == 0 && Langs.all.none { it.code == p.language })) Modifier.focusRequester(fr) else Modifier) {
+                            TvRow(l.name, if (p.language == l.code) "✓" else null, modifier = if (i == 0) Modifier.focusRequester(fr) else Modifier) {
                                 App.changeLanguage(id, l.code); sub = null } }
                     }
                     "pin" -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
