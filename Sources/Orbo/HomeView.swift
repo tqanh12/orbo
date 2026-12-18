@@ -220,6 +220,7 @@ struct HomeView: View {
     private var heroIndex: Int { heroes.isEmpty ? 0 : (((pageIndex - 1) % heroes.count) + heroes.count) % heroes.count }
     @State private var showDownloads = false
     @State private var showNotifs = false
+    @ObservedObject private var nav = Nav.shared
 
     /// Enabled rows. While the two Top 10 rows are still adjacent (the default), they are split apart: the one matching what the
     /// profile watches most goes to about the 4th slot, the other to about the 10th, so they never sit side by side.
@@ -229,7 +230,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $nav.homePath) {
             GeometryReader { geo in
                 let heroH = (geo.size.width > geo.size.height ? geo.size.height * 0.8 : geo.size.height * 0.78)
                 ZStack(alignment: .top) {
@@ -262,6 +263,8 @@ struct HomeView: View {
             .task { await UpdateCheck.refresh() }
             .sheet(isPresented: $showDownloads) { NavigationStack { DownloadsView() }.presentationDragIndicator(.visible) }
             .sheet(isPresented: $showNotifs) { NavigationStack { NotificationsSheet() } }
+            .onChange(of: nav.openDownloads) { v in if v { nav.openDownloads = false; showDownloads = true } }   // app-icon shortcut / Live Activity
+            .onAppear { if nav.openDownloads { nav.openDownloads = false; showDownloads = true } }
         }
         .task(id: (app.currentID?.uuidString ?? "") + (app.current?.heroKey(app.lang) ?? "")) {
             scroll.onRefresh = { await ResponseCache.shared.clear(); app.reloadTick += 1; await loadHero() }
@@ -327,17 +330,17 @@ struct HomeView: View {
         case "topMovies":
             if filter != "series" {
                 if let kp = app.current, kp.kid {
-                    Top10Row(title: app.tr("Top 10 phim cho bé", "Top 10 movies for kids"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: kp.kidMaxAge, onlyReleased: kp.onlyReleased, lang: lang, bearer: bearer) }
+                    Top10Row(title: app.tr("Top 10 phim cho bé", "Top 10 movies for kids"), shared: true, widgetSeries: false) { await SharedTop10.load(series: false, kidMaxAge: kp.kidMaxAge, onlyReleased: kp.onlyReleased, lang: lang, bearer: bearer) }
                 } else if !isKid {
-                    Top10Row(title: app.t("top10MoviesToday"), shared: true) { await SharedTop10.load(series: false, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? false, lang: lang, bearer: bearer) }
+                    Top10Row(title: app.t("top10MoviesToday"), shared: true, widgetSeries: false) { await SharedTop10.load(series: false, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? false, lang: lang, bearer: bearer) }
                 }
             }
         case "topSeries":
             if filter != "movie" {
                 if let kp = app.current, kp.kid {
-                    Top10Row(title: app.tr("Top 10 series cho bé", "Top 10 series for kids"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: kp.kidMaxAge, onlyReleased: kp.onlyReleased, lang: lang, bearer: bearer) }
+                    Top10Row(title: app.tr("Top 10 series cho bé", "Top 10 series for kids"), shared: true, widgetSeries: true) { await SharedTop10.load(series: true, kidMaxAge: kp.kidMaxAge, onlyReleased: kp.onlyReleased, lang: lang, bearer: bearer) }
                 } else if !isKid {
-                    Top10Row(title: app.t("top10SeriesToday"), shared: true) { await SharedTop10.load(series: true, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? false, lang: lang, bearer: bearer) }
+                    Top10Row(title: app.t("top10SeriesToday"), shared: true, widgetSeries: true) { await SharedTop10.load(series: true, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? false, lang: lang, bearer: bearer) }
                 }
             }
         case "netflixMovies": if filter != "series", !isKid { Top10Row(series: false) }
@@ -609,24 +612,31 @@ struct ContinueCard: View {
         resolving = true
         Task {
             defer { resolving = false }
-            var meta = base
-            let addons = app.addons
-            async let full = AddonClient.meta(addons, type: base.type, id: base.imdbID)   // episodes list for next-episode / panels
-            let vid = h.videoID
-            let start = h.progress < 0.95 ? h.position : 0
-            if let f = await full { meta = meta.merged(with: f) }
-            if let link = app.current?.lastLinks[vid], let u = URL(string: link) {
-                play = PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: [], fallback: true)
-                return
-            }
-            let prefs = app.current?.stream ?? StreamPrefs()
-            let list = addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
-            let all = await AddonClient.collectStreams(list, type: base.type, id: vid, wait: prefs.timeout)
-            let ranked = StreamPicker.order(all, prefs, pick: app.seriesPick(base))
-            if let first = ranked.first, let u = first.url {
-                play = PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs, chosen: first)
-            } else if AppState.isPad { app.padDetail = base } else { goDetail = true }
+            if let r = await Resume.request(h, base: base, app: app) { play = r }
+            else if AppState.isPad { app.padDetail = base } else { goDetail = true }
         }
+    }
+}
+
+/// Builds the player request for a Continue-watching entry (the card, the Home-screen widget and the app-icon shortcut use it).
+/// nil = no playable source: the caller opens the detail page instead.
+enum Resume {
+    @MainActor static func request(_ h: HistItem, base: Meta, app: AppState) async -> PlayRequest? {
+        var meta = base
+        let addons = app.addons
+        async let full = AddonClient.meta(addons, type: base.type, id: base.imdbID)   // episodes list for next-episode / panels
+        let vid = h.videoID
+        let start = h.progress < 0.95 ? h.position : 0
+        if let f = await full { meta = meta.merged(with: f) }
+        if let link = app.current?.lastLinks[vid], let u = URL(string: link) {
+            return PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: [], fallback: true)
+        }
+        let prefs = app.current?.stream ?? StreamPrefs()
+        let list = addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
+        let all = await AddonClient.collectStreams(list, type: base.type, id: vid, wait: prefs.timeout)
+        let ranked = StreamPicker.order(all, prefs, pick: app.seriesPick(base))   // same source as last episode (APP_SPEC)
+        guard let first = ranked.first, let u = first.url else { return nil }
+        return PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs, chosen: first)
     }
 }
 

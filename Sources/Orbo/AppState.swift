@@ -535,6 +535,7 @@ final class AppState: ObservableObject {
             ev.secs = secs > 0 ? secs.rounded() : nil
             p.pending.append(ev)
         }
+        if done { SmartDownloads.watched(meta: meta, videoID: videoID, app: self) }   // next episode on Wi-Fi (APP_SPEC 17.4)
     }
 
     /// Trakt / Simkl -> history + Continue watching (what was paused or watched in other apps). Throttled per service (15 min).

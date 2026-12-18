@@ -47,6 +47,8 @@ struct OrboApp: App {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: app.switchingLanguage)
+            .onChange(of: app.currentID) { _ in WidgetFeed.update(app) }
+            .onChange(of: app.langTick) { _ in WidgetFeed.update(app) }
             .environmentObject(app)
             .environmentObject(downloads)
             .preferredColorScheme(.dark)
@@ -54,10 +56,10 @@ struct OrboApp: App {
             .task { await app.boot(); await Prefetch.run(app); await app.pullTrackers() }
             .overlay { if let r = app.remote, r.blocked { BlockedView(cfg: r).transition(.opacity) } }
             .sheet(item: $app.showNotice) { n in NoticeSheet(notice: n) }
-            .onOpenURL { app.handleAuthURL($0) }
+            .onOpenURL { if !Nav.shared.open($0) { app.handleAuthURL($0) } }   // widgets / Live Activity use orbo://title|resume|open (APP_SPEC 17)
             .sheet(isPresented: Binding(get: { app.recoveryToken != nil }, set: { if !$0 { app.recoveryToken = nil } })) { NewPasswordSheet() }
             .onChange(of: phase) { p in
-                if p != .active { Task { await app.flushSaves(); await app.flushHistory() }; Notifier.schedule() }
+                if p != .active { Task { await app.flushSaves(); await app.flushHistory() }; Notifier.schedule(); WidgetFeed.update(app) }
                 if p == .background { MemoryTrim.run() }   // a long stay in the background must not keep hundreds of MB of decoded images
                 else if app.remote == nil || Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastRemote") > 600 {
                     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastRemote"); Task { await app.refreshRemote() }
