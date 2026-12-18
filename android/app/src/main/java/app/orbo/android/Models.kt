@@ -111,15 +111,30 @@ data class Saved(val id: String, val type: String, val name: String, val poster:
 }
 
 data class HistItem(val videoID: String, val imdb: String, val type: String, val name: String, val poster: String?, val watchedAt: Double, val position: Double,
-                    val duration: Double, val completed: Boolean, val favorite: Boolean? = null, val rating: Int? = null) {
+                    val duration: Double, val completed: Boolean, val favorite: Boolean? = null, val rating: Int? = null,
+                    /** Watch-time log (APP_SPEC "Watch-time log"): seconds really played since the last event + local day / hour. Queued events only. */
+                    val secs: Double? = null, val day: String? = null, val hour: Int? = null) {
     val progress get() = if (duration > 0) minOf(1.0, position / duration) else 0.0
     fun toJson(): JSONObject = JSONObject().put("videoID", videoID).put("imdb", imdb).put("type", type).put("name", name).put("poster", poster ?: JSONObject.NULL)
         .put("watchedAt", watchedAt).put("position", position).put("duration", duration).put("completed", completed)
-        .also { if (favorite != null) it.put("favorite", favorite); if (rating != null) it.put("rating", rating) }
+        .also { if (favorite != null) it.put("favorite", favorite); if (rating != null) it.put("rating", rating)
+            if (secs != null) it.put("secs", secs); if (day != null) it.put("day", day); if (hour != null) it.put("hour", hour) }
     companion object {
         fun parse(o: JSONObject) = HistItem(o.optString("videoID"), o.optString("imdb"), o.optString("type", "movie"), o.optString("name"), o.str("poster"), o.optDouble("watchedAt", 0.0),
             o.optDouble("position", 0.0), o.optDouble("duration", 0.0), o.optBoolean("completed"),
-            if (o.has("favorite") && !o.isNull("favorite")) o.optBoolean("favorite") else null, if (o.has("rating") && !o.isNull("rating")) o.optInt("rating") else null)
+            if (o.has("favorite") && !o.isNull("favorite")) o.optBoolean("favorite") else null, if (o.has("rating") && !o.isNull("rating")) o.optInt("rating") else null,
+            if (o.has("secs") && !o.isNull("secs")) o.optDouble("secs") else null, o.str("day"), if (o.has("hour") && !o.isNull("hour")) o.optInt("hour") else null)
+    }
+}
+
+/** Source chosen for a series (APP_SPEC "Same source for the next episode"); same JSON as iOS SeriesPick, kept in the profile's `seriesPicks` by IMDb id. */
+data class SeriesPick(val addon: String = "", val group: String = "", val res: Int = 0, val hdr: Boolean = false, val dv: Boolean = false, val codec: String = "",
+                      val debrid: Boolean = false, val sub: String? = null, val at: Double = 0.0) {
+    fun toJson(): JSONObject = JSONObject().put("addon", addon).put("group", group).put("res", res).put("hdr", hdr).put("dv", dv).put("codec", codec).put("debrid", debrid).put("at", at)
+        .also { if (sub != null) it.put("sub", sub) }
+    companion object {
+        fun parse(o: JSONObject) = SeriesPick(o.optString("addon"), o.optString("group"), o.optInt("res"), o.optBoolean("hdr"), o.optBoolean("dv"), o.optString("codec"),
+            o.optBoolean("debrid"), o.str("sub"), o.optDouble("at", 0.0))
     }
 }
 
@@ -164,6 +179,8 @@ class Prof(val j: JSONObject) {
     var stream: StreamPrefs get() = StreamPrefs.parse(j.optJSONObject("stream")); set(v) { j.put("stream", v.toJson()) }
     var lastLinks: Map<String, String> get() = j.optJSONObject("lastLinks")?.let { o -> o.keys().asSequence().associateWith { o.optString(it) } } ?: emptyMap()
         set(v) { j.put("lastLinks", JSONObject(v)) }
+    var seriesPicks: Map<String, SeriesPick> get() = j.optJSONObject("seriesPicks")?.let { o -> o.keys().asSequence().mapNotNull { k -> o.optJSONObject(k)?.let { k to SeriesPick.parse(it) } }.toMap() } ?: emptyMap()
+        set(v) { j.put("seriesPicks", JSONObject().also { o -> v.forEach { (k, p) -> o.put(k, p.toJson()) } }) }
     var watchlist: List<Saved> get() = j.optJSONArray("watchlist").objs().map { Saved.parse(it) }; set(v) { j.put("watchlist", v.toJsonArr { it.toJson() }) }
     var favorites: List<Saved> get() = j.optJSONArray("favorites").objs().map { Saved.parse(it) }; set(v) { j.put("favorites", v.toJsonArr { it.toJson() }) }
     var hidden: List<Saved> get() = j.optJSONArray("hidden").objs().map { Saved.parse(it) }; set(v) { j.put("hidden", v.toJsonArr { it.toJson() }) }

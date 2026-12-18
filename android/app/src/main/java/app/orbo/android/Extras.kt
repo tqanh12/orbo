@@ -317,7 +317,7 @@ object SmartDownloads {
                 val p = App.current ?: break; val prefs = p.stream
                 val list = App.addons.filter { prefs.allowedAddons.isEmpty() || it.id in prefs.allowedAddons }
                 val all = withContext(Dispatchers.IO) { collectStreams(list, "series", v.id, maxOf(prefs.timeout, 6.0)) }
-                val s = StreamPicker.order(all, prefs).firstOrNull { it.url != null } ?: continue
+                val s = StreamPicker.order(all, prefs, App.seriesPick(m)).firstOrNull { it.url != null } ?: continue
                 Downloads.begin(m, v.id, "${m.name} S${v.season}E${v.episode}", s, quiet = true)
             }
         } finally { running = false }

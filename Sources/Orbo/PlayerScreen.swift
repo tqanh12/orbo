@@ -133,6 +133,29 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var ready = false
     var fallback: Bool
     var onProgress: ((Double, Double) -> Void)?
+    /// Stream that is playing now (the list entry, before a debrid link is resolved): remembered per series.
+    private(set) var currentStream: StreamItem?
+    var profileNow: (() -> Profile?)?
+    // watch-time log: seconds really played (wall clock while playing, gaps capped) since the last progress save
+    private var watchedAcc = 0.0
+    private var lastTickAt: Date?
+    func takeWatched() -> Double { let w = watchedAcc; watchedAcc = 0; return w }
+    // subtitle picked by hand since the last progress save -> remembered for the series
+    private var subDirty = false
+    func takeSubPick() -> String? {
+        guard subDirty else { return nil }
+        subDirty = false
+        guard let s = primary, subsOn else { return "off" }
+        if Self.isUnknown(s) { return "unknown" }
+        return currentProfile?.subPriority.first { $0 != "unknown" && Langs.matches(s.lang, $0) } ?? s.lang
+    }
+    /// The series' remembered subtitle language ("off" = no subtitles), nil when none was picked by hand.
+    func seriesSub(_ p: Profile) -> String? { request.meta.isSeries ? p.seriesPicks[request.meta.imdbID]?.sub : nil }
+    /// Subtitle priority for this title: the series' remembered language first, then the profile's list.
+    func prio(_ p: Profile) -> [String] {
+        guard let s = seriesSub(p), s != "off" else { return p.subPriority }
+        return [s] + p.subPriority.filter { $0 != s }
+    }
 
     // MARK: skip intro / recap / credits (IntroDB)
     struct Seg: Equatable { var kind: String; var start: Double; var end: Double }
@@ -208,6 +231,9 @@ final class PlayerModel: ObservableObject {
     }
 
     private func tick() {
+        let now = Date()
+        if ready && !paused, let l = lastTickAt { watchedAcc += min(max(0, now.timeIntervalSince(l)), 1.5) }
+        lastTickAt = now
         if ready && time - lastSave > 20 { lastSave = time; onProgress?(time, duration) }
         if ready && !audioApplied { audioApplied = true; Task { try? await Task.sleep(nanoseconds: 600_000_000); await applyAudioPref() } }
         let ud = UserDefaults.standard
@@ -265,6 +291,7 @@ final class PlayerModel: ObservableObject {
 
     /// Debrid entries (orbo-debrid://) are turned into a real link right before playback; everything else plays as is.
     func load(_ url: URL, seek: Double) {
+        if let s = sources.first(where: { $0.url == url }) ?? (request.chosen?.url == url ? request.chosen : nil) { currentStream = s }
         guard url.scheme == Debrid.scheme else { loadResolved(url, seek: seek); return }
         tried.insert(url)
         mark("Debrid: resolving")
@@ -367,14 +394,16 @@ final class PlayerModel: ObservableObject {
     }
 
     /// Switch to another episode inside the player: resolve sources with the profile's stream preferences, then start.
-    func playEpisode(_ v: Video, addons: [Addon], profile: Profile?) async {
+    func playEpisode(_ v: Video, addons: [Addon], profile given: Profile?) async {
         guard v.id != videoID else { return }
         onProgress?(time, duration)
+        let profile = profileNow?() ?? given   // after the save above: holds the source / subtitle just remembered for the series
         switchingEpisode = true
         let prefs = profile?.stream ?? StreamPrefs()
         let list = addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
         let all = await AddonClient.collectStreams(list, type: request.meta.type, id: v.id, wait: max(prefs.timeout, 4))
-        let ranked = StreamPicker.order(all, prefs)
+        let pick = request.meta.isSeries ? profile?.seriesPicks[request.meta.imdbID] : nil
+        let ranked = StreamPicker.order(all, prefs, pick: pick)
         guard let first = ranked.first, let u = first.url else { switchingEpisode = false; failed = true; errors.append("No playable source for the next episode"); return }
         videoID = v.id
         audioApplied = false; skipped = []; nextCancelled = false; fireNext = false; nextCountdown = nil
@@ -430,9 +459,9 @@ final class PlayerModel: ObservableObject {
             else { subsOn = false; Task { await choose(primary: nil, secondary: nil) } }
             return
         }
-        guard !userPickedSub, let p = currentProfile, p.autoSubs else { return }
-        let prio = p.subPriority
-        func rank(_ s: SubItem) -> Int { Self.isUnknown(s) ? (prio.firstIndex(of: "unknown") ?? 999) : (prio.firstIndex { Langs.matches(s.lang, $0) } ?? 999) }
+        guard !userPickedSub, let p = currentProfile, p.autoSubs, seriesSub(p) != "off" else { return }
+        let order = prio(p)
+        func rank(_ s: SubItem) -> Int { Self.isUnknown(s) ? (order.firstIndex(of: "unknown") ?? 999) : (order.firstIndex { Langs.matches(s.lang, $0) } ?? 999) }
         if let cur = primary {
             // an addon subtitle was already picked: switch to a subtitle muxed in the file when it ranks the same or better
             guard !cur.matched, !(p.preferLooseSubs && Self.isUnknown(cur) && !cur.url.hasPrefix("embedded:")), !cur.url.hasPrefix("embedded:"), let best = items.min(by: { rank($0) < rank($1) }), rank(best) < 999, rank(best) <= rank(cur) else { return }
@@ -440,7 +469,7 @@ final class PlayerModel: ObservableObject {
             Task { await choose(primary: best, secondary: nil) }
             return
         }
-        for c in p.subPriority {
+        for c in order {
             if let s = items.first(where: { c == "unknown" ? PlayerModel.isUnknown($0) : (!PlayerModel.isUnknown($0) && Langs.matches($0.lang, c)) }) {
                 subsOn = true
                 Task { await choose(primary: s, secondary: nil) }
@@ -469,11 +498,11 @@ final class PlayerModel: ObservableObject {
         subs = subs.filter { $0.url.hasPrefix("embedded:") } + all
         currentProfile = profile
         guard let p = profile, !userPickedSub else { return }
-        guard p.autoSubs else { subsOn = false; await choose(primary: nil, secondary: nil); return }
+        guard p.autoSubs, seriesSub(p) != "off" else { subsOn = false; await choose(primary: nil, secondary: nil); return }
         if forcedActive(p) { return }   // addEmbedded decides: forced track or nothing
         // highest-priority language that has a subtitle (never an "unknown" one, never auto-bilingual)
         var first: SubItem? = subs.first(where: { $0.matched }) ?? (p.preferLooseSubs ? subs.first(where: { !$0.url.hasPrefix("embedded:") && Self.isUnknown($0) }) : nil)
-        for c in p.subPriority where first == nil {
+        for c in prio(p) where first == nil {
             if c == "unknown" { if let s = subs.first(where: { Self.isUnknown($0) }) { first = s; break } }
             else if let s = subs.first(where: { !Self.isUnknown($0) && Langs.matches($0.lang, c) }) { first = s; break }
         }
@@ -484,6 +513,7 @@ final class PlayerModel: ObservableObject {
 
     func choose(primary p: SubItem?, secondary s: SubItem?) async {
         primary = p; secondary = s
+        if userPickedSub { subDirty = true }
         embeddedText = ""
         if useMPV {
             if let e = p, e.url.hasPrefix("embedded:") { mpv.setSub(String(e.url.dropFirst(9)), bitmap: e.bitmap); mpv.setSubDelay(subOffset) } else { mpv.setSub(nil) }
@@ -730,10 +760,12 @@ struct PlayerScreen: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             let meta = request.meta
+            model.profileNow = { app.current }
             model.onProgress = { pos, dur in
                 if meta.id.hasPrefix("ext:") { return }   // external sources are not part of the watch history
-                app.record(meta: meta, videoID: model.videoID, position: pos, duration: dur)
+                app.record(meta: meta, videoID: model.videoID, position: pos, duration: dur, watched: model.takeWatched())
                 app.rememberLink(model.videoID, model.currentURL)
+                if model.ready { app.rememberPick(meta, stream: model.currentStream, sub: model.takeSubPick()) }
             }
         }
         .task {
