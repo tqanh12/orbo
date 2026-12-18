@@ -242,19 +242,21 @@ private fun TvRateButton(meta: Meta) {
     val r = App.rating(meta)
     var open by remember { mutableStateOf(false) }
     var back by remember { mutableIntStateOf(0) }
+    var goDir by remember { mutableStateOf<androidx.compose.ui.focus.FocusDirection?>(null) }
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
     val btnFr = remember { FocusRequester() }
     val optFr = remember { List(3) { FocusRequester() } }
     val icon = when (r) { 1 -> Icons.Filled.ThumbDown; 2 -> Icons.Filled.ThumbUp; 3 -> Icons.Filled.Favorite; else -> Icons.Outlined.ThumbUp }
     if (!open) {
         TvButton("", icon, Modifier.focusRequester(btnFr)) { open = true }
-        LaunchedEffect(back) { if (back > 0) { delay(60); runCatching { btnFr.requestFocus() } } }   // closed: focus returns to the button
+        LaunchedEffect(back) { if (back > 0) { delay(60); runCatching { btnFr.requestFocus(); goDir?.let { fm.moveFocus(it) }; goDir = null } } }   // closed: focus returns to the button (then on in the direction pressed)
         return
     }
     fun close() { open = false; back++ }
     androidx.activity.compose.BackHandler { close() }
     LaunchedEffect(Unit) { delay(60); runCatching { optFr[((r ?: 2) - 1).coerceIn(0, 2)].requestFocus() } }
     Row(Modifier.background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)).padding(6.dp)
-        .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Left || d == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
+        .focusProperties { exit = { d -> if (d != androidx.compose.ui.focus.FocusDirection.Right) { goDir = d; close() }; FocusRequester.Cancel } }   // ◀ past the first choice / ▲ / ▼ close the choices and move on (Cane 19/12); ▶ past the last stays
         .focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(Triple(1, Icons.Filled.ThumbDown, tr("Không hợp", "Not for me")), Triple(2, Icons.Filled.ThumbUp, tr("Thích", "I like this")), Triple(3, Icons.Filled.Favorite, tr("Rất thích", "I love this")))
             .forEachIndexed { i, (v, ic, label) ->
