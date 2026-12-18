@@ -21,7 +21,7 @@ final class CastBridge: NSObject, ObservableObject, GCKSessionManagerListener, G
         o.stopReceiverApplicationWhenEndingSession = true
         GCKCastContext.setSharedInstanceWith(o)
         GCKCastContext.sharedInstance().sessionManager.add(shared)
-        GCKCastContext.sharedInstance().discoveryManager.startDiscovery()
+        // no discovery here: the Wi-Fi is searched only while the cast list is open (CastDevices, LanCast.swift)
     }
 
     private var session: GCKCastSession? { GCKCastContext.sharedInstance().sessionManager.currentCastSession }
@@ -114,6 +114,7 @@ struct CastButton: UIViewRepresentable {
 struct CastingOverlay: View {
     @EnvironmentObject var app: AppState
     @ObservedObject var cast = CastBridge.shared
+    @ObservedObject var lan = OrboLan.shared
     let title: String
     let poster: String?
     let onStop: () -> Void
@@ -129,11 +130,11 @@ struct CastingOverlay: View {
                 Spacer()
                 Image(systemName: "tv").font(.system(size: 44)).foregroundColor(Theme.brand)
                 Text(title).font(.title2.bold()).foregroundColor(.white).multilineTextAlignment(.center)
-                Text(String(format: app.tr("Đang phát trên %@", "Playing on %@"), cast.device ?? "TV")).font(.callout).foregroundColor(.white.opacity(0.75))
+                Text(String(format: app.tr("Đang phát trên %@", "Playing on %@"), CastHub.device ?? "TV")).font(.callout).foregroundColor(.white.opacity(0.75))
                 HStack(spacing: 40) {
-                    Button { cast.seek(by: -10) } label: { Image(systemName: "gobackward.10").font(.system(size: 30)) }
-                    Button { cast.togglePause() } label: { Image(systemName: cast.playing ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 64)) }
-                    Button { cast.seek(by: 10) } label: { Image(systemName: "goforward.10").font(.system(size: 30)) }
+                    Button { CastHub.seek(by: -10) } label: { Image(systemName: "gobackward.10").font(.system(size: 30)) }
+                    Button { CastHub.toggle() } label: { Image(systemName: CastHub.playing ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 64)) }
+                    Button { CastHub.seek(by: 10) } label: { Image(systemName: "goforward.10").font(.system(size: 30)) }
                 }.foregroundColor(.white)
                 Button(action: onStop) {
                     Text(app.tr("Dừng truyền, xem tiếp trên máy này", "Stop casting, continue here")).font(.callout.weight(.semibold)).foregroundColor(.white)

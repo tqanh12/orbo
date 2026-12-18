@@ -488,7 +488,7 @@ export const PLAYERS: [string, string][] = ANDROID
 export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
 
 export function applyPosterScale() { document.body.classList.toggle('stitles', localStorage.getItem('orbo.showTitles') === '1'); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2 * (document.documentElement.classList.contains('desk') ? 1.25 : 1))}px` : `${Math.round(100 * sc)}px`); }
-const subPrio = (): string[] => { const p = state.current!; const l = p.preferredSubs?.length ? p.preferredSubs : [p.primarySub, p.secondarySub].filter(Boolean) as string[]; return [...new Set(l)].filter((c) => c !== 'unknown'); };
+const subPrio = (): string[] => { const p = state.current!; const l = p.preferredSubs?.length ? p.preferredSubs : [p.primarySub, p.secondarySub].filter(Boolean) as string[]; return [...new Set(l)].filter((c) => c && c !== 'unknown'); };
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export function settingsView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
@@ -554,7 +554,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     { const ql = $('#qlist', el); if (ql) makeSortable(ql, '.item[data-i]', (order) => qsave((l) => { const n = order.map((i) => l[i]); l.splice(0, l.length, ...n); })); }
     el.querySelectorAll<HTMLElement>('[data-qon]').forEach((b) => (b.onclick = () => qsave((l) => { const i = +b.dataset.qon!; l[i].on = !l[i].on; })));
 
-    const subSave = (f: (l: string[]) => void) => { edit((x) => { const l = [...subPrio()]; f(l); x.preferredSubs = l; }); draw(); };
+    const subSave = (f: (l: string[]) => void) => { edit((x) => { const l = [...subPrio()]; f(l); x.preferredSubs = l; x.primarySub = l[0] ?? ''; x.secondarySub = l[1] ?? null; }); draw(); };
     { const sl = $('#slist', el); if (sl) makeSortable(sl, '.item[data-i]', (order) => subSave((l) => { const n = order.map((i) => l[i]); l.splice(0, l.length, ...n); })); }
     el.querySelectorAll<HTMLElement>('[data-sx]').forEach((b) => (b.onclick = () => subSave((l) => { l.splice(+b.dataset.sx!, 1); })));
     const sadd = $('#sadd', el) as HTMLSelectElement | null; if (sadd) { const row = sadd.closest('.item') as HTMLElement; row.style.cursor = 'pointer'; row.onclick = (e) => { if (e.target !== sadd) sadd.click(); }; row.querySelector('span')!.insertAdjacentHTML('afterend', '<span class="v">+</span>'); } if (sadd) sadd.onchange = () => { if (sadd.value) subSave((l) => { l.push(sadd.value); }); };
@@ -869,7 +869,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     // dual-subtitle addons first inside their language, then the rest of that language
     [...pool.filter(isDual), ...pool.filter((x) => !isDual(x))].forEach((x, n) => {
       let code = A.isUnknownLang(x.lang) && !isDual(x) ? '' : codeOf(x);
-      if (onlyPref && !prio.includes(code)) { if (isDual(x) && prio.length) code = prio[0]; else return; }
+      if (onlyPref && prio.length && !prio.includes(code)) { if (isDual(x) && prio.length) code = prio[0]; else return; }
       const g = grp(code);
       if (g.items.length >= 14) return;
       g.items.push(isDual(x)

@@ -129,6 +129,7 @@ fun TvMain() {
             Spacer(Modifier.weight(1.4f))
         }
         TvStackHost()
+        TvOverlayPrompt()   // first launch: ask for "Display over other apps" (APP_SPEC 16.7)
     }
 }
 
