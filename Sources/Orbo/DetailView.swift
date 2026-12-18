@@ -454,8 +454,10 @@ struct DetailView: View {
 
     private func firstEpisode() -> String {
         let v = (meta.videos ?? []).filter { ($0.season ?? 0) > 0 }.sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }
-        if let h = app.current?.history.first(where: { $0.imdb == meta.imdbID }) { return h.videoID }
-        return v.first?.id ?? meta.id
+        // last watched episode: resume it if unfinished, else the episode after it (spec 5.1.4); no history = S1E1
+        guard let h = app.current?.history.filter({ $0.imdb == meta.imdbID && $0.videoID != meta.id }).max(by: { $0.watchedAt < $1.watchedAt }) else { return v.first?.id ?? meta.id }
+        guard let i = v.firstIndex(where: { $0.id == h.videoID }) else { return h.videoID }
+        return h.completed && i + 1 < v.count ? v[i + 1].id : h.videoID
     }
 
     private func startPick(_ videoID: String, title: String, manual: Bool = false, download: Bool = false) {
