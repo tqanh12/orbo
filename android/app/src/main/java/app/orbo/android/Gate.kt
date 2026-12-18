@@ -257,27 +257,63 @@ object Backdrop {
         ((r as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
     }
 
-    suspend fun build(lang: String, wide: Boolean): List<Slide> = withContext(Dispatchers.IO) {
-        val trend = Tmdb.getObj("/trending/all/week", listOf("language=$lang"))?.optJSONArray("results").objs().filter { it.optString("media_type") in listOf("movie", "tv") }.take(12).shuffled().take(6)   // 6: one spare for titles hidden on a profile
-        trend.pmap { it ->
-            val kind = it.optString("media_type"); val id = it.optInt("id")
-            // one request: images + the IMDb id (to leave out hidden titles)
-            val det = Tmdb.getObj("/$kind/$id", listOf("append_to_response=images,external_ids", "include_image_language=$lang,en,null")) ?: return@pmap null
-            val im = det.optJSONObject("images") ?: return@pmap null
-            val ids = listOfNotNull("tmdb:$id", "tmdb:$kind:$id", (det.str("imdb_id") ?: det.optJSONObject("external_ids")?.str("imdb_id"))?.takeIf { x -> x.isNotEmpty() })
-            fun best(key: String): JSONObject? { val a = im.optJSONArray(key).objs(); return a.filter { x -> x.isNull("iso_639_1") }.maxByOrNull { x -> x.optDouble("vote_average") } ?: a.maxByOrNull { x -> x.optDouble("vote_average") } }
-            val art = best(if (wide) "backdrops" else "posters") ?: return@pmap null
-            val logos = im.optJSONArray("logos").objs()
-            val logo = (logos.firstOrNull { x -> x.optString("iso_639_1") == lang } ?: logos.firstOrNull { x -> x.optString("iso_639_1") == "en" } ?: logos.firstOrNull { x -> x.isNull("iso_639_1") })?.str("file_path")
-            val year = (it.str("release_date") ?: it.str("first_air_date") ?: "").take(4)
-            val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $year", it.str("title") ?: it.str("name") ?: "", ids = ids)
-            val bmp = loadBitmap(s.url, 780) ?: return@pmap null
-            val (fx, fy) = focal(bmp); s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap()
-            s.logoBmp = s.logo?.let { l -> loadBitmap(l, 500)?.asImageBitmap() }   // logo ready with its picture, so both appear together
-            s
-        }.filterNotNull()
+    /** One slide: images + IMDb id in a single TMDB request; picture decoded + subject found + logo, so a cross-fade never meets an unloaded image. */
+    private suspend fun slide(kind: String, id: Int, name: String, year: String, lang: String, wide: Boolean): Slide? {
+        val det = Tmdb.getObj("/$kind/$id", listOf("append_to_response=images,external_ids", "include_image_language=$lang,en,null")) ?: return null
+        val im = det.optJSONObject("images") ?: return null
+        val ids = listOfNotNull("tmdb:$id", "tmdb:$kind:$id", (det.str("imdb_id") ?: det.optJSONObject("external_ids")?.str("imdb_id"))?.takeIf { x -> x.isNotEmpty() })
+        fun best(key: String): JSONObject? { val a = im.optJSONArray(key).objs(); return a.filter { x -> x.isNull("iso_639_1") }.maxByOrNull { x -> x.optDouble("vote_average") } ?: a.maxByOrNull { x -> x.optDouble("vote_average") } }
+        val art = best(if (wide) "backdrops" else "posters") ?: return null
+        val logos = im.optJSONArray("logos").objs()
+        val logo = (logos.firstOrNull { x -> x.optString("iso_639_1") == lang } ?: logos.firstOrNull { x -> x.optString("iso_639_1") == "en" } ?: logos.firstOrNull { x -> x.isNull("iso_639_1") })?.str("file_path")
+        val y = year.ifEmpty { (det.str("release_date") ?: det.str("first_air_date") ?: "").take(4) }
+        val nm = name.ifEmpty { det.str("title") ?: det.str("name") ?: "" }
+        val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $y", nm, ids = ids)
+        val bmp = loadBitmap(s.url, 780) ?: return null
+        val (fx, fy) = focal(bmp); s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap()
+        s.logoBmp = s.logo?.let { l -> loadBitmap(l, 500)?.asImageBitmap() }   // logo ready with its picture, so both appear together
+        return s
     }
+
+    /** Generic set: trending this week, never horror (genre 27; Cane 18/12: no Halloween art for someone who doesn't watch it). */
+    suspend fun build(lang: String, wide: Boolean): List<Slide> = withContext(Dispatchers.IO) {
+        val trend = Tmdb.getObj("/trending/all/week", listOf("language=$lang"))?.optJSONArray("results").objs()
+            .filter { it.optString("media_type") in listOf("movie", "tv") && !it.optJSONArray("genre_ids").ints().contains(27) }.take(12).shuffled().take(6)   // 6: one spare for titles hidden on a profile
+        trend.pmap { slide(it.optString("media_type"), it.optInt("id"), it.str("title") ?: it.str("name") ?: "", (it.str("release_date") ?: it.str("first_air_date") ?: "").take(4), lang, wide) }.filterNotNull()
+    }
+
+    /**
+     * Per-profile set (APP_SPEC 3.6, Cane 18/12): titles the profile watched lately / saved in My List, plus TMDB recommendations
+     * for the two most recent ones. Fewer than 3 usable titles -> the generic set. Cached per profile for 12 h (TMDB only, no Orbo server).
+     */
+    suspend fun buildFor(p: Prof, lang: String, wide: Boolean): List<Slide> = withContext(Dispatchers.IO) {
+        val hid = p.hidden.map { it.id }.toSet()
+        val seeds = (p.history.sortedByDescending { it.watchedAt }.map { it.imdb } + p.watchlist.map { it.id })
+            .filter { it.startsWith("tt") && it !in hid }.distinct().take(6)
+        val found = seeds.pmap { tt ->
+            val o = Tmdb.getObj("/find/$tt", listOf("external_source=imdb_id")) ?: return@pmap null
+            o.optJSONArray("movie_results").objs().firstOrNull()?.let { "movie" to it.optInt("id") } ?: o.optJSONArray("tv_results").objs().firstOrNull()?.let { "tv" to it.optInt("id") }
+        }.filterNotNull()
+        val related = found.take(2).pmap { (k, id) ->
+            Tmdb.getObj("/$k/$id/recommendations", listOf("language=$lang"))?.optJSONArray("results").objs()
+                .filter { !it.optJSONArray("genre_ids").ints().contains(27) || found.any { f -> f.second == id } }.take(4).map { k to it.optInt("id") }
+        }.flatten()
+        val pool = (found.take(4) + related.filter { r -> found.none { it.second == r.second } }.take(4)).distinctBy { it.second }
+        if (pool.size < 3) return@withContext build(lang, wide)
+        pool.shuffled().pmap { (k, id) -> slide(k, id, "", "", lang, wide) }.filterNotNull().filter { sl -> sl.ids.none { it in hid } }
+            .ifEmpty { build(lang, wide) }
+    }
+    private fun pfile(pid: String) = File(Net.ctx.filesDir, "orbo-backdrop-$pid.json")
+    /** Saved per-profile set; [fresh] = younger than 12 h. */
+    fun loadFor(pid: String, lang: String, wide: Boolean): Pair<List<Slide>, Boolean>? = runCatching {
+        val f = pfile(pid); val o = JSONObject(f.readText()); if (o.optString("lang") != lang || o.optBoolean("wide") != wide) return null
+        val sl = o.optJSONArray("slides").objs().map { Slide(it.optString("url"), it.str("logo"), it.optString("sub"), it.optString("name"), it.optDouble("fx", .5).toFloat(), it.optDouble("fy", .4).toFloat(), ids = it.optJSONArray("ids")?.let { a -> (0 until a.length()).map { i -> a.optString(i) } } ?: emptyList()) }
+        if (sl.isEmpty()) null else sl to (System.currentTimeMillis() - f.lastModified() < 12 * 3600_000L)
+    }.getOrNull()
+    fun saveFor(pid: String, lang: String, wide: Boolean, s: List<Slide>) { if (s.isEmpty()) return; runCatching { pfile(pid).writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()).put("ids", org.json.JSONArray(it.ids)) }).toString()) } }
 }
+
+private fun org.json.JSONArray?.ints(): List<Int> = if (this == null) emptyList() else (0 until length()).map { optInt(it) }
 
 /** Fills its frame with the image, placing the subject at (centre, targetY), with an optional zoom around that anchor. */
 @Composable
@@ -299,7 +335,18 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
     val cfg = LocalConfiguration.current; val wide = cfg.screenWidthDp > 700
     var slides by remember { mutableStateOf<List<Slide>>(emptyList()) }
     val lang = App.lastLang
-    LaunchedEffect(lang, wide) {
+    // the profile last used on this device gets its own set (APP_SPEC 3.6); none yet -> the generic trending set
+    val prof = remember(App.profiles) { App.prefs.getString("lastProfileID", null)?.let { id -> App.profiles.firstOrNull { it.id.equals(id, true) } } }
+    LaunchedEffect(lang, wide, prof?.id) {
+        if (prof != null) {
+            val mine = Backdrop.loadFor(prof.id, lang, wide)
+            if (mine != null) slides = withContext(Dispatchers.IO) { mine.first.pmap { s -> Backdrop.loadBitmap(s.url, 780)?.let { s.bmp = it.asImageBitmap(); s.logoBmp = s.logo?.let { l -> Backdrop.loadBitmap(l, 500)?.asImageBitmap() }; s } }.filterNotNull() }
+            if (mine == null || !mine.second) {
+                val fresh = Backdrop.buildFor(prof, lang, wide)
+                if (fresh.isNotEmpty()) { Backdrop.saveFor(prof.id, lang, wide, fresh); if (slides.isEmpty()) slides = fresh }
+            }
+            if (slides.isNotEmpty()) return@LaunchedEffect
+        }
         val saved = Backdrop.load(lang, wide)
         if (saved != null) {
             slides = withContext(Dispatchers.IO) { saved.pmap { s -> Backdrop.loadBitmap(s.url, 780)?.let { s.bmp = it.asImageBitmap(); s.logoBmp = s.logo?.let { l -> Backdrop.loadBitmap(l, 500)?.asImageBitmap() }; s } }.filterNotNull() }

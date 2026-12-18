@@ -40,13 +40,7 @@ fun TvApp() {
             BackHandler { }
             var introDone by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { App.boot() }
-            // per-device profile memory (APP_SPEC 16.3): this TV opens straight into the profile it used last (no PIN), toggle in Settings
-            var autoTried by remember { mutableStateOf(false) }
-            LaunchedEffect(App.booting, App.profiles.size, App.email) {
-                if (autoTried || App.booting || App.email == null || App.current != null || App.profiles.isEmpty()) return@LaunchedEffect
-                autoTried = true
-                if (App.prefs.getBoolean("tvAutoProfile", true)) App.prefs.getString("lastProfileID", null)?.let { id -> App.profiles.firstOrNull { it.id.equals(id, true) && it.pin == null }?.let { App.select(it.id) } }
-            }
+            // the profile picker shows on every app open (Cane 18/12: no "open the last profile" option)
             // holding OK acts once (Cane 18/12): auto-repeated OK presses are dropped app-wide, so a held OK can't open the player again and again
             Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                 val ok = e.key == androidx.compose.ui.input.key.Key.DirectionCenter || e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
@@ -196,7 +190,7 @@ fun TvUiChooser() {
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); runCatching { fr.requestFocus() } }
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF15182A), Color.Black), center = androidx.compose.ui.geometry.Offset(960f, 0f), radius = 1400f))) {
         Column(Modifier.fillMaxSize().padding(top = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Orbo", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+            Text("ORBO", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 6.sp)
             Text(tr("Chọn giao diện cho TV", "Choose your TV layout"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
             Text(tr("Đổi lại lúc nào cũng được trong Cài đặt", "You can change it any time in Settings"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {

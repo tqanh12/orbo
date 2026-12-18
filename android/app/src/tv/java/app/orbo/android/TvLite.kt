@@ -1,5 +1,6 @@
 package app.orbo.android
 
+import androidx.compose.foundation.focusGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
@@ -103,7 +104,7 @@ fun TvLiteMain() {
         }
         val w by animateDpAsState(if (menuFocus) 240.dp else 76.dp, tween(180), label = "menu")
         Column(Modifier.fillMaxHeight().width(w).background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = if (menuFocus) 0.97f else 0.85f), Color.Black.copy(alpha = if (menuFocus) 0.85f else 0f))))
-            .focusProperties { enter = { tabFr[tab] } }.onFocusChanged { menuFocus = it.hasFocus }.padding(vertical = 26.dp, horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            .focusProperties { enter = { tabFr[tab] } }.focusGroup().onFocusChanged { menuFocus = it.hasFocus }.padding(vertical = 26.dp, horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().tvClick(RoundedCornerShape(10.dp), 1.04f) { menu = true }.padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TvAvatar(p, 40.dp)
                 if (menuFocus) Text(p.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -231,14 +232,13 @@ fun LiteMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusRequ
         if (items.isEmpty()) Row(Modifier.padding(start = 40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(6) { SkeletonCard(w) } }
         else {
             LaunchedEffect(Unit) { onFirstReady() }
-            LazyRow(contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(if (ranked) 6.dp else 14.dp)) {
-                itemsIndexed(items, key = { _, m -> m.id }) { i, m ->
-                    val fm = if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier
+            LiteRowList(memo, items.size, if (ranked) 6.dp else 14.dp) { i, em ->
+                    val m = items[i]
+                    val fm = em.then(if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier)
                     if (ranked) Row(verticalAlignment = Alignment.Bottom) {
                         Text("${i + 1}", fontFamily = RankFont, fontSize = 118.sp, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.offset(y = 18.dp).padding(end = 2.dp))
                         LitePoster(m, w, fm, expand = true)
                     } else LitePoster(m, w, fm, expand = true)
-                }
             }
         }
     }
@@ -267,17 +267,37 @@ private fun LiteContinueRow(firstFr: FocusRequester?, onFirstReady: () -> Unit) 
     LaunchedEffect(Unit) { onFirstReady() }
     Column {
         LiteRowHead(t("history"))
-        LazyRow(contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            itemsIndexed(items, key = { _, h -> h.videoID }) { i, h ->
+        LiteRowList("continue|${p.id}", items.size, 14.dp) { i, em ->
+                val h = items[i]
                 val m = Meta(h.imdb, h.type, h.name, h.poster)
                 val ep = if (h.type == "series") h.videoID.split(":").takeIf { it.size >= 3 }?.let { "S${it[1]} E${it[2]}" } else null
                 Box {
-                    LitePoster(m, 128.dp, if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier, expand = true, progress = h.progress, badge = ep) {
+                    LitePoster(m, 128.dp, em.then(if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier), expand = true, progress = h.progress, badge = ep) {
                         if (busy == null) { busy = h.videoID; scope.launch { try { launchContinue(h, m) } finally { busy = null } } } }
                     if (busy == h.videoID) TvSpinner(Modifier.align(Alignment.Center))
                 }
-            }
         }
+    }
+}
+
+/** Scroll position of every Lite / Orbo row by its key, so a row comes back where IT was (switching tabs, coming back from a page). */
+object TvRowScroll { val m = HashMap<String, Pair<Int, Int>>() }
+
+/**
+ * A Lite row with its own memory (Cane 18/12): coming from another row lands on the first fully visible poster of THIS row (its start
+ * when untouched), never the poster in the same column; the row keeps its own scroll position.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun LiteRowList(key: String, count: Int, spacing: Dp, item: @Composable (Int, Modifier) -> Unit) {
+    val saved = TvRowScroll.m[key]
+    val state = androidx.compose.foundation.lazy.rememberLazyListState(saved?.first ?: 0, saved?.second ?: 0)
+    DisposableEffect(key) { onDispose { TvRowScroll.m[key] = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset } }
+    val enterFr = remember { FocusRequester() }
+    val firstVis by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
+    LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } }.focusGroup(),
+        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+        items(count) { i -> item(i, if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier) }
     }
 }
 
