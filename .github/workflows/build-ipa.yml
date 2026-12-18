@@ -37,6 +37,15 @@ jobs:
           xcodebuild -project Orbo.xcodeproj -scheme Orbo -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Embed entitlements (ad-hoc)
+        # The IPA stays unsigned for Feather / KSign, but an ad-hoc signature carries the App Group entitlement so that
+        # signers which keep the app's entitlements (AltStore, SideStore, Xcode) register it for the widgets (APP_SPEC 17.1).
+        continue-on-error: true
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Orbo.app
+          codesign --force --deep --sign - "$APP"
+          codesign --force --sign - --entitlements Sources/OrboWidgets/OrboWidgets.entitlements "$APP/PlugIns/OrboWidgets.appex"
+          codesign --force --sign - --entitlements Sources/Orbo/Orbo.entitlements "$APP"
       - name: Package IPA
         run: |
           mkdir Payload
