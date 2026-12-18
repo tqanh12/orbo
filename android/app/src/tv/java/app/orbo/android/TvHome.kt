@@ -268,7 +268,8 @@ fun TvAvatarMenu(p: Prof, onClose: () -> Unit) {
         Column(Modifier.padding(start = 34.dp, top = 10.dp).width(330.dp).background(Color(0xF0262833), RoundedCornerShape(16.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             MenuItem(Modifier.focusRequester(fr).onFocusChanged { if (it.isFocused) at = 0 }, { MascotTile(p.avatar, 46.dp) }, p.name, t("switchProfile")) { TvFeature.stop(); TvFocusMemo.last = null; App.currentID = null }
             MenuItem(Modifier.onFocusChanged { if (it.isFocused) at = 1 }, { Icon(Icons.Outlined.ExitToApp, null, tint = it, modifier = Modifier.size(28.dp)) }, tr("Thoát Orbo", "Exit Orbo"), null) {
-                TvFeature.stop(); TvFocusMemo.last = null; App.currentID = null; var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; (c as? android.app.Activity)?.finish() }
+                TvFeature.stop(); TvFocusMemo.last = null; var c = ctx;   // no currentID = null here: it flashed the picker before closing (Cane 19/12); the next launch resets it (TvCore)
+                 while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; (c as? android.app.Activity)?.finish() }
         }
     }
 }
