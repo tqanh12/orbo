@@ -347,19 +347,40 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     }
     fun seekTo(s: Double) { player.seekTo((s * 1000).toLong().coerceAtLeast(0)); time = s }
     // Google Cast: a session that starts (or is already on) while the player is open takes over the current video
+    // Orbo TV on the Wi-Fi (APP_SPEC 16.7): the TV app plays the same link with its own player
     var castPick by remember { mutableStateOf(false) }; var casting by remember { mutableStateOf(false) }
     fun startCasting() {
         if (cur.offline || casting) return
-        player.pause()
         val ep = currentEp?.let { "S${it.season} E${it.episode}" + (it.title.takeIf { t -> t.isNotBlank() }?.let { t -> " • $t" } ?: "") }
+        val tv = OrboLan.target
+        if (tv != null) {
+            player.pause(); casting = true
+            scope.launch {
+                val err = OrboLan.play(tv, cur.meta, videoID, ep?.let { "${cur.meta.name} · $it" } ?: cur.meta.name, cur.url, time, duration)
+                if (err != null) { casting = false; OrboLan.target = null; App.showToast(err); player.play() }
+            }
+            return
+        }
+        player.pause()
         OrboCast.load(cur.url, cur.meta.name, ep, cur.meta.poster, time, primary, primary?.let { "${it.lang} · ${it.addon}" })
         casting = true
     }
     DisposableEffect(Unit) {
-        if (!Flavor.tv) { OrboCast.onConnected = { startCasting() }; if (OrboCast.connected && !cur.offline) App.scope.launch { delay(1000); startCasting() } }
-        onDispose { OrboCast.onConnected = null }
+        if (!Flavor.tv) {
+            OrboCast.onConnected = { startCasting() }; OrboLan.onSelected = { startCasting() }
+            if ((OrboCast.connected || OrboLan.target != null) && !cur.offline) App.scope.launch { delay(1000); startCasting() }
+        } else LanRemote.hook = object : LanRemote.Hook {   // the phone's remote buttons while it casts to this TV
+            override fun toggle() { if (player.isPlaying) player.pause() else player.play() }
+            override fun seekBy(s: Double) { player.seekTo(maxOf(0L, player.currentPosition + (s * 1000).toLong())) }
+            override val position get() = player.currentPosition / 1000.0
+            override val playing get() = player.isPlaying
+            override val title get() = cur.meta.name
+            override fun exit() { onExit() }
+        }
+        onDispose { OrboCast.onConnected = null; OrboLan.onSelected = null; if (Flavor.tv) LanRemote.hook = null }
     }
-    LaunchedEffect(OrboCast.device) { if (OrboCast.device == null && casting) casting = false }
+    LaunchedEffect(OrboCast.device, OrboLan.target) { if (OrboCast.device == null && OrboLan.target == null && casting) casting = false }
+    LaunchedEffect(casting, OrboLan.target) { while (casting && OrboLan.target != null) { OrboLan.refresh(); delay(5000) } }   // LAN only, no server
     fun playEpisode(v: Video) { scope.launch {
         switching = true; ready = false
         saveProgress(duration, duration)
@@ -556,8 +577,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 75.dp).padding(top = 10.dp, bottom = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)) {
                         if (!Flavor.tv) PIcon(Icons.Filled.Lock) { Haptic.medium(); locked = true; showControls = true; scheduleHide() }
-                        if (!Flavor.tv) PIcon(Icons.Outlined.Tv) {   // "Play on TV": the Orbo TV app of this account continues from here (APP_SPEC 16.7)
-                            scope.launch { val ok = CastToTv.send(cur.meta, videoID, time, duration); if (ok) { player.pause(); App.showToast(tr("Đã gửi sang Orbo TV", "Sent to Orbo TV")) } else App.showToast(tr("Không gửi được sang TV", "Couldn't send to the TV")) } }
+                        if (!Flavor.tv && !cur.offline) PIcon(if (CastHub.active) Icons.Filled.CastConnected else Icons.Outlined.Cast) { castPick = true }   // one list: Orbo TV + Chromecast (APP_SPEC 16.7, 17.5)
                         PIcon(Icons.Filled.ArrowBack) { onExit() }
                     }
                     Spacer(Modifier.weight(1f))
@@ -578,7 +598,6 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                             PIcon(Icons.Outlined.Cloud) { panel = "sources" }
                             PIcon(if (fill) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen) { fill = !fill; scheduleHide() }
                             if (episodes.isNotEmpty()) PIcon(Icons.Outlined.Layers) { epSeason = currentEp?.season ?: 1; panel = "episodes" }
-                            if (!Flavor.tv && !cur.offline) PIcon(if (OrboCast.device != null) Icons.Filled.CastConnected else Icons.Outlined.Cast) { castPick = true }   // Chromecast / Android TV (APP_SPEC 17.5)
                             Spacer(Modifier.weight(1f))
                             Text("${clock(time)} / ${clock(duration)}", color = Color.White, fontSize = 16.sp)
                         }
@@ -595,7 +614,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         if (locked) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { showControls = !showControls; if (showControls) scheduleHide() }) })
 
         if (casting) CastingOverlay(cur.meta.name, cur.meta.poster, onStop = {
-            val p = OrboCast.positionSec; OrboCast.stop(); casting = false; if (p > 0) seekTo(p); player.play()
+            if (OrboLan.target != null) scope.launch { val p = OrboLan.stop(); casting = false; if (p > 0) seekTo(p); player.play() }
+            else { val p = OrboCast.positionSec; OrboCast.stop(); casting = false; if (p > 0) seekTo(p); player.play() }
         }, onClose = { onExit() })
         if (castPick) CastPicker { castPick = false }
         // panels

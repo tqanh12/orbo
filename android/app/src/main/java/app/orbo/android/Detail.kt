@@ -277,6 +277,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         val scrolled by remember { derivedStateOf { detailList.firstVisibleItemIndex > 0 || detailList.firstVisibleItemScrollOffset > 200 } }
         if (scrolled) Box(Modifier.fillMaxWidth().height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 54.dp).background(Brush.verticalGradient(0f to Theme.bg, 0.8f to Theme.bg, 1f to Color.Transparent)))
         Box(Modifier.statusBarsPadding().padding(start = 16.dp, top = 8.dp).size(36.dp).clip(CircleShape).background(Color(0xFF3A3A3C)).tap { back() }, Alignment.Center) { Icon(Icons.Filled.ChevronLeft, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
+        if (!Flavor.tv) CastCorner(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 16.dp, top = 8.dp))   // Netflix-style, APP_SPEC 16.7
         if (resolving) Box(Modifier.align(Alignment.Center).glass(RoundedCornerShape(16.dp), 0.85f).padding(horizontal = 22.dp, vertical = 16.dp)) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(20.dp), Color.White, strokeWidth = 2.dp); Text(t("findingSources"), color = Color.White, fontSize = 14.sp) } }
     }
 

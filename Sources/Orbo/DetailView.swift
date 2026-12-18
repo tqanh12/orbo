@@ -16,6 +16,7 @@ struct PlayRequest: Identifiable {
 
 struct DetailView: View {
     @EnvironmentObject var app: AppState
+    @Environment(\.inDetailSheet) private var inDetailSheet
     private let downloads = DownloadManager.shared   // not observed: progress ticks must not re-render this heavy page
     @State var meta: Meta
     @State private var season = 1
@@ -178,6 +179,7 @@ struct DetailView: View {
         .background(Theme.bg.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { if !inDetailSheet { ToolbarItem(placement: .navigationBarTrailing) { CastCornerButton() } } }   // Netflix-style, top-right (APP_SPEC 16.7)
         .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
         .task {
             if let p = app.current, p.kid {
