@@ -223,10 +223,18 @@ fun TvAvatarMenu(p: Prof, onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(60); runCatching { fr.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
+    var at by remember { mutableIntStateOf(0) }
+    // Left/Right leave the menu (focus goes back to the bar, never to a tab behind it); Up/Down stay inside.
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).onPreviewKeyEvent { e ->
+        val k = e.key
+        val horiz = k == Key.DirectionLeft || k == Key.DirectionRight
+        val edge = (k == Key.DirectionUp && at == 0) || (k == Key.DirectionDown && at == 1)
+        if (horiz && e.type == KeyEventType.KeyDown) onClose()
+        horiz || edge
+    }) {
         Column(Modifier.padding(start = 34.dp, top = 10.dp).width(330.dp).background(Color(0xF0262833), RoundedCornerShape(16.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MenuItem(Modifier.focusRequester(fr), { MascotTile(p.avatar, 46.dp) }, p.name, t("switchProfile")) { TvFeature.stop(); TvFocusMemo.last = null; App.currentID = null }
-            MenuItem(Modifier, { Icon(Icons.Outlined.ExitToApp, null, tint = it, modifier = Modifier.size(28.dp)) }, tr("Thoát Orbo", "Exit Orbo"), null) {
+            MenuItem(Modifier.focusRequester(fr).onFocusChanged { if (it.isFocused) at = 0 }, { MascotTile(p.avatar, 46.dp) }, p.name, t("switchProfile")) { TvFeature.stop(); TvFocusMemo.last = null; App.currentID = null }
+            MenuItem(Modifier.onFocusChanged { if (it.isFocused) at = 1 }, { Icon(Icons.Outlined.ExitToApp, null, tint = it, modifier = Modifier.size(28.dp)) }, tr("Thoát Orbo", "Exit Orbo"), null) {
                 TvFeature.stop(); var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; (c as? android.app.Activity)?.finish() }
         }
     }
