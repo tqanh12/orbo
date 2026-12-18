@@ -72,10 +72,11 @@ final class CastBridge: NSObject, ObservableObject, GCKSessionManagerListener, G
         var active: [NSNumber]?
         if let sub, let enc = sub.url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=?+"))),
            let vtt = URL(string: Cinesense.base + "/api/vtt?u=" + enc + "&lang=" + sub.lang) {
-            let t = GCKMediaTrack(identifier: 1, contentIdentifier: vtt.absoluteString, contentType: "text/vtt", type: .text, textSubtype: .subtitles,
-                                  name: subName ?? sub.lang, languageCode: sub.lang, customData: nil)
-            b.mediaTracks = [t]
-            active = [1]
+            if let t = GCKMediaTrack(identifier: 1, contentIdentifier: vtt.absoluteString, contentType: "text/vtt", type: .text, textSubtype: .subtitles,
+                                     name: subName ?? sub.lang, languageCode: sub.lang, customData: nil) {
+                b.mediaTracks = [t]
+                active = [1]
+            }
             let style = GCKMediaTextTrackStyle.createDefault()
             style.backgroundColor = GCKColor(cssString: "#00000000"); style.edgeType = .outline; style.edgeColor = GCKColor(cssString: "#000000FF")
             b.textTrackStyle = style
