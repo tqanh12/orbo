@@ -308,8 +308,6 @@ private fun LiteContinueRow(firstFr: FocusRequester?, onFirstReady: () -> Unit) 
     }
 }
 
-/** Home column: puts the focused poster [lead] px below the top, i.e. its row's title at the very top of the list area. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 /** The Lite home column never scrolls on its own: rows are scrolled to by index when they take focus (no back-and-forth). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private object LiteNoScroll : androidx.compose.foundation.gestures.BringIntoViewSpec {
