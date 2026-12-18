@@ -18,6 +18,7 @@ struct OrboApp: App {
         UNUserNotificationCenter.current().delegate = NotifDelegate.shared
         Notifier.register()
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in MemoryTrim.run() }
+        UISwitch.appearance().onTintColor = UIColor(Theme.brand)   // toggles keep the Orbo purple (Cane 18/12)
     }
 
     var body: some Scene {
@@ -49,6 +50,7 @@ struct OrboApp: App {
             .environmentObject(app)
             .environmentObject(downloads)
             .preferredColorScheme(.dark)
+            .toggleStyle(SwitchToggleStyle(tint: Theme.brand))
             .task { await app.boot(); await Prefetch.run(app); await app.pullTrackers() }
             .overlay { if let r = app.remote, r.blocked { BlockedView(cfg: r).transition(.opacity) } }
             .sheet(item: $app.showNotice) { n in NoticeSheet(notice: n) }

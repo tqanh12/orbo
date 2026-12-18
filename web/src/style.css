@@ -4,6 +4,8 @@
   --bg-rgb:0,0,0; --deep-rgb:14,14,16; --surface-rgb:28,28,32; --accent-rgb:242,242,242; --light-rgb:217,217,217; --text-rgb:245,245,245; --glow-rgb:255,255,255; --rim-rgb:255,255,255; --second-rgb:154,154,154;
   /* continue-watching / progress bars keep the original blue -> violet in every app colour (heritage, 17/12) */
   --heritage-bar:linear-gradient(90deg,#4658f0,#8a4dff);
+  /* Orbo purple, kept for toggles (Cane 18/12) */
+  --brand:#4658f0;
   --safe-t:env(safe-area-inset-top); --safe-b:env(safe-area-inset-bottom); --poster:128px; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html,body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,sans-serif; -webkit-font-smoothing:antialiased; overscroll-behavior-y:none; }
@@ -16,13 +18,15 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 .hidden { display:none !important; }
 
 /* intro (port of the app intro: 600x300 canvas) */
-#intro { position:fixed; inset:0; z-index:100; background:radial-gradient(circle max(70vw,70vh) at center, var(--ambient), var(--bg)); transition:opacity .4s ease-in; overflow:hidden; }
+/* intro keeps the ORIGINAL purple-blue orb (Cane 18/12), whatever the UI colours are; screen edges a bit darker than the original (vignette to black) */
+#intro { --bg:#02030d; --orbmid:#10165a; --light:#8fa6ff; --text:#dfe6ff; --glow-rgb:106,123,255; --rim-rgb:207,224,255;
+  position:fixed; inset:0; z-index:100; background:radial-gradient(circle max(75vw,75vh) at center, #0b0f35 0%, #060820 45%, #02030d 72%, #000 100%); transition:opacity .4s ease-in; overflow:hidden; }
 #intro.out { opacity:0; pointer-events:none; }
 #intro .cv { position:absolute; left:50%; top:50%; width:600px; height:300px; transform-origin:center; }
 #intro .ripple { position:absolute; left:230px; top:80px; width:140px; height:140px; border-radius:50%; border:3px solid var(--light); opacity:0; }
 #intro .orbw { position:absolute; left:170px; top:20px; width:260px; height:260px; display:flex; align-items:center; justify-content:center; }
 #intro .glow { position:absolute; inset:0; border-radius:50%; background:radial-gradient(circle closest-side, rgba(var(--glow-rgb),.7), rgba(var(--glow-rgb),0)); }
-#intro .ball { position:absolute; width:140px; height:140px; border-radius:50%; background:radial-gradient(circle closest-side, var(--bg) 0%, var(--orbmid) 55%, rgba(var(--glow-rgb),.9) 86%, rgb(var(--rim-rgb)) 100%); }
+#intro .ball { position:absolute; width:140px; height:140px; border-radius:50%; background:radial-gradient(circle closest-side, #05061a 0%, #10165a 55%, #4658f0 86%, #cfe0ff 100%); }
 #intro .rim { position:absolute; width:138px; height:138px; border-radius:50%; border:2px solid rgba(var(--rim-rgb),.6); box-sizing:border-box; }
 #intro .wordrow { position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); display:flex; align-items:baseline; justify-content:center; gap:8px; }
 #intro .slot { display:inline-block; width:72px; height:72px; position:relative; top:2.5px; }
@@ -121,7 +125,7 @@ h3.sec { padding:0 16px; margin:18px 0 10px; font-size:13px; text-transform:uppe
 .item small { display:block; color:var(--dim); font-size:12px; margin-top:2px; } .item .v { color:var(--light); font-size:14px; }
 .item.danger { color:#ff8a8a; }
 select.field { appearance:none; width:auto; padding:8px 12px; font-size:14px; }
-.sw { width:50px; height:30px; border-radius:999px; background:rgba(255,255,255,.2); position:relative; flex:none; transition:background .2s; } .sw::after { content:''; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; transition:transform .2s; } .sw.on { background:var(--accent); } .sw.on::after { transform:translateX(20px); background:var(--on-accent); }
+.sw { width:50px; height:30px; border-radius:999px; background:rgba(255,255,255,.2); position:relative; flex:none; transition:background .2s; } .sw::after { content:''; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; transition:transform .2s; } .sw.on { background:var(--brand); } .sw.on::after { transform:translateX(20px); }
 .me { display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 0 18px; } .me img { width:96px; height:96px; border-radius:50%; object-fit:cover; } .me b { font-size:20px; } .me small { color:var(--dim); }
 
 /* detail */
@@ -525,11 +529,11 @@ h3.sec { color:rgba(235,235,245,.55); letter-spacing:.04em; }
 /* language / player pickers: plain value on the right, no box */
 .item select.field { background:none; border:0; color:var(--light); text-align:right; text-align-last:right; padding:4px 0; width:auto; }
 .trk .btn { padding:11px 16px; }
-.sethead .swlink { color:#8f9cff; text-decoration:underline; text-underline-offset:3px; font-size:16px; display:block; margin-top:4px; }
+.sethead .swlink { color:#fff; text-decoration:underline; text-underline-offset:3px; font-size:16px; display:block; margin-top:4px; }
 /* tab bar: own compositing layer, never re-laid out while a page re-renders (iOS home-screen mode sometimes lifted it after a tap in Settings) */
 .tabs { will-change:transform; -webkit-transform-style:flat; }
 /* (overscroll-behavior-y:none removed: it was added with the tab-bar jump mitigation and the dark bottom strip came back after it) */
-.me .swlink { color:#8f9cff; text-decoration:underline; text-underline-offset:3px; font-size:16px; margin-top:2px; }
+.me .swlink { color:#fff; text-decoration:underline; text-underline-offset:3px; font-size:16px; margin-top:2px; }
 .page.prof .sgroup { margin-bottom:22px; } .srow.dangerrow .stt, .srow.dangerrow .sic { color:#ff8a8a; } .srow.dangerrow .chev { display:none; }
 
 .cw.land .lcard{position:relative;overflow:hidden}.cw.land .lcard::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.65),transparent 55%);pointer-events:none}.cw.land .cwlogo{position:absolute;left:10px;bottom:12px;max-width:55%;max-height:34%;width:auto;height:auto;object-fit:contain;z-index:2;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}
@@ -732,6 +736,3 @@ html:has(.picker) { background:#000; } .picker::after { background:#000; } .show
 .pf .sq.editsq { background:rgba(255,255,255,.12); }
 
 /* app colour picker (Settings > Appearance): 6 round swatches, the chosen one ringed and glowing */
-.accents { display:flex; gap:16px; padding:10px 6px 4px; flex-wrap:wrap; }
-.accents button { width:34px; height:34px; border-radius:50%; background:var(--sw); padding:0; outline:2.5px solid transparent; outline-offset:4px; transition:outline-color .15s, box-shadow .15s; }
-.accents button.on { outline-color:#fff; box-shadow:0 0 12px var(--sw); }

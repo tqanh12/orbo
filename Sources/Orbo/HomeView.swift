@@ -199,7 +199,7 @@ struct HomeTopBar: View {
 
     private func pill(_ title: String, _ type: String) -> some View {
         Button { filter = filter == type ? nil : type } label: {
-            Text(title).font(.footnote.weight(.medium)).foregroundColor(.white)
+            Text(title).font(.footnote.weight(.medium)).foregroundColor(filter == type ? Theme.onAccent : .white)
                 .padding(.horizontal, 16).padding(.vertical, 7)
                 .background(filter == type ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(0.35)))
@@ -451,8 +451,8 @@ struct HeroView: View {
 struct ContinueRow: View {
     @EnvironmentObject var app: AppState
     private var items: [HistItem] {
-        var seen = Set<String>()
-        return (app.current?.history ?? []).filter { !$0.completed && $0.progress > 0.02 && $0.progress < 0.95 && seen.insert($0.imdb).inserted }.prefix(15).map { $0 }
+        var seen = Set<String>(); let hid = app.hiddenIDs
+        return (app.current?.history ?? []).filter { !$0.completed && $0.progress > 0.02 && $0.progress < 0.95 && !hid.contains($0.imdb) && seen.insert($0.imdb).inserted }.prefix(15).map { $0 }
     }
     var body: some View {
         if !items.isEmpty {
@@ -499,7 +499,7 @@ struct ContinueCard: View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Rectangle().fill(Color.white.opacity(0.25))
-                Rectangle().fill(LinearGradient(colors: [Theme.accent, Color(hex: 0x8A4DFF)], startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width * h.progress)
+                Rectangle().fill(LinearGradient(colors: Theme.heritageBar, startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width * h.progress)
             }
         }.frame(height: 3)
     }

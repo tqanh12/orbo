@@ -1,6 +1,5 @@
 import './style.css';
-import { applyAccent } from './theme';
-applyAccent();
+try { localStorage.removeItem('orbo.accent'); } catch { /* app colour option removed 18/12 */ }
 import * as sb from './supabase';
 import { $, esc, clearCache, haptic } from './util';
 import { boot, state, pull, select } from './store';

@@ -6,13 +6,34 @@ extension Color {
     }
 }
 
+/// Fixed colours (Cane 18/12, APP_SPEC 1.2): the UI is white/black; the app icon, the intro and the toggles keep the original Orbo purple-blue.
+/// The app colour option (6 presets) was removed again; a later theme feature can bring presets back by turning these into vars.
 enum Theme {
-    static let bg = Color(hex: 0x02030D)
-    static let deep = Color(hex: 0x0B0F35)
-    static let surface = Color(hex: 0x10165A)
-    static let accent = Color(hex: 0x4658F0)
-    static let light = Color(hex: 0x8FA6FF)
-    static let text = Color(hex: 0xDFE6FF)
+    static let bg = Color(hex: 0x000000)
+    static let deep = Color(hex: 0x0E0E10)
+    static let surface = Color(hex: 0x1C1C20)
+    static let accent = Color(hex: 0xF2F2F2)
+    static let light = Color(hex: 0xD9D9D9)
+    static let text = Color(hex: 0xF5F5F5)
+    static let second = Color(hex: 0x9A9A9A)
+    /// text / icons drawn on an accent-filled (white) background
+    static let onAccent = Color.black
+    /// Orbo purple: toggles (switch "on" track)
+    static let brand = Color(hex: 0x4658F0)
+    /// Continue-watching progress bar keeps the original blue -> violet gradient ("heritage", Cane 17/12).
+    static let heritageBar = [Color(hex: 0x4658F0), Color(hex: 0x8A4DFF)]
+    /// Intro: the original purple-blue orb on a dark-blue centre that fades to black at the screen edges
+    enum Intro {
+        static let bg = Color(hex: 0x02030D)
+        static let deep = Color(hex: 0x0B0F35)
+        static let orbCore = Color(hex: 0x05061A)
+        static let orbMid = Color(hex: 0x10165A)
+        static let orbEdge = Color(hex: 0x4658F0)
+        static let glow = Color(hex: 0x6A7BFF)
+        static let rim = Color(hex: 0xCFE0FF)
+        static let light = Color(hex: 0x8FA6FF)
+        static let text = Color(hex: 0xDFE6FF)
+    }
 }
 
 extension KeyedDecodingContainer {

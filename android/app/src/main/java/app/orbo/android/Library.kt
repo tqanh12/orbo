@@ -80,7 +80,7 @@ fun LibraryScreen() {
     val items = remember(App.rev, type) {
         var l = p.watchlist
         if (type != "all") l = l.filter { it.type == type }
-        when (p.libSort) { "az" -> l.sortedBy { it.name.lowercase() }; "za" -> l.sortedByDescending { it.name.lowercase() }; "old" -> l.reversed(); else -> l }.map { it.meta() }
+        when (p.libSort) { "az" -> l.sortedBy { it.name.lowercase() }; "za" -> l.sortedByDescending { it.name.lowercase() }; "old" -> l.reversed(); else -> l }.map { it.meta() }.let { App.unhidden(it) }
     }
     val dens = LocalDensity.current; val scope = rememberCoroutineScope()
     val pull = remember { PullCtl(with(dens) { 80.dp.toPx() }, { App.refreshFromAccount() }, scope) }
@@ -145,7 +145,7 @@ fun SearchScreen() {
         focus.clearFocus(); suggestions = emptyList(); committed = q.trim()
         if (committed.length >= 2) { recentRaw = (listOf(committed) + recent.filter { !it.equals(committed, true) }).take(8).joinToString("\n"); App.prefs.edit().putString("recentSearches", recentRaw).apply() }
     }
-    LaunchedEffect(Unit) { if (recommended.isEmpty()) { withContext(Dispatchers.IO) { var r = Tmdb.trending(App.lang); if (r.isEmpty()) r = AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]); recommended = r } } }
+    LaunchedEffect(Unit) { if (recommended.isEmpty()) { withContext(Dispatchers.IO) { var r = Tmdb.trending(App.lang); if (r.isEmpty()) r = AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]); recommended = App.unhidden(r) } } }
     LaunchedEffect(q) { if (q.trim().length < 2) committed = "" }
     LaunchedEffect(q, focused) {
         val tq = q.trim()
@@ -171,9 +171,9 @@ fun SearchScreen() {
         coroutineScope {
             val h = async(Dispatchers.IO) { other.pmap { AddonClient.catalog(it.addon, it.cat, search = term) }.flatten().distinctBy { it.id } }
             main.mapIndexed { i, c -> async(Dispatchers.IO) { i to AddonClient.catalog(c.addon, c.cat, search = term, langOverride = sl).filter { !it.poster.isNullOrEmpty() } } }.forEach { d ->
-                val (i, metas) = d.await(); slots[i] = if (age == null) metas else Kids.filter(metas, age); series = merged(true); movies = merged(false)
+                val (i, metas) = d.await(); slots[i] = if (age == null) metas else Kids.filter(metas, age); series = App.unhidden(merged(true)); movies = App.unhidden(merged(false))
             }
-            var hr = h.await(); if (age != null) hr = Kids.filter(hr, age); hidden = hr
+            var hr = h.await(); if (age != null) hr = Kids.filter(hr, age); hidden = App.unhidden(hr)
         }
         lastKey = key; searching = false; done = true
     }

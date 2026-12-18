@@ -1,5 +1,7 @@
 package app.orbo.android
 
+import androidx.compose.ui.draw.drawBehind
+
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -63,13 +65,14 @@ fun IntroScreen(done: () -> Unit) {
         delay(4700); done()
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Theme.deep, Theme.bg)))) {
+    // original purple-blue intro; screen edges a bit darker than before (fade to black, Cane 18/12)
+    BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(0f to Color(0xFF0B0F35), 0.45f to Color(0xFF060820), 0.72f to Color(0xFF02030D), 1f to Color.Black, center = center, radius = maxOf(size.width, size.height) * 0.75f)) }) {
         val k = minOf(maxWidth.value * 0.96f / 600f, maxHeight.value / 300f, 1f)
         Box(Modifier.align(Alignment.Center).size(600.dp, 300.dp).graphicsLayer { scaleX = k; scaleY = k; alpha = fade.value }.onSizeChanged { boxSize = it }.onGloballyPositioned { boxCoords = it }) {
             // ripple
             if (rippleOn) Canvas(Modifier.fillMaxSize()) {
                 val r = 70.dp.toPx() * (1f + 1.3f * ripple.value)
-                drawCircle(Theme.light.copy(alpha = 0.7f * (1f - ripple.value)), r, Offset(size.width / 2, size.height / 2), style = Stroke(3.dp.toPx()))
+                drawCircle(Color(0xFF8FA6FF).copy(alpha = 0.7f * (1f - ripple.value)), r, Offset(size.width / 2, size.height / 2), style = Stroke(3.dp.toPx()))
             }
             // orb
             Canvas(Modifier.fillMaxSize().graphicsLayer {
@@ -84,7 +87,7 @@ fun IntroScreen(done: () -> Unit) {
             Row(Modifier.align(Alignment.Center).onGloballyPositioned { c -> rowPos = c.positionInParent() }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.size(72.dp).alignBy { it.measuredHeight - with(d) { 2.5.dp.roundToPx() } }.onGloballyPositioned { c -> slotCoords = c; slotInRow = c.positionInParent().let { p -> Offset(p.x + c.size.width / 2f, p.y + c.size.height / 2f) } })
                 listOf("R", "B", "O").forEachIndexed { i, s ->
-                    androidx.compose.material3.Text(s, color = Theme.text, fontSize = 96.sp, fontWeight = FontWeight.ExtraLight, modifier = Modifier.alignByBaseline().graphicsLayer { alpha = letters[i].value; translationX = (-14f + 14f * letters[i].value) * density })
+                    androidx.compose.material3.Text(s, color = Color(0xFFDFE6FF), fontSize = 96.sp, fontWeight = FontWeight.ExtraLight, modifier = Modifier.alignByBaseline().graphicsLayer { alpha = letters[i].value; translationX = (-14f + 14f * letters[i].value) * density })
                 }
             }
         }

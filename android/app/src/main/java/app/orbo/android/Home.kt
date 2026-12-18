@@ -216,7 +216,7 @@ private fun HomeTopBar(ps: PullState, filter: String?, onFilter: (String) -> Uni
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((label, type) in listOf(t("series") to "series", t("films") to "movie")) {
                     Box(Modifier.clip(CircleShape).background(if (filter == type) Theme.accent else Color.White.copy(alpha = 0.1f)).border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape).tap { Haptic.select(); onFilter(type) }.padding(horizontal = 16.dp, vertical = 7.dp)) {
-                        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                        Text(label, color = if (filter == type) Theme.onAccent else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                 }
             }
         }
@@ -385,7 +385,7 @@ object Top10 {
 @Composable
 fun ContinueRow() {
     val p = App.current ?: return
-    val items = remember(App.rev) { val seen = mutableSetOf<String>(); p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && seen.add(it.imdb) }.take(15) }
+    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
     if (items.isEmpty()) return
     Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         RowTitle(t("history"))
@@ -395,7 +395,7 @@ fun ContinueRow() {
 
 @Composable
 fun ProgressBar(progress: Double, modifier: Modifier = Modifier, h: Dp = 3.dp) {
-    Box(modifier.height(h).background(Color.White.copy(alpha = 0.25f))) { Box(Modifier.fillMaxWidth(progress.toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Theme.accent, Theme.purple)))) }
+    Box(modifier.height(h).background(Color.White.copy(alpha = 0.25f))) { Box(Modifier.fillMaxWidth(progress.toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Brush.horizontalGradient(Theme.heritageBar))) }
 }
 
 @Composable

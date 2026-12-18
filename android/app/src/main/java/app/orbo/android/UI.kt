@@ -82,7 +82,7 @@ fun Capsule(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector
 
 @Composable fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(Modifier.clip(CircleShape).background(if (selected) Theme.accent else Color.White.copy(alpha = 0.12f)).tap { Haptic.select(); onClick() }.padding(horizontal = 16.dp, vertical = 7.dp)) {
-        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = if (selected) Theme.onAccent else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 

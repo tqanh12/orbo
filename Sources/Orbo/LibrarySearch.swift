@@ -20,7 +20,7 @@ struct LibraryView: View {
         case "old": list.reverse()
         default: break
         }
-        return list.map { $0.meta }
+        return app.unhidden(list.map { $0.meta })
     }
 
     var body: some View {
@@ -67,7 +67,7 @@ struct LibraryView: View {
 
     private func chip(_ t: String, _ v: String) -> some View {
         Button { typeFilter = v } label: {
-            Text(t).font(.footnote.weight(.medium)).foregroundColor(.white).padding(.horizontal, 16).padding(.vertical, 7)
+            Text(t).font(.footnote.weight(.medium)).foregroundColor(typeFilter == v ? Theme.onAccent : .white).padding(.horizontal, 16).padding(.vertical, 7)
                 .background(typeFilter == v ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
         }
     }
@@ -121,7 +121,7 @@ struct SearchView: View {
     }
     private func filterChip(_ t: String, _ v: String) -> some View {
         Button { resultFilter = v } label: {
-            Text(t).font(.footnote.weight(.medium)).foregroundColor(.white).padding(.horizontal, 16).padding(.vertical, 7)
+            Text(t).font(.footnote.weight(.medium)).foregroundColor(resultFilter == v ? Theme.onAccent : .white).padding(.horizontal, 16).padding(.vertical, 7)
                 .background(resultFilter == v ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
         }
     }
@@ -266,7 +266,7 @@ struct SearchView: View {
                 guard recommended.isEmpty else { return }   // tab re-appears: keep what is already loaded
                 var r = await Tmdb.trending(lang: app.lang)
                 if r.isEmpty { r = await AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]) }
-                recommended = r
+                recommended = app.unhidden(r)
             }
             .task(id: committed) { await runSearch() }
             .onChange(of: q) { v in if v.trimmingCharacters(in: .whitespaces).count < 2 { committed = "" } }
@@ -378,13 +378,13 @@ struct SearchView: View {
                 if Task.isCancelled { return }
                 slots[i] = age == nil ? metas : await Kids.filter(metas, maxAge: age ?? 0)
                 notes[i] = note
-                series = merged(true); movies = merged(false)
+                series = app.unhidden(merged(true)); movies = app.unhidden(merged(false))
             }
         }
         if Task.isCancelled { return }
         var (hr, hn) = await h
         if let age = age { hr = await Kids.filter(hr, maxAge: age) }
-        hidden = hr
+        hidden = app.unhidden(hr)
         lastKey = key
         diag = ["lang \(AddonClient.cineLang)"] + notes + hn
         searching = false; done = true

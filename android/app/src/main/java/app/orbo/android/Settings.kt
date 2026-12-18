@@ -24,6 +24,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -149,7 +151,7 @@ fun ProfileTab() {
                 MascotView(p.avatar, 100.dp)
                 Text(p.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 App.email?.takeIf { it.isNotBlank() }?.let { Text(it, color = Theme.text.copy(alpha = 0.6f), fontSize = 15.sp) }
-                Text(t("switchProfile"), color = Theme.light, fontSize = 16.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, modifier = Modifier.tap { App.currentID = null })
+                Text(t("switchProfile"), color = Color.White, fontSize = 16.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, modifier = Modifier.tap { App.currentID = null })
             }
             Sect {
                 hub(Icons.Filled.Settings, t("settings"), tr("Hồ sơ, giao diện, phát video, theo dõi", "Profile, appearance, playback, tracking")) { Nav.page("sset") { b -> SettingsHubPage(b) } }
@@ -647,9 +649,9 @@ fun AdvancedPage(back: () -> Unit) {
     }
 }
 
-val IosSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = androidx.compose.ui.graphics.Color(0xFF34C759), checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = androidx.compose.ui.graphics.Color(0xFF34C759))
+val IosSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Theme.brand, checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = Theme.brand)
 
-val AccentSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Theme.light, checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = Theme.light,
+val AccentSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Theme.brand, checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = Theme.brand,
     uncheckedTrackColor = androidx.compose.ui.graphics.Color(0xFF39393D), uncheckedThumbColor = androidx.compose.ui.graphics.Color.White, uncheckedBorderColor = androidx.compose.ui.graphics.Color(0xFF39393D))
 
 @Composable

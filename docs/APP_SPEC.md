@@ -31,15 +31,12 @@
 - Bundle ID iOS: `app.orbo.Orbo`. URL scheme đăng nhập: `orbo://auth`.
 - Cinesense base: `https://cinesense-eta.vercel.app`.
 
-### 1.2 Theme (`Util.swift`)
-| Tên | Hex |
-|---|---|
-| bg | `#02030D` |
-| deep | `#0B0F35` |
-| surface | `#10165A` |
-| accent | `#4658F0` |
-| light | `#8FA6FF` |
-| text | `#DFE6FF` |
+### 1.2 Theme (`Util.swift`) – màu cố định (chốt 18/12, mọi nền tảng)
+Mọi chỗ có màu đều đọc **token** `Theme.*` (iOS `Theme` trong `Util.swift`, Android `Theme` trong `Theme.kt`, web biến CSS trong `:root` của `style.css`). **Không còn tuỳ chọn "Màu ứng dụng"** (6 preset 17/12 đã bỏ, Cane 18/12); tính năng theme sau này chỉ cần biến các token thành giá trị đổi được.
+- **Bên trong app: trắng đen**: bg `#000000`, deep `#0E0E10`, surface `#1C1C20`, accent `#F2F2F2`, light `#D9D9D9`, text `#F5F5F5`, second `#9A9A9A`; chữ/icon trên nền accent (nút chính, viên lọc đang chọn, ✓ tập đã xem) = **đen** (`onAccent`).
+- **Giữ tím xanh gốc** ở: **icon app** (iOS AppIcon, Android launcher + `ic_orb`, web icon-180/192/512 = icon gốc trước 17/12), **intro** (3.2), **công tắc bật/tắt** (`brand` `#4658F0`, núm trắng; iOS `SwitchToggleStyle(tint:)` ở gốc + `UISwitch.appearance`, Android `AccentSwitch`/`IosSwitch`, web `.sw.on`), **thanh tiến độ "Xem tiếp"** và thanh tiến độ tập (gradient "di sản" `#4658F0 → #8A4DFF`).
+- Link **"Đổi profile"** trong Cài đặt: **trắng**, gạch chân (Cane 18/12).
+- Nền cửa sổ Android / theme-color web: đen.
 - App luôn **dark mode** (`preferredColorScheme(.dark)`).
 - Placeholder khi tải: "thở" – opacity 1 ↔ 0.45, `easeInOut` 0.9 s, lặp vô hạn, autoreverse (`Pulse`).
 - Toast: viên thuốc (Capsule) nền `ultraThinMaterial`, viền trắng 15%, chữ footnote semibold, rơi từ trên xuống (`move(edge: .top)` + fade), spring(response 0.35, damping 0.85), tự tắt sau **2.2 s**, kèm haptic success. Không chặn chạm.
@@ -132,7 +129,7 @@ Nền `Theme.bg`. Thứ tự màn: **IntroView** (khi `!introDone` hoặc `booti
 - Khi `scenePhase != active`: flush lưu profile + flush history gửi Cinesense + lên lịch thông báo. Khi active lại: làm tươi remote config (nếu >10 phút) và quét thông báo (nếu >3 giờ từ lần quét trước).
 
 ### 3.2 Intro logo (`IntroView.swift`) – khớp đúng bản artifact đã duyệt
-Canvas thiết kế **600×300**, scale đều để vừa màn: `min(width*0.96/600, height/300, 1.0)`; nền radial gradient `deep → bg` bán kính 0.7×cạnh dài.
+Canvas thiết kế **600×300**, scale đều để vừa màn: `min(width*0.96/600, height/300, 1.0)`. **Màu tím xanh gốc, cố định** (không theo màu UI; iOS `Theme.Intro`). Nền radial gradient bán kính **0.75×cạnh dài**: `#0B0F35`@0 → `#060820`@0.45 → `#02030D`@0.72 → **đen**@1 (viền màn hình tối hơn bản gốc một chút, Cane 18/12).
 Timeline (giây kể từ lúc hiện):
 | t | sự kiện |
 |---|---|
@@ -143,7 +140,8 @@ Timeline (giây kể từ lúc hiện):
 | 2.5 / 2.68 / 2.86 | chữ **R, B, O** lần lượt hiện: easeOut 0.55 s, opacity 0→1 và trượt từ x=-14 → 0 |
 | 4.3 | cả màn fade out easeIn 0.4 s |
 | 4.7 | gọi `done` → vào app |
-Orb: Ø140; fill radial gradient (center, 0→70 pt): `#05061A`@0, `#10165A`@0.55, `#4658F0`@0.86, `#CFE0FF`@1; viền `#CFE0FF` 60% 2 pt (Ø138); halo Ø260 radial `#6A7BFF` 70% → 0 bán kính 130. Chữ: system **ultraLight 96 pt**, màu `text`, 3 chữ cái R-B-O, ô trống 72×72 cách chữ 8 pt (baseline căn).
+Orb: Ø140; fill radial gradient (center, 0→70 pt): `#05061A`@0, `#10165A`@0.55, `#4658F0`@0.86, `#CFE0FF`@1; viền `#CFE0FF` 60% 2 pt (Ø138); halo Ø260 radial `#6A7BFF` 70% → 0 bán kính 130; ripple `#8FA6FF`. Chữ: system **ultraLight 96 pt**, màu `#DFE6FF`, 3 chữ cái R-B-O, ô trống 72×72 cách chữ 8 pt (baseline căn).
+- **Nút play trong orb (17/12: thử làm intro chính trên web 2 lần, Cane thấy thô → BỎ; chỉ còn trên /intro-lab.html; KHÔNG có ở app)**: lớp riêng ở tâm orb, tam giác vector trắng 46 px, không scale > 1; một lần bấm: hiện dần 0.7–1.15 s, nảy 1.35 s, ripple 1.49 s, mờ hết 1.8 s. Intro chính: ripple 1.2 s, không có nút.
 Android: Compose `Canvas`/`Animatable`, dùng cùng timing & `CubicBezierEasing(0.2f,0.8f,0.2f,1f)` và `(0.6f,0f,0.2f,1f)`; font ultraLight (Roboto Thin/Light) 96 sp.
 
 ### 3.3 Màn đăng nhập (`GateView` khi `email == nil`)
@@ -158,9 +156,10 @@ Android: Compose `Canvas`/`Animatable`, dùng cùng timing & `CubicBezierEasing(
 
 ### 3.4 Màn chọn profile kiểu Netflix (`GateView` khi đã đăng nhập, `ProfileBackdrop`)
 - Nền: **một tấm key-art lớn**, đổi liên tục (xem `ProfileBackdrop` 3.6), logo tiêu đề ở giữa-dưới; **hàng profile ở đáy** trong một tấm bo tròn trên (`UnevenRoundedRectangle` radius 44 trên) nền `ultraThinMaterial` + gradient đen 15%→55%, tràn xuống đáy.
-- Tiêu đề "Chọn profile" (headline, màu `light`). Ô avatar bo vuông **radius = 20% cạnh**, viền trắng 20% 1 pt; tên profile footnote 1 dòng bên dưới.
+- **(17/12, mọi nền tảng)** Không còn khung kính: các profile **nổi trực tiếp** trên phần đen (tiêu đề + tên profile có bóng đen 80% r8). iPad/tablet: cụm profile thấp hơn (lề đáy 4 thay vì 30).
+- Tiêu đề "Chọn profile" (headline, màu **trắng**). Ô avatar bo vuông **radius = 20% cạnh**, viền trắng 20% 1 pt; tên profile footnote 1 dòng bên dưới.
 - Điện thoại: lưới **3 cột**, cỡ ô = `min(90, (width-40-36)/3) - 10`, khoảng cách 18. Màn rộng (>700 pt, iPad): 1 hàng ngang, ô 74, cách 22.
-- Các ô: các profile → ô **"+ Thêm profile"** (nền trắng 12%; chỉ khi < **5** profile) → ô **"Sửa"** (nền `#3A3A66`, icon bút chì; khi bật chế độ sửa đổi thành dấu ✓ + chữ "Xong"). Tối đa 6 ô = 3+3 trên điện thoại.
+- Các ô: các profile → ô **"+ Thêm profile"** (nền trắng 12%; chỉ khi < **5** profile) → ô **"Sửa"** (nền **trắng 12%** giống ô "+", icon bút chì; khi bật chế độ sửa đổi thành dấu ✓ + chữ "Xong"). Tối đa 6 ô = 3+3 trên điện thoại.
 - Chạm profile: chế độ sửa → mở sheet cài đặt profile (`ProfileSettingsView`, trong NavigationStack); có PIN → sheet `PinGate`; không → `app.select(id)`. Profile có PIN hiện icon khóa nhỏ góc dưới-phải; chế độ sửa hiện icon bút chì trắng.
 - Nút nhỏ "Đăng xuất" (footnote, trắng 60%) dưới cùng.
 - `app.select(id)`: lưu `lastProfileID`, đổi `lastLang`/`cineLang`; sau đó nền: refresh addons, đồng bộ catalog rows, flush history, và gửi cờ Cinesense (`releasedOnly` = onlyReleased, `maxAge` = kidMaxAge hoặc null) – chỉ khi giá trị thay đổi.
@@ -169,10 +168,10 @@ Android: Compose `Canvas`/`Animatable`, dùng cùng timing & `CubicBezierEasing(
 Các cột poster nghiêng trôi ngược chiều nhau dưới lớp phủ tối: **4 cột** nếu rộng <640 pt, ngược lại 6; tổng bề ngang 1.4× màn; khoảng cách 14; poster tỉ lệ 1:1.5, bo 14; mỗi cột 8 poster lặp lại 2 lần; cột lẻ (index chẵn) chu kỳ **80 s**, cột chẵn (index lẻ) **95 s** chạy ngược; `saturation 1.1`, `blur 3`, xoay **-8°**, scale 1.15, opacity 0.85 (fade in 1.2 s sau khi có ảnh). Lớp phủ: radial `accent` 28% (góc trên-trái), radial tím `#8A4DFF` 22% (góc dưới-phải), gradient dọc `bg` 45%→62%→80%. Nguồn poster: TMDB `/trending/all/week` 2 trang (w342), thiếu (<24) thì bổ sung từ 2 catalog đầu của Cinemeta; xáo trộn.
 
 ### 3.6 ProfileBackdrop – key-art cho màn profile
-- Lấy `trending/all/week?language=<lang>`, lọc movie/tv, lấy 12 đầu, xáo, chọn **5** title. Mỗi title gọi `/{kind}/{id}/images?include_image_language=<lang>,en,null`: ưu tiên ảnh **không chữ** (iso null) có điểm cao nhất, nếu không thì ảnh điểm cao nhất; **điện thoại dùng poster dọc (w780), iPad (màn ngang) dùng backdrop (w1280)**; logo ưu tiên ngôn ngữ profile → en → null (w500). Mỗi slide được tải + giải mã + tìm tiêu điểm trước khi vào vòng lặp (chuyển cảnh không bao giờ gặp ảnh chưa tải). Phụ đề dưới logo: "<Phim|Phim bộ>  •  <năm>".
+- Lấy `trending/all/week?language=<lang>`, lọc movie/tv, lấy 12 đầu, xáo, chọn **6** title (1 dự phòng cho title bị ẩn). Mỗi title gọi **một** request `/{kind}/{id}?append_to_response=images,external_ids&include_image_language=<lang>,en,null` (ảnh + IMDb id; slide lưu `ids` = `tmdb:<id>`, `tmdb:<kind>:<id>`, `tt…`). **Title bị ẩn ở bất kỳ profile nào của tài khoản không bao giờ hiện ở đây** (6.6 / mục "Ẩn title"). Web key cache `art:v4`, bộ lưu cũ thiếu `ids` thì dựng lại. ưu tiên ảnh **không chữ** (iso null) có điểm cao nhất, nếu không thì ảnh điểm cao nhất; **điện thoại dùng poster dọc (w780), iPad (màn ngang) dùng backdrop (w1280)**; logo ưu tiên ngôn ngữ profile → en → null (w500). Mỗi slide được tải + giải mã + tìm tiêu điểm trước khi vào vòng lặp (chuyển cảnh không bao giờ gặp ảnh chưa tải). Phụ đề dưới logo: "<Phim|Phim bộ>  •  <năm>".
 - **Tìm chủ thể (Apple Vision)** `Focus.point`: thu nhỏ ảnh còn 480 px; ưu tiên khuôn mặt (2 mặt lớn nhất, lấy khung hợp nhất), nếu không có thì saliency attention; mặc định (0.5, 0.4). Hàng đợi tuần tự 1 job/lần (tránh hết RAM). Android: ML Kit Face Detection / mặc định (0.5,0.4); đặt chủ thể vào (giữa, `targetY`) rồi cắt (`FocusLayout`: scale = max(W/iw, H/ih); offset kẹp trong biên).
-- Hoạt ảnh: mỗi slide hiện **9 s** (`period`), cross-fade **1.4 s** (slide mới fade-in nằm trên slide cũ vẫn opaque nên không có khung tối), zoom chậm `1 → 1.16` tuyến tính trong (period+fade), neo tại (0.5, targetY) với `targetY` = 0.34 (dọc) / 0.38 (ngang). Khung ảnh cao 82% (dọc) / 78% (ngang) màn hình, căn trên. Logo đổi **sau khi** ảnh mới đã hiện đủ (`idx = (t - fade)/period`), fade 0.6 s; kích thước logo tối đa 260×84; vị trí: `padding bottom = 30% chiều cao`.
-- Gradient phủ: trong suốt đến 45%, `base` 85% ở 78%, `base` đặc ở 90% (base = `#0E0B24`); thêm gradient đen 45%→0 ở 18% trên cùng (để status bar đọc được).
+- Hoạt ảnh: mỗi slide hiện **9 s** (`period`), cross-fade **1.4 s** (slide mới fade-in nằm trên slide cũ vẫn opaque nên không có khung tối), zoom chậm `1 → 1.16` tuyến tính trong (period+fade), neo tại (0.5, targetY) với `targetY` = 0.34 (dọc) / 0.38 (ngang). Khung ảnh cao **82% (điện thoại) / 80% (iPad, tablet)** màn hình, căn trên. **Ngay dưới ảnh**: bản sao **lật ngược**, blur 6, cao 50% khung ảnh, đặc ở 16% đầu rồi mờ dần về trong suốt (cả lúc zoom vẫn khớp mép) – để không bao giờ thấy chỗ hết hình. Slide cũ vẫn zoom tiếp trong lúc fade (không giật về scale 1). Logo đổi **sau khi** ảnh mới đã hiện đủ (`idx = (t - fade)/period`), fade 0.6 s; kích thước logo tối đa 260×84; vị trí: `padding bottom = 30% chiều cao`.
+- Nền **đen tuyền** (17/12; trước là `#0E0B24`). Gradient phủ (một lớp): điện thoại đen 45% → 0 ở 18%, trong suốt đến **62%**, đen 80% ở 86%, đen ở 97%; iPad/tablet đen 40% → 0 ở 14%, trong suốt đến **56%**, đen 80% ở 84%, đen ở 96%; web PC (rộng ≥ 8:5) trong suốt đến 52%, 78% ở 82%, đen 95%.
 - Lưu bộ ảnh vào `Application Support/orbo-backdrop` (jpg 0.85 + logo png + manifest.json: lang, wide, focal x/y, subtitle). Lần mở sau hiện bộ đã lưu **ngay** và nền xây bộ mới cho lần kế. Nếu không tải được gì → rơi về PosterWall.
 - **LogoTone**: tải logo (thử lại 3 lần, 400 ms; lỗi 4xx đánh dấu `missing` không hỏi lại); `isDark` = lấy mẫu 32×32, logo bị coi là tối nếu <20% pixel (alpha>0.4) "đọc được trên nền tối" (sáng >0.5, hoặc độ sáng >0.4, hoặc **bão hòa >0.35 & mx>0.15** — chỉ đen/gần đen/xám tối mới bị coi là tối; mọi logo có màu rõ như teal đậm, đỏ sẫm **giữ nguyên màu gốc**, chốt 14/12, mọi nền tảng dùng cùng ngưỡng) → khi đó UI đổi logo sang bản sáng/viền. URL logo đã phân giải thành công được nhớ (UserDefaults `resolvedLogos`, ≤400).
 
@@ -277,6 +276,7 @@ Loại hàng:
 7. **Thanh tab ngang** (cuộn): Tập (chỉ series có tập), Chi tiết, Trailer (nếu có), Tương tự (nếu có). Tab chọn: chữ trắng + gạch chân trắng 3 pt bo; không chọn: trắng 55%.
 8. Đệm đáy 100.
 
+- **(17/12 khuya, mọi nền tảng)** Dải 44 pt phía trên ảnh (sau khi hạ ảnh) không còn là bản blur mờ cả ảnh (lộ đường kẻ): giờ là **chính mép trên của ảnh lật ngược lên** (gương), blur 12, cao 56 pt (lấn 12 pt xuống ảnh và mờ dần ở đó) nên ảnh liền mạch, không có đường line. Web: `.dhero::before` (scaleY(-1), mask theo toạ độ đã lật).
 ### 5.2 Nạp dữ liệu (thứ tự & cache)
 - Khởi tạo: nếu `DetailMemo` có (cùng ngôn ngữ) → hiện **toàn bộ tức thì** rồi làm tươi ngầm; else nếu `MetaPrefetch` có → merge ngay; không thì chỉ có Meta từ thẻ.
 - `.task`: (1) profile kid: kiểm tra tuổi, nếu không biết/vượt → phủ màn "bị chặn" (`blockedKid`). (2) nạp `metasnap` từ đĩa. (3) `AddonClient.meta` (mọi addon + Cinemeta cho series) ghép. (4) Chọn mùa đầu. (5) **Làm ấm danh sách stream** (movie / tập sẽ phát, timeout 20 s, ưu tiên thấp) để bấm Phát là có ngay (`StreamMemo` giữ 10 phút). (6) Nếu `pendingDownload == id` thì mở luôn luồng tải. (7) Song song: **similar** (TMDB `/recommendations`, 16 title; kid thì lọc; rỗng thì Cinemeta cùng thể loại đầu) và **TMDB info**. (8) Lưu `DetailMemo`.
@@ -651,3 +651,6 @@ Mỗi bước nên build thành APK (`latest-android`) để Cane test song song
 - **Đổi ngôn ngữ profile**: sau khi lưu ngôn ngữ + xoá mọi cache, iOS tăng `langTick` và Home tải lại hero từ đầu (trước đây hero tải trong lúc đổi, dùng cache cũ, rồi không tải lại). iOS bỏ bộ nhớ logo đã chọn cũ (`resolvedLogos2`). Web xoá đúng các khoá IndexedDB có phiên bản (`row7:`, `hero3…`, `top…`), không chỉ `row:`/`hero:`. Android vốn tải lại hero theo `reloadTick`.
 - **Hero từ Top 10**: mục của snapshot Top 10 mang `background = https://image.tmdb.org/t/p/w1280<backdrop>` (cùng ảnh, cùng cỡ catalog Cinesense trả), không còn lấy ảnh gốc `original` từ meta → hero Top 10 giống hệt khi phim đó đến từ catalog Cinesense.
 - **Hàng có bộ chọn (web)**: cả hàng mở bộ chọn (ngôn ngữ, tuổi kid, thêm ngôn ngữ phụ đề, ngôn ngữ ở màn tạo/sửa profile): `select` không nhận chạm (`pointer-events:none`), hàng có `cursor:pointer` để iOS gửi chạm. iOS/Android: hàng Ngôn ngữ ở màn tạo profile cũng bấm được cả hàng.
+
+## Ẩn title ở mọi nơi (Cane chốt 17/12, mọi nền tảng)
+Title đã "Ẩn" (`profile.hidden`) không được hiện ở **bất kỳ đâu**: nền chọn profile (ẩn ở profile nào của tài khoản cũng tính, vì lúc đó chưa chọn profile), hero, mọi hàng catalog, Top 10, Xem tiếp, My List (Library), tìm kiếm (kết quả, gợi ý mặc định, kết quả từ addon ẩn), "Tương tự", trang diễn viên/công ty. Chỉ còn thấy ở Cài đặt → Title đã ẩn (để bỏ ẩn). So khớp theo `id` **và** phần IMDb của id (`tt1:1:2` → `tt1`). Hàm: iOS `AppState.unhidden/hiddenIDs/hiddenAnyProfile`, Android `App.unhidden/hiddenIds/hiddenAnyProfile`, web `store.hiddenIds/isHidden`.

@@ -93,7 +93,7 @@ struct ProfileSettingsView: View {
                     Text(prof.name).font(.title2.bold()).padding(.top, 6)
                     if let e = app.email { Text(e).font(.subheadline).foregroundColor(Theme.text.opacity(0.6)) }
                     Button { app.currentID = nil } label: {
-                        Text(app.t("switchProfile")).font(.body).underline().foregroundColor(Theme.light)
+                        Text(app.t("switchProfile")).font(.body).underline().foregroundColor(.white)
                     }.buttonStyle(.plain).padding(.top, 4)
                 }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
@@ -601,7 +601,7 @@ struct LinkServiceView: View {
         VStack(spacing: 16) {
             Text(service.capitalized).font(.title2.bold())
             if !userCode.isEmpty { Text(userCode).font(.system(size: 34, weight: .bold, design: .monospaced)) }
-            if let u = url { Link(destination: u) { Text(String(format: app.t("openService"), service.capitalized)).bold().padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10) } }
+            if let u = url { Link(destination: u) { Text(String(format: app.t("openService"), service.capitalized)).bold().padding().background(Theme.accent).foregroundColor(Theme.onAccent).cornerRadius(10) } }
             if !finished { ProgressView() }
             Text(status).font(.footnote).multilineTextAlignment(.center)
         }
@@ -927,7 +927,7 @@ struct SimklLinkView: View {
             Text(title).font(.title2.bold())
             if let pin {
                 Text(pin.userCode).font(.system(size: 34, weight: .bold, design: .monospaced))
-                Link(destination: pin.url) { Text(String(format: app.t("openService"), title)).bold().padding().background(Theme.accent).foregroundColor(.white).cornerRadius(10) }
+                Link(destination: pin.url) { Text(String(format: app.t("openService"), title)).bold().padding().background(Theme.accent).foregroundColor(Theme.onAccent).cornerRadius(10) }
             } else { ProgressView() }
             Text(status).font(.footnote).multilineTextAlignment(.center)
         }
