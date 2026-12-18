@@ -463,7 +463,7 @@ fun TvMetaRow(title: String, memo: String, ranked: Boolean, info: Boolean, onRow
     }
     if (items.isEmpty() && loaded) return
     if (!ranked && loaded && items.size < 5) return
-    TvCardRow(title, items.size, ranked, onRowFocus, skeleton = items.isEmpty(), info = info) { i, mod, onFocused ->
+    TvCardRow(title, items.size, ranked, onRowFocus, skeleton = items.isEmpty(), info = info, key = memo) { i, mod, onFocused ->
         val m = items[i]
         TvRowCard(m, mod, rank = if (ranked) i + 1 else null, onFocused = onFocused)
     }
@@ -476,9 +476,12 @@ fun TvMetaRow(title: String, memo: String, ranked: Boolean, info: Boolean, onRow
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: () -> Unit, skeleton: Boolean = false, info: Boolean = true,
+private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: () -> Unit, skeleton: Boolean = false, info: Boolean = true, key: String = title,
                       card: @Composable (Int, Modifier, () -> Unit) -> Unit) {
-    val state = rememberLazyListState()
+    // each row keeps ITS OWN position across tab switches / pages (Cane 18/12)
+    val saved = TvRowScroll.m[key]
+    val state = rememberLazyListState(saved?.first ?: 0, saved?.second ?: 0)
+    DisposableEffect(key) { onDispose { TvRowScroll.m[key] = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset } }
     val enterFr = remember { FocusRequester() }
     // the card at the fixed place (first one not tucked under the left padding): where focus lands when it comes from another row
     val firstVis by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
