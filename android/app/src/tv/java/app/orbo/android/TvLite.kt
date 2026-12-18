@@ -153,12 +153,18 @@ fun LiteHomePage(filter: String?) {
     Column(Modifier.fillMaxSize()) {
         LiteFeatureArea(Modifier.fillMaxWidth().fillMaxHeight(0.52f))
         // the focused row always sits right under the info area: its title first, whole posters, nothing of the row above (Cane 18/12)
-        val lead = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.toPx() }
-        val spec = remember(lead) { LiteRowTop(lead) }
-        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Cane 18/12 (real TV): the rows flickered up and down while resting on a Top 10 card: the automatic "bring into view" kept
+        // fighting the layout. Now the column never scrolls by itself (spec = 0); the row that takes focus is scrolled to the top
+        // ONCE, by its index, so its title sits right under the info area, whole posters, nothing of the row above.
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        val scope = rememberCoroutineScope()
+        var atRow by remember { mutableIntStateOf(-1) }
+        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides LiteNoScroll) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
-                    LiteHomeRow(k, filter, if (!firstSet) first else null) { if (!firstSet) { firstSet = true } }
+                    Box(Modifier.onFocusChanged { if (it.hasFocus && atRow != i) { atRow = i; scope.launch { list.animateScrollToItem(i) } } }) {
+                        LiteHomeRow(k, filter, if (!firstSet) first else null) { if (!firstSet) { firstSet = true } }
+                    }
                 }
             }
         }
@@ -302,10 +308,10 @@ private fun LiteContinueRow(firstFr: FocusRequester?, onFirstReady: () -> Unit) 
     }
 }
 
-/** Home column: puts the focused poster [lead] px below the top, i.e. its row's title at the very top of the list area. */
+/** The Lite home column never scrolls on its own: rows are scrolled to by index when they take focus (no back-and-forth). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private class LiteRowTop(private val lead: Float) : androidx.compose.foundation.gestures.BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - lead
+private object LiteNoScroll : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
 }
 
 /** Scrolls only as much as needed to keep the item (plus [margin]) on screen; 0 while it is already visible. */
