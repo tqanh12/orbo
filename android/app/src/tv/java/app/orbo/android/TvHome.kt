@@ -84,13 +84,15 @@ object TvFeature {
         meta = full[m.id] ?: m; trailer = null; trailerFor = null
         job?.cancel()
         job = App.scope.launch {
-            delay(350)
-            if (!full.containsKey(m.id) && (m.background == null || m.description.isNullOrEmpty() || m.genres.isNullOrEmpty())) {
-                val f = withContext(Dispatchers.IO) { MetaPrefetch.get(m.id, App.lang) ?: runCatching { AddonClient.meta(App.addons, m.type, m.imdbID) }.getOrNull() }
-                if (f != null) { val merged = m.merged(f); if (full.size > 300) full.clear(); full[m.id] = merged; if (meta?.id == m.id) meta = merged }
+            delay(350)   // focus only passing through: nothing is loaded
+            // the trailer starts loading now, hidden, next to the details; it shows once it really plays (~1 s after focus, Cane 18/12)
+            launch {
+                if (!full.containsKey(m.id) && (m.background == null || m.description.isNullOrEmpty() || m.genres.isNullOrEmpty())) {
+                    val f = withContext(Dispatchers.IO) { MetaPrefetch.get(m.id, App.lang) ?: runCatching { AddonClient.meta(App.addons, m.type, m.imdbID) }.getOrNull() }
+                    if (f != null) { val merged = m.merged(f); if (full.size > 300) full.clear(); full[m.id] = merged; if (meta?.id == m.id) meta = merged }
+                }
             }
             if (!withTrailer || !trailersOn || !m.imdbID.startsWith("tt")) return@launch
-            delay(1650)   // ~2 s after focus (Cane 18/12)
             val k = trailers[m.id] ?: withContext(Dispatchers.IO) { runCatching { TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
                 ?: withContext(Dispatchers.IO) { if (App.lang == "en") null else runCatching { TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
                 ?: return@launch
@@ -100,7 +102,7 @@ object TvFeature {
     }
     fun stop() { job?.cancel(); trailer = null; trailerFor = null }
     /** the trailer finished: back to the picture (never YouTube's end screen); refocusing the title plays it again */
-    fun ended(k: String) { if (trailer == k) { trailer = null; trailerFor = null } }
+    fun ended(k: String) { App.scope.launch(Dispatchers.Main) { delay(600); if (trailer == k) { trailer = null; trailerFor = null } } }   // after the fade back to the picture
     fun playing(id: String) = trailerFor == id && trailer != null && Nav.stack.isEmpty() && TvNav.stack.isEmpty()
 }
 
@@ -365,13 +367,12 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
         val playing = inHero && TvFeature.playing(m.id)
         if (playing) key(TvFeature.trailer) {
             var shown by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) { delay(900); shown = true }
-            val a by animateFloatAsState(if (shown) 1f else 0f, tween(700), label = "heroTrailer")
+            val a by animateFloatAsState(if (shown) 1f else 0f, tween(500), label = "heroTrailer")
             val tk = TvFeature.trailer!!
-            TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }) { TvFeature.ended(tk) }
+            TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }, onPlaying = { shown = true }, onEnded = { shown = false; TvFeature.ended(tk) })
         }
         var hideDesc by remember(m.id) { mutableStateOf(false) }
-        LaunchedEffect(playing) { if (playing) { delay(900 + 5000); hideDesc = true } else hideDesc = false }
+        LaunchedEffect(playing) { if (playing) { delay(1000 + 5000); hideDesc = true } else hideDesc = false }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.82f), 0.42f to Color.Black.copy(alpha = 0.35f), 0.62f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 28.dp).widthIn(max = 470.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -553,10 +554,9 @@ private fun TvRowCard(m: Meta, modifier: Modifier, rank: Int? = null, progress: 
                 OImage(full.bgURL, Modifier.fillMaxSize(), maxPx = 1000)
                 if (TvFeature.playing(m.id)) key(TvFeature.trailer) {
                     var shown by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { delay(900); shown = true }
-                    val a by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "cardTrailer")
+                    val a by animateFloatAsState(if (shown) 1f else 0f, tween(500), label = "cardTrailer")
                     val tk = TvFeature.trailer!!
-            TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }) { TvFeature.ended(tk) }
+            TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }, onPlaying = { shown = true }, onEnded = { shown = false; TvFeature.ended(tk) })
                 }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
                 LogoView(full, 170.dp, 58.dp, Modifier.align(Alignment.BottomStart).padding(12.dp), fontSize = 18)
