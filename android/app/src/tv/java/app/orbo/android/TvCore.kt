@@ -40,6 +40,7 @@ fun TvApp() {
             BackHandler { }
             var introDone by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { App.boot() }
+            LaunchedEffect(App.profiles.size, App.email) { TvPrefetch.run() }   // picker art + Top 10 posters while the intro plays
             // the profile picker shows on every app open (Cane 18/12: no "open the last profile" option)
             // holding OK acts once (Cane 18/12): auto-repeated OK presses are dropped app-wide, so a held OK can't open the player again and again
             Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
