@@ -23,6 +23,7 @@ targets:
           - AddonClient.swift
           - Backend.swift
           - Devices.swift
+          - Debrid.swift
           - Cinesense.swift
           - Util.swift
           - Keychain.swift
