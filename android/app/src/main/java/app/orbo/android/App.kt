@@ -233,13 +233,39 @@ object App {
     fun isWatched(m: Meta) = current?.history?.any { it.imdb == m.imdbID && it.completed } ?: false
     fun markWatched(m: Meta) = record(m, m.id, 1.0, 1.0)
 
-    fun record(meta: Meta, videoID: String, position: Double, duration: Double) {
+    /** Remembered source of a series (null for films). */
+    fun seriesPick(m: Meta): SeriesPick? = if (m.isSeries) current?.seriesPicks?.get(m.imdbID) else null
+    /** Remembers what plays for this series (stream addon / release group / quality, and a subtitle language picked by hand). Written only on change; 100 series kept. */
+    fun rememberPick(m: Meta, stream: StreamItem?, sub: String?) {
+        val cur = current ?: return
+        if (!m.isSeries || !m.imdbID.startsWith("tt")) return
+        val old = cur.seriesPicks[m.imdbID]
+        var p = stream?.let { StreamPicker.makePick(it, old) } ?: old ?: SeriesPick()
+        if (sub != null) p = p.copy(sub = sub)
+        if (p.addon.isEmpty() && p.sub == null) return
+        if (old?.copy(at = 0.0) == p.copy(at = 0.0)) return
+        p = p.copy(at = System.currentTimeMillis().toDouble())
+        mutate { pr -> var mp = pr.seriesPicks + (m.imdbID to p)
+            if (mp.size > 100) mp.minByOrNull { it.value.at }?.key?.let { mp = mp - it }
+            pr.seriesPicks = mp }
+    }
+
+    /** `watched`: seconds really played since the last call (watch-time log, sent with the queued history event). */
+    fun record(meta: Meta, videoID: String, position: Double, duration: Double, watched: Double = 0.0) {
         if (duration <= 0) return
         val done = position / duration >= 0.9
         val it = HistItem(videoID, meta.imdbID, if (meta.type == "series") "series" else "movie", meta.name, meta.poster, System.currentTimeMillis().toDouble(), position, duration, done)
+        val now = java.util.Calendar.getInstance()
+        val day = String.format(java.util.Locale.US, "%04d-%02d-%02d", now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH) + 1, now.get(java.util.Calendar.DAY_OF_MONTH))
         mutate { p ->
             p.history = (listOf(it) + p.history.filter { h -> h.videoID != videoID }).take(200)
-            p.pending = p.pending.filter { x -> !(x.imdb == it.imdb && x.favorite == null && x.rating == null) } + it
+            // one queued event per title and day: its watch time adds up (an episode change keeps the earlier episode's event); same rule as iOS
+            var secs = maxOf(0.0, watched)
+            val keep = p.pending.filter { x ->
+                val merge = x.imdb == it.imdb && x.favorite == null && x.rating == null && (x.day == null || x.day == day) && (x.videoID == videoID || (x.secs ?: 0.0) == 0.0)
+                if (merge) secs += x.secs ?: 0.0
+                !merge }
+            p.pending = keep + it.copy(secs = if (secs > 0) Math.round(secs).toDouble() else null, day = day, hour = now.get(java.util.Calendar.HOUR_OF_DAY))
         }
     }
 
