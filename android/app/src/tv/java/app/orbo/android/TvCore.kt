@@ -100,15 +100,16 @@ fun Modifier.tvClick(shape: Shape = RoundedCornerShape(10.dp), scale: Float = 1.
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
 }
 
-/** Netflix TV button: white pill when focused, translucent otherwise. */
+/** Netflix TV button: white pill when focused, translucent otherwise; fully rounded pill, icon-only = circle (Cane 18/12). */
 @Composable
 fun TvButton(label: String, icon: ImageVector? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    Row(modifier.onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(8.dp), 1.05f, ring = false, onClick = onClick)
-        .background(if (f) Color.White else Color.White.copy(alpha = 0.16f)).padding(horizontal = 22.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val round = label.isEmpty() && icon != null
+    Row(modifier.onFocusChanged { f = it.isFocused }.tvClick(if (round) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(50), 1.05f, ring = false, onClick = onClick)
+        .background(if (f) Color.White else Color.White.copy(alpha = 0.16f)).then(if (round) Modifier.size(46.dp) else Modifier.padding(horizontal = 24.dp, vertical = 11.dp)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (round) Arrangement.Center else Arrangement.spacedBy(10.dp)) {
         if (icon != null) Icon(icon, null, tint = if (f) Color.Black else Color.White, modifier = Modifier.size(22.dp))
-        Text(label, color = if (f) Color.Black else Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (!round) Text(label, color = if (f) Color.Black else Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
