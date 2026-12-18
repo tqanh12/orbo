@@ -63,7 +63,14 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
   el.innerHTML = list.map((a) => `<div class="slide" style="background-image:url(${esc(img(a))})"><i class="refl"></i></div>`).join('');
   const slides = [...el.querySelectorAll('.slide')] as HTMLElement[];
   // the outgoing slide keeps its zoom running ('out') while it fades, so it never snaps back to scale(1) before the next poster
+  // a slide is shown only once its picture AND its logo are loaded, so the title never arrives after its poster (Cane 18/12)
+  const load = (u?: string) => (u ? new Promise<void>((res) => { const im = new Image(); im.onload = im.onerror = () => res(); im.src = u; }) : Promise.resolve());
+  const ready = list.map(() => false);
+  list.forEach((a, k) => { void Promise.all([load(img(a)), load(a.logo)]).then(() => { ready[k] = true; if (k === 0 && !started) show(); }); });
+  let started = false;
   let i = 0; const show = () => {
+    if (!ready[i]) return;   // next one still loading: keep the current slide a little longer
+    started = true;
     const prev = slides.find((s) => s.classList.contains('on'));
     slides.forEach((s) => s.classList.remove('out'));
     if (prev && prev !== slides[i]) { prev.classList.remove('on'); prev.classList.add('out'); }
@@ -71,8 +78,7 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
     if (!cur.classList.contains('on')) { cur.style.animation = 'none'; void cur.offsetWidth; cur.style.animation = ''; cur.classList.add('on'); }
     onShow?.(list[i]); i = (i + 1) % slides.length;
   };
-  if (slides.length) show();
-  const timer = setInterval(() => slides.length && show(), 7000);
+  const timer = setInterval(() => slides.length && started && show(), 7000);
   return { el, stop: () => clearInterval(timer) };
 }
 
@@ -154,7 +160,7 @@ export async function pickerView(root: HTMLElement, done: () => void) {
   // titles hidden on any profile of the account never show here
   const hid = new Set<string>(state.profiles.flatMap((p: any) => (p.hidden ?? []).flatMap((h: any) => [h.id, String(h.id).split(':')[0]])));
   const arts = (await keyArt()).filter((a) => !(a.ids ?? []).some((i) => hid.has(i)));
-  let setArt = (_a: Art) => {}; let lastArt: Art | undefined;
+  let setArt = (_a: Art, _instant?: boolean) => {}; let lastArt: Art | undefined;
   const s = slideshow(arts, false, (a) => { lastArt = a; setArt(a); }); s.el.classList.add('pickerbg'); root.appendChild(s.el);
   const wrap = document.createElement('div'); wrap.className = 'picker'; root.appendChild(wrap);
   let manage = false;
@@ -166,8 +172,18 @@ export async function pickerView(root: HTMLElement, done: () => void) {
         ${state.profiles.length < MAX_PROFILES ? `<button class="pf" id="add"><span class="sq plus">+</span><span>${esc(t('addProfile'))}</span></button>` : ''}
         <button class="pf" id="edit"><span class="sq editsq">${manage ? '✓' : '✎'}</span><span>${esc(manage ? t('done') : t('edit'))}</span></button></div>
       </div><button class="link so" id="out">${esc(t('signOut'))}</button>`;
-    setArt = (a) => { const h = $('#ha', wrap); if (h) h.innerHTML = (a.logo ? `<img class="logo" src="${esc(a.logo)}" alt="${esc(a.name)}">` : `<h1 style="margin:0;font-weight:700;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.6)">${esc(a.name)}</h1>`) + `<div class="sub">${esc([a.kind ? (a.kind === 'series' ? t('series') : t('films')) : '', a.year].filter(Boolean).join('  ·  '))}</div>`; if (h && a.logo) { const img = h.querySelector('img.logo'); void tone(a.logo).then((r) => { if (r.dark && img) img.classList.add('dark'); }); } };
-    if (lastArt) setArt(lastArt);
+    // title layers cross-fade on the slide's own 1.6 s, in step with the picture (Cane 18/12)
+    setArt = (a, instant = false) => {
+      const h = $('#ha', wrap); if (!h) return;
+      const ly = document.createElement('div'); ly.className = 'ttl';
+      ly.innerHTML = (a.logo ? `<img class="logo" src="${esc(a.logo)}" alt="${esc(a.name)}">` : `<h1 style="margin:0;font-weight:700;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.6)">${esc(a.name)}</h1>`) + `<div class="sub">${esc([a.kind ? (a.kind === 'series' ? t('series') : t('films')) : '', a.year].filter(Boolean).join('  ·  '))}</div>`;
+      if (a.logo) { const im = ly.querySelector('img.logo'); void tone(a.logo).then((r) => { if (r.dark && im) im.classList.add('dark'); }); }
+      const old = [...h.querySelectorAll<HTMLElement>('.ttl')];
+      if (instant) { old.forEach((o) => o.remove()); h.appendChild(ly); return; }
+      ly.style.opacity = '0'; h.appendChild(ly); void ly.offsetWidth; ly.style.opacity = '1';
+      old.forEach((o) => { o.style.opacity = '0'; setTimeout(() => o.remove(), 1700); });
+    };
+    if (lastArt) setArt(lastArt, true);
     $('#edit', wrap)!.onclick = () => { manage = !manage; draw(); };
     wrap.querySelectorAll<HTMLElement>('.pf[data-id]').forEach((b) => (b.onclick = async () => {
       const p = state.profiles.find((x) => x.id === b.dataset.id)!;
