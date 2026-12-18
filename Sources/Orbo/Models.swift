@@ -198,6 +198,11 @@ struct HistItem: Codable, Hashable {
     var completed: Bool
     var favorite: Bool? = nil
     var rating: Int? = nil   // 1 dislike, 2 like, 3 love, 0 cleared
+    /// Watch-time log (APP_SPEC "Watch-time log"): seconds really played since the last event, local day / hour of the viewing.
+    /// Only set on queued (pending) events; Cinesense adds them up per day and title.
+    var secs: Double? = nil
+    var day: String? = nil
+    var hour: Int? = nil
     var progress: Double { duration > 0 ? min(1, position / duration) : 0 }
 }
 
@@ -228,6 +233,34 @@ extension Profile {
     }
 }
 
+/// Source chosen for a series (APP_SPEC "Same source for the next episode"): later episodes prefer a stream from the same addon,
+/// release group and quality, and the subtitle language picked by hand. Keyed by the series' IMDb id in Profile.seriesPicks.
+struct SeriesPick: Codable, Hashable {
+    var addon = ""
+    var group = ""      // release group, lower case ("ntb", "flux"...), empty when unknown
+    var res = 0
+    var hdr = false
+    var dv = false
+    var codec = ""
+    var debrid = false
+    var sub: String? = nil   // subtitle language picked by hand for this series ("off" = turned off); nil = profile priority
+    var at = 0.0             // ms
+
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        addon = (try? c.decodeIfPresent(String.self, forKey: .addon)) ?? ""
+        group = (try? c.decodeIfPresent(String.self, forKey: .group)) ?? ""
+        res = (try? c.decodeIfPresent(Int.self, forKey: .res)) ?? 0
+        hdr = (try? c.decodeIfPresent(Bool.self, forKey: .hdr)) ?? false
+        dv = (try? c.decodeIfPresent(Bool.self, forKey: .dv)) ?? false
+        codec = (try? c.decodeIfPresent(String.self, forKey: .codec)) ?? ""
+        debrid = (try? c.decodeIfPresent(Bool.self, forKey: .debrid)) ?? false
+        sub = try? c.decodeIfPresent(String.self, forKey: .sub)
+        at = (try? c.decodeIfPresent(Double.self, forKey: .at)) ?? 0
+    }
+}
+
 struct TrackerSecret: Codable, Hashable {
     var token: String
     var refresh: String?
@@ -247,6 +280,7 @@ struct Profile: Codable, Identifiable, Hashable {
     var addons: [Addon] = []
     var stream = StreamPrefs()
     var lastLinks: [String: String] = [:]
+    var seriesPicks: [String: SeriesPick] = [:]
     var watchlist: [Saved] = []
     var favorites: [Saved] = []
     var history: [HistItem] = []
@@ -280,7 +314,7 @@ struct Profile: Codable, Identifiable, Hashable {
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
-        case lastLinks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
+        case lastLinks, seriesPicks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
         case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, trackerSecrets, debridKeys, preferLooseSubs, hidden
     }
 
@@ -298,6 +332,7 @@ struct Profile: Codable, Identifiable, Hashable {
         addons = (try? c.decode([Addon].self, forKey: .addons)) ?? [Addon.openSubtitles]
         stream = (try? c.decode(StreamPrefs.self, forKey: .stream)) ?? StreamPrefs()
         lastLinks = (try? c.decode([String: String].self, forKey: .lastLinks)) ?? [:]
+        seriesPicks = (try? c.decode([String: SeriesPick].self, forKey: .seriesPicks)) ?? [:]
         watchlist = (try? c.decode([Saved].self, forKey: .watchlist)) ?? []
         favorites = (try? c.decode([Saved].self, forKey: .favorites)) ?? []
         history = (try? c.decode([HistItem].self, forKey: .history)) ?? []

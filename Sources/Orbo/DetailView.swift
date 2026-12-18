@@ -484,7 +484,7 @@ struct DetailView: View {
             Task {
                 let all = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: prefs.timeout)
                 resolving = false
-                let ranked = StreamPicker.order(all, prefs)
+                let ranked = StreamPicker.order(all, prefs, pick: app.seriesPick(meta))
                 if let first = ranked.first, let u = first.url {
                     play = PlayRequest(meta: meta, videoID: videoID, title: title, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs, chosen: first)
                 } else {
@@ -559,7 +559,7 @@ struct DetailView: View {
             if !loadingStreams && streams.filter({ $0.playable }).isEmpty {
                 Text(app.t("noStreams")).foregroundColor(.secondary)
             }
-            ForEach(streams.filter { $0.playable }) { s in
+            ForEach(StreamPicker.pickFirst(streams.filter { $0.playable }, app.seriesPick(meta))) { s in
                 HStack {
                     Button {
                         let vid = pickVideo ?? meta.id
@@ -571,7 +571,7 @@ struct DetailView: View {
                         let start = app.current?.history.first { $0.videoID == vid }.map { $0.progress < 0.95 ? $0.position : 0 } ?? 0
                         pickVideo = nil
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                            let ranked = StreamPicker.order(streams, StreamPrefs())
+                            let ranked = StreamPicker.order(streams, StreamPrefs(), pick: app.seriesPick(meta))
                             play = PlayRequest(meta: meta, videoID: vid, title: pickTitle, url: s.url!, start: start, streams: ranked,
                                                fallback: app.current?.stream.fallback ?? false, extraSubs: s.subs, chosen: s)
                         }

@@ -622,7 +622,7 @@ struct ContinueCard: View {
             let prefs = app.current?.stream ?? StreamPrefs()
             let list = addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
             let all = await AddonClient.collectStreams(list, type: base.type, id: vid, wait: prefs.timeout)
-            let ranked = StreamPicker.order(all, prefs)
+            let ranked = StreamPicker.order(all, prefs, pick: app.seriesPick(base))
             if let first = ranked.first, let u = first.url {
                 play = PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs, chosen: first)
             } else if AppState.isPad { app.padDetail = base } else { goDetail = true }
