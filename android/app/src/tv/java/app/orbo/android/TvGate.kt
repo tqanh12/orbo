@@ -199,7 +199,7 @@ private fun TvPickerArt(modifier: Modifier) {
         androidx.compose.animation.Crossfade(shown.getOrNull(idx % maxOf(1, shown.size)), animationSpec = androidx.compose.animation.core.tween(1400), label = "art") { sl ->
             if (sl != null) Box(Modifier.fillMaxSize()) {
                 TvFocalCanvas(sl.bmp!!, sl.focalX, sl.focalY, Modifier.fillMaxSize(), tx = 0.64f, ty = 0.4f, zoom = 1.0f)
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black, 0.1f to Color.Black.copy(alpha = 0.72f), 0.3f to Color.Black.copy(alpha = 0.18f), 0.5f to Color.Transparent)   // less dark on the left (Cane 18/12)))
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black, 0.1f to Color.Black.copy(alpha = 0.72f), 0.3f to Color.Black.copy(alpha = 0.18f), 0.5f to Color.Transparent)))   // less dark on the left (Cane 18/12)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
                 Column(Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val lb = sl.logoBmp
