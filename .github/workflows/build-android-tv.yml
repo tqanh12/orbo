@@ -1,0 +1,44 @@
+name: Build Android TV APK
+# Orbo for Android TV / Google TV (flavor "tv", package app.orbo.tv, APP_SPEC 16). Separate tag so it never replaces the phone APK.
+on:
+  pull_request:
+    paths: ['android/**', '.github/workflows/build-android-tv.yml']
+  push:
+    branches: [main, 'claude/**']
+    paths: ['android/**', '.github/workflows/build-android-tv.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: androidtv-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build TV debug APK
+        working-directory: android
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+        run: gradle --no-daemon assembleTvDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbo-androidtv-debug
+          path: android/app/build/outputs/apk/tv/debug/*.apk
+      - name: Publish to GitHub Release (tag latest-androidtv)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/tv/debug/app-tv-debug.apk Orbo-androidtv.apk
+          gh release delete latest-androidtv --cleanup-tag --yes || true
+          gh release create latest-androidtv Orbo-androidtv.apk --target "$GITHUB_SHA" --prerelease --title "Orbo Android TV build ${{ github.run_number }}" \
+            --notes "Debug-signed APK for Android TV / Google TV (package app.orbo.tv) from ${GITHUB_REF_NAME} @ $GITHUB_SHA."

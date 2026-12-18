@@ -50,3 +50,6 @@ Chưa: blur thanh trên cùng, chọn video từ Ảnh.
 
 ## 2026-12-17
 Android thêm: Plex trong Nguồn ngoài (đăng nhập PIN plex.tv qua trình duyệt, tự thêm mọi máy chủ, chọn connection local → remote → relay, duyệt thư viện phim/series, phát file gốc + phụ đề rời srt/vtt), giống iOS `Plex.swift` (APP_SPEC mục 10).
+
+## Android TV (18/12)
+Flavor `tv` (package `app.orbo.tv`, release `latest-androidtv`), đặc tả APP_SPEC 16. Đã có: QR/nhập tay đăng nhập, chọn profile + PIN, Home kiểu Netflix TV (menu trái, khu thông tin theo title đang focus, các hàng như phone), chi tiết + tập + chọn stream, tìm kiếm, Danh sách, cài đặt rút gọn, link Trakt/Simkl/MDBList/WeTrakr + add-on + debrid qua QR, player điều khiển bằng remote. Chưa có trên TV: trang người/công ty, nguồn ngoài (Plex/Jellyfin), tải xuống (cố ý bỏ), thông báo, Top Shelf/kênh Android TV.

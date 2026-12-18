@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -178,3 +179,10 @@ fun SpokeSpinner(progress: Float, spinning: Boolean, modifier: Modifier = Modifi
 }
 
 fun Color.alphaMul(a: Float) = copy(alpha = alpha * a)
+
+/** White ring while the element has D-pad focus (Android TV remote); never shows on touch screens. */
+@Composable
+fun Modifier.focusRing(shape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), width: Dp = 2.dp): Modifier {
+    var f by remember { mutableStateOf(false) }
+    return this.onFocusChanged { f = it.isFocused }.then(if (f) Modifier.border(width, Color.White, shape) else Modifier)
+}
