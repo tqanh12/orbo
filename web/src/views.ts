@@ -649,7 +649,11 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const vids = (m.videos ?? []).filter((v) => v.season != null && v.episode != null).sort((a, b) => a.season! - b.season! || a.episode! - b.episode!);
   const seasons = [...new Set(vids.map((v) => v.season!))].filter((s) => s > 0).concat(vids.some((v) => v.season === 0) ? [0] : []);
   const doneIds = new Set((p.history ?? []).filter((h) => h.completed).map((h) => h.videoID));
-  const nextUnwatched = vids.find((v) => v.season! > 0 && !doneIds.has(v.id)) ?? vids[0];
+  // Play target (spec 5.1.4): last watched episode of this show; resume it if unfinished, else the episode after it; no history = S1E1
+  const mains = vids.filter((v) => v.season! > 0);
+  const last = (p.history ?? []).filter((h) => h.imdb === m!.id.split(':')[0] && h.videoID !== m!.id).sort((a, b) => b.watchedAt - a.watchedAt)[0];
+  const lastIdx = last ? mains.findIndex((v) => v.id === last.videoID) : -1;
+  const nextUnwatched = lastIdx < 0 ? (mains[0] ?? vids[0]) : last!.completed && lastIdx + 1 < mains.length ? mains[lastIdx + 1] : mains[lastIdx];
   let season = nextUnwatched?.season ?? seasons[0] ?? 1;
   let more = false;
   let tab = isSeries && seasons.length ? 'episodes' : 'details';
