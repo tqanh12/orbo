@@ -489,18 +489,51 @@ final class AppState: ObservableObject {
 
     func isFavorite(_ m: Meta) -> Bool { current?.favorites.contains { $0.id == m.id } ?? false }
 
-    func record(meta: Meta, videoID: String, position: Double, duration: Double) {
+    /// Remembered source of a series (nil for films).
+    func seriesPick(_ m: Meta) -> SeriesPick? { m.isSeries ? current?.seriesPicks[m.imdbID] : nil }
+
+    /// Remembers what plays for this series: the stream (addon, release group, quality) and, when picked by hand, the subtitle language.
+    /// Written only when something changed; the 100 most recent series are kept.
+    func rememberPick(_ m: Meta, stream: StreamItem?, sub: String?) {
+        guard m.isSeries, m.imdbID.hasPrefix("tt"), let cur = current else { return }
+        let old = cur.seriesPicks[m.imdbID]
+        var p = stream.map { StreamPicker.makePick($0, old: old) } ?? old ?? SeriesPick()
+        if let sub { p.sub = sub }
+        guard !p.addon.isEmpty || p.sub != nil else { return }
+        var cmp = old; cmp?.at = 0
+        var neu = p; neu.at = 0
+        guard cmp != neu else { return }
+        p.at = Date().timeIntervalSince1970 * 1000
+        mutateCurrent { pr in
+            pr.seriesPicks[m.imdbID] = p
+            if pr.seriesPicks.count > 100, let oldest = pr.seriesPicks.min(by: { $0.value.at < $1.value.at })?.key { pr.seriesPicks.removeValue(forKey: oldest) }
+        }
+    }
+
+    static let dayFmt: DateFormatter = { let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
+
+    /// `watched`: seconds really played since the last call (watch-time log, sent with the queued history event).
+    func record(meta: Meta, videoID: String, position: Double, duration: Double, watched: Double = 0) {
         guard duration > 0 else { return }
         let prog = position / duration
         let done = prog >= 0.9
         let item = HistItem(videoID: videoID, imdb: meta.imdbID, type: meta.type == "series" ? "series" : "movie", name: meta.name,
                             poster: meta.poster, watchedAt: Date().timeIntervalSince1970 * 1000, position: position, duration: duration, completed: done)
+        let now = Date()
+        var ev = item
+        ev.day = Self.dayFmt.string(from: now); ev.hour = Calendar.current.component(.hour, from: now)
         mutateCurrent { p in
             p.history.removeAll { $0.videoID == videoID }
             p.history.insert(item, at: 0)
             if p.history.count > 200 { p.history = Array(p.history.prefix(200)) }
-            p.pending.removeAll { $0.imdb == item.imdb && $0.favorite == nil && $0.rating == nil }
-            p.pending.append(item)
+            // one queued event per title and day: its watch time adds up (an episode change keeps the earlier episode's event)
+            var secs = max(0, watched)
+            p.pending.removeAll { o in
+                guard o.imdb == item.imdb, o.favorite == nil, o.rating == nil, o.day == nil || o.day == ev.day, o.videoID == videoID || (o.secs ?? 0) == 0 else { return false }
+                secs += o.secs ?? 0; return true
+            }
+            ev.secs = secs > 0 ? secs.rounded() : nil
+            p.pending.append(ev)
         }
     }
 

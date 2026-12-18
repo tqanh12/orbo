@@ -793,9 +793,20 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   // temporary: no subtitle download / auto-pick on play (Cane is testing plain playback in the external players)
   const hideSubs = localStorage.getItem('orbo.showSubStreams') !== '1';
   const onlyDebrid = state.current?.stream?.onlyDebrid === true;   // profile toggle "Only debrid links" (default off)
-  const playable = list.filter((x) => (x.playable || (!hideSubs && !!x.url && /^https?:/i.test(x.url) && !x.infoHash)) && (!onlyDebrid || A.isDebrid(x))).sort((a, b) => A.streamScore(b) - A.streamScore(a));
+  const imdb = m.id.split(':')[0];
+  const picks = () => (state.current?.seriesPicks ?? {}) as Record<string, A.SeriesPick>;
+  const playable = A.pickFirst(list.filter((x) => (x.playable || (!hideSubs && !!x.url && /^https?:/i.test(x.url) && !x.infoHash)) && (!onlyDebrid || A.isDebrid(x))).sort((a, b) => A.streamScore(b) - A.streamScore(a)),
+    m.type === 'series' ? picks()[imdb] : null);
   const launch = (st: A.Stream, sub?: string) => {
     recordWatch(m, videoID, false);
+    // remember the source for this series (same JSON as the apps; 100 series kept)
+    if (m.type === 'series' && /^tt\d+$/.test(imdb)) edit((p) => {
+      const all = { ...((p.seriesPicks ?? {}) as Record<string, A.SeriesPick>) };
+      all[imdb] = A.makePick(st, all[imdb]);
+      const keys = Object.keys(all);
+      if (keys.length > 100) delete all[keys.reduce((a, b) => (all[a].at <= all[b].at ? a : b))];
+      p.seriesPicks = all;
+    });
     const url = playerURL(getPlayer(), st.url!, sub);
     if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url;
   };

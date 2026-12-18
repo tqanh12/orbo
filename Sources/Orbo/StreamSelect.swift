@@ -103,9 +103,57 @@ extension StreamItem {
     }
 }
 
+extension StreamItem {
+    /// Release group of the file ("Show.S01E02.1080p.WEB.h264-NTb.mkv" -> "ntb"), from the file name or the addon's text lines. Empty if none.
+    var releaseGroup: String {
+        let lines = [filename ?? ""] + detail.components(separatedBy: .newlines) + [name]
+        for l in lines where !l.isEmpty {
+            guard let m = StreamItem.groupRx.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)),
+                  let r = Range(m.range(at: 1), in: l) else { continue }
+            let g = l[r].lowercased()
+            if !StreamItem.notGroups.contains(g) { return g }
+        }
+        return ""
+    }
+    // a release-looking token (episode tag, resolution, codec or source) followed later in the same word by "-GROUP"
+    static let groupRx = try! NSRegularExpression(pattern: "(?i)(?:s\\d{1,2}e\\d{1,3}|\\d{3,4}p|x26[45]|h\\.?26[45]|hevc|web|bluray|hdtv)\\S*-([a-z0-9]{2,15})(?:\\.(?:mkv|mp4|avi|m4v|ts))?(?![a-z0-9.])")
+    static let notGroups: Set<String> = ["dl", "rip", "hd", "sdr", "hdr", "x264", "x265", "h264", "h265", "hevc", "web", "ma", "audio", "dts", "uhd", "mkv", "mp4"]
+}
+
 enum StreamPicker {
-    /// Playable (direct URL) streams in the order they should be tried.
-    static func order(_ all: [StreamItem], _ prefs: StreamPrefs) -> [StreamItem] {
+    /// The source used for a series, remembered for its next episodes (APP_SPEC "Same source for the next episode").
+    static func makePick(_ s: StreamItem, old: SeriesPick?) -> SeriesPick {
+        let i = s.info
+        var p = old ?? SeriesPick()
+        p.addon = s.addon; p.group = s.releaseGroup; p.res = i.res; p.hdr = i.hdr; p.dv = i.dv; p.codec = i.codec; p.debrid = s.isDebrid
+        return p
+    }
+    /// How close a stream is to the remembered one: release group counts most, then quality, then addon.
+    static func pickScore(_ s: StreamItem, _ p: SeriesPick) -> Int {
+        let i = s.info
+        var sc = 0
+        if !p.group.isEmpty, s.releaseGroup == p.group { sc += 8 }
+        if p.res > 0, i.res == p.res { sc += 4 }
+        if s.addon == p.addon { sc += 2 }
+        if i.dv == p.dv && i.hdr == p.hdr { sc += 1 }
+        if s.isDebrid == p.debrid { sc += 1 }
+        if !p.codec.isEmpty, i.codec == p.codec { sc += 1 }
+        return sc
+    }
+    /// Streams like the remembered one go first (same group, or same quality from the same addon), best match first; the rest keep their order.
+    static func pickFirst(_ list: [StreamItem], _ pick: SeriesPick?) -> [StreamItem] {
+        guard let p = pick, !p.addon.isEmpty else { return list }
+        let scored = list.enumerated().map { ($0.offset, $0.element, pickScore($0.element, p)) }
+        let good = scored.filter { $0.2 >= 6 }.sorted { $0.2 != $1.2 ? $0.2 > $1.2 : $0.0 < $1.0 }.map { $0.1 }
+        let ids = Set(good.map { $0.id })
+        return good + list.filter { !ids.contains($0.id) }
+    }
+
+    /// Playable (direct URL) streams in the order they should be tried. `pick`: the series' remembered source.
+    static func order(_ all: [StreamItem], _ prefs: StreamPrefs, pick: SeriesPick? = nil) -> [StreamItem] {
+        pickFirst(baseOrder(all, prefs), pick)
+    }
+    private static func baseOrder(_ all: [StreamItem], _ prefs: StreamPrefs) -> [StreamItem] {
         let direct = all.filter { $0.playable }
         switch prefs.mode {
         case "first":

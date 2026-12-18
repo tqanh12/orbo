@@ -164,6 +164,46 @@ export function qualityLabel(s: Stream): string {
   return /2160|4k|uhd/.test(t) ? '4K' : /1080/.test(t) ? '1080p' : /720/.test(t) ? '720p' : /480/.test(t) ? '480p' : '';
 }
 
+// ---- Same source for the next episode (APP_SPEC; same rules and JSON as iOS SeriesPick / Android). Web only orders the list and remembers the pick.
+export interface SeriesPick { addon: string; group: string; res: number; hdr: boolean; dv: boolean; codec: string; debrid: boolean; sub?: string | null; at: number }
+function pickInfo(s: Stream) {
+  const t = (s.name + ' ' + s.detail).toLowerCase();
+  const res = /2160p|\b4k\b|\buhd\b/.test(t) ? 2160 : /1440p/.test(t) ? 1440 : /1080p|\bfhd\b/.test(t) ? 1080 : /720p/.test(t) ? 720 : /480p|\bsd\b/.test(t) ? 480 : 0;
+  const codec = /av1/.test(t) ? 'AV1' : /hevc|x265|h\.?265/.test(t) ? 'HEVC' : /x264|h\.?264|\bavc\b/.test(t) ? 'H.264' : '';
+  return { res, hdr: /hdr/.test(t), dv: /dolby.?vision|\bdovi\b|\bdv\b/.test(t), codec };
+}
+const GROUP_RX = /(?:s\d{1,2}e\d{1,3}|\d{3,4}p|x26[45]|h\.?26[45]|hevc|web|bluray|hdtv)\S*-([a-z0-9]{2,15})(?:\.(?:mkv|mp4|avi|m4v|ts))?(?![a-z0-9.])/i;
+const NOT_GROUPS = new Set(['dl', 'rip', 'hd', 'sdr', 'hdr', 'x264', 'x265', 'h264', 'h265', 'hevc', 'web', 'ma', 'audio', 'dts', 'uhd', 'mkv', 'mp4']);
+/** Release group of the file ("Show.S01E02.1080p.WEB.h264-NTb.mkv" -> "ntb"), '' if none. */
+export function releaseGroup(s: Stream): string {
+  for (const l of [s.filename ?? '', ...s.detail.split('\n'), s.name]) {
+    if (!l) continue;
+    const g = GROUP_RX.exec(l)?.[1]?.toLowerCase();
+    if (g && !NOT_GROUPS.has(g)) return g;
+  }
+  return '';
+}
+export function makePick(s: Stream, old?: SeriesPick | null): SeriesPick {
+  const i = pickInfo(s);
+  return { ...(old ?? { sub: null }), addon: s.addon, group: releaseGroup(s), res: i.res, hdr: i.hdr, dv: i.dv, codec: i.codec, debrid: isDebrid(s), at: Date.now() };
+}
+export function pickScore(s: Stream, p: SeriesPick): number {
+  const i = pickInfo(s); let sc = 0;
+  if (p.group && releaseGroup(s) === p.group) sc += 8;
+  if (p.res > 0 && i.res === p.res) sc += 4;
+  if (s.addon === p.addon) sc += 2;
+  if (i.dv === p.dv && i.hdr === p.hdr) sc += 1;
+  if (isDebrid(s) === p.debrid) sc += 1;
+  if (p.codec && i.codec === p.codec) sc += 1;
+  return sc;
+}
+/** Streams like the remembered one first (score >= 6), best first; the rest keep their order. */
+export function pickFirst(list: Stream[], p?: SeriesPick | null): Stream[] {
+  if (!p?.addon) return list;
+  const good = list.map((s, i) => ({ s, i, sc: pickScore(s, p) })).filter((x) => x.sc >= 6).sort((a, b) => b.sc - a.sc || a.i - b.i).map((x) => x.s);
+  return [...good, ...list.filter((s) => !good.includes(s))];
+}
+
 export interface Sub { url: string; lang: string; addon: string; name?: string; match?: number }
 const ISO3: Record<string, string[]> = { en: ['eng'], vi: ['vie'], de: ['ger', 'deu'], fr: ['fre', 'fra'], es: ['spa'], it: ['ita'], pt: ['por', 'pob'], nl: ['dut', 'nld'], pl: ['pol'], tr: ['tur'], ru: ['rus'], ja: ['jpn'], ko: ['kor'], zh: ['chi', 'zho', 'zht'], th: ['tha'], id: ['ind'], ar: ['ara'], hi: ['hin'] };
 /** iOS rule: a "language" that is not a plain language tag (release name, "dual"...) marks a subtitle of unknown language. */

@@ -30,8 +30,39 @@ val StreamItem.info: StreamInfo get() {
 }
 val StreamItem.score: Double get() { val i = info; return (if (i.likelyPlayable) 1_000_000 else 0) + i.res * 100.0 + (if (i.dv) 30 else 0) + (if (i.hdr) 20 else 0) + (if (i.codec == "HEVC") 5 else 0) + (if ("Atmos" in i.audio) 3 else 0) + minOf(i.sizeGB, 99.0) * 0.01 }
 
+/** Release group of the file ("Show.S01E02.1080p.WEB.h264-NTb.mkv" -> "ntb"); same rule as iOS. Empty if none. */
+private val groupRx = Regex("(?i)(?:s\\d{1,2}e\\d{1,3}|\\d{3,4}p|x26[45]|h\\.?26[45]|hevc|web|bluray|hdtv)\\S*-([a-z0-9]{2,15})(?:\\.(?:mkv|mp4|avi|m4v|ts))?(?![a-z0-9.])")
+private val notGroups = setOf("dl", "rip", "hd", "sdr", "hdr", "x264", "x265", "h264", "h265", "hevc", "web", "ma", "audio", "dts", "uhd", "mkv", "mp4")
+val StreamItem.releaseGroup: String get() {
+    for (l in listOf(filename ?: "") + detail.split("\n") + listOf(name)) {
+        if (l.isEmpty()) continue
+        val g = groupRx.find(l)?.groupValues?.get(1)?.lowercase() ?: continue
+        if (g !in notGroups) return g
+    }
+    return ""
+}
+
 object StreamPicker {
-    fun order(all: List<StreamItem>, prefs: StreamPrefs): List<StreamItem> {
+    /** The source used for a series, remembered for its next episodes. */
+    fun makePick(s: StreamItem, old: SeriesPick?): SeriesPick { val i = s.info
+        return (old ?: SeriesPick()).copy(addon = s.addon, group = s.releaseGroup, res = i.res, hdr = i.hdr, dv = i.dv, codec = i.codec, debrid = s.isDebrid) }
+    /** How close a stream is to the remembered one: release group counts most, then quality, then addon (same weights as iOS). */
+    fun pickScore(s: StreamItem, p: SeriesPick): Int { val i = s.info; var sc = 0
+        if (p.group.isNotEmpty() && s.releaseGroup == p.group) sc += 8
+        if (p.res > 0 && i.res == p.res) sc += 4
+        if (s.addon == p.addon) sc += 2
+        if (i.dv == p.dv && i.hdr == p.hdr) sc += 1
+        if (s.isDebrid == p.debrid) sc += 1
+        if (p.codec.isNotEmpty() && i.codec == p.codec) sc += 1
+        return sc }
+    /** Streams like the remembered one first (score >= 6), best match first; the rest keep their order. */
+    fun pickFirst(list: List<StreamItem>, pick: SeriesPick?): List<StreamItem> {
+        if (pick == null || pick.addon.isEmpty()) return list
+        val good = list.mapIndexed { i, s -> Triple(i, s, pickScore(s, pick)) }.filter { it.third >= 6 }.sortedWith(compareBy({ -it.third }, { it.first })).map { it.second }
+        return good + list.filter { s -> good.none { it === s } }
+    }
+    fun order(all: List<StreamItem>, prefs: StreamPrefs, pick: SeriesPick? = null): List<StreamItem> = pickFirst(baseOrder(all, prefs), pick)
+    private fun baseOrder(all: List<StreamItem>, prefs: StreamPrefs): List<StreamItem> {
         val direct = all.filter { it.playable }
         return when (prefs.mode) {
             "first" -> direct
