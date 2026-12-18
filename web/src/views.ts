@@ -14,6 +14,7 @@ import { CINESENSE, TMDB_KEY } from './config';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
 import { withLogo } from './logo';
+import { spring, reduceMotion, project, rubberband, Tracker, liveTranslate } from './motion';
 const kidAge = (p: any): number | null => (p?.kid ? (p.kidMaxAge ?? 12) : null);
 
 type Params = string[];
@@ -297,14 +298,42 @@ export async function homeView(el: HTMLElement) {
       hero.insertAdjacentHTML('beforeend', '<button class="harrow l" aria-label="Previous"><svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6 5 24l12 18"/></svg></button><button class="harrow r" aria-label="Next"><svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l12 18L7 42"/></svg></button>');
       hero.querySelector<HTMLElement>('.harrow.l')!.onclick = () => { void go(i - 1); arm(); };
       hero.querySelector<HTMLElement>('.harrow.r')!.onclick = () => { void go(i + 1); arm(); };
-      // swipe left/right between titles (vertical scroll stays native)
-      let sx = 0, sy = 0, tracking = false;
-      hero.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true; }, { passive: true });
-      hero.addEventListener('touchend', (e) => {
+      // swipe left/right between titles (vertical scroll stays native). The title info follows the finger while dragging
+      // (with resistance), the flick is projected to decide next/back, and the next title's info comes in from the side the
+      // finger was heading to; a short drag springs back from where it is with the finger's velocity (APP_SPEC 1.3.1).
+      let sx = 0, sy = 0, tracking = false, horiz: boolean | null = null; const trk = new Tracker();
+      const infoEl = () => box.querySelector<HTMLElement>('.info');
+      const glide = (el: HTMLElement, from: number, to: number, opFrom: number, velocity = 0) => {
+        el.getAnimations().forEach((a) => a.cancel());
+        if (reduceMotion()) { el.style.transform = ''; el.style.opacity = ''; el.animate([{ opacity: opFrom }, { opacity: 1 }], { duration: 200 }); return; }
+        const sp = spring({ damping: 1, response: 0.4, velocity: to !== from ? velocity / (to - from) : 0 });
+        el.style.transform = ''; el.style.opacity = '';
+        el.animate([{ transform: `translateX(${from}px)`, opacity: opFrom }, { transform: `translateX(${to}px)`, opacity: 1 }], { duration: sp.duration, easing: sp.easing });
+      };
+      hero.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true; horiz = null; }, { passive: true });
+      hero.addEventListener('touchmove', (e) => {
+        if (!tracking) return;
+        const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+        if (horiz === null) { if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return; horiz = Math.abs(dx) > Math.abs(dy) * 1.2; if (horiz) clearInterval(heroTimer); }
+        if (!horiz) return;
+        trk.add(e.touches[0].clientX, 0);
+        const el = infoEl(); if (!el || reduceMotion()) return;
+        const w = hero.offsetWidth; el.getAnimations().forEach((a) => a.cancel()); el.classList.remove('fresh');
+        el.style.transform = `translateX(${rubberband(dx, w, 0.9)}px)`; el.style.opacity = String(1 - Math.min(0.7, Math.abs(dx) / w));
+      }, { passive: true });
+      const end = (e: TouchEvent) => {
         if (!tracking) return; tracking = false;
         const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) { go(i + (dx < 0 ? 1 : -1)); arm(); haptic(); }
-      }, { passive: true });
+        if (!horiz) return;
+        const v = trk.velocity().x, el = infoEl(), x = el ? liveTranslate(el).x : 0;
+        const commit = Math.abs(dx + project(v, 0.99)) > 80 && Math.abs(dx) > Math.abs(dy);
+        if (commit) {
+          const dir = dx + project(v, 0.99) < 0 ? 1 : -1;
+          haptic(); arm();
+          void go(i + dir).then(() => { const n = infoEl(); if (n) { n.classList.remove('fresh'); glide(n, dir * 60, 0, 0, 0); } });
+        } else { arm(); if (el) glide(el, x, 0, Math.max(0.3, +(el.style.opacity || 1)), v); }
+      };
+      hero.addEventListener('touchend', end, { passive: true }); hero.addEventListener('touchcancel', end, { passive: true });
     }
   }
 }
@@ -731,7 +760,8 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       menu.style.top = `${above ? rc.top - mh - 8 : rc.bottom + 8}px`;
       menu.style.transformOrigin = above ? 'bottom left' : 'top left';
       const close = () => pop.remove();
-      pop.querySelector('.rpscrim')!.addEventListener('click', close);
+      // dismissed without a choice: shrink back into the Rate button (same path it came out of)
+      pop.querySelector('.rpscrim')!.addEventListener('click', () => { pop.style.pointerEvents = 'none'; const a = menu.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.85)' }], { duration: reduceMotion() ? 120 : 180, easing: 'cubic-bezier(.3,0,.8,.15)', fill: 'forwards' }); a.finished.then(close, close); });
       pop.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { close(); setRate(+b.dataset.r!)(); }));
     };
     const seen = $('#seen', el); if (seen) seen.onclick = () => { recordWatch(m, m.id, !doneIds.has(m.id)); if (doneIds.has(m.id)) doneIds.delete(m.id); else doneIds.add(m.id); draw(); };
@@ -913,6 +943,7 @@ function placeMenu(s: HTMLElement) {
   const left = Math.min(Math.max(pad, at.x), innerWidth - w - pad);
   const top = at.y + h + pad > innerHeight ? Math.max(pad, at.y - h) : at.y;
   sh.style.left = left + 'px'; sh.style.top = top + 'px';
+  sh.style.transformOrigin = `${Math.max(0, Math.min(w, at.x - left))}px ${Math.max(0, Math.min(h, at.y - top))}px`; // grows out of the finger
 }
 
 /** Long-press (touch) or right-click on a poster: add/remove from list, mark watched, hide - same three actions as the iOS app. */
