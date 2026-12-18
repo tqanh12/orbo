@@ -117,6 +117,7 @@ final class AppState: ObservableObject {
         syncTrackerSecrets()
         applyDebridKeys()
         if let id = d.string(forKey: "lastProfileID"), let p = remote.first(where: { $0.id.uuidString == id }) { lastLang = p.language }
+        Task { await Devices.hello(backend) }
     }
 
     /// Trakt / Simkl / MDBList logins travel with the account: install the ones other devices made, upload the ones only this device has.
@@ -362,7 +363,9 @@ final class AppState: ObservableObject {
 
     func verifyPassword(_ pw: String) async -> Bool {
         guard let e = email else { return false }
-        return (try? await backend.signIn(email: e, password: pw)) != nil
+        guard (try? await backend.signIn(email: e, password: pw)) != nil else { return false }
+        Task { await Devices.hello(backend) }   // signing in again gave this device a new session
+        return true
     }
 
     // MARK: catalog rows

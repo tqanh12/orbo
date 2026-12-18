@@ -22,6 +22,7 @@ targets:
           - Models.swift
           - AddonClient.swift
           - Backend.swift
+          - Devices.swift
           - Cinesense.swift
           - Util.swift
           - Keychain.swift
