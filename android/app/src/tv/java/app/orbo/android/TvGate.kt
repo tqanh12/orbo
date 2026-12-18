@@ -123,7 +123,7 @@ fun TvProfiles() {
     var active by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        TvPickerArt(Modifier.fillMaxHeight().fillMaxWidth(0.8f).align(Alignment.CenterEnd))
+        TvPickerArt(active, Modifier.fillMaxHeight().fillMaxWidth(0.8f).align(Alignment.CenterEnd))
         Column(Modifier.fillMaxHeight().padding(start = 70.dp), verticalArrangement = Arrangement.Center) {
             Column(Modifier.width(PICK_W), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("ORBO", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 6.sp)
@@ -179,22 +179,43 @@ private fun PickRow(isActive: Boolean, onActive: () -> Unit, name: String, locke
     }
 }
 
-/** Right half of the picker: trending key art (same slides as the phone picker, APP_SPEC 3.6) + logo, fading to black on the left. */
+/** Loaded picker sets with their bitmaps, per profile id ("" = generic), so moving back to a profile shows its art at once. */
+private object TvArtMemo { val m = HashMap<String, List<Slide>>() }
+
+/**
+ * Right side of the picker: the FOCUSED profile's own key art (what it watched lately / My List + related titles, APP_SPEC 3.6;
+ * generic trending without horror when it has too little history) + logo, fading to black on the left.
+ */
 @Composable
-private fun TvPickerArt(modifier: Modifier) {
-    var slides by remember { mutableStateOf<List<Slide>>(emptyList()) }
+private fun TvPickerArt(pid: String?, modifier: Modifier) {
+    val key = pid?.takeIf { it != "+" } ?: ""
+    var slides by remember { mutableStateOf(TvArtMemo.m[key] ?: TvArtMemo.m[""] ?: emptyList()) }
     val lang = App.lastLang
-    LaunchedEffect(lang) {
+    LaunchedEffect(lang, key) {
+        TvArtMemo.m[key]?.let { slides = it; return@LaunchedEffect }
+        kotlinx.coroutines.delay(350)   // focus just passing through: don't fetch for every profile on the way
         val load: suspend (List<Slide>) -> List<Slide> = { l -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            l.mapNotNull { sl -> Backdrop.loadBitmap(sl.url.tvHQ(), 1600)?.let { b -> sl.bmp = b.asImageBitmap(); sl.logoBmp = sl.logo?.let { u -> Backdrop.loadBitmap(u, 500)?.asImageBitmap() }; sl } } } }
-        Backdrop.load(lang, true)?.let { slides = load(it) }
+            l.pmap { sl -> Backdrop.loadBitmap(sl.url.tvHQ(), 1600)?.let { b -> sl.bmp = b.asImageBitmap(); sl.logoBmp = sl.logo?.let { u -> Backdrop.loadBitmap(u, 500)?.asImageBitmap() }; sl } }.filterNotNull() } }
+        val prof = App.profiles.firstOrNull { it.id == key }
+        if (prof != null) {
+            val mine = Backdrop.loadFor(prof.id, lang, true)
+            if (mine != null) load(mine.first).takeIf { it.isNotEmpty() }?.let { slides = it; TvArtMemo.m[key] = it }
+            if (mine == null || !mine.second) {
+                val fresh = Backdrop.buildFor(prof, lang, true)
+                if (fresh.isNotEmpty()) { Backdrop.saveFor(prof.id, lang, true, fresh); if (TvArtMemo.m[key] == null) load(fresh).takeIf { it.isNotEmpty() }?.let { slides = it; TvArtMemo.m[key] = it } }
+            }
+            if (TvArtMemo.m[key] != null) return@LaunchedEffect
+        }
+        Backdrop.load(lang, true)?.let { l -> load(l).takeIf { it.isNotEmpty() }?.let { slides = it; TvArtMemo.m[""] = it } }
         val fresh = Backdrop.build(lang, true)
-        if (fresh.isNotEmpty()) { Backdrop.save(lang, true, fresh); if (slides.isEmpty()) slides = load(fresh) }
+        if (fresh.isNotEmpty()) { Backdrop.save(lang, true, fresh); if (TvArtMemo.m[""] == null) load(fresh).takeIf { it.isNotEmpty() }?.let { slides = it; TvArtMemo.m[""] = it } }
+        if (key.isNotEmpty() && TvArtMemo.m[key] == null) TvArtMemo.m[""]?.let { TvArtMemo.m[key] = it }
     }
     val hid = remember(App.profiles) { App.hiddenAnyProfile() }
     val shown = remember(slides, hid) { slides.filter { sl -> sl.bmp != null && sl.ids.none { it in hid } } }
     var idx by remember { mutableIntStateOf(0) }
-    LaunchedEffect(shown.size) { while (shown.size > 1) { kotlinx.coroutines.delay(9000); idx = (idx + 1) % shown.size } }
+    LaunchedEffect(slides) { idx = 0 }
+    LaunchedEffect(shown.size, slides) { while (shown.size > 1) { kotlinx.coroutines.delay(9000); idx = (idx + 1) % shown.size } }
     Box(modifier) {
         androidx.compose.animation.Crossfade(shown.getOrNull(idx % maxOf(1, shown.size)), animationSpec = androidx.compose.animation.core.tween(1400), label = "art") { sl ->
             if (sl != null) Box(Modifier.fillMaxSize()) {
