@@ -467,20 +467,34 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val rootFr = remember { FocusRequester() }; val playFr = remember { FocusRequester() }; val fm = LocalFocusManager.current
     val tvSkip = remember { arrayOfNulls<() -> Unit>(1) }
     fun tvSeek(d: Int) { seekTo((time + d).coerceIn(0.0, maxOf(duration, 0.0))); val side = if (d < 0) "back" else "fwd"; flashTotal = if (flash == side) flashTotal + kotlin.math.abs(d) else kotlin.math.abs(d); flashTick++; flash = side }
+    // hold ◀/▶: accelerating seek, previewed on a bar, applied once on release (APP_SPEC 16.6)
+    var tvHold by remember { mutableStateOf<Double?>(null) }
+    var revealTop by remember { mutableStateOf(false) }
+    val optFr = remember { FocusRequester() }
+    var tvFocused by remember { mutableStateOf(false) }
     fun tvToggle() { if (player.isPlaying) player.pause() else player.play(); showControls = true; scheduleHide() }
     fun tvPreview(e: KeyEvent): Boolean {
+        if (e.type == KeyEventType.KeyUp && tvHold != null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) { seekTo(tvHold!!); tvHold = null; return true }
         if (e.type != KeyEventType.KeyDown) return false
         when (e.key) {
             Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.Spacebar -> { tvToggle(); return true }
             Key.MediaFastForward -> { tvSeek(10); return true }
             Key.MediaRewind -> { tvSeek(-10); return true }
         }
+        val horiz = e.key == Key.DirectionLeft || e.key == Key.DirectionRight
         if (panel != null || locked) return false
+        if (!showControls && horiz && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 0) {
+            val r = e.nativeKeyEvent.repeatCount
+            val step = minOf(1.0 + r * 0.25, 30.0)   // ~1 s per repeat at first, faster the longer it is held
+            val dir = if (e.key == Key.DirectionLeft) -1 else 1
+            tvHold = ((tvHold ?: time) + dir * step).coerceIn(0.0, maxOf(duration, 0.0)); return true
+        }
         if (!showControls) return when (e.key) {
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { tvSkip[0]?.invoke() ?: tvToggle(); true }
             Key.DirectionLeft -> { tvSeek(-10); true }
             Key.DirectionRight -> { tvSeek(10); true }
-            Key.DirectionUp, Key.DirectionDown -> { showControls = true; scheduleHide(); true }
+            Key.DirectionUp -> { revealTop = false; showControls = true; scheduleHide(); true }   // options rise from the bottom
+            Key.DirectionDown -> { revealTop = true; showControls = true; scheduleHide(); true }  // controls drop from the top
             else -> false
         }
         scheduleHide(); return false
@@ -494,14 +508,15 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     }
     if (Flavor.tv) LaunchedEffect(showControls, panel, locked) {
         delay(80)
-        runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> playFr.requestFocus(); else -> rootFr.requestFocus() } }
+        runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> (if (revealTop) playFr else optFr).requestFocus(); else -> rootFr.requestFocus() } }
     }
+    if (Flavor.tv) LaunchedEffect(tvFocused) { if (!tvFocused) { delay(60); runCatching { if (showControls && !locked && panel == null) playFr.requestFocus() else rootFr.requestFocus() } } }
     BackHandler { if (panel != null) { panel = null; scheduleHide() } else if (Flavor.tv && nextCountdown != null) { nextCancelled = true; nextCountdown = null } else if (Flavor.tv && showControls) showControls = false else onExit() }
 
     val screenW = LocalContext.current.resources.displayMetrics.widthPixels.toFloat(); val screenH = LocalContext.current.resources.displayMetrics.heightPixels.toFloat()
     val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
 
-    Box(Modifier.fillMaxSize().background(Color.Black).then(if (Flavor.tv) Modifier.focusRequester(rootFr).onPreviewKeyEvent { tvPreview(it) }.onKeyEvent { tvLeftover(it) }.focusable() else Modifier)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).then(if (Flavor.tv) Modifier.onFocusChanged { tvFocused = it.hasFocus }.focusRequester(rootFr).onPreviewKeyEvent { tvPreview(it) }.onKeyEvent { tvLeftover(it) }.focusable() else Modifier)) {
         AndroidView({ c -> PlayerView(c).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
             Modifier.fillMaxSize(), update = { it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT })
 
@@ -544,6 +559,13 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         seekDelta?.let { d -> Box(Modifier.fillMaxSize(), Alignment.Center) {
             Text((if (d >= 0) "+" else "-") + (if (kotlin.math.abs(d) >= 60) "%d:%02d".format(kotlin.math.abs(d) / 60, kotlin.math.abs(d) % 60) else "${kotlin.math.abs(d)}s"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.offset(y = (-82).dp))
             Text(clock((time + d).coerceIn(0.0, duration)), color = Color.White.copy(alpha = 0.9f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.offset(y = 74.dp)) } }
+        tvHold?.let { h -> Box(Modifier.fillMaxSize().padding(horizontal = 75.dp, vertical = 40.dp), Alignment.BottomCenter) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val d = (h - time).toInt()
+                Text((if (d >= 0) "+" else "-") + clock(kotlin.math.abs(d).toDouble()) + "   " + clock(h), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(horizontal = 14.dp, vertical = 5.dp))
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.3f))) {
+                    Box(Modifier.fillMaxWidth(if (duration > 0) (h / duration).toFloat().coerceIn(0f, 1f) else 0f).fillMaxHeight().background(Color.White)) }
+            } } }
         flash?.let { f -> Box(Modifier.fillMaxSize()) { Column(Modifier.align(if (f == "back") Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 90.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(if (f == "back") Icons.Filled.FastRewind else Icons.Filled.FastForward, null, tint = Color.White, modifier = Modifier.size(34.dp)); Text("$flashTotal s", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) } } }
 
@@ -573,7 +595,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         }
 
         // controls
-        AnimatedVisibility(showControls && !locked && panel == null, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+        AnimatedVisibility(showControls && !locked && panel == null,
+            enter = fadeIn(tween(200)) + (if (Flavor.tv) slideInVertically(tween(260)) { h -> if (revealTop) -h / 8 else h / 8 } else EnterTransition.None),
+            exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.65f)))))
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 75.dp).padding(top = 10.dp, bottom = 12.dp)) {
@@ -595,7 +619,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                             if (nextEp != null) PIcon(Icons.Filled.SkipNext) { nextEp.let { playEpisode(it) } }
-                            PIcon(Icons.Outlined.ClosedCaption) { panel = "subs" }
+                            PIcon(Icons.Outlined.ClosedCaption, modifier = Modifier.focusRequester(optFr)) { panel = "subs" }
                             PIcon(Icons.Outlined.VolumeUp) { refreshAudio(); panel = "audio" }
                             PIcon(Icons.Outlined.Cloud) { panel = "sources" }
                             if (speed == 1f) PIcon(Icons.Outlined.Speed) { panel = "speed" }
