@@ -178,9 +178,14 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     }
                     val gs = (if (meta.fromCinesense) meta.genres else null) ?: info?.genres?.ifEmpty { null } ?: meta.genres ?: emptyList()
                     if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Theme.light, fontSize = 13.sp)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Capsule(if (resolving) t("findingSources") else playLabel, Icons.Filled.PlayArrow, true, Modifier.weight(1f), onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
-                        if (!meta.isSeries) Capsule(t("download"), Icons.Filled.Download, false, Modifier.weight(1f)) { startPick(meta.id, meta.name, false, true) }
+                    // phone: Play on its own full-width row, Download under it (like iOS); tablet keeps them side by side (APP_SPEC 5.1)
+                    val sideBySide = LocalConfiguration.current.screenWidthDp > 700
+                    @Composable fun playBtn(m: Modifier) = Capsule(if (resolving) t("findingSources") else playLabel, Icons.Filled.PlayArrow, true, m, onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
+                    @Composable fun dlBtn(m: Modifier) = Capsule(t("download"), Icons.Filled.Download, false, m) { startPick(meta.id, meta.name, false, true) }
+                    if (sideBySide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        playBtn(Modifier.weight(1f)); if (!meta.isSeries) dlBtn(Modifier.weight(1f))
+                    } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        playBtn(Modifier.fillMaxWidth()); if (!meta.isSeries) dlBtn(Modifier.fillMaxWidth())
                     }
                     val desc = if (meta.fromCinesense && !meta.description.isNullOrEmpty()) meta.description!! else (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
                     if (desc.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

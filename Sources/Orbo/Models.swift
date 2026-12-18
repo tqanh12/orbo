@@ -311,11 +311,21 @@ struct Profile: Codable, Identifiable, Hashable {
     var trackerSecrets: [String: TrackerSecret] = [:]
     /// Debrid API keys ("torbox", "rd"): one per account, kept identical in every profile of the account.
     var debridKeys: [String: String] = [:]
+    /// Creation time (ms since 1970). Profiles are listed by it everywhere (APP_SPEC 3.8); 0 = made before the field existed.
+    var createdAt: Double = 0
+
+    /// Sort key for "order of creation": `created`, or for older profiles the earliest thing they ever did (oldest watch),
+    /// or a fixed point just before the field shipped when they never did anything.
+    var createdKey: Double {
+        if createdAt > 0 { return createdAt }
+        return history.map(\.watchedAt).filter { $0 > 0 }.min() ?? Profile.legacyCreated
+    }
+    static let legacyCreated: Double = 1_797_000_000_000   // 2026-12-13
 
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
         case lastLinks, seriesPicks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
-        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, trackerSecrets, debridKeys, preferLooseSubs, hidden
+        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, trackerSecrets, debridKeys, preferLooseSubs, hidden, createdAt
     }
 
     init(from d: Decoder) throws {
@@ -359,6 +369,7 @@ struct Profile: Codable, Identifiable, Hashable {
         trackerSecrets = (try? c.decode([String: TrackerSecret].self, forKey: .trackerSecrets)) ?? [:]
         debridKeys = (try? c.decode([String: String].self, forKey: .debridKeys)) ?? [:]
         searchRows = (try? c.decode([HomeRow].self, forKey: .searchRows)) ?? []
+        createdAt = (try? c.decode(Double.self, forKey: .createdAt)) ?? 0
         let ver = (try? c.decode(Int.self, forKey: .homeRowsV)) ?? 1
         homeRows = ver < 3 ? HomeRow.defaults : HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
     }
@@ -372,5 +383,16 @@ struct Profile: Codable, Identifiable, Hashable {
         self.preferredSubs = []
         self.addons = [Addon.openSubtitles]
         self.avatar = Int.random(in: 12..<28)
+        self.createdAt = Date().timeIntervalSince1970 * 1000
+    }
+}
+
+extension Array where Element == Profile {
+    /// Profiles in the order they were created (same rule on iOS, tvOS, Android and web).
+    func byCreation() -> [Profile] {
+        enumerated().sorted { a, b in
+            let x = a.element.createdKey, y = b.element.createdKey
+            return x != y ? x < y : a.offset < b.offset
+        }.map(\.element)
     }
 }

@@ -26,7 +26,12 @@ object Tmdb {
         val found = top.pmap { it ->
             val kind = it.mediaType ?: defaultType ?: "movie"
             val imdb = getObj("/$kind/${it.id}/external_ids")?.str("imdb_id") ?: return@pmap null
-            Meta(imdb, if (kind == "tv") "series" else "movie", it.title, "https://image.tmdb.org/t/p/w342" + it.poster)
+            // the IMDb id must lead back to this same TMDB title (APP_SPEC 5.6): a wrong or shared id would open another title
+            val back = getObj("/find/$imdb", listOf("external_source=imdb_id"))?.optJSONArray(if (kind == "tv") "tv_results" else "movie_results").objs().firstOrNull()?.optInt("id")
+            if (back != it.id) return@pmap null
+            // TMDB's own backdrop: brand-new titles have no metahub background yet, so the landscape thumb would stay empty
+            Meta(imdb, if (kind == "tv") "series" else "movie", it.title, "https://image.tmdb.org/t/p/w342" + it.poster,
+                background = it.raw.str("backdrop_path")?.let { b -> "https://image.tmdb.org/t/p/w780$b" }, year = it.date?.take(4)?.ifEmpty { null })
         }.filterNotNull()
         return found.take(limit)
     }
