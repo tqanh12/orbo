@@ -112,7 +112,7 @@ object OrboCast {
         val b = MediaInfo.Builder(url).setStreamType(MediaInfo.STREAM_TYPE_BUFFERED).setContentType(contentType(url, false)).setMetadata(md)
         var active: LongArray? = null
         if (sub != null) {
-            val vtt = "$CINESENSE/api/vtt?u=" + Uri.encode(sub.url)
+            val vtt = "$CINESENSE/api/vtt?u=" + Uri.encode(sub.url) + "&lang=" + Uri.encode(sub.lang)
             b.setMediaTracks(listOf(MediaTrack.Builder(1, MediaTrack.TYPE_TEXT).setSubtype(MediaTrack.SUBTYPE_SUBTITLES).setContentId(vtt)
                 .setContentType("text/vtt").setName(subName ?: sub.lang).setLanguage(sub.lang).build()))
             b.setTextTrackStyle(TextTrackStyle().apply { backgroundColor = 0x00000000; edgeType = TextTrackStyle.EDGE_TYPE_OUTLINE; edgeColor = 0xFF000000.toInt() })
