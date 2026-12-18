@@ -417,7 +417,8 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
                       card: @Composable (Int, Modifier, () -> Unit) -> Unit) {
     val state = rememberLazyListState()
     val enterFr = remember { FocusRequester() }
-    val firstVis by remember { derivedStateOf { state.firstVisibleItemIndex } }
+    // the card at the fixed place (first one not tucked under the left padding): where focus lands when it comes from another row
+    val firstVis by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
     var rowFocus by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf<Int?>(null) }
     val lead = with(LocalDensity.current) { (ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp).toPx() }
@@ -620,12 +621,12 @@ fun TvSearch() {
             if (searching) TvSpinner(Modifier.size(24.dp))
         }
         // one-row keyboard: mic, 123/abc, space, a–z (or 0–9), delete
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             KeyChip(null, Icons.Filled.Mic) { listen() }
             KeyChip(if (digits) "abc" else "123", small = true) { digits = !digits }
             KeyChip(tr("CÁCH", "SPACE"), small = true) { type(" ") }
             val keys = if (digits) ('0'..'9').map { it.toString() } else ('a'..'z').map { it.toString() }
-            keys.forEachIndexed { i, k -> KeyChip(k, modifier = if (i == 0) Modifier.focusRequester(firstKey) else Modifier) { type(k) } }
+            keys.forEachIndexed { i, k -> KeyChip(k, modifier = Modifier.weight(1f).then(if (i == 0) Modifier.focusRequester(firstKey) else Modifier)) { type(k) } }
             KeyChip(null, Icons.Filled.Backspace) { q = q.dropLast(1) }
         }
         Box(Modifier.padding(top = 10.dp, bottom = 12.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.35f)))
@@ -659,10 +660,10 @@ private fun KeyChip(label: String?, icon: ImageVector? = null, small: Boolean = 
     var f by remember { mutableStateOf(false) }
     Box(modifier.onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(8.dp), 1.12f, ring = false, onClick = onClick)
         .background(if (f) Color.White else if (small) Color.White.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(8.dp))
-        .heightIn(min = 34.dp).widthIn(min = 26.dp).padding(horizontal = if (small) 9.dp else 5.dp, vertical = 4.dp), Alignment.Center) {
+        .heightIn(min = 34.dp).padding(horizontal = if (small) 9.dp else 2.dp, vertical = 4.dp), Alignment.Center) {
         val c = if (f) Color.Black else Color.White
         if (icon != null) Icon(icon, null, tint = c, modifier = Modifier.size(20.dp))
-        else Text(label ?: "", color = c, fontSize = if (small) 12.sp else 21.sp, fontWeight = if (small) FontWeight.Bold else FontWeight.Medium)
+        else Text(label ?: "", color = c, fontSize = if (small) 12.sp else 20.sp, fontWeight = if (small) FontWeight.Bold else FontWeight.Medium)
     }
 }
 
