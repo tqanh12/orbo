@@ -63,6 +63,9 @@ import kotlinx.coroutines.*
  * Full meta (backdrop, description, genres) loads ~0.35 s after the remote stops; the YouTube key ~3 s after, from TMDB
  * videos (cached by TmdbDetail, no Orbo server request). Only one trailer plays at a time.
  */
+/** A tab's page is only being previewed from the bar: it must not take focus (Cane 18/12). */
+object TvBarPreview { var active by mutableStateOf(false) }
+
 object TvFeature {
     var meta by mutableStateOf<Meta?>(null)
     /** YouTube key of the trailer for [trailerFor] (null = none / not yet). */
@@ -165,7 +168,13 @@ fun TvMain() {
     // back from a title page / the player: focus returns to where it was
     val covered = TvNav.stack.isNotEmpty() || Nav.stack.isNotEmpty()
     LaunchedEffect(covered) { if (!covered) { delay(160); TvFocusMemo.restore() } else TvFeature.stop() }
-    fun open(i: Int) { if (i != tab) { TvFocusMemo.last = null; tab = i } else runCatching { tabFr[i].requestFocus() } }
+    // focusing a tab shows its page right away (after a short pause, so fast moves don't load every tab) while focus stays on the bar;
+    // OK enters the page (Cane 18/12). Pages don't grab focus while they are only previewed.
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pending) { val i = pending ?: return@LaunchedEffect; delay(300); if (i != tab) { TvBarPreview.active = true; TvFocusMemo.last = null; tab = i } }
+    fun open(i: Int) { pending = null; TvBarPreview.active = false; if (i != tab) { TvFocusMemo.last = null; tab = i }; scope.launch { delay(120); fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->   // the remote's search key opens Search
         if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) { TvNav.stack.clear(); tab = 0; true } else false }) {
         val glowA by animateFloatAsState(if (TvGlow.on && tab in 1..3 && TvNav.stack.isEmpty()) 1f else 0f, tween(600), label = "glow")
@@ -179,7 +188,7 @@ fun TvMain() {
             // ---- top bar
             Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 40.dp)
                 .focusProperties { enter = { tabFr[tab] } }.focusGroup()
-                .onFocusChanged { barFocus = it.hasFocus }) {
+                .onFocusChanged { barFocus = it.hasFocus; if (!it.hasFocus) { pending = null; TvBarPreview.active = false } }) {
                 var af by remember { mutableStateOf(false) }
                 Row(Modifier.align(Alignment.CenterStart).onFocusChanged { af = it.isFocused }.tvClick(RoundedCornerShape(10.dp), 1.08f, ring = false) { menu = true }
                     .background(if (af) Color.White.copy(alpha = 0.22f) else Color.Transparent, RoundedCornerShape(10.dp)).padding(5.dp),
@@ -192,7 +201,7 @@ fun TvMain() {
                         var f by remember { mutableStateOf(false) }
                         val bg = when { f -> Color.White; tab == i -> Color.White.copy(alpha = 0.2f); else -> Color.Transparent }
                         val fg = if (f) Color.Black else if (tab == i) Color.White else Color.White.copy(alpha = 0.75f)
-                        Box(Modifier.focusRequester(tabFr[i]).onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(50), 1.04f, ring = false) { open(i) }
+                        Box(Modifier.focusRequester(tabFr[i]).onFocusChanged { f = it.isFocused; if (it.isFocused) pending = i }.tvClick(RoundedCornerShape(50), 1.04f, ring = false) { open(i) }
                             .background(bg, RoundedCornerShape(50)).padding(horizontal = if (tb.icon != null) 14.dp else 18.dp, vertical = 7.dp), Alignment.Center) {
                             if (tb.icon != null) Icon(tb.icon, tb.label(), tint = fg, modifier = Modifier.size(22.dp))
                             else Text(tb.label(), color = fg, fontSize = 17.sp, fontWeight = if (tab == i || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
@@ -323,7 +332,7 @@ fun TvHomePage(filter: String?) {
     val heroShown by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     LaunchedEffect(heroShown) { TvGlow.on = heroShown }
     DisposableEffect(Unit) { onDispose { TvGlow.on = false } }
-    LaunchedEffect(hero != null) { if (hero != null && TvFocusMemo.last == null) { delay(150); runCatching { playFr.requestFocus() } } }
+    LaunchedEffect(hero != null) { if (hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); runCatching { playFr.requestFocus() } } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroH = maxHeight - 58.dp
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoScrollSpec) {
@@ -626,7 +635,7 @@ fun TvMyList() {
         LazyVerticalGrid(GridCells.Adaptive(POSTER_W), contentPadding = PaddingValues(horizontal = ROW_PAD.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             items(items, key = { it.id }) { m -> TvPoster(m, POSTER_W, (if (m == items.first()) Modifier.focusRequester(fr) else Modifier).memoFocus()) }
         }
-        LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && TvFocusMemo.last == null) { delay(200); runCatching { fr.requestFocus() } } }
+        LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { fr.requestFocus() } } }
     }
 }
 
@@ -658,7 +667,7 @@ fun TvSearch() {
         .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, App.lang)) }.onFailure { App.showToast(tr("TV này không có nhận giọng nói", "No voice input on this TV")) }
     LaunchedEffect(Unit) {
-        if (TvFocusMemo.last == null) { delay(150); runCatching { firstKey.requestFocus() } }
+        if (TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); runCatching { firstKey.requestFocus() } }
         // recommendations = the two shared Top 10 lists (already cached for Home; no extra request)
         if (recommended.isEmpty()) recommended = withContext(Dispatchers.IO) { runCatching {
             val kid = if (p.kid) p.kidMaxAge else null
