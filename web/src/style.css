@@ -704,13 +704,12 @@ html.desk section > .strip { cursor:grab; } html.desk section > .strip.dragging 
 .npchk.on { background:var(--light); border-color:var(--light); }
 
 /* profile picker (web only, 17/12 round 2): pure black base, profiles float with no frosted box.
-   Under the art a blurred, upside-down copy of its bottom edge continues the picture, so the art never visibly ends;
-   the black overlay fade starts at a per-device height (phone / iPad / PC). */
+   No blur and no mirrored strip (Cane 18/12): the art's own foot fades to 100 % black, so its edge never shows and
+   everything below it is plain black; the black overlay fade starts at a per-device height (phone / iPad / PC). */
 html:has(.picker) { background:#000; } .picker::after { background:#000; } .show.pickerbg:not(#toast)::before { background:#000; }
 .show.pickerbg:not(#toast) { background:#000; }
 .show:not(#toast) .slide .refl { display:none; }
-.show.pickerbg:not(#toast) .slide { -webkit-mask-image:none; mask-image:none; bottom:18%; }
-.show.pickerbg:not(#toast) .slide .refl { display:block; position:absolute; left:0; right:0; top:calc(100% - 2px); height:100%; background-image:inherit; background-size:inherit; background-position:inherit; background-repeat:inherit; transform:scaleY(-1); filter:blur(6px); -webkit-mask-image:linear-gradient(to top, #000 0, #000 8%, transparent 50%); mask-image:linear-gradient(to top, #000 0, #000 8%, transparent 50%); }
+.show.pickerbg:not(#toast) .slide { -webkit-mask-image:linear-gradient(to bottom, #000 0, #000 62%, transparent 97%); mask-image:linear-gradient(to bottom, #000 0, #000 62%, transparent 97%); bottom:18%; }
 /* phone (unchanged look): fade from ~64% to black at 96% */
 .show.pickerbg:not(#toast)::after { background:linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 18%, rgba(0,0,0,0) 62%, rgba(0,0,0,.8) 86%, #000 97%); }
 /* iPad: fade starts a little higher; profile picker sits lower */
