@@ -3,6 +3,6 @@ import { defineConfig } from 'vite';
 const BUILD = new Date().toISOString().slice(5, 16).replace(/[-:T]/g, '');
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(BUILD) },
-  build: { outDir: 'dist', target: 'es2020' },
+  build: { outDir: 'dist', target: 'es2020', rollupOptions: { input: { main: 'index.html', tv: 'tv.html' } } },
   plugins: [{ name: 'version-json', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD }) }); } }],
 });

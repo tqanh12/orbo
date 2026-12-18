@@ -37,7 +37,7 @@ class OrboApplication : Application(), ImageLoaderFactory {
     }
 }
 
-fun uiOrientation(c: android.content.Context): Int = if (c.resources.configuration.smallestScreenWidthDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+fun uiOrientation(c: android.content.Context): Int = if (Flavor.tv) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else if (c.resources.configuration.smallestScreenWidthDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         handle(intent)
-        setContent {
+        setContent { FlavorContent {
             val baseD = androidx.compose.ui.platform.LocalDensity.current; val cfgM = androidx.compose.ui.platform.LocalConfiguration.current
             val shortDp = minOf(cfgM.screenWidthDp, cfgM.screenHeightDp)
             val k = if (shortDp < 600) shortDp / 440f else 1f
@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = Theme.bg) { OrboRoot() }
             }
             }
-        }
+        } }
     }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) Nav.lastTouch = androidx.compose.ui.geometry.Offset(ev.rawX, ev.rawY); return super.dispatchTouchEvent(ev) }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
