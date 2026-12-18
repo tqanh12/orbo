@@ -62,6 +62,14 @@ private fun AccountSec() {
         item { TvRow(t("signOut")) { scope.launch { App.signOut() } } }
         item { var on by remember { mutableStateOf(App.prefs.getBoolean("tvAutoProfile", true)) }
             TvToggleRow(tr("Mở thẳng profile lần trước", "Open the last profile"), on, tr("TV này nhớ profile riêng (profile có PIN vẫn hỏi)", "This TV remembers its own profile (PIN profiles still ask)")) { on = it; App.prefs.edit().putBoolean("tvAutoProfile", it).apply() } }
+        item { val ctx = androidx.compose.ui.platform.LocalContext.current; var on by remember { mutableStateOf(TvLan.enabled(ctx)) }   // APP_SPEC 16.7
+            TvToggleRow(tr("Nhận phim từ điện thoại khi app đóng", "Receive from your phone while closed"), on, tr("Bấm Cast trên điện thoại (cùng Wi-Fi) là TV tự mở Orbo và phát", "Tap Cast on your phone (same Wi-Fi) and the TV opens Orbo and plays")) {
+                on = it; App.prefs.edit().putBoolean("tvLan", it).apply(); TvLan.ensure(ctx) } }
+        item { val ctx = androidx.compose.ui.platform.LocalContext.current
+            if (android.os.Build.VERSION.SDK_INT >= 29 && !android.provider.Settings.canDrawOverlays(ctx))
+                TvRow(tr("Cho phép Orbo tự mở", "Let Orbo open itself"), null, tr("Android cần quyền \"Hiển thị trên ứng dụng khác\" để TV tự mở Orbo khi điện thoại gửi phim. OK để mở trang đó.", "Android needs \"Display over other apps\" so the TV can open Orbo when your phone sends a video. OK opens that page.")) {
+                    runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        .onFailure { App.showToast(tr("TV này không có trang đó. Dùng: adb shell appops set app.orbo.tv SYSTEM_ALERT_WINDOW allow", "No such page on this TV. Use: adb shell appops set app.orbo.tv SYSTEM_ALERT_WINDOW allow")) } } }
         item { val ctx = androidx.compose.ui.platform.LocalContext.current
             TvRow(tr("Bảo vệ màn hình Orbo", "Orbo screen saver"), null, tr("Ảnh nền + logo phim từ Top 10 và Danh sách. OK để mở cài đặt Android TV và chọn \"Orbo\".", "Backdrops + title logos from Top 10 and My List. OK opens Android TV settings: pick \"Orbo\".")) {
                 runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
