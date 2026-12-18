@@ -3,7 +3,7 @@ import GoogleCast
 
 /// Google Cast: send what the player shows to a Chromecast or an Android TV / Google TV (built-in Chromecast), APP_SPEC 17.5.
 /// Uses Google's Default Media Receiver (no receiver app of our own). The TV fetches the stream link itself, so the phone
-/// can lock or leave the app. Subtitles: the chosen main subtitle goes along as WebVTT, converted by Cinesense (/api/vtt),
+/// can lock or leave the app. Subtitles: the chosen main subtitle goes along as WebVTT, converted by the web app's Cloudflare function (/api/vtt, not Vercel),
 /// because Cast receivers only read WebVTT with CORS. Downloaded (offline) files cannot be cast.
 @MainActor
 final class CastBridge: NSObject, ObservableObject, GCKSessionManagerListener, GCKRemoteMediaClientListener {
@@ -71,7 +71,7 @@ final class CastBridge: NSObject, ObservableObject, GCKSessionManagerListener, G
         b.metadata = md
         var active: [NSNumber]?
         if let sub, let enc = sub.url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=?+"))),
-           let vtt = URL(string: Cinesense.base + "/api/vtt?u=" + enc + "&lang=" + sub.lang) {
+           let vtt = URL(string: "https://orbo-tv.pages.dev/api/vtt?u=" + enc + "&lang=" + sub.lang) {
             if let t = GCKMediaTrack(identifier: 1, contentIdentifier: vtt.absoluteString, contentType: "text/vtt", type: .text, textSubtype: .subtitles,
                                      name: subName ?? sub.lang, languageCode: sub.lang, customData: nil) {
                 b.mediaTracks = [t]

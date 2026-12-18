@@ -38,7 +38,7 @@ import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.images.WebImage
 
 // Google Cast (APP_SPEC 17.5): phone -> Chromecast / Android TV / Google TV through Google's Default Media Receiver.
-// Same flow as iOS: cast button in the player, device list, the TV fetches the link itself, main subtitle as WebVTT via Cinesense.
+// Same flow as iOS: cast button in the player, device list, the TV fetches the link itself, main subtitle as WebVTT via the web app's Cloudflare function /api/vtt (not Vercel).
 
 /** Referenced from the manifest (OPTIONS_PROVIDER_CLASS_NAME). */
 class CastOptions : OptionsProvider {
@@ -112,7 +112,7 @@ object OrboCast {
         val b = MediaInfo.Builder(url).setStreamType(MediaInfo.STREAM_TYPE_BUFFERED).setContentType(contentType(url, false)).setMetadata(md)
         var active: LongArray? = null
         if (sub != null) {
-            val vtt = "$CINESENSE/api/vtt?u=" + Uri.encode(sub.url) + "&lang=" + Uri.encode(sub.lang)
+            val vtt = "https://orbo-tv.pages.dev/api/vtt?u=" + Uri.encode(sub.url) + "&lang=" + Uri.encode(sub.lang)
             b.setMediaTracks(listOf(MediaTrack.Builder(1, MediaTrack.TYPE_TEXT).setSubtype(MediaTrack.SUBTYPE_SUBTITLES).setContentId(vtt)
                 .setContentType("text/vtt").setName(subName ?: sub.lang).setLanguage(sub.lang).build()))
             b.setTextTrackStyle(TextTrackStyle().apply { backgroundColor = 0x00000000; edgeType = TextTrackStyle.EDGE_TYPE_OUTLINE; edgeColor = 0xFF000000.toInt() })
