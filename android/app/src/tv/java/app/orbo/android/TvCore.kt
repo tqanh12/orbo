@@ -40,8 +40,11 @@ fun TvApp() {
             BackHandler { }
             var introDone by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { App.boot() }
-            LaunchedEffect(App.profiles.size, App.email) { TvPrefetch.run() }   // picker art + Top 10 posters while the intro plays
+            LaunchedEffect(App.profiles.size, App.email) { TvPrefetch.run() }
+            LaunchedEffect(App.langEpoch) { if (App.langEpoch > 0) tvLangReset() }   // picker art + Top 10 posters while the intro plays
             // the profile picker shows on every app open (Cane 18/12: no "open the last profile" option)
+            // also when Android kept the process alive after "Exit Orbo" / Home: a new launch starts at the picker (kept across rotation)
+            androidx.compose.runtime.saveable.rememberSaveable { App.currentID = null; true }
             // holding OK acts once (Cane 18/12): auto-repeated OK presses are dropped app-wide, so a held OK can't open the player again and again
             Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                 val ok = e.key == androidx.compose.ui.input.key.Key.DirectionCenter || e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
