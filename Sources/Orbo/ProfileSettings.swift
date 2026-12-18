@@ -240,6 +240,12 @@ struct ProfileSettingsView: View {
             LabeledContent("Sync", value: app.backend.isRemote ? "Supabase" : app.t("localOnly"))
             LabeledContent(app.t("profile"), value: "\(app.profiles.count)/\(AppState.maxProfiles)")
         }
+        if app.backend.isRemote {
+            Section {
+                NavigationLink { DevicesView() } label: { Label(app.tr("Thiết bị đã đăng nhập", "Signed-in devices"), systemImage: "laptopcomputer.and.iphone") }
+                NavigationLink { ChangePasswordView() } label: { Label(app.tr("Đổi mật khẩu", "Change password"), systemImage: "key.fill") }
+            }
+        }
         Section { Button(app.t("signOut"), role: .destructive) { Task { await app.signOut() } } }
     }
 

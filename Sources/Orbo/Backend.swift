@@ -19,6 +19,12 @@ protocol Backend {
     func adopt(access: String, refresh: String?) async -> String?
     func updatePassword(access: String, newPassword: String) async throws
     func signOut() async
+    /// GoTrue logout with a scope: "global" (every device, this one included) or "others" (APP_SPEC 9.10).
+    func signOut(scope: String) async throws
+    /// PostgREST RPC (`/rest/v1/rpc/<fn>`) with the user's token; refreshes once on 401. 404 (function not installed) -> `.unavailable`.
+    func rpc(_ fn: String, _ args: [String: Any]) async throws -> Any?
+    /// Change the password of the signed-in account (APP_SPEC 9.10).
+    func changePassword(_ newPassword: String) async throws
     func loadProfiles() async throws -> [Profile]
     func save(_ p: Profile) async throws
     func remove(_ id: UUID) async throws
@@ -50,6 +56,9 @@ final class LocalBackend: Backend {
     func adopt(access: String, refresh: String?) async -> String? { nil }
     func updatePassword(access: String, newPassword: String) async throws { throw AuthFailure.unavailable }
     func signOut() async { d.removeObject(forKey: "local.signedIn") }
+    func signOut(scope: String) async throws { throw AuthFailure.unavailable }
+    func rpc(_ fn: String, _ args: [String: Any]) async throws -> Any? { throw AuthFailure.unavailable }
+    func changePassword(_ newPassword: String) async throws { d.set(hash(newPassword), forKey: "local.hash") }
     func loadProfiles() async throws -> [Profile] { [] }
     func save(_ p: Profile) async throws {}
     func remove(_ id: UUID) async throws {}
@@ -152,6 +161,27 @@ final class SupabaseBackend: Backend {
     func signOut() async {
         _ = try? await call("POST", "/auth/v1/logout")
         access = nil; refresh = nil
+    }
+
+    func signOut(scope: String) async throws {
+        var (c, d) = try await call("POST", "/auth/v1/logout?scope=" + scope)
+        if c == 401, await restore() != nil { (c, d) = try await call("POST", "/auth/v1/logout?scope=" + scope) }
+        guard c < 300 else { throw failure(c, d) }
+        if scope == "global" { access = nil; refresh = nil }
+    }
+
+    func rpc(_ fn: String, _ args: [String: Any]) async throws -> Any? {
+        var (c, d) = try await call("POST", "/rest/v1/rpc/" + fn, body: args)
+        if c == 401, await restore() != nil { (c, d) = try await call("POST", "/rest/v1/rpc/" + fn, body: args) }
+        if c == 404 { throw AuthFailure.unavailable }
+        guard c < 300 else { throw failure(c, d) }
+        return d.isEmpty ? nil : try? JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed)
+    }
+
+    func changePassword(_ newPassword: String) async throws {
+        var (c, d) = try await call("PUT", "/auth/v1/user", body: ["password": newPassword])
+        if c == 401, await restore() != nil { (c, d) = try await call("PUT", "/auth/v1/user", body: ["password": newPassword]) }
+        guard c < 300 else { throw failure(c, d) }
     }
 
     func loadProfiles() async throws -> [Profile] {
