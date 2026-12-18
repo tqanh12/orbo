@@ -27,7 +27,7 @@ import kotlinx.coroutines.*
 fun TvSettings() {
     var sec by remember { mutableIntStateOf(0) }
     val sections = listOf(tr("Tài khoản", "Account"), tr("Profile & ngôn ngữ", "Profile & language"), t("playback"), t("tracking"), t("addons"), "Debrid", t("about"))
-    Row(Modifier.fillMaxSize().padding(top = 30.dp)) {
+    Row(Modifier.fillMaxSize().padding(top = 8.dp)) {
         Column(Modifier.width(260.dp).padding(start = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TvTitle(t("settings"), Modifier.padding(bottom = 14.dp))
             sections.forEachIndexed { i, s ->
@@ -47,7 +47,7 @@ fun TvSettings() {
 
 @Composable
 private fun SecList(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) =
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 62.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 52.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 
 @Composable
 private fun Note(s: String) = TvDim(s, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), 14)
@@ -62,14 +62,6 @@ private fun AccountSec() {
         item { TvRow(t("signOut")) { scope.launch { App.signOut() } } }
         item { var on by remember { mutableStateOf(App.prefs.getBoolean("tvAutoProfile", true)) }
             TvToggleRow(tr("Mở thẳng profile lần trước", "Open the last profile"), on, tr("TV này nhớ profile riêng (profile có PIN vẫn hỏi)", "This TV remembers its own profile (PIN profiles still ask)")) { on = it; App.prefs.edit().putBoolean("tvAutoProfile", it).apply() } }
-        item { val ctx = androidx.compose.ui.platform.LocalContext.current; var on by remember { mutableStateOf(TvLan.enabled(ctx)) }   // APP_SPEC 16.7
-            TvToggleRow(tr("Nhận phim từ điện thoại khi app đóng", "Receive from your phone while closed"), on, tr("Bấm Cast trên điện thoại (cùng Wi-Fi) là TV tự mở Orbo và phát", "Tap Cast on your phone (same Wi-Fi) and the TV opens Orbo and plays")) {
-                on = it; App.prefs.edit().putBoolean("tvLan", it).apply(); TvLan.ensure(ctx) } }
-        item { val ctx = androidx.compose.ui.platform.LocalContext.current
-            if (android.os.Build.VERSION.SDK_INT >= 29 && !android.provider.Settings.canDrawOverlays(ctx))
-                TvRow(tr("Cho phép Orbo tự mở", "Let Orbo open itself"), null, tr("Android cần quyền \"Hiển thị trên ứng dụng khác\" để TV tự mở Orbo khi điện thoại gửi phim. OK để mở trang đó.", "Android needs \"Display over other apps\" so the TV can open Orbo when your phone sends a video. OK opens that page.")) {
-                    runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        .onFailure { App.showToast(tr("TV này không có trang đó. Dùng: adb shell appops set app.orbo.tv SYSTEM_ALERT_WINDOW allow", "No such page on this TV. Use: adb shell appops set app.orbo.tv SYSTEM_ALERT_WINDOW allow")) } } }
         item { val ctx = androidx.compose.ui.platform.LocalContext.current
             TvRow(tr("Bảo vệ màn hình Orbo", "Orbo screen saver"), null, tr("Ảnh nền + logo phim từ Top 10 và Danh sách. OK để mở cài đặt Android TV và chọn \"Orbo\".", "Backdrops + title logos from Top 10 and My List. OK opens Android TV settings: pick \"Orbo\".")) {
                 runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -127,7 +119,9 @@ private fun PlaybackSec() {
         item { TvToggleRow(tr("Chỉ link debrid", "Only debrid links"), sp.onlyDebrid) { on -> App.mutate { it.stream = it.stream.copy(onlyDebrid = on) }; StreamMemo.clear() } }
         item { TvToggleRow(tr("Dùng lại link lần trước", "Reuse last link"), sp.reuseLast) { on -> App.mutate { it.stream = it.stream.copy(reuseLast = on) } } }
         item { var tr0 by remember { mutableStateOf(TvFeature.trailersOn) }
-            TvToggleRow(tr("Tự phát trailer", "Autoplay trailers"), tr0, tr("Dừng ở một phim khoảng 3 giây thì trailer phát phía trên", "Rest on a title ~3 s and its trailer plays at the top")) { tr0 = it; App.prefs.edit().putBoolean("tvTrailers", it).apply(); if (!it) TvFeature.stop() } }
+            TvToggleRow(tr("Tự phát trailer", "Autoplay trailers"), tr0, tr("Dừng ở một phim khoảng 3 giây thì trailer phát trong thẻ đang chọn và ở ảnh lớn đầu trang", "Rest on a title ~3 s and its trailer plays inside the card and in the big Home banner")) { tr0 = it; App.prefs.edit().putBoolean("tvTrailers", it).apply(); if (!it) TvFeature.stop() } }
+        item { var ex by remember { mutableStateOf(TvFeature.expandOn) }
+            TvToggleRow(tr("Mở thẻ ngang khi chọn", "Open the card wide on focus"), ex, tr("Poster đang chọn nở thành thẻ ngang (ảnh nền + logo)", "The focused poster opens into a wide card (backdrop + logo)")) { ex = it; App.prefs.edit().putBoolean("tvExpand", it).apply(); if (!it) TvFeature.stop() } }
         item { TvToggleRow(t("autoNext"), autoNext) { autoNext = it; pr.edit().putBoolean("autoNext", it).apply() } }
         item { TvToggleRow(t("autoSkipIntro"), autoSkip) { autoSkip = it; pr.edit().putBoolean("autoSkipIntro", it).apply() } }
         item { TvToggleRow(t("bilingual"), bilingual) { bilingual = it; pr.edit().putBoolean("bilingual", it).apply() } }

@@ -6,8 +6,9 @@ import androidx.compose.runtime.Composable
 object Flavor {
     const val tv = true
     /** App leaves the screen: refresh the Android TV home "Continue watching" row (Watch Next). */
-    fun onStop(a: android.app.Activity) { TvWatchNext.sync(a); TvLan.visible = false; if (!TvLan.enabled(a)) TvLan.stop(a) }
-    fun onStart(a: android.app.Activity) { TvLan.visible = true; TvLan.ensure(a); TvLan.start(a) }
+    /** The phone can cast to this TV only while Orbo is on screen (APP_SPEC 16.7). */
+    fun onStop(a: android.app.Activity) { TvWatchNext.sync(a); TvLan.visible = false; TvLan.stop(a) }
+    fun onStart(a: android.app.Activity) { TvLan.visible = true; TvLan.start(a) }
 }
 
 @Composable

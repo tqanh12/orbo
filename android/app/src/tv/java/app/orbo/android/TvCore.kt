@@ -20,17 +20,20 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Root of the Android TV app (APP_SPEC 16): intro -> QR sign-in -> "Who's watching?" -> Netflix-style home with a left menu.
+/** Root of the Android TV app (APP_SPEC 16): intro -> QR sign-in -> "Who's watching?" -> Netflix-style home with a top bar.
  *  Account, profiles, add-ons, history, trackers and the player are the phone app's own code (src/main); only the screens differ. */
 @Composable
 fun TvApp() {
     MaterialTheme(colorScheme = darkColorScheme(primary = Theme.accent, background = Theme.bg, surface = Theme.deep, onBackground = Theme.text, onSurface = Theme.text)) {
         Surface(Modifier.fillMaxSize(), color = Theme.bg) {
+            // Back never closes the app (Cane 18/12): the lowest-priority handler swallows it; leave with Home or avatar > Exit
+            BackHandler { }
             var introDone by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { App.boot() }
             // per-device profile memory (APP_SPEC 16.3): this TV opens straight into the profile it used last (no PIN), toggle in Settings
@@ -133,3 +136,39 @@ fun TvSpinner(modifier: Modifier = Modifier) = CircularProgressIndicator(color =
 
 @Composable
 fun TvDot(on: Boolean) = Box(Modifier.size(10.dp).clip(CircleShape).background(if (on) Color(0xFF34C759) else Color.White.copy(alpha = 0.25f)))
+
+/**
+ * Backdrop drawn so its subject (faces, else the centre) lands at [tx]/[ty] of the frame (Cane 18/12: faces on the right of
+ * the Home hero, never under the logo/text on the left). Zooms in as much as needed (max 1.6x the fill size) and never shows an edge.
+ */
+@Composable
+fun TvFocalCanvas(img: androidx.compose.ui.graphics.ImageBitmap, fx: Float, fy: Float, modifier: Modifier, tx: Float = 0.68f, ty: Float = 0.38f, zoom: Float = 1.08f) {
+    androidx.compose.foundation.Canvas(modifier.then(Modifier.clip(androidx.compose.ui.graphics.RectangleShape))) {
+        val w = size.width; val h = size.height
+        val iw = img.width.toFloat().coerceAtLeast(1f); val ih = img.height.toFloat().coerceAtLeast(1f)
+        val fill = maxOf(w / iw, h / ih)
+        var s = fill * zoom
+        s = maxOf(s, tx * w / (fx.coerceAtLeast(0.05f) * iw), (1f - tx) * w / ((1f - fx).coerceAtLeast(0.05f) * iw))
+        s = minOf(s, fill * 1.6f)
+        val sw = iw * s; val sh = ih * s
+        val x = (tx * w - fx * sw).coerceIn(w - sw, 0f); val y = (ty * h - fy * sh).coerceIn(h - sh, 0f)
+        drawImage(img, srcOffset = androidx.compose.ui.unit.IntOffset.Zero, srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
+            dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()), dstSize = androidx.compose.ui.unit.IntSize(sw.toInt() + 1, sh.toInt() + 1),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+    }
+}
+
+/** [TvFocalCanvas] for a URL: loads the picture at TV size, finds faces once (cached in FocusStore), fades in. */
+@Composable
+fun TvFocalImage(url: String?, modifier: Modifier, tx: Float = 0.68f, ty: Float = 0.38f) {
+    var loaded by remember(url) { mutableStateOf<Triple<androidx.compose.ui.graphics.ImageBitmap, Float, Float>?>(null) }
+    LaunchedEffect(url) {
+        if (url.isNullOrEmpty()) return@LaunchedEffect
+        FocusStore.get(url)?.let { loaded = it; return@LaunchedEffect }
+        val b = Backdrop.loadBitmap(url, 1920) ?: return@LaunchedEffect
+        val (fx, fy) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Backdrop.focal(b) }
+        val t = Triple(b.asImageBitmap(), fx, fy); FocusStore.put(url, t); loaded = t
+    }
+    val a by animateFloatAsState(if (loaded != null) 1f else 0f, tween(350), label = "focal")
+    loaded?.let { (img, fx, fy) -> TvFocalCanvas(img, fx, fy, modifier.graphicsLayer { alpha = a }, tx, ty) }
+}
