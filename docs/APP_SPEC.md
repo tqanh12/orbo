@@ -441,7 +441,7 @@ Hộp đen 80% bo 12: "Không phát được" + chi tiết (host · đuôi file,
 ### 7.2 Tìm kiếm
 - Tiêu đề lớn "Tìm kiếm" + ô tìm viên thuốc `ultraThinMaterial` (icon kính lúp, nút ✕ xóa; submit label "Search"; không auto-capitalize/correct).
 - **3 trạng thái giao diện**:
-  1. *Focus + ô trống + chưa tìm* và có lịch sử: **Tìm gần đây** (tối đa 8, icon đồng hồ; nút "Xóa"; cả dòng ngang màn hình đều bấm được; chạm chỗ trống bên dưới danh sách thì đóng bàn phím; lưu `recentSearches`).
+  1. *Focus + ô trống + chưa tìm* và có lịch sử: **Tìm gần đây** (tối đa 8, icon đồng hồ; nút "Xóa"; cả dòng ngang màn hình đều bấm được; chạm chỗ trống bên dưới danh sách thì đóng bàn phím; lưu **theo profile**: iOS/Android `recentSearches.<profile id>`, web `orbo.recent.<profile id>`; danh sách chung cũ bị xoá khi mở Tìm).
   2. *Đang gõ (≥2 ký tự, đang focus)*: **gợi ý tức thì** (debounce **220 ms**) từ TMDB `/search/multi` (tối đa 8, loại trùng tên; poster w92 34×50, tên semibold, "năm · Phim/Phim bộ", mũi tên ↖). Chạm gợi ý → phân giải IMDb id qua `/external_ids` rồi mở chi tiết (iPad: panel); không phân giải được thì điền ô. Dòng cuối "Hiện tất cả kết quả cho "…"" = commit.
   3. *Đã commit (Enter/Search/chọn từ lịch sử)*: kết quả đầy đủ.
 - Chưa commit & không gõ: tiêu đề **"Đề xuất"** + danh sách `SearchRow` (ảnh nền 138×78 bo 6 + tên 2 dòng + năm + icon play) từ **TMDB trending day** (rỗng thì Cinemeta top). Tải 1 lần, giữ khi đổi tab.
