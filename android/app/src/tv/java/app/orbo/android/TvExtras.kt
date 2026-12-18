@@ -129,23 +129,59 @@ private const val TRAILER_CSS = "html,body{margin:0!important;padding:0!importan
     "video{position:absolute!important;left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:cover!important}"
 
 private val TRAILER_JS = """(function(){if(window.__orbo)return;window.__orbo=1;
-var st=document.createElement('style');st.textContent='$TRAILER_CSS';(document.head||document.documentElement).appendChild(st);
+var st=document.createElement('style');st.id='orboCss';st.textContent='$TRAILER_CSS';(document.head||document.documentElement).appendChild(st);
 var shown=false,done=false,tries=0;
 function end(){if(done)return;done=true;try{var v=document.querySelector('video');if(v)v.pause();}catch(e){}OrboT.ended();}
 setInterval(function(){if(done)return;tries++;
  var p=document.getElementById('movie_player');
- try{if(p&&p.unloadModule)p.unloadModule('captions');}catch(e){}
- try{if(p&&p.setPlaybackQualityRange)p.setPlaybackQualityRange('hd1080','hd1080');}catch(e){}
+ if(!document.getElementById('orboCss')){st.id='orboCss';(document.head||document.documentElement).appendChild(st);}
+ if(p&&!window.__orboQ&&p.setPlaybackQualityRange){window.__orboQ=1;try{p.unloadModule('captions');}catch(e){}try{p.setPlaybackQualityRange('hd1080','hd1080');}catch(e){}}
+ try{var hs=document.querySelectorAll('.ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-bezel,.ytp-pause-overlay,.ytp-watermark,.ytp-caption-window-container,.ytp-ce-element,.ytp-endscreen-content,.ytp-spinner,.ytp-cued-thumbnail-overlay,.ytp-large-play-button');for(var i=0;i<hs.length;i++)hs[i].style.setProperty('display','none','important');}catch(e){}
  var v=document.querySelector('video');
+ if(v&&window.__orboZ>1.001)v.style.setProperty('transform','scale('+window.__orboZ+')','important');
  if(v){if(v.paused&&!v.ended){v.muted=false;try{var r=v.play();if(r&&r.catch)r.catch(function(){});}catch(e){}}
   if(!shown&&!v.paused&&v.currentTime>0.3&&v.readyState>=3){shown=true;setTimeout(function(){OrboT.playing();},300);}
   var d=v.duration;if(v.ended||(shown&&d>10&&v.currentTime>1&&d-v.currentTime<2))end();}
  if(!shown&&tries>40)end();
 },250);})();"""
 
+/**
+ * Real picture aspect of a trailer whose 16:9 file has black bars baked in (21:9 films, Cane 18/12): YouTube's own frame grabs
+ * (hq1-3.jpg = frames at 25/50/75 %, 480x360 with the 16:9 picture in the middle 270 rows) are scanned for dark rows; the
+ * tallest picture of the three wins, so a dark scene never zooms too much. 16/9 when there are no bars or nothing could be read.
+ */
+object TrailerAspect {
+    private val memo = HashMap<String, Float>()
+    suspend fun of(key: String): Float = memo[key] ?: withContext(Dispatchers.IO) {
+        var rows = 0
+        for (i in 1..3) runCatching {
+            val b = java.net.URL("https://i.ytimg.com/vi/$key/hq$i.jpg").openStream().use { android.graphics.BitmapFactory.decodeStream(it) } ?: return@runCatching
+            val w = b.width; val h = b.height; val px = IntArray(w)
+            var first = -1; var last = -1
+            for (y in 0 until h) {
+                b.getPixels(px, 0, w, 0, y, w, 1)
+                var sum = 0L; var n = 0
+                var x = 0; while (x < w) { val c = px[x]; sum += (((c shr 16) and 255) * 3 + ((c shr 8) and 255) * 6 + (c and 255)) / 10; n++; x += 4 }
+                if (sum / n > 18) { if (first < 0) first = y; last = y }
+            }
+            b.recycle()
+            if (first >= 0) rows = maxOf(rows, last - first + 1)
+        }
+        val a = if (rows <= 0) 16f / 9f else (480f / rows).coerceIn(16f / 9f, 2.8f)
+        val r = if (a < 1.9f) 16f / 9f else a   // small differences = no bars (rounding, dark edges)
+        memo[key] = r; r
+    }
+    /** Extra zoom so a letterboxed picture of aspect [a] covers a [w] x [h] box after object-fit: cover. */
+    fun zoom(a: Float, w: Float, h: Float): Float { val s = maxOf(w / 16f, h / 9f); val contentH = s * 16f / a; return maxOf(1f, h / contentH) }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun TrailerWeb(key: String, @Suppress("UNUSED_PARAMETER") bw: Float, @Suppress("UNUSED_PARAMETER") bh: Float, onPlaying: () -> Unit, onEnded: () -> Unit) {
+private fun TrailerWeb(key: String, bw: Float, bh: Float, onPlaying: () -> Unit, onEnded: () -> Unit) {
+    var aspect by remember(key) { mutableStateOf(16f / 9f) }
+    LaunchedEffect(key) { aspect = TrailerAspect.of(key) }
+    val zoom = TrailerAspect.zoom(aspect, bw, bh)
+    val zoomNow = rememberUpdatedState(zoom)
     // YouTube's embed page is opened as the WebView's own page (not inside an iframe), so the CSS/JS above can reach its player.
     // The WebView is exactly the box, so the video's object-fit: cover fits it whatever its size (card growing included).
     val url = "https://www.youtube-nocookie.com/embed/$key?autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&start=4&cc_load_policy=0&enablejsapi=1&origin=https%3A%2F%2Forbo-tv.pages.dev&widget_referrer=https%3A%2F%2Forbo-tv.pages.dev%2F"
@@ -168,13 +204,13 @@ private fun TrailerWeb(key: String, @Suppress("UNUSED_PARAMETER") bw: Float, @Su
         // no grey play / pause icon from the WebView's default video poster
         webChromeClient = object : WebChromeClient() { override fun getDefaultVideoPoster(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888) }
         webViewClient = object : android.webkit.WebViewClient() {
-            override fun onPageStarted(v: WebView, u: String?, f: android.graphics.Bitmap?) { v.postDelayed({ v.evaluateJavascript(TRAILER_JS, null) }, 300) }
-            override fun onPageFinished(v: WebView, u: String?) { v.evaluateJavascript(TRAILER_JS, null) }
+            override fun onPageStarted(v: WebView, u: String?, f: android.graphics.Bitmap?) { v.postDelayed({ v.evaluateJavascript("window.__orboZ=${zoomNow.value};" + TRAILER_JS, null) }, 300) }
+            override fun onPageFinished(v: WebView, u: String?) { v.evaluateJavascript("window.__orboZ=${zoomNow.value};" + TRAILER_JS, null) }
             // never leave the embed (no clicks reach it anyway)
             override fun shouldOverrideUrlLoading(v: WebView, r: android.webkit.WebResourceRequest) = !r.url.host.orEmpty().contains("youtube")
         }
         // YouTube refuses embeds with no referrer (error 153): send the Orbo site as the page that embeds it
         loadUrl(url, mapOf("Referer" to "https://orbo-tv.pages.dev/"))
-    } }, Modifier.fillMaxSize(), onRelease = { w -> w.loadUrl("about:blank"); w.destroy() })
+    } }, Modifier.fillMaxSize(), update = { v -> v.evaluateJavascript("window.__orboZ=$zoom", null) }, onRelease = { w -> w.loadUrl("about:blank"); w.destroy() })
 }
 
