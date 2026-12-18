@@ -28,32 +28,63 @@ export async function preloadArt() {
 function sharp(u: string): string {
   return innerWidth * (devicePixelRatio || 1) > 1100 ? u.replace('/t/p/w1280/', '/t/p/original/') : u;
 }
+function tmdbAuth() {
+  const bearer = TMDB_KEY.startsWith('eyJ');
+  return { key: bearer ? '' : 'api_key=' + TMDB_KEY, hdr: bearer ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined };
+}
+/** One slide's art: images + the IMDb id in a single TMDB request (titles hidden on a profile are left out of the picker, APP_SPEC 6.6). */
+async function artFor(kind: string, id: number, name?: string, date?: string): Promise<Art | null> {
+  const L = lang().slice(0, 2); const { key, hdr } = tmdbAuth();
+  const det: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${id}?append_to_response=images,external_ids&include_image_language=${L},en,null&${key}`, 12 * 3600_000, hdr);
+  const im: any = det?.images;
+  const ids = [`tmdb:${id}`, `tmdb:${kind}:${id}`, det?.imdb_id ?? det?.external_ids?.imdb_id].filter(Boolean) as string[];
+  const best = (l: any[] | undefined, nullLang: boolean) => (l ?? []).filter((i) => (nullLang ? !i.iso_639_1 : i.iso_639_1 === 'en')).sort((p, q) => Number((q.width ?? 0) >= 1920) - Number((p.width ?? 0) >= 1920) || (q.vote_average ?? 0) - (p.vote_average ?? 0))[0];
+  // logo: profile language (2-letter code) first, then en, then none (app: Tmdb logos); no logo at all -> the title as bold text
+  const bestLogo = (l: any[] | undefined) => { const by = (c: string | null) => (l ?? []).filter((i) => (i.iso_639_1 ?? null) === c).sort((p, q) => (q.vote_average ?? 0) - (p.vote_average ?? 0))[0]; return by(L) ?? by('en') ?? by(null); };
+  const poster = best(im?.posters, true), back = best(im?.backdrops, true) ?? (im?.backdrops ?? [])[0], logo = bestLogo(im?.logos);
+  if (!poster && !back) return null;
+  return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo: logo ? 'https://image.tmdb.org/t/p/w500' + logo.file_path : undefined, name: name ?? det?.title ?? det?.name ?? '', ids, textless: !!poster, kind: kind === 'tv' ? 'series' : 'movie', year: String(date ?? det?.release_date ?? det?.first_air_date ?? '').slice(0, 4) };
+}
 async function buildArt(): Promise<Art[]> {
-  // like the app: trending titles with TEXTLESS art (portrait poster on phones, backdrop on wide screens) + the title logo
+  // like the app: trending titles with TEXTLESS art (portrait poster on phones, backdrop on wide screens) + the title logo; never horror (genre 27, Cane 18/12)
   if (TMDB_KEY) {
     try {
-      const L = lang().slice(0, 2);
-      const bearer = TMDB_KEY.startsWith('eyJ'), key = bearer ? '' : 'api_key=' + TMDB_KEY, hdr = bearer ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined;
+      const { key, hdr } = tmdbAuth();
       const tr: any = await getJSON(`https://api.themoviedb.org/3/trending/all/day?${key}`, 6 * 3600_000, hdr);
-      const items = ((tr?.results ?? []) as any[]).filter((x) => x.media_type === 'movie' || x.media_type === 'tv').slice(0, 10);
-      const arts = (await Promise.all(items.map(async (x): Promise<Art | null> => {
-        // one request: images + the IMDb id (titles hidden on a profile are left out of the picker, APP_SPEC 6.6)
-        const det: any = await getJSON(`https://api.themoviedb.org/3/${x.media_type}/${x.id}?append_to_response=images,external_ids&include_image_language=${L},en,null&${key}`, 12 * 3600_000, hdr);
-        const im: any = det?.images;
-        const ids = [`tmdb:${x.id}`, `tmdb:${x.media_type}:${x.id}`, det?.imdb_id ?? det?.external_ids?.imdb_id].filter(Boolean) as string[];
-        const best = (l: any[] | undefined, nullLang: boolean) => (l ?? []).filter((i) => (nullLang ? !i.iso_639_1 : i.iso_639_1 === 'en')).sort((p, q) => Number((q.width ?? 0) >= 1920) - Number((p.width ?? 0) >= 1920) || (q.vote_average ?? 0) - (p.vote_average ?? 0))[0];
-        // logo: profile language (2-letter code) first, then en, then none (app: Tmdb logos); no logo at all -> the title as bold text
-        const bestLogo = (l: any[] | undefined) => { const by = (c: string | null) => (l ?? []).filter((i) => (i.iso_639_1 ?? null) === c).sort((p, q) => (q.vote_average ?? 0) - (p.vote_average ?? 0))[0]; return by(L) ?? by('en') ?? by(null); };
-        const poster = best(im?.posters, true), back = best(im?.backdrops, true) ?? (im?.backdrops ?? [])[0], logo = bestLogo(im?.logos);
-        if (!poster && !back) return null;
-        return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo: logo ? 'https://image.tmdb.org/t/p/w500' + logo.file_path : undefined, name: x.title ?? x.name, ids, textless: !!poster, kind: x.media_type === 'tv' ? 'series' : 'movie', year: String(x.release_date ?? x.first_air_date ?? '').slice(0, 4) };
-      }))).filter((a): a is Art => !!a);
+      const items = ((tr?.results ?? []) as any[]).filter((x) => (x.media_type === 'movie' || x.media_type === 'tv') && !(x.genre_ids ?? []).includes(27)).slice(0, 10);
+      const arts = (await Promise.all(items.map((x) => artFor(x.media_type, x.id, x.title ?? x.name, x.release_date ?? x.first_air_date)))).filter((a): a is Art => !!a);
       if (arts.length) return arts;
     } catch { /* fall back to Cinemeta */ }
   }
   const [mv, sr]: any[] = await Promise.all([getJSON(`${CINEMETA}/catalog/movie/top.json`, 6 * 3600_000), getJSON(`${CINEMETA}/catalog/series/top.json`, 6 * 3600_000)]);
   const pick = (d: any) => ((d?.metas ?? []) as any[]).filter((m) => m.background && m.logo).slice(0, 8);
   return [...pick(mv), ...pick(sr)].map((m) => ({ bg: m.background, poster: m.poster, logo: m.logo, name: m.name, ids: [m.id], kind: m.type, year: String(m.year ?? m.releaseInfo ?? '').slice(0, 4) }));
+}
+/**
+ * Per-profile key art (APP_SPEC 3.6, Cane 18/12): titles the profile watched lately / saved in My List + TMDB recommendations of the
+ * two most recent. Fewer than 3 -> null (the generic set is used). TMDB only, stored 12 h per profile.
+ */
+async function profileArt(p: any): Promise<Art[] | null> {
+  if (!TMDB_KEY || !p) return null;
+  return cached('art:p:' + p.id + ':' + lang().slice(0, 2), 12 * 3600_000, async () => {
+    const { key, hdr } = tmdbAuth();
+    const hid = new Set<string>((p.hidden ?? []).map((h: any) => String(h.id)));
+    const recent = [...(p.history ?? [])].sort((a: any, b: any) => b.watchedAt - a.watchedAt).map((h: any) => String(h.imdb));
+    const seeds = [...new Set([...recent, ...(p.watchlist ?? []).map((w: any) => String(w.id))])].filter((x) => x.startsWith('tt') && !hid.has(x)).slice(0, 6);
+    const found = (await Promise.all(seeds.map(async (tt) => {
+      const f: any = await getJSON(`https://api.themoviedb.org/3/find/${tt}?external_source=imdb_id&${key}`, 7 * 86400_000, hdr);
+      const m = f?.movie_results?.[0], v = f?.tv_results?.[0];
+      return m ? { k: 'movie', id: m.id as number } : v ? { k: 'tv', id: v.id as number } : null;
+    }))).filter((x): x is { k: string; id: number } => !!x);
+    const related = (await Promise.all(found.slice(0, 2).map(async (x) => {
+      const r: any = await getJSON(`https://api.themoviedb.org/3/${x.k}/${x.id}/recommendations?${key}`, 12 * 3600_000, hdr);
+      return ((r?.results ?? []) as any[]).filter((y) => !(y.genre_ids ?? []).includes(27)).slice(0, 4).map((y) => ({ k: x.k, id: y.id as number }));
+    }))).flat();
+    const pool = [...found.slice(0, 4), ...related.filter((r) => !found.some((f) => f.id === r.id)).slice(0, 4)].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
+    if (pool.length < 3) return null;
+    const arts = (await Promise.all(pool.map((x) => artFor(x.k, x.id)))).filter((a): a is Art => !!a && !(a.ids ?? []).some((i) => hid.has(i)));
+    return arts.length ? arts : null;
+  }).catch(() => null);
 }
 export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void): { el: HTMLElement; stop: () => void } {
   const el = document.createElement('div'); el.className = 'show' + (tint ? ' tint' : '');
@@ -159,7 +190,10 @@ export async function pickerView(root: HTMLElement, done: () => void) {
   warmHome();
   // titles hidden on any profile of the account never show here
   const hid = new Set<string>(state.profiles.flatMap((p: any) => (p.hidden ?? []).flatMap((h: any) => [h.id, String(h.id).split(':')[0]])));
-  const arts = (await keyArt()).filter((a) => !(a.ids ?? []).some((i) => hid.has(i)));
+  // the profile last used on this device gets its own set; none (or too little history) -> the generic set
+  const lastP = state.profiles.find((p: any) => p.id === localStorage.getItem('orbo.last'));
+  const mine = await profileArt(lastP);
+  const arts = (mine ?? await keyArt()).filter((a) => !(a.ids ?? []).some((i) => hid.has(i)));
   let setArt = (_a: Art, _instant?: boolean) => {}; let lastArt: Art | undefined;
   const s = slideshow(arts, false, (a) => { lastArt = a; setArt(a); }); s.el.classList.add('pickerbg'); root.appendChild(s.el);
   const wrap = document.createElement('div'); wrap.className = 'picker'; root.appendChild(wrap);
