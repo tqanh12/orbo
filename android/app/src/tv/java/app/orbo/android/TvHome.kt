@@ -64,6 +64,9 @@ import kotlinx.coroutines.*
  * videos (cached by TmdbDetail, no Orbo server request). Only one trailer plays at a time.
  */
 /** A tab's page is only being previewed from the bar: it must not take focus (Cane 18/12). */
+/** Height of the info block under a Home row: info line (20) + gap (5) + 3 description lines (60) (Cane 18/12: fixed). */
+private const val INFO_H = 85
+
 object TvBarPreview { var active by mutableStateOf(false) }
 
 object TvFeature {
@@ -535,10 +538,13 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
         if (info && !skeleton) {
             // only the focused row reads the focused title: other rows don't recompose on every D-pad step (smoothness, Cane 18/12)
             val m = if (rowFocus) TvFeature.meta else null
-            Column(Modifier.padding(start = ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp, top = 4.dp, end = ROW_PAD.dp).widthIn(max = 640.dp).heightIn(min = 70.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            // FIXED height = info line + always 3 lines of description (shorter ones keep the empty line, longer ones end in "…"),
+            // so the next row's title and posters never jump up and down while moving between titles (Cane 18/12)
+            Column(Modifier.padding(start = ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp, top = 4.dp, end = ROW_PAD.dp).widthIn(max = 640.dp).height(INFO_H.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (m != null) {
-                    TvInfoLine(m, 14)
-                    m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                    Box(Modifier.height(20.dp)) { TvInfoLine(m, 14) }
+                    Text(m.description.orEmpty(), color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, lineHeight = 20.sp, minLines = 3, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.height(60.dp))
                 }
             }
         }
