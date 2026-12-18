@@ -37,6 +37,7 @@ import kotlinx.coroutines.*
 private fun clockTv(sec: Double): String { val s = sec.toInt(); return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 
 /** Title page for the remote (APP_SPEC 16.4): same data and play logic as the phone DetailScreen (5.2, 5.6): auto-pick or the stream list. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TvDetail(base: Meta, autoPlay: Boolean = false) {
     val scope = rememberCoroutineScope()
