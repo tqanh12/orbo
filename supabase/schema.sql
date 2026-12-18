@@ -21,3 +21,5 @@ create policy "own rows update" on public.profiles for update using (auth.uid() 
 create policy "own rows delete" on public.profiles for delete using (auth.uid() = user_id);
 
 create index if not exists profiles_user_idx on public.profiles(user_id);
+
+-- Signed-in devices list (APP_SPEC 9.10): see supabase/devices.sql (run it once too).
