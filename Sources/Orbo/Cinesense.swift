@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 struct CinesenseError: LocalizedError {
     var message: String
@@ -59,11 +60,16 @@ enum Cinesense {
         return code == 200
     }
 
+    static var device: String { switch UIDevice.current.userInterfaceIdiom { case .pad: return "ipad"; case .tv: return "tv"; default: return "ios" } }
+
     static func postHistory(token: String, appKey: String, events: [HistItem], sync: Bool? = nil) async throws {
         let batch = events.prefix(500).map { e -> [String: Any] in
             var o: [String: Any] = ["imdb": e.imdb, "type": e.type, "watchedAt": Int(e.watchedAt), "progress": e.progress, "completed": e.completed]
             if let f = e.favorite { o["favorite"] = f }
             if let r = e.rating { o["rating"] = r }
+            if let s = e.secs, s > 0 { o["secs"] = Int(s); o["dev"] = Cinesense.device }
+            if let d = e.day { o["day"] = d }
+            if let h = e.hour { o["hour"] = h }
             if e.type == "series" {
                 let parts = e.videoID.split(separator: ":")
                 if parts.count >= 3, let s = Int(parts[parts.count - 2]), let ep = Int(parts[parts.count - 1]) { o["season"] = s; o["episode"] = ep }

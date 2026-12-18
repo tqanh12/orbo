@@ -73,7 +73,7 @@ enum SmartDownloads {
         let prefs = app.current?.stream ?? StreamPrefs()
         let list = app.addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
         let all = await AddonClient.collectStreams(list, type: "series", id: v.id, wait: max(prefs.timeout, 6))
-        guard let s = StreamPicker.order(all, prefs).first(where: { $0.playable }), var link = s.url else { return }
+        guard let s = StreamPicker.order(all, prefs, pick: app.seriesPick(m)).first(where: { $0.playable }), var link = s.url else { return }
         if link.scheme == Debrid.scheme {
             guard let real = await Debrid.resolve(link, videoID: v.id) else { return }
             link = real
