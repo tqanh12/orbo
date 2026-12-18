@@ -136,14 +136,15 @@ fun SearchScreen() {
     var searching by remember { mutableStateOf(false) }; var done by remember { mutableStateOf(false) }; var filter by remember { mutableStateOf("all") }
     var focused by remember { mutableStateOf(false) }; var lastKey by remember { mutableStateOf("") }
     val focus = LocalFocusManager.current; val scope = rememberCoroutineScope()
-    var recentRaw by remember { mutableStateOf(App.prefs.getString("recentSearches", "") ?: "") }
+    val recentKey = "recentSearches.${p.id}"   // per profile (the old "recentSearches" list was shared by all profiles)
+    var recentRaw by remember(recentKey) { App.prefs.edit().remove("recentSearches").apply(); mutableStateOf(App.prefs.getString(recentKey, "") ?: "") }
     val recent = recentRaw.split("\n").filter { it.isNotEmpty() }
     val isQuery = q.trim().length >= 2; val hasCommitted = committed.length >= 2
     val wide = LocalConfiguration.current.screenWidthDp > 700
 
     fun commit() {
         focus.clearFocus(); suggestions = emptyList(); committed = q.trim()
-        if (committed.length >= 2) { recentRaw = (listOf(committed) + recent.filter { !it.equals(committed, true) }).take(8).joinToString("\n"); App.prefs.edit().putString("recentSearches", recentRaw).apply() }
+        if (committed.length >= 2) { recentRaw = (listOf(committed) + recent.filter { !it.equals(committed, true) }).take(8).joinToString("\n"); App.prefs.edit().putString(recentKey, recentRaw).apply() }
     }
     LaunchedEffect(Unit) { if (recommended.isEmpty()) { withContext(Dispatchers.IO) { var r = Tmdb.trending(App.lang); if (r.isEmpty()) r = AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]); recommended = App.unhidden(r) } } }
     LaunchedEffect(q) { if (q.trim().length < 2) committed = "" }
@@ -196,7 +197,7 @@ fun SearchScreen() {
         if (hasCommitted && !(focused && isQuery) && !wide) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Pill(t("all"), filter == "all") { filter = "all" }; Pill(t("films"), filter == "movie") { filter = "movie" }; Pill(t("series"), filter == "series") { filter = "series" } }
         when {
             focused && q.isEmpty() && !hasCommitted && recent.isNotEmpty() -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).tap { focus.clearFocus() }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row { Text(t("recent"), color = Theme.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(t("clear"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { recentRaw = ""; App.prefs.edit().putString("recentSearches", "").apply() }) }
+                Row { Text(t("recent"), color = Theme.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(t("clear"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { recentRaw = ""; App.prefs.edit().putString(recentKey, "").apply() }) }
                 recent.forEach { s -> Row(Modifier.fillMaxWidth().tap { q = s; commit() }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Outlined.History, null, tint = Theme.text.copy(alpha = 0.5f)); Text(s, color = Theme.text) } }
             }
             focused && isQuery && !wide -> LazyColumn(Modifier.fillMaxSize()) {
