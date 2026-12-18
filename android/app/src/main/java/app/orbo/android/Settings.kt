@@ -577,10 +577,15 @@ fun TrackingPage(back: () -> Unit) {
     }
     Page(t("tracking"), back) {
         if (p.cinesenseToken == null) Text(tr("Chưa liên kết Cinesense.", "Cinesense is not linked."), color = Theme.text.copy(alpha = 0.6f))
-        listOf(Triple("trakt", "trakt", listOf(Color(0xFF8C2B99), Color(0xFFED1F33))), Triple("simkl", "SIMKL", listOf(Color(0xFF1F1F1F), Color(0xFF2E2E2E))), Triple("wetrakr", "WeTrakr", listOf(Color(0xFF0D6B66), Color(0xFF1A9E80))), Triple("mdblist", "MDBList", listOf(Color(0xFF1A4D8C), Color(0xFF1F66B3)))).forEach { (svc, title, cols) ->
+        listOf(Triple("trakt", "Trakt", listOf(Color(0xFF8C2B99), Color(0xFFED1F33))), Triple("simkl", "Simkl", listOf(Color(0xFF1F1F1F), Color(0xFF2E2E2E))), Triple("wetrakr", "WeTrakr", listOf(Color(0xFF4533E6), Color(0xFF6666FF))), Triple("mdblist", "MDBList", listOf(Color(0xFF1A4D8C), Color(0xFF1F66B3)))).forEach { (svc, title, cols) ->
             val on = Trackers.isLinked(svc, p.id); val reauth = Trackers.needsReauth(svc, p.id)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(cols)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(title, color = Color.White, fontSize = when (svc) { "trakt" -> 40.sp; "simkl" -> 36.sp; "wetrakr" -> 34.sp; else -> 26.sp }, fontWeight = FontWeight.ExtraBold)
+                // official logos (Cane 18/12): service mark + name, WeTrakr its own wordmark
+                if (svc == "wetrakr") androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.tracker_wetrakr), title, Modifier.height(36.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(when (svc) { "trakt" -> R.drawable.tracker_trakt; "simkl" -> R.drawable.tracker_simkl; else -> R.drawable.tracker_mdblist }), null, Modifier.size(40.dp))
+                    Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                }
                 Text(if (on) (if (reauth) tr("Hết phiên đăng nhập – hãy liên kết lại", "Sign-in expired – link again") else (Trackers.username(svc, p.id)?.let { tr("Đã kết nối: ", "Connected as ") + it } ?: tr("Đã kết nối", "Connected"))) else tr("Chưa kết nối", "Not connected"), color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp)
                 Text(when (svc) { "trakt" -> tr("Phim xem trong Orbo được ghi vào Trakt: lịch sử, tiến độ và gợi ý.", "Track what you watch in Orbo on Trakt: history, progress and recommendations."); "simkl" -> tr("Phim xem trong Orbo được ghi vào Simkl: lịch sử, tiến độ và danh sách.", "Track what you watch in Orbo on Simkl: history, progress and lists."); "wetrakr" -> tr("Phim xem trong Orbo được ghi vào WeTrakr: lịch sử và điểm đánh giá.", "Track what you watch in Orbo on WeTrakr: history and ratings."); else -> tr("Dùng các danh sách MDBList của bạn.", "Use your MDBList lists.") }, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
                 msg[svc]?.let { Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
