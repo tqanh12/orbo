@@ -207,7 +207,91 @@ private fun AccountPage(back: () -> Unit, onSignOut: () -> Unit) {
             row { Row2("Sync", null, { Text(if (Backend.access != null) "Supabase" else t("localOnly"), color = Theme.text.copy(alpha = 0.55f), fontSize = 15.sp) }) }
             row { Row2(t("profile"), null, { Text("${App.profiles.size}/5", color = Theme.text.copy(alpha = 0.55f), fontSize = 15.sp) }) }
         }
+        if (Backend.configured && App.email != null) Sect {
+            row { Row2(tr("Thiết bị đã đăng nhập", "Signed-in devices")) { Nav.page("devices") { b -> DevicesPage(b) } } }
+            row { Row2(tr("Đổi mật khẩu", "Change password")) { Nav.page("password") { b -> PasswordPage(b) } } }
+        }
         Sect { row { Row2(t("signOut"), red = true) { onSignOut() } } }
+    }
+}
+
+/** Account → Signed-in devices (APP_SPEC 9.10). Loads when opened; no polling. */
+@Composable
+private fun DevicesPage(back: () -> Unit) {
+    var items by remember { mutableStateOf<List<SignedInDevice>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf<SignedInDevice?>(null) }
+    var confirmAll by remember { mutableStateOf(false) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tick) {
+        try { Devices.hello(); items = Devices.list(); error = null }
+        catch (e: Throwable) { error = if ((e as? AuthException)?.kind == AuthFail.Unavailable) tr("Danh sách thiết bị chưa được bật trên máy chủ.", "The device list isn't enabled on the server yet.") else App.authMessage(e) }
+    }
+    Page(tr("Thiết bị đã đăng nhập", "Signed-in devices"), back) {
+        val list = items
+        when {
+            error != null -> Sect { row { Row2(error!!) { tick++ } } }
+            list == null -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(24.dp)) }
+            else -> {
+                Sect(footer = tr("Thiết bị bị đăng xuất sẽ thoát trong vòng 1 giờ.", "A signed-out device is logged out within an hour.")) {
+                    list.forEach { d -> row {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            val icon = when (d.kind) { "tvos", "androidtv" -> Icons.Filled.Tv; "web" -> Icons.Filled.Language; "ipados" -> Icons.Filled.TabletMac; else -> Icons.Filled.PhoneAndroid }
+                            Box(Modifier.size(34.dp).clip(CircleShape).background(Theme.surface.copy(alpha = 0.7f)), Alignment.Center) { Icon(icon, null, tint = Theme.light, modifier = Modifier.size(17.dp)) }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(d.title, color = Theme.text, fontSize = 16.sp)
+                                d.app?.let { Text(it, color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp) }
+                                Text(if (d.current) tr("Thiết bị này", "This device") else tr("Hoạt động ", "Active ") + Devices.ago(d.lastActive), color = if (d.current) Theme.light else Theme.text.copy(alpha = 0.55f), fontSize = 12.sp)
+                            }
+                            if (!d.current) Text(tr("Đăng xuất", "Sign out"), color = Color(0xFFFF453A), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).tap { confirm = d }.padding(8.dp))
+                        }
+                    } }
+                }
+                Sect { row { Row2(tr("Đăng xuất mọi thiết bị", "Sign out of all devices"), red = true) { confirmAll = true } } }
+            }
+        }
+    }
+    confirm?.let { d -> AlertDialog({ confirm = null },
+        confirmButton = { TextButton({ confirm = null; App.scope.launch {
+            try { Devices.logout(d.id); items = items?.filterNot { it.id == d.id }; Haptic.success() } catch (e: Throwable) { error = App.authMessage(e) } } }) { Text(tr("Đăng xuất", "Sign out"), color = Color(0xFFFF6B6B)) } },
+        dismissButton = { TextButton({ confirm = null }) { Text(t("cancel")) } }, title = { Text(tr("Đăng xuất ${d.title}?", "Sign out ${d.title}?")) }) }
+    if (confirmAll) AlertDialog({ confirmAll = false },
+        confirmButton = { TextButton({ confirmAll = false; App.scope.launch {
+            try { Backend.signOutScope("global"); App.signOut() } catch (e: Throwable) { error = App.authMessage(e) } } }) { Text(tr("Đăng xuất mọi thiết bị", "Sign out of all devices"), color = Color(0xFFFF6B6B)) } },
+        dismissButton = { TextButton({ confirmAll = false }) { Text(t("cancel")) } }, title = { Text(tr("Đăng xuất mọi thiết bị, kể cả thiết bị này?", "Sign out of every device, this one included?")) })
+}
+
+/** Account → Change password (APP_SPEC 9.10). Google accounts can set one here to sign in with email too. */
+@Composable
+private fun PasswordPage(back: () -> Unit) {
+    var pw by remember { mutableStateOf("") }; var pw2 by remember { mutableStateOf("") }
+    var others by remember { mutableStateOf(true) }; var busy by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
+    val valid = pw.length >= 6 && pw == pw2
+    Page(tr("Đổi mật khẩu", "Change password"), back) {
+        Sect(footer = if (pw2.isNotEmpty() && pw != pw2) tr("Hai mật khẩu không khớp.", "The passwords don't match.") else tr("Ít nhất 6 ký tự.", "At least 6 characters.")) {
+            listOf(tr("Mật khẩu mới", "New password") to 0, tr("Nhập lại mật khẩu mới", "Confirm new password") to 1).forEach { (hint, i) -> row {
+                val v = if (i == 0) pw else pw2
+                BasicTextField(v, { if (i == 0) pw = it else pw2 = it; error = null }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth().padding(16.dp, 14.dp),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                    decorationBox = { f -> if (v.isEmpty()) Text(hint, color = Color.White.copy(alpha = 0.4f), fontSize = 16.sp); f() })
+            } }
+        }
+        Sect(footer = tr("Các thiết bị khác phải đăng nhập lại bằng mật khẩu mới.", "Other devices have to sign in again with the new password.")) {
+            row { Toggle(tr("Đăng xuất các thiết bị khác", "Sign out of other devices"), value = others) { others = it } }
+        }
+        error?.let { e -> Text(e, color = Color(0xFFFF453A), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
+        Sect { row { Row2(if (busy) tr("Đang lưu…", "Saving…") else tr("Lưu mật khẩu", "Save password"), trailing = { }) {
+            if (busy || !valid) return@Row2
+            busy = true
+            App.scope.launch {
+                try {
+                    Backend.changePassword(pw)
+                    if (others) runCatching { Backend.signOutScope("others") }
+                    App.showToast(tr("Đã đổi mật khẩu", "Password changed")); back()
+                } catch (e: Throwable) { error = App.authMessage(e) } finally { busy = false }
+            }
+        } } }
     }
 }
 

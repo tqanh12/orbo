@@ -118,6 +118,30 @@ object Backend {
         access = null; email = null; securePut("sb.refresh", null)
     }
 
+    /** GoTrue logout with a scope: "global" (every device, this one too) or "others" (APP_SPEC 9.10). Refreshes once on 401. */
+    suspend fun signOutScope(scope: String) {
+        var (c, b) = Net.send("POST", "$url/auth/v1/logout?scope=$scope", "{}", headers(), 20)
+        if (c == 401 && restore() != null) Net.send("POST", "$url/auth/v1/logout?scope=$scope", "{}", headers(), 20).also { c = it.first; b = it.second }
+        if (c !in 200..299) throw fail(c, b)
+        if (scope == "global") { access = null; securePut("sb.refresh", null) }
+    }
+
+    /** PostgREST RPC with the user's token; refreshes once on 401; 404 (function not installed) -> Unavailable. Returns the raw body. */
+    suspend fun rpc(fn: String, args: JSONObject = JSONObject()): String {
+        var (c, b) = Net.send("POST", "$url/rest/v1/rpc/$fn", args.toString(), headers(), 20)
+        if (c == 401 && restore() != null) Net.send("POST", "$url/rest/v1/rpc/$fn", args.toString(), headers(), 20).also { c = it.first; b = it.second }
+        if (c == 404) throw AuthException(AuthFail.Unavailable)
+        if (c !in 200..299) throw fail(c, b)
+        return b
+    }
+
+    /** Change the signed-in account's password (APP_SPEC 9.10). */
+    suspend fun changePassword(pw: String) {
+        var (c, b) = Net.send("PUT", "$url/auth/v1/user", JSONObject().put("password", pw).toString(), headers(), 20)
+        if (c == 401 && restore() != null) Net.send("PUT", "$url/auth/v1/user", JSONObject().put("password", pw).toString(), headers(), 20).also { c = it.first; b = it.second }
+        if (c !in 200..299) throw fail(c, b)
+    }
+
     suspend fun loadProfiles(): List<JSONObject>? {
         val (c, b) = Net.send("GET", "$url/rest/v1/profiles?select=data&order=updated_at.asc", null, headers(), 20)
         if (c != 200) return null
