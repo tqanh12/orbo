@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -36,6 +37,7 @@ import kotlinx.coroutines.*
 private fun clockTv(sec: Double): String { val s = sec.toInt(); return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 
 /** Title page for the remote (APP_SPEC 16.4): same data and play logic as the phone DetailScreen (5.2, 5.6): auto-pick or the stream list. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TvDetail(base: Meta, autoPlay: Boolean = false) {
     val scope = rememberCoroutineScope()
@@ -107,6 +109,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
     var trailerKey by remember(meta.id) { mutableStateOf<String?>(null) }
     var trailerOpen by remember { mutableStateOf<String?>(null) }
     val trailerFr = remember { FocusRequester() }
+    val seasonFr = remember { FocusRequester() }; val epFr = remember { FocusRequester() }; val simFr = remember { FocusRequester() }
     LaunchedEffect(meta.imdbID) {
         if (!meta.imdbID.startsWith("tt")) return@LaunchedEffect
         trailerKey = withContext(Dispatchers.IO) { runCatching { TmdbDetail.load(meta.imdbID, meta.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
@@ -133,7 +136,8 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                     meta.cast?.takeIf { it.isNotEmpty() }?.let { TvDim(tr("Diễn viên: ", "Cast: ") + it.take(4).joinToString(", "), size = 15) }
                     if (resume) ProgressBar(hist!!.progress, Modifier.width(260.dp).padding(top = 4.dp))
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // ▲ from the seasons always lands on Play, never on the button that happens to sit above (Cane 19/12)
+                    Row(Modifier.focusProperties { enter = { playFr } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TvButton(if (resolving) t("findingSources") else playLabel, Icons.Filled.PlayArrow, Modifier.focusRequester(playFr)) { if (!resolving) startPick(playVideo, playTitle, false) }
                         if (resume) TvButton(tr("Xem từ đầu", "From the start"), Icons.Filled.Replay) {
                             App.mutate { pr -> pr.history = pr.history.map { x -> if (x.videoID == playVideo) x.copy(position = 0.0) else x } }; startPick(playVideo, playTitle, false) }
@@ -147,22 +151,27 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
             }
             if (meta.isSeries && eps.isNotEmpty()) {
                 item {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 60.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // ▼ into the seasons lands on the SELECTED season, not the one under the button above (Cane 19/12)
+                    LazyRow(Modifier.focusProperties { enter = { seasonFr } }.focusGroup(), contentPadding = PaddingValues(horizontal = 60.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(seasons) { s ->
                             var f by remember { mutableStateOf(false) }
                             Text(if (s == 0) tr("Đặc biệt", "Specials") else t("season") + " " + s, color = if (f) Color.Black else Color.White, fontSize = 16.sp, fontWeight = if (s == season) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.onFocusChanged { f = it.isFocused; if (it.isFocused) season = s }.tvClick(RoundedCornerShape(20.dp), 1.04f, ring = false) { season = s }
+                                modifier = (if (s == season) Modifier.focusRequester(seasonFr) else Modifier).onFocusChanged { f = it.isFocused; if (it.isFocused) season = s }.tvClick(RoundedCornerShape(20.dp), 1.04f, ring = false) { season = s }
                                     .background(if (f) Color.White else if (s == season) Color.White.copy(alpha = 0.2f) else Color.Transparent).padding(horizontal = 16.dp, vertical = 8.dp))
                         }
                     }
                 }
                 item {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 60.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        items(eps.filter { it.season == season }.sortedBy { it.episode }, key = { it.id }) { v ->
+                    // ▼ into the episodes lands on the first fully visible episode (left edge), not the one under the season above (Cane 19/12)
+                    val epState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    LaunchedEffect(season) { epState.scrollToItem(0) }
+                    val epFirst by remember { derivedStateOf { epState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: epState.firstVisibleItemIndex } }
+                    LazyRow(Modifier.focusProperties { enter = { epFr } }.focusGroup(), state = epState, contentPadding = PaddingValues(horizontal = 60.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        itemsIndexed(eps.filter { it.season == season }.sortedBy { it.episode }, key = { _, v -> v.id }) { idx, v ->
                             val eh = p?.history?.firstOrNull { it.videoID == v.id }
                             val title = "${meta.name} · S${v.season}E${v.episode}"
                             Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).tvClick(RoundedCornerShape(8.dp), 1.06f) { startPick(v.id, title, false) }.background(Theme.surface)) {
+                                Box((if (idx == epFirst) Modifier.focusRequester(epFr) else Modifier).fillMaxWidth().aspectRatio(16f / 9f).tvClick(RoundedCornerShape(8.dp), 1.06f) { startPick(v.id, title, false) }.background(Theme.surface)) {
                                     OImage(v.thumbnail ?: meta.bgURL, Modifier.fillMaxSize(), maxPx = 700)
                                     if (eh != null) ProgressBar(if (eh.completed) 1.0 else eh.progress, Modifier.fillMaxWidth().align(Alignment.BottomStart))
                                 }
@@ -176,8 +185,11 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
             if (similar.isNotEmpty()) item {
                 Column {
                     Text(t("moreLikeThis"), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 60.dp, top = 16.dp, bottom = 4.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 60.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(similar.take(20), key = { it.id }) { m -> TvPoster(m, 128.dp) }
+                    // ▼ into "More like this" lands on the first visible poster, not the one under the button above (Cane 19/12)
+                    val simState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    val simFirst by remember { derivedStateOf { simState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: simState.firstVisibleItemIndex } }
+                    LazyRow(Modifier.focusProperties { enter = { simFr } }.focusGroup(), state = simState, contentPadding = PaddingValues(horizontal = 60.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        itemsIndexed(similar.take(20), key = { _, m -> m.id }) { i, m -> TvPoster(m, 128.dp, if (i == simFirst) Modifier.focusRequester(simFr) else Modifier) }
                     }
                 }
             }
@@ -192,7 +204,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
             Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(fr)
                 .onPreviewKeyEvent { e -> if (e.key == androidx.compose.ui.input.key.Key.Back) false else { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp && (e.key == androidx.compose.ui.input.key.Key.DirectionCenter || e.key == androidx.compose.ui.input.key.Key.Enter)) close(); true } }
                 .focusable()) {
-                TrailerView(k, Modifier.fillMaxSize(), onEnded = { close() })
+                TrailerView(k, Modifier.fillMaxSize(), zoomBars = false, onEnded = { close() })
             }
         }
     }
@@ -234,19 +246,21 @@ private fun TvRateButton(meta: Meta) {
     val r = App.rating(meta)
     var open by remember { mutableStateOf(false) }
     var back by remember { mutableIntStateOf(0) }
+    var goDir by remember { mutableStateOf<androidx.compose.ui.focus.FocusDirection?>(null) }
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
     val btnFr = remember { FocusRequester() }
     val optFr = remember { List(3) { FocusRequester() } }
     val icon = when (r) { 1 -> Icons.Filled.ThumbDown; 2 -> Icons.Filled.ThumbUp; 3 -> Icons.Filled.Favorite; else -> Icons.Outlined.ThumbUp }
     if (!open) {
         TvButton("", icon, Modifier.focusRequester(btnFr)) { open = true }
-        LaunchedEffect(back) { if (back > 0) { delay(60); runCatching { btnFr.requestFocus() } } }   // closed: focus returns to the button
+        LaunchedEffect(back) { if (back > 0) { delay(60); runCatching { btnFr.requestFocus(); goDir?.let { fm.moveFocus(it) }; goDir = null } } }   // closed: focus returns to the button (then on in the direction pressed)
         return
     }
     fun close() { open = false; back++ }
     androidx.activity.compose.BackHandler { close() }
     LaunchedEffect(Unit) { delay(60); runCatching { optFr[((r ?: 2) - 1).coerceIn(0, 2)].requestFocus() } }
     Row(Modifier.background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)).padding(6.dp)
-        .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Left || d == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
+        .focusProperties { exit = { d -> if (d != androidx.compose.ui.focus.FocusDirection.Right) { goDir = d; close() }; FocusRequester.Cancel } }   // ◀ past the first choice / ▲ / ▼ close the choices and move on (Cane 19/12); ▶ past the last stays
         .focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(Triple(1, Icons.Filled.ThumbDown, tr("Không hợp", "Not for me")), Triple(2, Icons.Filled.ThumbUp, tr("Thích", "I like this")), Triple(3, Icons.Filled.Favorite, tr("Rất thích", "I love this")))
             .forEachIndexed { i, (v, ic, label) ->
