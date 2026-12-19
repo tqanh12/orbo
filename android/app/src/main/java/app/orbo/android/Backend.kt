@@ -61,6 +61,9 @@ object Backend {
         val rt = secureGet("sb.refresh") ?: return null
         val (c, b) = Net.send("POST", "$url/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", rt).toString(), headers(null), 20)
         if (c == 0) return email ?: Net.ctx.getSharedPreferences("orbo", 0).getString("email", null)
+        // the server refused the saved session (revoked / expired / used elsewhere): forget it so the app asks to sign in again,
+        // like iOS. It used to keep showing the cached profile list for good, never reaching the account (Cane 19/12: 2nd profile missing)
+        if (c in 400..403) { securePut("sb.refresh", null); access = null; return null }
         val o = runCatching { JSONObject(b) }.getOrNull() ?: return null
         val e = if (c == 200) adopt(o) else null
         if (e != null) Net.ctx.getSharedPreferences("orbo", 0).edit().putString("email", e).apply()
