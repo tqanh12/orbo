@@ -34,10 +34,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.*
 
 /**
- * "UI 3" TV interface (Cane 19/12, APP_SPEC 16.11): Lite's menu and poster rows, but the top is a full-bleed cinema screen.
- * Resting 1.5 s on a title plays its trailer edge to edge at the top; the rows sink under it by exactly the height the trailer's
- * picture needs (16:9 sinks more, 21:9 less), so a 21:9 trailer is never zoomed or cropped; the summary fades out, the logo goes down.
- * Moving to another title: the trailer stops, the rows come back up at once, the 1.5 s count starts again.
+ * "UI 3" TV interface (Cane 19/12, APP_SPEC 16.11). The screen in four parts: top-left = logo + info + summary, top-right = the
+ * focused title's landscape picture, where its trailer also plays; bottom half = the rows, which NEVER move. The trailer box always
+ * has the same height (the top half): a 16:9 trailer fills the top-right part, a 21:9 one is wider and reaches into the logo side,
+ * so nothing is zoomed or cut. Its edges fade into the black page. The trailer loads hidden as soon as a title is chosen and shows
+ * once it plays, never sooner than 1 s after the choice; the summary then fades and the logo moves down.
  */
 private object CineKeys {
     private val m = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -53,9 +54,10 @@ private object CineKeys {
 }
 fun cineLangReset() = CineKeys.clear()
 
-/** One timing for every move on this screen (rows, logo, summary, picture/trailer fades), so nothing jumps (Cane 19/12). */
+/** One timing for every move on this screen (picture/trailer fades, summary, logo), so nothing jumps (Cane 19/12). */
 private const val CINE_MS = 700
 private fun <T> cineTween() = tween<T>(CINE_MS, easing = FastOutSlowInEasing)
+private const val CINE_SCALE = 0.72f   // posters 92 dp wide instead of Lite's 128
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -74,81 +76,72 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     val covered = TvNav.stack.isNotEmpty() || Nav.stack.isNotEmpty()
     var key by remember { mutableStateOf<String?>(null) }
     var aspect by remember { mutableFloatStateOf(16f / 9f) }
-    var playing by remember { mutableStateOf(false) }
+    var started by remember { mutableStateOf(false) }   // the hidden trailer really plays
+    var playing by remember { mutableStateOf(false) }   // ... and is shown
     var hideDesc by remember { mutableStateOf(false) }
-    // a new title (or a page opened on top): trailer off, rows up at once; after 1.5 s of rest the trailer starts (hidden until it plays)
+    var chosenAt by remember { mutableLongStateOf(0L) }
+    // a new title (or a page opened on top): trailer off at once; its trailer starts loading hidden right away
     LaunchedEffect(m?.id, covered) {
-        key = null; playing = false; hideDesc = false
+        key = null; started = false; playing = false; hideDesc = false; chosenAt = System.currentTimeMillis()
         if (m == null || covered || !TvFeature.trailersOn || !m.imdbID.startsWith("tt")) return@LaunchedEffect
-        val k = async(Dispatchers.IO) { CineKeys.get(m) }
-        delay(1500)
-        val kk = k.await() ?: return@LaunchedEffect
-        aspect = TrailerAspect.of(kk)   // read from the trailer's thumbnails (cached): how far the rows must sink, before it plays
+        delay(250)   // focus only passing through: nothing loads
+        val kk = withContext(Dispatchers.IO) { CineKeys.get(m) } ?: return@LaunchedEffect
+        aspect = TrailerAspect.of(kk)   // read from the trailer's thumbnails (cached): the box's width, before it plays
         key = kk
     }
+    LaunchedEffect(started) { if (started) { delay((1000L - (System.currentTimeMillis() - chosenAt)).coerceAtLeast(0L)); playing = true } }
     LaunchedEffect(playing) { if (playing) { delay(3500); hideDesc = true } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fullW = maxWidth + menuW; val h = maxHeight
-        val upTop = h * 0.52f
-        val picH = fullW / aspect   // height of the trailer's real picture, edge to edge
-        val sunk = minOf(picH - 24.dp, h - 46.dp).coerceAtLeast(upTop)
-        val rowsTop by animateDpAsState(if (playing) sunk else upTop, cineTween(), label = "rows")
+        val topH = h * 0.5f
+        val picW = topH * 16f / 9f                         // top-right part: the landscape picture
+        val boxW = minOf(topH * aspect, fullW)              // the trailer: same height, 21:9 reaches further left
         val picA by animateFloatAsState(if (playing) 0f else 1f, cineTween(), label = "pic")
+        val trA by animateFloatAsState(if (playing) 1f else 0f, cineTween(), label = "tr")
 
-        // ---- full-bleed layer (also under the menu): backdrop, trailer, scrims. No visible edge anywhere (Cane hates image edges).
-        Box(Modifier.fillMaxHeight().layout { ms, c ->
-            val extra = menuW.roundToPx(); val w = c.maxWidth + extra
-            val pl = ms.measure(c.copy(minWidth = w, maxWidth = w)); layout(c.maxWidth, pl.height) { pl.place(-extra, 0) } }) {
-            Crossfade(m?.bgURL, animationSpec = tween(500), label = "bg") { url ->
-                if (url != null) OImage(url, Modifier.fillMaxWidth().height(fullW * 9f / 16f).graphicsLayer { alpha = picA; compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        // the picture fades to nothing before the rows start: never a hard bottom edge
-                        drawRect(Brush.verticalGradient(0f to Color.Black, (upTop / (fullW * 9f / 16f)) * 0.82f to Color.Black, (upTop / (fullW * 9f / 16f)) * 1.12f to Color.Transparent), blendMode = BlendMode.DstIn)
-                    }, maxPx = 1920, alignment = Alignment.TopCenter)
-            }
-            val k = key
-            if (k != null) {
-                val ta by animateFloatAsState(if (playing) 1f else 0f, cineTween(), label = "tr")
-                // the 16:9 video box is placed so the trailer's real picture starts at the top of the screen; a 21:9 trailer's own black
-                // bars fall above the screen / onto the black page below, so nothing is zoomed or cut (Cane 19/12)
-                val boxH = fullW * 9f / 16f
-                val shift = (boxH - picH) / 2
-                TrailerView(k, Modifier.fillMaxWidth().height(boxH).offset { IntOffset(0, -shift.roundToPx()) }.graphicsLayer { alpha = ta },
-                    zoomBars = false, onPlaying = { playing = true }, onEnded = { playing = false; key = null })
-            }
-            // text side darker so logo + summary always read; bottom fades into the page under the rows
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.42f to Color.Black.copy(alpha = 0.25f), 0.7f to Color.Transparent)))
-            Box(Modifier.fillMaxWidth().height(h).offset { IntOffset(0, (rowsTop - 70.dp).roundToPx()) }
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to Color.Black.copy(alpha = 0.75f), 0.25f to Color.Black)))
+        // ---- top right: picture, trailer and their fading edges (no edge is ever visible, Cane hates image edges)
+        Crossfade(m?.bgURL, animationSpec = tween(500), modifier = Modifier.align(Alignment.TopEnd).width(picW).height(topH), label = "bg") { url ->
+            if (url != null) OImage(url, Modifier.fillMaxSize().graphicsLayer { alpha = picA; compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.35f to Color.Black), blendMode = BlendMode.DstIn)
+                    drawRect(Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                }, maxPx = 1280)
+        }
+        val k = key
+        if (k != null) Box(Modifier.align(Alignment.TopEnd).width(boxW).height(topH).graphicsLayer { alpha = trA }) {
+            TrailerView(k, Modifier.fillMaxSize(), zoomBars = true, onPlaying = { started = true }, onEnded = { started = false; playing = false; key = null })
+            // the video is a native view: its edges are faded by black gradients drawn over it
+            Box(Modifier.fillMaxHeight().fillMaxWidth(0.3f).background(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent)))
+            Box(Modifier.fillMaxWidth().fillMaxHeight(0.3f).align(Alignment.BottomStart).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black)))
         }
 
-        // ---- logo + info + summary, sitting just above the rows and moving down with them
-        if (m != null) Box(Modifier.fillMaxWidth().height(rowsTop)) {
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 14.dp).widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LogoView(m, 340.dp, 110.dp, fontSize = 34)
+        // ---- top left: smaller logo + info + summary (the logo goes down when the summary fades)
+        if (m != null) Box(Modifier.fillMaxWidth().height(topH)) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 10.dp).widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LogoView(m, 260.dp, 84.dp, fontSize = 28)
                 AnimatedVisibility(!hideDesc, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             m.yearText?.let { TvDim(it) }; m.runtime?.let { TvDim(it) }; m.imdbRating?.let { IMDbBadge(it) }
                             m.genres?.takeIf { it.isNotEmpty() }?.let { TvDim(it.take(3).joinToString(" · ")) }
                         }
-                        m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                        m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }
         }
 
-        // ---- rows (Lite rows: upright posters, own scroll memory, fixed entry points); the column moves as one block, never re-laid out
+        // ---- bottom half: the rows, fixed in place (smaller posters: the focused row, the next row's title and a strip of its posters)
         val first = remember { FocusRequester() }
         var firstSet by remember { mutableStateOf(false) }
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         val scope = rememberCoroutineScope()
         var atRow by remember { mutableIntStateOf(-1) }
-        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides CineNoScroll) {
-            LazyColumn(Modifier.fillMaxWidth().height(h - upTop).offset { IntOffset(0, rowsTop.roundToPx()) }, state = list,
-                contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides CineNoScroll, LocalLiteScale provides CINE_SCALE) {
+            LazyColumn(Modifier.fillMaxWidth().height(h - topH).offset { IntOffset(0, topH.roundToPx()) }, state = list,
+                contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
                     Box(Modifier.onFocusChanged { if (it.hasFocus && atRow != i) { atRow = i; scope.launch { list.animateScrollToItem(i) } } }) {
                         LiteHomeRow(k, filter, if (!firstSet) first else null) { if (!firstSet) firstSet = true }
