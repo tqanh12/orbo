@@ -47,6 +47,18 @@ import kotlinx.coroutines.*
  * (left icon menu; the big area at the top shows the focused title's backdrop + info; plain posters, no wide cards, no trailers).
  * Fixed vs the old one: moving over the menu never opens a page (OK opens it), Back goes to the menu and never leaves the app.
  */
+/** The top-left item of the page shown next to the menu: where OK / ▶ on a menu item lands (Cane 19/12). [tick] counts menu opens. */
+object TvPageTop {
+    var fr: FocusRequester? = null
+    var tick by mutableIntStateOf(0)
+}
+@Composable
+fun Modifier.tvPageTop(): Modifier {
+    val r = remember { FocusRequester() }
+    DisposableEffect(r) { TvPageTop.fr = r; onDispose { if (TvPageTop.fr === r) TvPageTop.fr = null } }
+    return this.focusRequester(r)
+}
+
 object LiteFeature {
     var meta by mutableStateOf<Meta?>(null)
     private val full = HashMap<String, Meta>()
@@ -91,7 +103,11 @@ fun TvLiteMain(cine: Boolean = false) {
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(pending) { val i = pending ?: return@LaunchedEffect; delay(300); if (i != tab) { TvBarPreview.active = true; TvFocusMemo.last = null; tab = i } }
-    fun open(i: Int) { pending = null; TvBarPreview.active = false; if (i != tab) { TvFocusMemo.last = null; tab = i }; scope.launch { delay(120); fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right) } }
+    // OK or ▶ on a menu item: that page, always on its top-left item (Cane 19/12), never where it was left
+    fun open(i: Int) {
+        pending = null; TvBarPreview.active = false; TvFocusMemo.last = null; tab = i; TvPageTop.tick++
+        scope.launch { delay(160); val r = TvPageTop.fr; if (r == null || runCatching { r.requestFocus() }.isFailure) fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right) }
+    }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->   // the remote's search key opens Search
         if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) { TvNav.stack.clear(); tab = 0; true } else false }) {
         Row(Modifier.fillMaxSize()) {
@@ -154,6 +170,8 @@ fun LiteHomePage(filter: String?) {
         App.unhidden(pool).randomOrNull()?.let { LiteFeature.focus(it) }
     }
     val first = remember { FocusRequester() }
+    val pageTop = remember { FocusRequester() }
+    DisposableEffect(pageTop) { TvPageTop.fr = pageTop; onDispose { if (TvPageTop.fr === pageTop) TvPageTop.fr = null } }
     var firstSet by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         LiteFeatureArea(Modifier.fillMaxWidth().fillMaxHeight(0.52f))
@@ -168,7 +186,7 @@ fun LiteHomePage(filter: String?) {
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
                     Box(Modifier.onFocusChanged { if (it.hasFocus && atRow != i) { atRow = i; scope.launch { list.animateScrollToItem(i) } } }) {
-                        LiteHomeRow(k, filter, if (!firstSet) first else null) { if (!firstSet) { firstSet = true } }
+                        LiteHomeRow(k, filter, if (!firstSet) first else if (i == 0) pageTop else null) { if (!firstSet) { firstSet = true } }
                     }
                 }
             }
