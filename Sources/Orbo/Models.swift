@@ -313,6 +313,9 @@ struct Profile: Codable, Identifiable, Hashable {
     var debridKeys: [String: String] = [:]
     /// Creation time (ms since 1970). Profiles are listed by it everywhere (APP_SPEC 3.8); 0 = made before the field existed.
     var createdAt: Double = 0
+    /// Settings that used to live only on the device (player, subtitle look, …) now follow the profile to every device
+    /// and platform (Cane 19/12, APP_SPEC 9.11). Same keys as the local stores; see `SettingsSync`.
+    var prefs: [String: PrefVal] = [:]
 
     /// Sort key for "order of creation": `created`, or for older profiles the earliest thing they ever did (oldest watch),
     /// or a fixed point just before the field shipped when they never did anything.
@@ -325,7 +328,7 @@ struct Profile: Codable, Identifiable, Hashable {
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
         case lastLinks, seriesPicks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
-        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, trackerSecrets, debridKeys, preferLooseSubs, hidden, createdAt
+        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, trackerSecrets, debridKeys, preferLooseSubs, hidden, createdAt, prefs
     }
 
     init(from d: Decoder) throws {
@@ -370,6 +373,7 @@ struct Profile: Codable, Identifiable, Hashable {
         debridKeys = (try? c.decode([String: String].self, forKey: .debridKeys)) ?? [:]
         searchRows = (try? c.decode([HomeRow].self, forKey: .searchRows)) ?? []
         createdAt = (try? c.decode(Double.self, forKey: .createdAt)) ?? 0
+        prefs = (try? c.decode([String: PrefVal].self, forKey: .prefs)) ?? [:]
         let ver = (try? c.decode(Int.self, forKey: .homeRowsV)) ?? 1
         homeRows = ver < 3 ? HomeRow.defaults : HomeRow.merged((try? c.decode([HomeRow].self, forKey: .homeRows)) ?? [])
     }
@@ -384,6 +388,21 @@ struct Profile: Codable, Identifiable, Hashable {
         self.addons = [Addon.openSubtitles]
         self.avatar = Int.random(in: 12..<28)
         self.createdAt = Date().timeIntervalSince1970 * 1000
+    }
+}
+
+/// One synced setting value: a switch, a number or a text (JSON true / 1.5 / "x").
+enum PrefVal: Codable, Hashable {
+    case b(Bool), n(Double), s(String)
+    init(from d: Decoder) throws {
+        let c = try d.singleValueContainer()
+        if let x = try? c.decode(Bool.self) { self = .b(x) }
+        else if let x = try? c.decode(Double.self) { self = .n(x) }
+        else { self = .s(try c.decode(String.self)) }
+    }
+    func encode(to e: Encoder) throws {
+        var c = e.singleValueContainer()
+        switch self { case .b(let x): try c.encode(x); case .n(let x): try c.encode(x); case .s(let x): try c.encode(x) }
     }
 }
 
