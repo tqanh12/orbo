@@ -46,15 +46,15 @@ object TrailerDebug {
 }
 
 object TrailerStreams {
-    class Pick(val video: String, val audio: String, val w: Int, val h: Int, val ua: String)
+    class Pick(val video: String, val audio: String, val w: Int, val h: Int, val ua: String, val client: String)
     /** One YouTube app identity asked for the file addresses. Tried in order: YouTube started answering the VR app with
      *  "Sign in to confirm you're not a bot" (LOGIN_REQUIRED, Cane's TV 19/12), the Android app still gets ready-to-play urls. */
     private class Client(val name: String, val id: String, val ver: String, val ua: String, val extra: JSONObject.() -> Unit)
     private val clients = listOf(
-        Client("ANDROID", "3", "20.10.38", "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip") {
-            put("androidSdkVersion", 34); put("osName", "Android"); put("osVersion", "14") },
         Client("ANDROID_VR", "28", "1.65.10", "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip") {
             put("deviceMake", "Oculus"); put("deviceModel", "Quest 3"); put("androidSdkVersion", 32); put("osName", "Android"); put("osVersion", "12L") },
+        Client("ANDROID", "3", "20.10.38", "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip") {
+            put("androidSdkVersion", 34); put("osName", "Android"); put("osVersion", "14") },
     )
     const val UA = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
     private val memo = HashMap<String, Pair<Long, Pick>>()
@@ -74,17 +74,20 @@ object TrailerStreams {
         }.getOrNull()?.also { visitor = it }
     }
 
-    suspend fun get(key: String): Pick? = withContext(Dispatchers.IO) {
-        synchronized(memo) { memo[key]?.takeIf { System.currentTimeMillis() - it.first < 3_600_000 }?.second }?.let { return@withContext it }
+    /** Files for [key] from the first app identity not in [skip] that gets them. A client whose files the player could not play
+     *  (403, nothing after 12 s) is skipped on the next try (Cane's TV 19/12: Android client files answered 403). */
+    suspend fun get(key: String, skip: Set<String> = emptySet()): Pick? = withContext(Dispatchers.IO) {
+        synchronized(memo) { memo[key]?.takeIf { System.currentTimeMillis() - it.first < 3_600_000 && it.second.client !in skip }?.second }?.let { return@withContext it }
         val vd = visitorData()
         val whys = mutableListOf<String>()
         for (c in clients) {
+            if (c.name in skip) continue
             val p = runCatching { ask(key, c, vd) }.getOrElse { Result.failure(it) }
             p.getOrNull()?.let { pk -> TrailerDebug.why.remove(key); TrailerDebug.client[key] = c.name
                 synchronized(memo) { if (memo.size > 60) memo.clear(); memo[key] = System.currentTimeMillis() to pk }; return@withContext pk }
             whys += c.name + ": " + (p.exceptionOrNull()?.message?.take(70) ?: "?")
         }
-        TrailerDebug.why[key] = whys.joinToString(" | ")
+        TrailerDebug.why[key] = (listOfNotNull(TrailerDebug.why[key]?.takeIf { skip.isNotEmpty() }) + whys).joinToString(" | ")
         null
     }
 
@@ -111,7 +114,7 @@ object TrailerStreams {
             }
         }
         if (v == null || a == null) return Result.failure(Exception("no " + (if (v == null) "H.264 video" else "audio") + " with url"))
-        return Result.success(Pick(v.getString("url"), a.getString("url"), v.optInt("width", 1920), v.optInt("height", 1080), c.ua))
+        return Result.success(Pick(v.getString("url"), a.getString("url"), v.optInt("width", 1920), v.optInt("height", 1080), c.ua, c.name))
     }
 }
 
@@ -128,9 +131,12 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
     var aspect by remember(key) { mutableFloatStateOf(16f / 9f) }
     var vid by remember(key) { mutableStateOf<VideoSize?>(null) }
     val playCb = rememberUpdatedState(onPlaying); val endCb = rememberUpdatedState(onEnded); val failCb = rememberUpdatedState(onFail)
-    LaunchedEffect(key) {
-        if (zoomBars) aspect = TrailerAspect.of(key)
-        pick = TrailerStreams.get(key) ?: run { TrailerStreams.markFailed(key, TrailerDebug.why[key] ?: "no streams"); failCb.value(); null }
+    var skip by remember(key) { mutableStateOf(emptySet<String>()) }
+    // this client's files could not be played: the next client, then the YouTube page
+    fun next(why: String) { val c = pick?.client ?: "?"; TrailerDebug.why[key] = listOfNotNull(TrailerDebug.why[key], "$c ExoPlayer: $why").joinToString(" | "); pick = null; skip = skip + c }
+    LaunchedEffect(key) { if (zoomBars) aspect = TrailerAspect.of(key) }
+    LaunchedEffect(key, skip) {
+        pick = TrailerStreams.get(key, skip) ?: run { TrailerStreams.markFailed(key, TrailerDebug.why[key] ?: "no streams"); failCb.value(); null }
     }
     val p = pick ?: return
     val player = remember(key, p) {
@@ -150,7 +156,7 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
         val l = object : Player.Listener {
             override fun onRenderedFirstFrame() { if (!shown) { shown = true; playCb.value() } }
             override fun onVideoSizeChanged(s: VideoSize) { if (s.width > 0 && s.height > 0) vid = s }
-            override fun onPlayerError(e: PlaybackException) { errText = e.errorCodeName + " " + (e.cause?.message?.take(60) ?: ""); if (shown) endCb.value() else { TrailerStreams.markFailed(key, "ExoPlayer: $errText"); failCb.value() } }
+            override fun onPlayerError(e: PlaybackException) { errText = e.errorCodeName + " " + (e.cause?.message?.take(60) ?: ""); if (shown) endCb.value() else next(errText) }
             override fun onPlaybackStateChanged(st: Int) { if (st == Player.STATE_ENDED) endCb.value() }
         }
         player.addListener(l)
@@ -163,7 +169,7 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
         while (true) {
             delay(500); waited += 500
             tick++
-            if (!shown && waited > 12_000) { TrailerStreams.markFailed(key, "ExoPlayer: no picture after 12 s"); failCb.value(); break }
+            if (!shown && waited > 12_000) { next("no picture after 12 s"); break }
             val d = player.duration
             if (shown && d > 10_000 && player.currentPosition > 1000 && d - player.currentPosition < 2000) { player.pause(); endCb.value(); break }
         }
