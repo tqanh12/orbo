@@ -169,6 +169,7 @@ private fun PlaybackSec() {
         item { TvToggleRow(tr("Dùng lại link lần trước", "Reuse last link"), sp.reuseLast) { on -> App.mutate { it.stream = it.stream.copy(reuseLast = on) } } }
         item { var tr0 by remember { mutableStateOf(TvFeature.trailersOn) }
             TvToggleRow(tr("Tự phát trailer", "Autoplay trailers"), tr0, tr("Dừng ở một phim khoảng 1 giây thì trailer phát trong thẻ đang chọn và ở ảnh lớn đầu trang", "Rest on a title ~1 s and its trailer plays inside the card and in the big Home banner")) { tr0 = it; App.prefs.edit().putBoolean("tvTrailers", it).apply(); if (!it) TvFeature.stop() } }
+        item { TvToggleRow(tr("Chẩn đoán trailer", "Trailer diagnostics"), TrailerDebug.on, tr("Hiện một dòng nhỏ trên trailer: đang phát bằng player của app hay trang YouTube, thời gian, lỗi", "Shows a small line on trailers: app player or YouTube page, time, errors")) { TrailerDebug.on = it; App.prefs.edit().putBoolean("tvTrailerDebug", it).apply() } }
         item { var ex by remember { mutableStateOf(TvFeature.expandOn) }
             TvToggleRow(tr("Mở thẻ ngang khi chọn", "Open the card wide on focus"), ex, tr("Poster đang chọn nở thành thẻ ngang (ảnh nền + logo)", "The focused poster opens into a wide card (backdrop + logo)")) { ex = it; App.prefs.edit().putBoolean("tvExpand", it).apply(); TvFeature.expandOn = it; if (!it) TvFeature.stop() } }
         item { TvToggleRow(t("autoNext"), autoNext) { autoNext = it; pr.edit().putBoolean("autoNext", it).apply() } }
