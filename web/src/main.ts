@@ -2,7 +2,7 @@ import './style.css';
 try { localStorage.removeItem('orbo.accent'); } catch { /* app colour option removed 18/12 */ }
 import * as sb from './supabase';
 import { $, esc, clearCache, haptic } from './util';
-import { boot, state, pull, select } from './store';
+import { boot, state, pull, select, refreshOnForeground } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { pendingTrakt } from './tracking';
@@ -233,7 +233,12 @@ start();
 
 /** Trakt / Simkl -> Continue watching (throttled 15 min per service); Home redraws only when history changed. */
 async function syncTrackers() { if (state.current && state.current.id !== 'DEMO' && (await pullTrackers()) && location.hash.startsWith('#/home')) dispatchEvent(new HashChangeEvent('hashchange')); }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void syncTrackers(); });
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible') return;
+  // changes made on another device (add-on order, settings…) show without a reload (APP_SPEC 9.11)
+  if (state.current && state.current.id !== 'DEMO' && await refreshOnForeground().catch(() => false)) { applyPosterScale(); dispatchEvent(new HashChangeEvent('hashchange')); }
+  void syncTrackers();
+});
 
 declare const __BUILD__: string;
 // a home-screen app resumed from the background keeps running its old JS: when a newer build is live, reload once
