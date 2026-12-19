@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,13 +38,19 @@ import org.json.JSONObject
  * ExoPlayer then plays the best H.264 video up to 1080p together with the best AAC audio, to the end, with sound. If anything fails
  * before the first frame, [TrailerView] falls back to the YouTube page.
  */
+/** Settings > Playback "Trailer diagnostics" (key tvTrailerDebug, off): a small line on the trailer says which player runs it and why (Cane 19/12). */
+object TrailerDebug {
+    var on by mutableStateOf(App.prefs.getBoolean("tvTrailerDebug", false))
+    val why = java.util.concurrent.ConcurrentHashMap<String, String>()   // key -> why the app player was not used
+}
+
 object TrailerStreams {
     class Pick(val video: String, val audio: String, val w: Int, val h: Int)
     private const val VER = "1.65.10"
     const val UA = "com.google.android.apps.youtube.vr.oculus/$VER (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
     private val memo = HashMap<String, Pair<Long, Pick>>()
     private val failed = HashSet<String>()
-    fun markFailed(key: String) { synchronized(failed) { failed.add(key) } }
+    fun markFailed(key: String, why: String = "?") { synchronized(failed) { failed.add(key) }; TrailerDebug.why.putIfAbsent(key, why) }
     fun didFail(key: String) = synchronized(failed) { key in failed }
 
     suspend fun get(key: String): Pick? = withContext(Dispatchers.IO) {
@@ -55,9 +63,10 @@ object TrailerStreams {
             val req = Request.Builder().url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
                 .header("User-Agent", UA).header("X-YouTube-Client-Name", "28").header("X-YouTube-Client-Version", VER)
                 .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-            val j = Net.client.newCall(req).execute().use { r -> if (!r.isSuccessful) return@runCatching null; JSONObject(r.body?.string() ?: return@runCatching null) }
-            if (j.optJSONObject("playabilityStatus")?.optString("status") != "OK") return@runCatching null
-            val fmts = j.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: return@runCatching null
+            val j = Net.client.newCall(req).execute().use { r -> if (!r.isSuccessful) { TrailerDebug.why[key] = "API HTTP ${r.code}"; return@runCatching null }; JSONObject(r.body?.string() ?: return@runCatching null) }
+            val ps = j.optJSONObject("playabilityStatus")
+            if (ps?.optString("status") != "OK") { TrailerDebug.why[key] = "API ${ps?.optString("status")}: ${ps?.optString("reason")}"; return@runCatching null }
+            val fmts = j.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: run { TrailerDebug.why[key] = "API: no adaptiveFormats"; return@runCatching null }
             var v: JSONObject? = null; var a: JSONObject? = null
             for (i in 0 until fmts.length()) {
                 val f = fmts.getJSONObject(i); val mime = f.optString("mimeType"); if (!f.has("url")) continue
@@ -68,9 +77,9 @@ object TrailerStreams {
                     if (a == null || f.optInt("bitrate") > a.optInt("bitrate")) a = f
                 }
             }
-            if (v == null || a == null) null
+            if (v == null || a == null) { TrailerDebug.why[key] = "API: no " + (if (v == null) "H.264 video" else "audio") + " with url"; null }
             else Pick(v.getString("url"), a.getString("url"), v.optInt("width", 1920), v.optInt("height", 1080))
-        }.getOrNull()?.also { p -> synchronized(memo) { if (memo.size > 60) memo.clear(); memo[key] = System.currentTimeMillis() to p } }
+        }.onFailure { TrailerDebug.why[key] = "API error: ${it.javaClass.simpleName} ${it.message?.take(60)}" }.getOrNull()?.also { p -> synchronized(memo) { if (memo.size > 60) memo.clear(); memo[key] = System.currentTimeMillis() to p } }
     }
 }
 
@@ -89,7 +98,7 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
     val playCb = rememberUpdatedState(onPlaying); val endCb = rememberUpdatedState(onEnded); val failCb = rememberUpdatedState(onFail)
     LaunchedEffect(key) {
         if (zoomBars) aspect = TrailerAspect.of(key)
-        pick = TrailerStreams.get(key) ?: run { TrailerStreams.markFailed(key); failCb.value(); null }
+        pick = TrailerStreams.get(key) ?: run { TrailerStreams.markFailed(key, TrailerDebug.why[key] ?: "no streams"); failCb.value(); null }
     }
     val p = pick ?: return
     val player = remember(key, p) {
@@ -103,11 +112,13 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
         }
     }
     var shown by remember(key) { mutableStateOf(false) }
+    var errText by remember(key) { mutableStateOf("") }
+    var tick by remember(key) { mutableIntStateOf(0) }
     DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onRenderedFirstFrame() { if (!shown) { shown = true; playCb.value() } }
             override fun onVideoSizeChanged(s: VideoSize) { if (s.width > 0 && s.height > 0) vid = s }
-            override fun onPlayerError(e: PlaybackException) { if (shown) endCb.value() else { TrailerStreams.markFailed(key); failCb.value() } }
+            override fun onPlayerError(e: PlaybackException) { errText = e.errorCodeName + " " + (e.cause?.message?.take(60) ?: ""); if (shown) endCb.value() else { TrailerStreams.markFailed(key, "ExoPlayer: $errText"); failCb.value() } }
             override fun onPlaybackStateChanged(st: Int) { if (st == Player.STATE_ENDED) endCb.value() }
         }
         player.addListener(l)
@@ -119,7 +130,8 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
         var waited = 0
         while (true) {
             delay(500); waited += 500
-            if (!shown && waited > 12_000) { TrailerStreams.markFailed(key); failCb.value(); break }
+            tick++
+            if (!shown && waited > 12_000) { TrailerStreams.markFailed(key, "ExoPlayer: no picture after 12 s"); failCb.value(); break }
             val d = player.duration
             if (shown && d > 10_000 && player.currentPosition > 1000 && d - player.currentPosition < 2000) { player.pause(); endCb.value(); break }
         }
@@ -130,5 +142,13 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
         // width of the whole video frame: cover the box with the picture (zoomBars) or with the frame
         val wv = if (zoomBars) maxOf(bw, bh * maxOf(aspect, va), bh * va) else maxOf(bw, bh * va)
         AndroidView({ c -> TextureView(c).also { player.setVideoTextureView(it) } }, Modifier.requiredSize(wv.dp, (wv / va).dp))
+        if (TrailerDebug.on) { tick
+            fun clk(ms: Long) = if (ms < 0) "--" else "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+            TrailerDebugLine("App player · ${p.h}p · ${clk(player.currentPosition)}/${clk(player.duration)} · state ${player.playbackState}" + (if (errText.isNotEmpty()) " · $errText" else ""), Modifier.align(Alignment.TopStart))
+        }
     }
 }
+
+@Composable
+fun TrailerDebugLine(s: String, modifier: Modifier = Modifier) = androidx.compose.material3.Text(s, color = androidx.compose.ui.graphics.Color.Yellow, fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp),
+    modifier = modifier.padding(6.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 2.dp))
