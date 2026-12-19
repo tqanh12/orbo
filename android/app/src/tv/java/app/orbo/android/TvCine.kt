@@ -148,7 +148,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
         }
         val k = key
         if (k != null) Box(Modifier.align(Alignment.TopEnd).width(boxW).height(picH).graphicsLayer { alpha = trA }) {
-            TrailerView(k, Modifier.fillMaxSize(), zoomBars = true, live = playing, onPlaying = { started = true }, onEnded = { started = false; playing = false; key = null })
+            TrailerView(k, Modifier.fillMaxSize(), zoomBars = true, live = playing, onPlaying = { started = true }, onEnded = { started = false; playing = false; key = null }, onAspect = { aspect = it })
             // the video is a native view: its edges are faded by black gradients drawn over it
             Box(Modifier.fillMaxHeight().fillMaxWidth(0.18f).background(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent)))
             Box(Modifier.fillMaxWidth().fillMaxHeight(0.2f).align(Alignment.BottomStart).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black)))

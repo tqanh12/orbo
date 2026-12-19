@@ -103,7 +103,7 @@ fun CastInbox() {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 /** [zoomBars] = zoom a 21:9 trailer (letterbox baked into the 16:9 video) to fill the box; off for the full-screen Trailer button (Cane 19/12: shown as is). */
-fun TrailerView(key: String, modifier: Modifier = Modifier, zoomBars: Boolean = true, live: Boolean = true, onPlaying: () -> Unit = {}, onEnded: () -> Unit = {}) {
+fun TrailerView(key: String, modifier: Modifier = Modifier, zoomBars: Boolean = true, live: Boolean = true, onPlaying: () -> Unit = {}, onEnded: () -> Unit = {}, onAspect: (Float) -> Unit = {}) {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val bw = maxWidth.value; val bh = maxHeight.value
         if (bw <= 0f || bh <= 0f || bw.isInfinite() || bh.isInfinite()) return@BoxWithConstraints
@@ -117,7 +117,7 @@ fun TrailerView(key: String, modifier: Modifier = Modifier, zoomBars: Boolean = 
             TrailerWeb(key, bw, bh, zoomBars, onPlaying, onEnded)
             if (TrailerDebug.on) TrailerDebugLine("YouTube page · why: " + (TrailerDebug.why[key] ?: "?"))
         }
-        else TrailerExo(key, zoomBars, live, onPlaying, onEnded) { web = true }
+        else TrailerExo(key, zoomBars, live, onPlaying, onEnded, onAspect) { web = true }
     }
 }
 
@@ -193,6 +193,23 @@ object TrailerAspect {
         val a = if (rows <= 0) 16f / 9f else (480f / rows).coerceIn(16f / 9f, 2.8f)
         val r = if (a < 1.9f) 16f / 9f else a   // small differences = no bars (rounding, dark edges)
         memo[key] = r; r
+    }
+    fun remember(key: String, a: Float) { synchronized(memo) { memo[key] = a } }
+    /** Share of the frame's height that is picture (1 = no black bars): rows brighter than black, only when the dark bands above
+     *  and below are about equal (a dark scene is not a letterbox). */
+    fun pictureShare(b: android.graphics.Bitmap): Float {
+        val w = b.width; val h = b.height; if (w < 8 || h < 8) return 1f
+        val px = IntArray(w); var first = -1; var last = -1
+        for (y in 0 until h) {
+            b.getPixels(px, 0, w, 0, y, w, 1)
+            var sum = 0L; var n = 0
+            var x = 0; while (x < w) { val c = px[x]; sum += (((c shr 16) and 255) * 3 + ((c shr 8) and 255) * 6 + (c and 255)) / 10; n++; x += 2 }
+            if (sum / n > 18) { if (first < 0) first = y; last = y }
+        }
+        if (first < 0) return 1f
+        val top = first; val bottom = h - 1 - last
+        if (top < h * 0.04f || kotlin.math.abs(top - bottom) > h * 0.04f) return 1f
+        return (last - first + 1).toFloat() / h
     }
     /** Extra zoom so a letterboxed picture of aspect [a] covers a [w] x [h] box after object-fit: cover. */
     fun zoom(a: Float, w: Float, h: Float): Float { val s = maxOf(w / 16f, h / 9f); val contentH = s * 16f / a; return maxOf(1f, h / contentH) }
