@@ -36,19 +36,49 @@ export function createdKey(p: Profile): number {
   const t = (p.history ?? []).map((h) => h.watchedAt).filter((x) => x > 0);
   return t.length ? Math.min(...t) : LEGACY_CREATED;
 }
-export async function pull() {
-  const list: Profile[] = await sb.loadProfiles();
+/** Language is the one setting each DEVICE keeps (Cane 19/12, APP_SPEC 9.11): same profile can be English here, Vietnamese elsewhere. */
+const langKey = (id: string) => 'orbo.devLang:' + id;
+let lastPull = 0, savesInFlight = 0;
+export async function pull(got?: Profile[]) {
+  const list: Profile[] = got ?? await sb.loadProfiles();
+  lastPull = Date.now();
+  const old = state.profiles;
+  for (const p of list) {
+    const was = old.find((x) => x.id === p.id);
+    const mine = localStorage.getItem(langKey(p.id)) ?? was?.language ?? p.language;
+    localStorage.setItem(langKey(p.id), mine);
+    if (p.language === mine) continue;
+    p.language = mine;
+    // keep this browser's Cinesense add-on (catalog names in this language), at the account's position and on/off state
+    const la = was?.addons?.find((a) => a.base.startsWith(CINESENSE)), i = la ? (p.addons ?? []).findIndex((a) => a.base === la.base) : -1;
+    if (la && i >= 0) p.addons[i] = { ...la, disabled: p.addons[i].disabled };
+  }
   state.profiles = list.map((p, i) => [p, i] as const).sort((a, b) => createdKey(a[0]) - createdKey(b[0]) || a[1] - b[1]).map((x) => x[0]);
   // older profiles get their creation time written once, so every device and platform agrees on the order
   for (const p of state.profiles) if (!(p.createdAt && p.createdAt > 0)) { p.createdAt = createdKey(p); persist(p); }
 }
+/** Back on the page: fetch the account's profiles again so changes made on another device (add-on order, settings…) show
+ *  without a reload. One Supabase read, at most every 30 s, skipped while edits here wait to upload. true = the open profile changed. */
+export async function refreshOnForeground(): Promise<boolean> {
+  if (!sb.signedIn() || saveTimers.size || savesInFlight || Date.now() - lastPull < 30_000) return false;
+  const before = JSON.stringify(state.current ?? null);
+  const list: Profile[] | null = await sb.loadProfiles().then((l) => l, () => null);
+  if (!list || saveTimers.size || savesInFlight) return false;   // edited while the read was on the wire: keep the edit
+  await pull(list);
+  return JSON.stringify(state.current ?? null) !== before;
+}
 const saveTimers = new Map<string, number>();
+const save = (p: Profile) => { savesInFlight++; sb.saveProfile(p).catch(() => {}).finally(() => { savesInFlight--; }); };
 /** Debounced upsert so rapid edits (toggles, ratings) become one request. */
 export function persist(p: Profile) {
   clearTimeout(saveTimers.get(p.id));
-  saveTimers.set(p.id, window.setTimeout(() => { sb.saveProfile(p).catch(() => {}); }, 800));
+  saveTimers.set(p.id, window.setTimeout(() => { saveTimers.delete(p.id); save(p); }, 800));
 }
-export function flush() { for (const [id, tm] of saveTimers) { clearTimeout(tm); const p = state.profiles.find((x) => x.id === id); if (p) sb.saveProfile(p).catch(() => {}); } saveTimers.clear(); }
+export function flush() { for (const [id, tm] of saveTimers) { clearTimeout(tm); const p = state.profiles.find((x) => x.id === id); if (p) save(p); } saveTimers.clear(); }
+
+/** Synced settings (APP_SPEC 9.11): same keys as iOS UserDefaults / Android prefs, kept in the profile's `prefs`. */
+export function pref<T>(k: string, def: T): T { const v = state.current?.prefs?.[k]; return v === undefined || v === null ? def : v as T; }
+export function setPref(k: string, v: unknown) { edit((p) => { (p.prefs ??= {})[k] = v; }); }
 addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 
@@ -62,6 +92,10 @@ export async function select(id: string) {
   if (was && was !== p.language) clearCache();
   localStorage.setItem(dk, p.language);
   await setLang(p.language); setCineLang(p.language);
+  // one time: switches that used to live only in this browser move into the profile (APP_SPEC 9.11)
+  const lt = localStorage.getItem('orbo.showTitles'), ls = localStorage.getItem('orbo.showSubStreams');
+  if (lt !== null && p.prefs?.showTitles === undefined) setPref('showTitles', lt === '1');
+  if (ls !== null && p.prefs?.hideSubStreams === undefined) setPref('hideSubStreams', ls !== '1');
   if (p.cinesenseToken) { // only tell Cinesense when the flag differs from what it was last sent (saves a request per profile pick)
     const fk = 'orbo.flag:' + p.cinesenseToken, fv = String(p.onlyReleased === true);
     if (localStorage.getItem(fk) !== fv) { cine.saveFlags(p.cinesenseToken, p.onlyReleased === true); localStorage.setItem(fk, fv); }
@@ -96,6 +130,7 @@ export async function createProfile(name: string, language: string, opts: { avat
   await ensureLink(p);
   if (p.kid && p.cinesenseToken) fetch(`${CINESENSE}/api/${p.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: p.kidMaxAge }) }).catch(() => {});
   state.profiles.push(p);
+  localStorage.setItem(langKey(p.id), language);
   await sb.saveProfile(p);
   return p;
 }
@@ -111,6 +146,7 @@ export async function changeLanguage(code: string, onReady?: () => void) {
   const p = state.current; if (!p) return;
   p.language = code; await setLang(code); setCineLang(code);
   localStorage.setItem('orbo.dataLang:' + p.id, code);
+  localStorage.setItem(langKey(p.id), code);   // per device, never taken from the account
   onReady?.(); // redraw with the new texts right away; the network refresh below must not delay it
   if (p.cinesenseToken) await cine.saveLang(p.cinesenseToken, code);
   // the Cinesense manifest follows ?lang=: refresh its catalog names

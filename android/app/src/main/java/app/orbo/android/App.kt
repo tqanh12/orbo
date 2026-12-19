@@ -10,7 +10,7 @@ import org.json.JSONObject
 /** Global app state (port of AppState.swift). Profile data is JSON-backed; `rev` bumps on every change so Compose recomposes. */
 object App {
     lateinit var prefs: android.content.SharedPreferences
-    private val prefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k != "profiles") android.os.Handler(android.os.Looper.getMainLooper()).post { rev++ } }
+    private val prefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k != "profiles") android.os.Handler(android.os.Looper.getMainLooper()).post { rev++; if (k in SettingsSync.all) captureSettings() } }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     var rev by mutableIntStateOf(0); private set
@@ -84,7 +84,7 @@ object App {
     suspend fun refreshFromAccount() { if (saveJobs.isEmpty()) pull() }
     /** The picker (shown, or the app brought back to it) re-reads the account's profiles, at most every 30 s:
      *  a profile made on another device used to stay missing here until the app data was cleared (Cane 19/12). */
-    suspend fun refreshProfilesIfStale() { if (email != null && saveJobs.isEmpty() && System.currentTimeMillis() - lastPull > 30_000) { if (!pull()) retryPull() } }
+    suspend fun refreshProfilesIfStale() { if (email != null && saveJobs.isEmpty() && savesInFlight == 0 && System.currentTimeMillis() - lastPull > 30_000) { if (!pull(ifIdle = true)) retryPull() } }
     private var lastPull = 0L
     private var retrying: Job? = null
     /** A failed fetch at launch (slow network, token not refreshed yet) is tried again instead of leaving the cached list for good. */
@@ -95,16 +95,43 @@ object App {
         }
     }
 
+    /** Back in the app: fetch the account's profiles again so changes made on another device (add-on order, settings…) show
+     *  without a restart (APP_SPEC 9.11). One Supabase read (not Cinesense), at most every 30 s, skipped while local edits upload. */
+    suspend fun refreshOnForeground() {
+        if (email == null || !Backend.configured || saveJobs.isNotEmpty() || savesInFlight > 0 || System.currentTimeMillis() - lastPull < 30_000) return
+        val before = current?.let { Triple(it.j.optJSONArray("addons")?.toString(), it.j.optJSONArray("homeRows")?.toString(), it.heroKeys to it.searchRows) }
+        pull(ifIdle = true)
+        val now = current?.let { Triple(it.j.optJSONArray("addons")?.toString(), it.j.optJSONArray("homeRows")?.toString(), it.heroKeys to it.searchRows) }
+        if (before != null && now != null && before != now) { syncCatalogRows(); reloadTick++ }
+    }
+    /** a synced setting changed on this device: copy it into the open profile */
+    fun captureSettings() { val p = current ?: return; if (SettingsSync.capture(p)) update(p) }
+
     /** Setting `email` swaps the login card for the profile picker, which cancels the login card's coroutine scope.
      *  Run the profile fetch in the app scope so it survives that (first login used to show an empty picker). */
     private suspend fun pullDetached() { scope.launch { pull() }.join() }
 
-    private suspend fun pull(): Boolean {
+    private suspend fun pull(ifIdle: Boolean = false): Boolean {
         var remote = Backend.loadProfiles()
         if (remote == null) { delay(1200); Backend.restore(); remote = Backend.loadProfiles() }
         if (remote == null) return false
+        if (ifIdle && (saveJobs.isNotEmpty() || savesInFlight > 0)) return true   // edited while the read was on the wire: keep the edit
         lastPull = System.currentTimeMillis()
-        profiles = remote.map { Prof(it) }.sortedBy { it.createdKey }
+        val old = profiles
+        val fresh = remote.map { Prof(it) }.sortedBy { it.createdKey }
+        // the language is the one setting each DEVICE keeps (Cane 19/12): the same profile can be English here and Vietnamese elsewhere
+        for (p in fresh) {
+            val key = SettingsSync.langKey(p.id)
+            val was = old.firstOrNull { it.id.equals(p.id, true) }
+            val mine = prefs.getString(key, null) ?: was?.language ?: p.language
+            if (prefs.getString(key, null) != mine) prefs.edit().putString(key, mine).apply()
+            if (p.language == mine) continue
+            p.language = mine
+            // keep this device's Cinesense add-on (catalog names in this device's language), at the account's position and on/off state
+            was?.addons?.firstOrNull { it.isCinesense }?.let { la -> val l = p.addons; val i = l.indexOfFirst { it.base == la.base }; if (i >= 0) p.addons = l.toMutableList().also { it[i] = la.copy(disabled = l[i].disabled) } }
+        }
+        profiles = fresh
+        current?.let { SettingsSync.apply(it) }
         persistLocal()
         // older profiles get their creation time written once, so every device and platform agrees on the order
         profiles.filter { it.createdAt == 0L }.forEach { p -> edit(p.id) { it.createdAt = it.createdKey } }
@@ -126,7 +153,9 @@ object App {
         saveJobs[id]?.cancel()
         saveJobs[id] = scope.launch { delay(4000); flushSave(id) }
     }
-    private suspend fun flushSave(id: String) { saveJobs.remove(id); profiles.firstOrNull { it.id == id }?.let { if (Backend.configured) Backend.save(it) } }
+    private suspend fun flushSave(id: String) { saveJobs.remove(id); profiles.firstOrNull { it.id == id }?.let { if (Backend.configured) { savesInFlight++; try { Backend.save(it) } finally { savesInFlight-- } } } }
+    /** uploads still on the wire: a pull now would bring back the old copy and undo the edit */
+    @Volatile private var savesInFlight = 0
     suspend fun flushSaves() { for (id in saveJobs.keys.toList()) { saveJobs[id]?.cancel(); flushSave(id) } }
     fun mutate(f: (Prof) -> Unit) { val p = current ?: return; f(p); update(p) }
     fun edit(id: String, f: (Prof) -> Unit) { val p = profiles.firstOrNull { it.id == id } ?: return; f(p); update(p) }
@@ -134,6 +163,8 @@ object App {
     fun select(id: String) {
         currentID = id; prefs.edit().putString("lastProfileID", id).apply()
         current?.let { Sync.applyDebrid(it) }
+        // the profile's settings first, then anything set only on this device so far goes up (APP_SPEC 9.11)
+        current?.let { SettingsSync.apply(it); captureSettings() }
         current?.let { lastLang = it.language; AddonClient.cineLang = it.language; I18n.set(it.language) }
         // the profile's language may have been changed on another device: data cached on THIS device in another language
         // (catalogs, metas, logos, hero, picker art) is dropped and loaded again (Cane 18/12)
@@ -159,6 +190,7 @@ object App {
     suspend fun createProfile(name: String, language: String, kid: Boolean = false, kidMaxAge: Int = 12, avatar: Int? = null, pin: String? = null, subs: List<String>? = null, copyAddons: Boolean = false) {
         if (profiles.size >= maxProfiles) return
         val p = Prof.create(name, language)
+        prefs.edit().putString(SettingsSync.langKey(p.id), language).apply()
         // "Copy add-ons from <first profile>": same list, order and on/off state; Cinesense is personal, link() adds the new profile's own
         if (copyAddons) profiles.firstOrNull()?.addons?.filter { !it.isCinesense }?.takeIf { it.isNotEmpty() }?.let { p.addons = it }
         p.kid = kid; p.kidMaxAge = kidMaxAge
@@ -184,6 +216,7 @@ object App {
     suspend fun retryLink() { val p = current ?: return; link(p); update(p) }
 
     fun changeLanguage(id: String, code: String) {
+        prefs.edit().putString(SettingsSync.langKey(id), code).apply()   // per device, never taken from the account (APP_SPEC 9.11)
         edit(id) { it.language = code }
         prefs.edit().putString("dataLang.$id", code).apply(); langEpoch++
         if (id == currentID) { lastLang = code; AddonClient.cineLang = code; I18n.set(code) }
