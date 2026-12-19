@@ -64,7 +64,7 @@ struct OrboApp: App {
                 else if app.remote == nil || Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastRemote") > 600 {
                     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastRemote"); Task { await app.refreshRemote() }
                 }
-                if p == .active { Task { await app.pullTrackers() } }
+                if p == .active { Task { await app.refreshOnForeground(); await app.pullTrackers() } }   // other devices' changes (APP_SPEC 9.11)
                 if p == .active, let cur = app.current, Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastScan") > 3 * 3600 {
                     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastScan")
                     Task { await Notifier.scan(cur) }
