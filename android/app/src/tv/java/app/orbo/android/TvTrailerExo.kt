@@ -81,7 +81,7 @@ object TrailerStreams {
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun TrailerExo(key: String, zoomBars: Boolean, onPlaying: () -> Unit, onEnded: () -> Unit, onFail: () -> Unit) {
+fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> Unit, onEnded: () -> Unit, onFail: () -> Unit) {
     val ctx = LocalContext.current
     var pick by remember(key) { mutableStateOf<TrailerStreams.Pick?>(null) }
     var aspect by remember(key) { mutableFloatStateOf(16f / 9f) }
@@ -98,7 +98,7 @@ fun TrailerExo(key: String, zoomBars: Boolean, onPlaying: () -> Unit, onEnded: (
             setMediaSource(MergingMediaSource(
                 ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(p.video)),
                 ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(p.audio))))
-            volume = 1f; playWhenReady = true
+            volume = 1f; playWhenReady = false   // waits on its first frame; sound and motion start only when it is shown (Cane 19/12: sound came before the picture)
             prepare(); seekTo(4000)   // same start as before: skips studio logos
         }
     }
@@ -113,6 +113,7 @@ fun TrailerExo(key: String, zoomBars: Boolean, onPlaying: () -> Unit, onEnded: (
         player.addListener(l)
         onDispose { player.removeListener(l); player.release() }
     }
+    LaunchedEffect(shown, live) { if (shown && live) player.play() else if (!live) player.pause() }
     // ~2 s before the end: back to the picture (no last black frames); nothing after 12 s = the YouTube page instead
     LaunchedEffect(player) {
         var waited = 0
