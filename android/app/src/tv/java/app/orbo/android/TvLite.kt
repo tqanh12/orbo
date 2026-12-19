@@ -346,10 +346,13 @@ private fun LiteRowList(key: String, count: Int, spacing: Dp, item: @Composable 
     // the row moves only when the focused poster would leave the screen (Android TV's default "pivot" scrolled it on every step,
     // which made the row shake next to the growing poster, Cane 18/12)
     val margin = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
-    val spec = remember(margin) { LiteMinScroll(margin) }
+    // UI 3 (Cane 19/12): Orbo's movement – the focused poster stays at the left and the row slides left under it
+    val cine = LocalLiteScale.current < 1f
+    val lead = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+    val spec = remember(margin, cine) { if (cine) LeadSpec(lead) else LiteMinScroll(margin) }
     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
         LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } }.focusGroup(),
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp * LocalLiteScale.current), horizontalArrangement = Arrangement.spacedBy(spacing * LocalLiteScale.current)) {
+            contentPadding = PaddingValues(start = 40.dp, end = if (cine) 400.dp else 40.dp, top = 10.dp * LocalLiteScale.current, bottom = 10.dp * LocalLiteScale.current), horizontalArrangement = Arrangement.spacedBy(spacing * LocalLiteScale.current)) {
             items(count) { i -> item(i, if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier) }
         }
     }
