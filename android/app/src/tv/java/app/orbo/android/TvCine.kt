@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.focusGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -157,7 +158,8 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
         val scope = rememberCoroutineScope()
         var atRow by remember { mutableIntStateOf(-1) }
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides CineNoScroll, LocalLiteScale provides CINE_SCALE) {
-            LazyColumn(Modifier.fillMaxWidth().height(h - topH).offset { IntOffset(0, topH.roundToPx()) }, state = list,
+            // coming back to the rows (from the hero buttons or the menu) lands on the poster that was left, not the first one (Cane 19/12)
+            LazyColumn(Modifier.fillMaxWidth().height(h - topH).offset { IntOffset(0, topH.roundToPx()) }.focusRestorer(), state = list,
                 contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
                     Box(Modifier.onFocusChanged { if (it.hasFocus && atRow != i) { atRow = i; scope.launch { list.animateScrollToItem(i) } } }) {

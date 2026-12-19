@@ -299,7 +299,7 @@ private object NoScrollSpec : BringIntoViewSpec {
 
 /** Row scrolling like Netflix TV: the focused card always sits at the same place on the left; the row moves, not the focus box. */
 @OptIn(ExperimentalFoundationApi::class)
-private class LeadSpec(private val lead: Float) : BringIntoViewSpec {
+internal class LeadSpec(private val lead: Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - lead
 }
 
