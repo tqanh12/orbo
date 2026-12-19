@@ -267,7 +267,7 @@ fun LiteMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusRequ
             LiteRowList(memo, items.size, if (ranked) 6.dp else 14.dp) { i, em ->
                     val m = items[i]
                     val fm = em.then(if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier)
-                    if (ranked && sc < 1f) RankedSlot(i + 1, w) { LitePoster(m, w, fm, expand = true) }   // UI 3: Orbo's hollow number behind the poster
+                    if (ranked && sc < 1f) RankedSlot(i + 1, w, tuckK = 0.3f) { LitePoster(m, w, fm, expand = true) }   // UI 3: Orbo's hollow number behind the poster, tucked less: the poster grows on focus (Cane 19/12)
                     else if (ranked) Row(verticalAlignment = Alignment.Bottom) {
                         Text("${i + 1}", fontFamily = RankFont, fontSize = (118 * sc).sp, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.offset(y = 18.dp * sc).padding(end = 2.dp))
                         LitePoster(m, w, fm, expand = true)
