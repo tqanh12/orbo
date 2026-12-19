@@ -89,7 +89,7 @@ object TvFeature {
         meta = full[m.id] ?: m; trailer = null; trailerFor = null
         job?.cancel()
         job = App.scope.launch {
-            delay(350)   // focus only passing through: nothing is loaded
+            delay(200)   // focus only passing through: nothing is loaded; then the trailer loads hidden at once (Cane 19/12)
             // the trailer starts loading now, hidden, next to the details; it shows once it really plays (~1 s after focus, Cane 18/12)
             launch {
                 if (!full.containsKey(m.id) && (m.background == null || m.description.isNullOrEmpty() || m.genres.isNullOrEmpty())) {
@@ -582,14 +582,20 @@ private fun TvRowCard(m: Meta, modifier: Modifier, rank: Int? = null, progress: 
             } else {
                 val full = TvFeature.meta?.takeIf { it.id == m.id } ?: TvFeature.known(m.id) ?: m
                 OImage(full.bgURL, Modifier.fillMaxSize(), maxPx = 1000)
+                var logoSmall by remember { mutableStateOf(false) }
                 if (TvFeature.playing(m.id)) key(TvFeature.trailer) {
                     var shown by remember { mutableStateOf(false) }
+                    LaunchedEffect(shown) { logoSmall = shown }
+                    DisposableEffect(Unit) { onDispose { logoSmall = false } }
                     val a by animateFloatAsState(if (shown) 1f else 0f, tween(500), label = "cardTrailer")
                     val tk = TvFeature.trailer!!
             TrailerView(tk, Modifier.fillMaxSize().graphicsLayer { alpha = a }, onPlaying = { shown = true }, onEnded = { shown = false; TvFeature.ended(tk) })
                 }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
-                LogoView(full, 170.dp, 58.dp, Modifier.align(Alignment.BottomStart).padding(12.dp), fontSize = 18)
+                // while the trailer plays the logo shrinks a little into the bottom-left corner (Cane 19/12)
+                val ls by animateFloatAsState(if (logoSmall) 0.7f else 1f, tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "logo")
+                LogoView(full, 170.dp, 58.dp, Modifier.align(Alignment.BottomStart).padding(start = 12.dp - 4.dp * (1f - ls) / 0.3f, bottom = 12.dp - 4.dp * (1f - ls) / 0.3f)
+                    .graphicsLayer { scaleX = ls; scaleY = ls; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }, fontSize = 18)
                 if (badge != null) Text(badge, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
             }
             if (progress != null) ProgressBar(progress, Modifier.fillMaxWidth().align(Alignment.BottomStart), 4.dp)
