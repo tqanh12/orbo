@@ -68,7 +68,11 @@ import kotlinx.coroutines.*
 /** Height of the info block under a Home row: info line (20) + gap (5) + 3 description lines (60) (Cane 18/12: fixed). */
 private const val INFO_H = 85
 
-object TvBarPreview { var active by mutableStateOf(false) }
+/** [active]: a page is shown only as a preview of the focused menu item. [menu]: the menu / top bar has focus. While it has, no page
+ *  may pull focus to itself when it finishes loading (Cane 20/12: scrolling the menu, a page that loaded late took focus). */
+object TvBarPreview { var active by mutableStateOf(false); @Volatile var menu = false }
+/** A page's own focus grab (first item after loading): skipped while the user is in the menu. Checked when it happens, not before a delay. */
+fun tvAutoFocus(fr: FocusRequester) { if (!TvBarPreview.menu && !TvBarPreview.active) runCatching { fr.requestFocus() } }
 
 object TvFeature {
     var meta by mutableStateOf<Meta?>(null)
@@ -98,8 +102,8 @@ object TvFeature {
                 }
             }
             if (!withTrailer || !trailersOn || !m.imdbID.startsWith("tt")) return@launch
-            val k = trailers[m.id] ?: withContext(Dispatchers.IO) { runCatching { TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
-                ?: withContext(Dispatchers.IO) { if (App.lang == "en") null else runCatching { TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
+            val k = trailers[m.id] ?: withContext(Dispatchers.IO) { runCatching { trailerKeyOf(TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList()), m.imdbID) }.getOrNull() }
+                ?: withContext(Dispatchers.IO) { if (App.lang == "en") null else runCatching { trailerKeyOf(TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList()), m.imdbID) }.getOrNull() }
                 ?: return@launch
             trailers[m.id] = k
             if (meta?.id == m.id && Nav.stack.isEmpty() && TvNav.stack.isEmpty()) { trailer = k; trailerFor = m.id }
@@ -109,8 +113,8 @@ object TvFeature {
     fun prefetchKey(m: Meta) {
         if (!trailersOn || !m.imdbID.startsWith("tt") || trailers.containsKey(m.id)) return
         App.scope.launch(Dispatchers.IO) {
-            val k = runCatching { TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
-                ?: if (App.lang == "en") null else runCatching { TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
+            val k = runCatching { trailerKeyOf(TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList()), m.imdbID) }.getOrNull()
+                ?: if (App.lang == "en") null else runCatching { trailerKeyOf(TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList()), m.imdbID) }.getOrNull()
             if (k != null) withContext(Dispatchers.Main) {
                 trailers[m.id] = k
                 // the hero already has focus and was waiting for this key
@@ -147,7 +151,7 @@ object TvGlow {
 /** Where focus was on the main screen, so it comes back after a title page or the player closes. */
 object TvFocusMemo {
     var last: FocusRequester? = null
-    fun restore() { last?.let { runCatching { it.requestFocus() } } }
+    fun restore() { last?.let { tvAutoFocus(it) } }
 }
 
 @Composable
@@ -209,7 +213,7 @@ fun TvMain() {
             // ---- top bar
             Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 40.dp)
                 .focusProperties { enter = { tabFr[tab] } }.focusGroup()
-                .onFocusChanged { barFocus = it.hasFocus; if (!it.hasFocus) { pending = null; TvBarPreview.active = false } }) {
+                .onFocusChanged { barFocus = it.hasFocus; TvBarPreview.menu = it.hasFocus; if (!it.hasFocus) { pending = null; TvBarPreview.active = false } }) {
                 var af by remember { mutableStateOf(false) }
                 Row(Modifier.align(Alignment.CenterStart).onFocusChanged { af = it.isFocused }.tvClick(RoundedCornerShape(10.dp), 1.08f, ring = false) { menu = true }
                     .background(if (af) Color.White.copy(alpha = 0.22f) else Color.Transparent, RoundedCornerShape(10.dp)).padding(5.dp),
@@ -356,7 +360,7 @@ fun TvHomePage(filter: String?) {
     val heroShown by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     LaunchedEffect(heroShown) { TvGlow.on = heroShown }
     DisposableEffect(Unit) { onDispose { TvGlow.on = false } }
-    LaunchedEffect(hero != null) { if (hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); runCatching { playFr.requestFocus() } } }
+    LaunchedEffect(hero != null) { if (hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); tvAutoFocus(playFr) } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroH = maxHeight - 58.dp
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoScrollSpec) {
@@ -521,9 +525,11 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
     DisposableEffect(key) { onDispose { TvRowScroll.m[key] = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset } }
     val enterFr = remember { FocusRequester() }
     // the card at the fixed place (first one not tucked under the left padding): where focus lands when it comes from another row
-    val firstVis by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
     var rowFocus by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf<Int?>(null) }
+    // ... and coming back into the row: the card it left, while that one is still on screen (Cane 20/12: ▲▼ must not move one on)
+    val firstVis by remember { derivedStateOf { val vis = state.layoutInfo.visibleItemsInfo
+        vis.firstOrNull { it.index == focused && it.offset + it.size / 2 >= 0 }?.index ?: vis.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
     val lead = with(LocalDensity.current) { (ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp).toPx() }
     val spec = remember(lead) { LeadSpec(lead) }
     Column(Modifier.fillMaxWidth().onFocusChanged { rowFocus = it.hasFocus; if (it.hasFocus) onRowFocus() }) {
@@ -675,11 +681,12 @@ fun TvMyList() {
         LazyVerticalGrid(if (pw != null) GridCells.FixedSize(pw) else GridCells.Adaptive(POSTER_W), contentPadding = PaddingValues(horizontal = ROW_PAD.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             items(items, key = { it.id }) { m -> TvPoster(m, pw ?: POSTER_W, (if (m == items.first()) Modifier.focusRequester(fr).tvPageTop() else Modifier).memoFocus()) }
         }
-        LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { fr.requestFocus() } } }
+        LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); tvAutoFocus(fr) } }
     }
 }
 
-// ---------------- Search (Netflix TV: one-row on-screen keyboard, genres left, posters right; same routing as the phone, APP_SPEC 7.2)
+// ---------------- Search (Netflix TV 12/2026: keyboard grid top-left, genres / title predictions under it, query + posters right;
+// same routing as the phone, APP_SPEC 7.2; no search history on TV)
 
 private data class Genre(val id: String, val vi: String, val en: String)
 private val genres = listOf(Genre("Action", "Hành động", "Action"), Genre("Comedy", "Hài", "Comedies"), Genre("Drama", "Chính kịch", "Drama"),
@@ -693,21 +700,18 @@ private val genres = listOf(Genre("Action", "Hành động", "Action"), Genre("C
 fun TvSearch() {
     val p = App.current ?: return
     var q by remember { mutableStateOf("") }
-    var digits by remember { mutableStateOf(false) }
     var genre by remember { mutableStateOf<Genre?>(null) }
     var results by remember { mutableStateOf<List<Meta>>(emptyList()) }
     var recommended by remember { mutableStateOf<List<Meta>>(emptyList()) }
     var genreItems by remember { mutableStateOf<List<Meta>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
-    val firstKey = remember { FocusRequester() }
+    // keyboard: space + delete, then a–z and 1–9, 0 six to a row (Netflix TV)
+    val keys = remember { ('a'..'z').map { it.toString() } + ('1'..'9').map { it.toString() } + "0" }
+    val keyFr = remember { List(keys.size + 2) { FocusRequester() } }   // 0 = space, 1 = delete, 2.. = keys
+    var lastKey by remember { mutableIntStateOf(2) }
     LaunchedEffect(DeepLink.search) { DeepLink.search?.let { q = it; DeepLink.search = null } }
-    val voice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
-        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { q = it; genre = null } }
-    fun listen() = runCatching { voice.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, App.lang)) }.onFailure { App.showToast(tr("TV này không có nhận giọng nói", "No voice input on this TV")) }
     LaunchedEffect(Unit) {
-        if (TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); runCatching { firstKey.requestFocus() } }
+        if (TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); tvAutoFocus(keyFr[0]) }
         // recommendations = the two shared Top 10 lists (already cached for Home; no extra request)
         if (recommended.isEmpty()) recommended = withContext(Dispatchers.IO) { runCatching {
             val kid = if (p.kid) p.kidMaxAge else null
@@ -733,7 +737,10 @@ fun TvSearch() {
         }.getOrDefault(emptyList()) }
     }
     fun type(s: String) { q += s; genre = null }
-    Column(Modifier.fillMaxSize().padding(horizontal = 56.dp).onPreviewKeyEvent { e ->   // a remote / keyboard with letter keys types too
+    val typing = q.trim().isNotEmpty()
+    // predictions = names of the titles found (no extra request), names only (Cane 20/12)
+    val predictions = remember(results) { results.map { it.name }.distinctBy { it.lowercase() }.take(8) }
+    Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 24.dp, top = 20.dp).onPreviewKeyEvent { e ->   // a remote / keyboard with letter keys types too
         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         val c = e.nativeKeyEvent.keyCode
         when (c) {
@@ -743,61 +750,70 @@ fun TvSearch() {
             android.view.KeyEvent.KEYCODE_DEL -> { q = q.dropLast(1); true }
             else -> false
         }
-    }) {
-        Row(Modifier.padding(top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(Icons.Outlined.Search, null, tint = Color.White, modifier = Modifier.size(32.dp))
-            Text(q.ifEmpty { t("search") }, color = if (q.isEmpty()) Color.White.copy(alpha = 0.7f) else Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (searching) TvSpinner(Modifier.size(24.dp))
-        }
-        // one-row keyboard: mic, 123/abc, space, a–z (or 0–9), delete
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            KeyChip(null, Icons.Filled.Mic, modifier = Modifier.tvPageTop()) { listen() }
-            KeyChip(if (digits) "abc" else "123", small = true) { digits = !digits }
-            KeyChip(tr("CÁCH", "SPACE"), small = true) { type(" ") }
-            val keys = if (digits) ('0'..'9').map { it.toString() } else ('a'..'z').map { it.toString() }
-            keys.forEachIndexed { i, k -> KeyChip(k, modifier = Modifier.weight(1f).then(if (i == 0) Modifier.focusRequester(firstKey) else Modifier)) { type(k) } }
-            KeyChip(null, Icons.Filled.Backspace) { q = q.dropLast(1) }
-        }
-        Box(Modifier.padding(top = 10.dp, bottom = 12.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.35f)))
-        Row(Modifier.fillMaxSize()) {
-            val gFr = remember { List(genres.size) { FocusRequester() } }
-            Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 26.dp, bottom = 40.dp).focusProperties { enter = { genre?.let { g -> gFr[genres.indexOf(g)] } ?: gFr[0] } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                genres.indices.forEach { i ->
-                    val g = genres[i]; var f by remember { mutableStateOf(false) }
-                    Text(tr(g.vi, g.en), color = if (f) Color.Black else if (genre == g) Color.White else Color.White.copy(alpha = 0.8f), fontSize = 17.sp,
-                        fontWeight = if (genre == g || f) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier.focusRequester(gFr[i]).onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(8.dp), 1.03f, ring = false) { genre = g; q = "" }
+    }, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        // ---- left: keyboard, then genres (nothing typed) or title predictions (typing)
+        Column(Modifier.width(300.dp).fillMaxHeight()) {
+            Column(Modifier.focusProperties { enter = { keyFr[lastKey] } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    SearchKey(null, Icons.Filled.SpaceBar, Modifier.weight(1f).tvPageTop().focusRequester(keyFr[0]).onFocusChanged { if (it.isFocused) lastKey = 0 }) { type(" ") }
+                    SearchKey(null, Icons.Filled.Backspace, Modifier.weight(1f).focusRequester(keyFr[1]).onFocusChanged { if (it.isFocused) lastKey = 1 }) { q = q.dropLast(1) }
+                }
+                keys.chunked(6).forEachIndexed { r, row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        row.forEachIndexed { c, k -> val i = 2 + r * 6 + c
+                            SearchKey(k, null, Modifier.weight(1f).focusRequester(keyFr[i]).onFocusChanged { if (it.isFocused) lastKey = i }) { type(k) } }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            val words: List<Pair<String, () -> Unit>> = if (typing) predictions.map { n -> n to { q = n; genre = null } }
+                else genres.map { g -> tr(g.vi, g.en) to { genre = g } }
+            val sel = if (typing) predictions.indexOfFirst { it.equals(q.trim(), true) } else genre?.let { genres.indexOf(it) } ?: -1
+            val wFr = remember(typing, words.size) { List(words.size) { FocusRequester() } }
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                .focusProperties { enter = { if (wFr.isEmpty()) FocusRequester.Cancel else wFr[sel.coerceIn(0, wFr.lastIndex)] } }.focusGroup()
+                .padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                words.forEachIndexed { i, (w, act) ->
+                    var f by remember { mutableStateOf(false) }
+                    Text(w, color = if (f) Color.Black else if (i == sel) Color.White else Color.White.copy(alpha = 0.8f), fontSize = 17.sp,
+                        fontWeight = if (i == sel || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().focusRequester(wFr[i]).onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(8.dp), 1.02f, ring = false) { act() }
                             .background(if (f) Color.White else Color.Transparent, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 7.dp))
                 }
             }
-            val typing = q.trim().length >= 2
-            val g = genre
-            val list = when { typing -> results; g != null -> genreItems; else -> recommended }
-            val head = when { typing -> tr("Kết quả cho \"${q.trim()}\"", "Results for \"${q.trim()}\""); g != null -> tr(g.vi, g.en); else -> tr("Đề xuất cho bạn", "Your search recommendations") }
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                Text(head, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp))
-                if (typing && !searching && results.isEmpty()) TvDim(tr("Không tìm thấy gì.", "Nothing found."), Modifier.padding(start = 8.dp))
-                // entering the grid (from the genres or the keyboard) lands on its first visible poster (Cane 19/12: fixed entry points)
-                val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-                val gridFr = remember { FocusRequester() }
-                val gridFirst by remember { derivedStateOf { gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y >= -8 }?.index ?: gridState.firstVisibleItemIndex } }
-                LazyVerticalGrid(LocalTvPosterW.current?.let { GridCells.FixedSize(it) } ?: GridCells.Fixed(5), Modifier.focusProperties { enter = { gridFr } }.focusGroup(), state = gridState, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    itemsIndexed(list, key = { _, m -> m.id }) { i, m -> TvGridPoster(m, if (i == gridFirst) Modifier.focusRequester(gridFr) else Modifier) }
-                }
+        }
+        // ---- right: what was typed (or the list's name), then the posters
+        val g = genre
+        val list = when { typing -> results; g != null -> genreItems; else -> recommended }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(Modifier.padding(start = 8.dp, bottom = 12.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (typing) {
+                    Icon(Icons.Outlined.Search, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    Text(q, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (searching) TvSpinner(Modifier.size(20.dp))
+                } else Text(if (g != null) tr(g.vi, g.en) else tr("Đề xuất cho bạn", "Search suggestions for you"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            if (q.trim().length >= 2 && !searching && results.isEmpty()) TvDim(tr("Không tìm thấy gì.", "Nothing found."), Modifier.padding(start = 8.dp))
+            // entering the grid (from the keyboard or the list) lands on its first visible poster (fixed entry points)
+            val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+            val gridFr = remember { FocusRequester() }
+            val gridFirst by remember { derivedStateOf { gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y >= -8 }?.index ?: gridState.firstVisibleItemIndex } }
+            LazyVerticalGrid(LocalTvPosterW.current?.let { GridCells.FixedSize(it) } ?: GridCells.Fixed(4), Modifier.focusProperties { enter = { if (list.isEmpty()) FocusRequester.Cancel else gridFr } }.focusGroup(), state = gridState, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                itemsIndexed(list, key = { _, m -> m.id }) { i, m -> TvGridPoster(m, if (i == gridFirst) Modifier.focusRequester(gridFr) else Modifier) }
             }
         }
     }
 }
 
+/** One key of the search keyboard: dark tile, white when focused (Netflix TV). */
 @Composable
-private fun KeyChip(label: String?, icon: ImageVector? = null, small: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun SearchKey(label: String?, icon: ImageVector?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    Box(modifier.onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(8.dp), 1.12f, ring = false, onClick = onClick)
-        .background(if (f) Color.White else if (small) Color.White.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(8.dp))
-        .heightIn(min = 34.dp).padding(horizontal = if (small) 9.dp else 2.dp, vertical = 4.dp), Alignment.Center) {
+    Box(modifier.height(40.dp).onFocusChanged { f = it.isFocused }.tvClick(RoundedCornerShape(4.dp), 1.08f, ring = false, onClick = onClick)
+        .background(if (f) Color.White else Color.White.copy(alpha = 0.1f), RoundedCornerShape(4.dp)), Alignment.Center) {
         val c = if (f) Color.Black else Color.White
-        if (icon != null) Icon(icon, null, tint = c, modifier = Modifier.size(20.dp))
-        else Text(label ?: "", color = c, fontSize = if (small) 12.sp else 20.sp, fontWeight = if (small) FontWeight.Bold else FontWeight.Medium)
+        if (icon != null) Icon(icon, null, tint = c, modifier = Modifier.size(22.dp))
+        else Text(label ?: "", color = c, fontSize = 20.sp, fontWeight = FontWeight.Medium)
     }
 }
 

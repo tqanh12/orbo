@@ -112,8 +112,8 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
     val seasonFr = remember { FocusRequester() }; val epFr = remember { FocusRequester() }; val simFr = remember { FocusRequester() }
     LaunchedEffect(meta.imdbID) {
         if (!meta.imdbID.startsWith("tt")) return@LaunchedEffect
-        trailerKey = withContext(Dispatchers.IO) { runCatching { TmdbDetail.load(meta.imdbID, meta.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
-            ?: if (App.lang == "en") null else runCatching { TmdbDetail.load(meta.imdbID, meta.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
+        trailerKey = withContext(Dispatchers.IO) { runCatching { trailerKeyOf(TmdbDetail.load(meta.imdbID, meta.isSeries, App.lang, emptyList()), meta.imdbID) }.getOrNull()
+            ?: if (App.lang == "en") null else runCatching { trailerKeyOf(TmdbDetail.load(meta.imdbID, meta.isSeries, "en", emptyList()), meta.imdbID) }.getOrNull() }
     }
     val playerOpen = Nav.stack.isNotEmpty()
     LaunchedEffect(Unit) { delay(120); if (Nav.stack.isEmpty()) runCatching { playFr.requestFocus() } }   // never pull focus from an open player
