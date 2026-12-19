@@ -779,6 +779,7 @@ Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua i
 - Chỉnh 20/12: poster to theo màn, vừa đủ thấy **trọn hàng đang chọn + tên hàng dưới**, không thấy poster hàng dưới (danh sách cắt ngay dưới tên đó); poster chỉ lớn xuống dưới, hàng vẫn bắt đầu ở 54 %. Nút Phát và Thông tin đều **xám** khi chưa chọn. **Chỉ hero** (phim nổi bật, giữ riêng theo hồ sơ + tab) có 2 nút: xuống hàng catalog thì nút mờ đi, poster đang chọn chỉ hiện logo + thông tin + tóm tắt (OK mở trang phim); ▲ từ hàng đầu về lại hero (phim nổi bật + nút, focus Phát).
 - Phim nổi bật của hero (lấy từ Top 10, vốn thiếu chi tiết) được tải đủ chi tiết như poster đang chọn: tóm tắt, thể loại, thời lượng, IMDb hiện dưới logo.
 - Menu trái (Orbo Lite + UI 3), mọi mục: ▶ = OK (mở trang đó và vào luôn), và vào trang thì **luôn đứng ở ô trên cùng bên trái** của trang (UI 3 Home/Phim/Series: nút Phát của hero, hàng catalog về đầu; Tìm kiếm: phím CÁCH; Danh sách: poster đầu; Cài đặt: mục đầu; Lite Home: poster đầu hàng đầu), không về chỗ cũ (`TvPageTop`).
+- Quay lại một hàng poster (▲ rồi ▼, Cane 20/12): đứng đúng **poster vừa rời** nếu nó còn trên màn hình (hàng Top 10 của UI 3 trước đây nhảy sang số kế vì số lòi ra bên trái poster); hàng khác thì vào poster đầu tiên thấy được ít nhất một nửa. Áp dụng cả hàng của Orbo.
 - Một cỡ poster cho cả UI 3: Tìm kiếm và Danh sách dùng đúng cỡ poster của Home (lưới cột cố định theo cỡ đó).
 
 ## 17. Widget, lối tắt icon, Live Activity, tải thông minh, Cast (Cane 18/12, iOS + Android)

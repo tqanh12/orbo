@@ -521,9 +521,11 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
     DisposableEffect(key) { onDispose { TvRowScroll.m[key] = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset } }
     val enterFr = remember { FocusRequester() }
     // the card at the fixed place (first one not tucked under the left padding): where focus lands when it comes from another row
-    val firstVis by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
     var rowFocus by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf<Int?>(null) }
+    // ... and coming back into the row: the card it left, while that one is still on screen (Cane 20/12: ▲▼ must not move one on)
+    val firstVis by remember { derivedStateOf { val vis = state.layoutInfo.visibleItemsInfo
+        vis.firstOrNull { it.index == focused && it.offset + it.size / 2 >= 0 }?.index ?: vis.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
     val lead = with(LocalDensity.current) { (ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp).toPx() }
     val spec = remember(lead) { LeadSpec(lead) }
     Column(Modifier.fillMaxWidth().onFocusChanged { rowFocus = it.hasFocus; if (it.hasFocus) onRowFocus() }) {

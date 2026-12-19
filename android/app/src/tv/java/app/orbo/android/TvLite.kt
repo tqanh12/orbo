@@ -365,7 +365,14 @@ private fun LiteRowList(key: String, count: Int, spacing: Dp, item: @Composable 
     val state = androidx.compose.foundation.lazy.rememberLazyListState(saved?.first ?: 0, saved?.second ?: 0)
     DisposableEffect(key) { onDispose { TvRowScroll.m[key] = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset } }
     val enterFr = remember { FocusRequester() }
-    val firstVis by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
+    // where focus lands when it comes back into the row: the poster it left, while that one is still on screen (Cane 20/12: in the
+    // Top 10 row of UI 3 the number sticks out left of the poster, so "first card not under the padding" was the NEXT one: ▲▼ moved
+    // focus one rank on); otherwise the first card that is at least half on screen
+    var last by remember(key) { mutableIntStateOf(-1) }
+    val firstVis by remember { derivedStateOf {
+        val vis = state.layoutInfo.visibleItemsInfo
+        vis.firstOrNull { it.index == last && it.offset + it.size / 2 >= 0 }?.index
+            ?: vis.firstOrNull { it.offset + it.size / 2 >= 0 }?.index ?: state.firstVisibleItemIndex } }
     // the row moves only when the focused poster would leave the screen (Android TV's default "pivot" scrolled it on every step,
     // which made the row shake next to the growing poster, Cane 18/12)
     val margin = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
@@ -376,7 +383,7 @@ private fun LiteRowList(key: String, count: Int, spacing: Dp, item: @Composable 
     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
         LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } }.focusGroup(),
             contentPadding = PaddingValues(start = 40.dp, end = if (cine) 400.dp else 40.dp, top = 10.dp * LocalLiteScale.current, bottom = 10.dp * LocalLiteScale.current), horizontalArrangement = Arrangement.spacedBy(spacing * LocalLiteScale.current)) {
-            items(count) { i -> item(i, if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier) }
+            items(count) { i -> item(i, (if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier).onFocusChanged { if (it.hasFocus) last = i }) }
         }
     }
 }
