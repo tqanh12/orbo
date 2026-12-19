@@ -135,7 +135,7 @@ fun PasswordField(placeholder: String, value: String, onChange: (String) -> Unit
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.text.BasicTextField(value, onChange, Modifier.weight(1f).padding(vertical = 16.dp), singleLine = true,
             textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White),
-            visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            visualTransformation = if (shown) VisualTransformation.None else TightMask, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             decorationBox = { f -> if (value.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.4f), fontSize = 16.sp); f() })
         Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp).tap { shown = !shown })
     }
@@ -160,7 +160,7 @@ fun LoginCard() {
     val valid = email.contains("@") && email.contains(".") && when (mode) { "forgot" -> true; "in" -> pw.length >= 6; else -> pw.length >= 6 && confirm.isNotEmpty() }
     fun go(m: String) { mode = m; msg = null; pw = ""; confirm = "" }
     Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().glass(RoundedCornerShape(18.dp), 0.6f).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("ORBO", color = Theme.text, fontSize = 34.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 6.sp)
+        Text("ORBO", color = Theme.text, fontSize = 34.sp, fontFamily = OrboThin, fontWeight = FontWeight.Thin, letterSpacing = 6.sp)
         FieldBox(t("email"), email, { email = it }, keyboard = KeyboardType.Email)
         if (mode != "forgot") PasswordField(t("password"), pw) { pw = it }
         if (mode == "up") PasswordField(t("confirmPassword"), confirm) { confirm = it }
@@ -239,18 +239,52 @@ object Backdrop {
     }.getOrNull()
     fun save(lang: String, wide: Boolean, s: List<Slide>) { runCatching { file.writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()).put("ids", org.json.JSONArray(it.ids)) }).toString()) } }
 
-    /** Faces first (platform FaceDetector), else the default (0.5, 0.4). */
+    private val faceClient by lazy {
+        com.google.mlkit.vision.face.FaceDetection.getClient(com.google.mlkit.vision.face.FaceDetectorOptions.Builder()
+            .setPerformanceMode(com.google.mlkit.vision.face.FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).setMinFaceSize(0.04f).build())
+    }
+
+    /** Subject of landscape art, like iOS Focus.point: faces first (ML Kit, which also finds faces in profile / tilted;
+     *  the old android.media.FaceDetector missed most of them, so many heroes fell back to the centre and cut faces, Cane 19/12),
+     *  union of the two biggest; else a saliency guess (edge energy); else (0.5, 0.4). Call off the main thread. */
     fun focal(b: Bitmap): Pair<Float, Float> {
-        val s = 480f / maxOf(b.width, b.height, 1); val w = maxOf(2, (b.width * s).toInt() and 1.inv()); val h = maxOf(2, (b.height * s).toInt())
-        return runCatching {
-            val small = Bitmap.createScaledBitmap(b, w, h, true).copy(Bitmap.Config.RGB_565, false)
+        val s = 640f / maxOf(b.width, b.height, 1); val w = maxOf(2, (b.width * minOf(1f, s)).toInt() and 1.inv()); val h = maxOf(2, (b.height * minOf(1f, s)).toInt())
+        val small = runCatching { Bitmap.createScaledBitmap(b, w, h, true) }.getOrNull() ?: return 0.5f to 0.4f
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) runCatching {
+            val faces = com.google.android.gms.tasks.Tasks.await(faceClient.process(com.google.mlkit.vision.common.InputImage.fromBitmap(small, 0)), 5, java.util.concurrent.TimeUnit.SECONDS)
+            if (faces.isNotEmpty()) {
+                val big = faces.map { it.boundingBox }.sortedByDescending { it.width() * it.height() }.take(2)
+                val r = android.graphics.Rect(big[0]); big.drop(1).forEach { r.union(it) }
+                return (r.exactCenterX() / w).coerceIn(0f, 1f) to (r.exactCenterY() / h).coerceIn(0f, 1f)
+            }
+        }
+        runCatching {
+            val rgb = small.copy(Bitmap.Config.RGB_565, false)
             val faces = arrayOfNulls<android.media.FaceDetector.Face>(2)
-            val n = android.media.FaceDetector(w, h, 2).findFaces(small, faces)
+            val n = android.media.FaceDetector(w, h, 2).findFaces(rgb, faces)
             if (n > 0) {
                 val pts = faces.filterNotNull().map { f -> val p = android.graphics.PointF(); f.getMidPoint(p); p }
-                (pts.map { it.x }.average().toFloat() / w) to (pts.map { it.y }.average().toFloat() / h)
-            } else 0.5f to 0.4f
-        }.getOrDefault(0.5f to 0.4f)
+                return (pts.map { it.x }.average().toFloat() / w) to (pts.map { it.y }.average().toFloat() / h)
+            }
+        }
+        return runCatching { salient(small) }.getOrDefault(0.5f to 0.4f)
+    }
+
+    /** Cheap attention guess: where the detail (luminance edges) is, centre-weighted. Stands in for Vision's saliency on iOS. */
+    private fun salient(b: Bitmap): Pair<Float, Float> {
+        val gw = 64; val gh = maxOf(8, (64f * b.height / b.width).toInt())
+        val g = Bitmap.createScaledBitmap(b, gw, gh, true); val px = IntArray(gw * gh); g.getPixels(px, 0, gw, 0, 0, gw, gh)
+        val l = FloatArray(px.size) { val c = px[it]; 0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255) }
+        var sx = 0.0; var sy = 0.0; var sw = 0.0
+        for (y in 1 until gh - 1) for (x in 1 until gw - 1) {
+            val i = y * gw + x
+            val e = kotlin.math.abs(l[i + 1] - l[i - 1]) + kotlin.math.abs(l[i + gw] - l[i - gw])
+            val dx = x / gw.toFloat() - 0.5f; val dy = y / gh.toFloat() - 0.45f
+            val wgt = e.toDouble() * e * (1.0 - 1.2 * (dx * dx + dy * dy))
+            if (wgt > 0) { sx += wgt * x; sy += wgt * y; sw += wgt }
+        }
+        if (sw <= 0) return 0.5f to 0.4f
+        return ((sx / sw) / gw).toFloat().coerceIn(0.2f, 0.8f) to ((sy / sw) / gh).toFloat().coerceIn(0.2f, 0.7f)
     }
 
     suspend fun loadBitmap(url: String, px: Int): Bitmap? = withContext(Dispatchers.IO) {
@@ -271,7 +305,7 @@ object Backdrop {
         val nm = name.ifEmpty { det.str("title") ?: det.str("name") ?: "" }
         val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $y", nm, ids = ids)
         val bmp = loadBitmap(s.url, 780) ?: return null
-        val (fx, fy) = focal(bmp); s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap()
+        val (fx, fy) = withContext(Dispatchers.Default) { focal(bmp) }; s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap()
         s.logoBmp = s.logo?.let { l -> loadBitmap(l, 500)?.asImageBitmap() }   // logo ready with its picture, so both appear together
         return s
     }
@@ -417,6 +451,9 @@ fun GateScreen(onEdit: (Prof) -> Unit) {
         }
         return
     }
+    // the picker always shows the account's current profiles (also after coming back to the app)
+    LaunchedEffect(Unit) { App.refreshProfilesIfStale() }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { scope.launch { App.refreshProfilesIfStale() } }
     Box(Modifier.fillMaxSize()) {
         var sheetH by remember { mutableStateOf(0.dp) }; val dens = androidx.compose.ui.platform.LocalDensity.current
         ProfileBackdrop(sheetTop = sheetH + 30.dp + 24.dp)

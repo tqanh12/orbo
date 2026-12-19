@@ -56,7 +56,7 @@ fun TvLogin() {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black, Color.Black.copy(alpha = 0.92f), Color.Black.copy(alpha = 0.75f)))))
         if (!manual) Row(Modifier.fillMaxSize().padding(horizontal = 80.dp, vertical = 50.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(70.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text("ORBO", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 8.sp)
+                Text("ORBO", color = Color.White, fontSize = 44.sp, fontFamily = OrboThin, fontWeight = FontWeight.Thin, letterSpacing = 8.sp)
                 Text(tr("Đăng nhập bằng điện thoại", "Sign in with your phone"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Step(1, tr("Quét mã QR bằng camera điện thoại.", "Scan the QR code with your phone camera."))
                 Step(2, tr("Đăng nhập (hoặc xác nhận) tài khoản Orbo trên điện thoại.", "Sign in to (or confirm) your Orbo account on the phone."))
@@ -104,7 +104,7 @@ fun TvField(placeholder: String, value: String, onChange: (String) -> Unit, modi
     var f by remember { mutableStateOf(false) }
     BasicTextField(value, onChange, modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }, singleLine = true,
         textStyle = TextStyle(color = Color.White, fontSize = 19.sp), cursorBrush = SolidColor(Color.White),
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        visualTransformation = if (password) TightMask else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Next),
         keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
         decorationBox = { inner -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = if (f) 0.16f else 0.08f))
@@ -126,11 +126,12 @@ fun TvProfiles() {
     var editing by remember { mutableStateOf<Prof?>(null) }
     var active by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { App.refreshProfilesIfStale() }   // the account's current profiles, also ones made on another device
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         TvPickerArt(active, Modifier.fillMaxHeight().fillMaxWidth(0.8f).align(Alignment.CenterEnd))
         Column(Modifier.fillMaxHeight().padding(start = 70.dp), verticalArrangement = Arrangement.Center) {
             Column(Modifier.width(PICK_W), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("ORBO", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 6.sp)
+                Text("ORBO", color = Color.White, fontSize = 34.sp, fontFamily = OrboThin, fontWeight = FontWeight.Thin, letterSpacing = 6.sp)
                 Text(t("whoIsWatching"), color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.height(18.dp))

@@ -57,3 +57,7 @@ fun Modifier.pulse(): Modifier {
 }
 
 fun Modifier.skeleton(c: Color = Color.White.copy(alpha = 0.07f)): Modifier = background(c)
+
+/** The ORBO wordmark + intro letters: iOS draws them in SF .ultraLight (weight 100). Android's ExtraLight (200) fell back to a
+ *  heavier face on some phones, so the system thin face (Roboto Thin, "sans-serif-thin") is asked for by name (Cane 19/12). */
+val OrboThin = FontFamily(Font(androidx.compose.ui.text.font.DeviceFontFamilyName("sans-serif-thin"), androidx.compose.ui.text.font.FontWeight.Thin))
