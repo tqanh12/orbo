@@ -774,6 +774,7 @@ Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua i
 - Chỉnh 19/12 tối: phần trên cao 54 % màn (ô 2 to hơn); vệt mờ ở mép ảnh/trailer ngắn lại (ảnh: trái 20 %, dưới 22 %; trailer: trái 18 %, dưới 20 %); logo giữ cỡ gốc (340×110), không thu nhỏ kể cả khi trailer phát; hàng Top 10 dùng số rỗng viền trắng nằm sau poster như Orbo, cỡ theo poster nhỏ.
 
 - Chỉnh 20/12: poster to theo màn, vừa đủ thấy **trọn hàng đang chọn + tên hàng dưới**, không thấy poster hàng dưới (danh sách cắt ngay dưới tên đó); poster chỉ lớn xuống dưới, hàng vẫn bắt đầu ở 54 %. Nút Phát và Thông tin đều **xám** khi chưa chọn. **Chỉ hero** (phim nổi bật, giữ riêng theo hồ sơ + tab) có 2 nút: xuống hàng catalog thì nút mờ đi, poster đang chọn chỉ hiện logo + thông tin + tóm tắt (OK mở trang phim); ▲ từ hàng đầu về lại hero (phim nổi bật + nút, focus Phát).
+- Một cỡ poster cho cả UI 3: Tìm kiếm và Danh sách dùng đúng cỡ poster của Home (lưới cột cố định theo cỡ đó).
 
 ## 17. Widget, lối tắt icon, Live Activity, tải thông minh, Cast (Cane 18/12, iOS + Android)
 Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/Shared/SharedStore.swift`, `AppLinks.swift`, `SmartDownloads.swift`, `Cast.swift`; Android `Extras.kt`, `Cast.kt`, `res/layout/widget_*.xml`.
