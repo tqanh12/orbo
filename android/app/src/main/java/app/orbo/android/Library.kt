@@ -148,6 +148,10 @@ fun SearchScreen() {
     }
     LaunchedEffect(Unit) { if (recommended.isEmpty()) { withContext(Dispatchers.IO) { var r = Tmdb.trending(App.lang); if (r.isEmpty()) r = AddonClient.catalog(Addon.cinemeta, Addon.cinemeta.catalogs[0]); recommended = App.unhidden(r) } } }
     LaunchedEffect(q) { if (q.trim().length < 2) committed = "" }
+    // keyboard closed with the system Back / swipe: the field lets go of focus too (no blinking caret left behind)
+    val imeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    var imeWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(imeOpen) { if (imeOpen) imeWasOpen = true else if (imeWasOpen && focused) { imeWasOpen = false; focus.clearFocus() } }
     LaunchedEffect(q, focused) {
         val tq = q.trim()
         if (wide) { if (tq.length >= 2) { delay(250); if (committed != tq) committed = tq }; return@LaunchedEffect }
