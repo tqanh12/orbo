@@ -89,8 +89,8 @@ private fun AccountSec() {
         item { TvRow(t("switchProfile"), App.current?.name) { App.currentID = null } }
         item { TvRow(tr("Đồng bộ lại từ tài khoản", "Sync from account now")) { scope.launch { App.refreshFromAccount(); App.pullTrackers(force = true); App.showToast("✓") } } }
         item { TvRow(t("signOut")) { scope.launch { App.signOut() } } }
-        item { TvRow(tr("Giao diện", "Layout"), if (TvUi.mode == "lite") "Orbo Lite" else "Orbo", tr("OK để đổi giữa Orbo và Orbo Lite (tối giản, không trailer)", "OK switches between Orbo and Orbo Lite (minimal, no trailers)")) {
-            TvUi.set(if (TvUi.mode == "lite") "full" else "lite") } }
+        item { TvRow(tr("Giao diện", "Layout"), TvUi.label(), tr("OK để đổi: Orbo → Orbo Lite (tối giản, không trailer) → UI 3 (màn lớn tràn viền)", "OK cycles: Orbo → Orbo Lite (minimal, no trailers) → UI 3 (edge-to-edge)")) {
+            TvUi.set(when (TvUi.mode) { "lite" -> "cine"; "cine" -> "full"; else -> "lite" }) } }
         item { val ctx = androidx.compose.ui.platform.LocalContext.current
             TvRow(tr("Bảo vệ màn hình Orbo", "Orbo screen saver"), null, tr("Ảnh nền + logo phim từ Top 10 và Danh sách. OK để mở cài đặt Android TV và chọn \"Orbo\".", "Backdrops + title logos from Top 10 and My List. OK opens Android TV settings: pick \"Orbo\".")) {
                 runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
