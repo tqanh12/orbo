@@ -57,6 +57,7 @@ fun TvApp() {
                         App.email == null -> TvLogin()
                         App.current == null -> TvProfiles()
                         TvUi.mode == "lite" -> TvLiteMain()
+                        TvUi.mode == "cine" -> TvLiteMain(cine = true)   // UI 3 (Cane 19/12, APP_SPEC 16.11)
                         else -> TvMain()
                     }
                 }
@@ -182,9 +183,10 @@ fun TvFocalImage(url: String?, modifier: Modifier, tx: Float = 0.68f, ty: Float 
     loaded?.let { (img, fx, fy) -> TvFocalCanvas(img, fx, fy, modifier.graphicsLayer { alpha = a }, tx, ty) }
 }
 
-/** Which TV interface this TV uses (per device, key tvUi): "full" (Netflix-style) or "lite"; null = not chosen yet. */
+/** Which TV interface this TV uses (per device, key tvUi): "full" (Netflix-style), "lite" or "cine" (UI 3); null = not chosen yet. */
 object TvUi {
     var mode by mutableStateOf<String?>(App.prefs.getString("tvUi", null))
+    fun label(m: String? = mode) = when (m) { "lite" -> "Orbo Lite"; "cine" -> "UI 3"; else -> "Orbo" }
     fun set(m: String) { App.prefs.edit().putString("tvUi", m).apply(); TvFocusMemo.last = null; TvFeature.stop(); mode = m }
 }
 
@@ -198,10 +200,13 @@ fun TvUiChooser() {
             Text("ORBO", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 6.sp)
             Text(tr("Chọn giao diện cho TV", "Choose your TV layout"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
             Text(tr("Đổi lại lúc nào cũng được trong Cài đặt", "You can change it any time in Settings"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
-            Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 UiCard("Orbo", tr("Khuyên dùng", "Recommended"), listOf(tr("Ảnh lớn đầu trang, trailer tự phát", "Big banner on top, trailers play by themselves"),
                     tr("Phim đang chọn nở ngang, phát trailer ngay trong thẻ", "The focused title opens wide and plays its trailer inside the card"),
                     tr("Như rạp chiếu tại nhà", "Feels like a cinema at home")), Modifier.focusRequester(fr), { FullSketch() }) { TvUi.set("full") }
+                UiCard("UI 3", tr("Thử nghiệm", "Preview"), listOf(tr("Màn hình lớn tràn viền, không khung", "A big edge-to-edge screen, no frames"),
+                    tr("Dừng 1,5 giây ở một phim là trailer phát rộng hết màn", "Rest 1.5 s on a title and its trailer plays full width"),
+                    tr("Hàng poster lùi xuống nhường chỗ, trailer 21:9 không bị cắt", "Rows step down to make room; 21:9 trailers are never cropped")), Modifier, { CineSketch() }) { TvUi.set("cine") }
                 UiCard("Orbo Lite", null, listOf(tr("Tối giản, nhẹ và nhanh, hợp TV/box yếu", "Minimal, light and fast, good for slower TVs/boxes"),
                     tr("Không trailer, poster không phóng to khi chọn", "No trailers, posters don't open wide"),
                     tr("Danh sách poster cổ điển", "Classic poster lists")), Modifier, { LiteSketch() }) { TvUi.set("lite") }
@@ -214,7 +219,7 @@ fun TvUiChooser() {
 private fun UiCard(name: String, tag: String?, lines: List<String>, modifier: Modifier, sketch: @Composable () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val sh = RoundedCornerShape(16.dp)
-    Column(modifier.width(350.dp).height(330.dp).onFocusChanged { f = it.isFocused }.tvClick(sh, 1.04f, onClick = onClick)
+    Column(modifier.width(280.dp).height(340.dp).onFocusChanged { f = it.isFocused }.tvClick(sh, 1.04f, onClick = onClick)
         .background(Color.White.copy(alpha = if (f) 0.12f else 0.07f), sh).padding(18.dp)) {
         Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0B0C12)).padding(11.dp)) { sketch() }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -246,6 +251,17 @@ private fun FullSketch() = Column(verticalArrangement = Arrangement.spacedBy(8.d
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.size(72.dp, 40.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF4A5A8A)).border(1.5.dp, Color.White, RoundedCornerShape(4.dp)))
         sketchColors.forEach { c -> Box(Modifier.size(27.dp, 40.dp).clip(RoundedCornerShape(3.dp)).background(c)) }
+    }
+}
+
+/** Picture of UI 3: an edge-to-edge picture with the logo low on the left, one row peeking at the bottom. */
+@Composable
+private fun CineSketch() = Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp))
+    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF6A3A2A), Color(0xFFC9703A), Color(0xFF2A2A3A))))) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.5f to Color.Transparent, 0.85f to Color(0xFF0B0C12))))
+    Box(Modifier.padding(start = 9.dp, top = 70.dp).size(62.dp, 12.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
+    Row(Modifier.align(Alignment.BottomStart).padding(start = 9.dp).offset(y = 22.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        repeat(9) { i -> Box(Modifier.size(24.dp, 36.dp).clip(RoundedCornerShape(3.dp)).background(sketchColors[i % sketchColors.size])) }
     }
 }
 
