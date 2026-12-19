@@ -102,6 +102,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     // the hero (its featured title + Play/More info) shows until the rows take focus, and again after ▲ from the first row; a
     // focused poster shows only its logo + info + summary: OK on it opens its page (Cane 19/12)
     var heroMode by remember { mutableStateOf(true) }
+    LaunchedEffect(TvPageTop.tick) { heroMode = true }   // opened from the menu: the hero again, focus on Play
     val m = if (heroMode) hero else LiteFeature.meta ?: hero
     val covered = TvNav.stack.isNotEmpty() || Nav.stack.isNotEmpty()
     var key by remember { mutableStateOf<String?>(null) }
@@ -174,7 +175,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                 // both grey until focused (Cane 19/12)
                 AnimatedVisibility(heroMode, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
                     Row(Modifier.padding(top = 2.dp).focusProperties { enter = { playFr } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TvPill(t("play"), Icons.Filled.PlayArrow, false, Modifier.focusRequester(playFr).memoFocus()) { tvPlay(m) }
+                        TvPill(t("play"), Icons.Filled.PlayArrow, false, Modifier.focusRequester(playFr).tvPageTop().memoFocus()) { tvPlay(m) }
                         TvPill(tr("Thông tin", "More info"), null, false, Modifier.memoFocus()) { TvNav.open(m) }
                     }
                 }
@@ -190,6 +191,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         val scope = rememberCoroutineScope()
         var atRow by remember { mutableIntStateOf(-1) }
+        LaunchedEffect(TvPageTop.tick) { if (list.firstVisibleItemIndex != 0) list.scrollToItem(0); atRow = -1 }   // opened from the menu: rows from the top
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides CineNoScroll, LocalLiteScale provides sc) {
             // coming back to the rows (from the hero buttons or the menu) lands on the poster that was left, not the first one (Cane 19/12)
             LazyColumn(Modifier.fillMaxWidth().height(viewH).offset { IntOffset(0, topH.roundToPx()) }.focusRestorer(), state = list,

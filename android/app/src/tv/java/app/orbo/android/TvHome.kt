@@ -673,7 +673,7 @@ fun TvMyList() {
         val fr = remember { FocusRequester() }
         val pw = LocalTvPosterW.current
         LazyVerticalGrid(if (pw != null) GridCells.FixedSize(pw) else GridCells.Adaptive(POSTER_W), contentPadding = PaddingValues(horizontal = ROW_PAD.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            items(items, key = { it.id }) { m -> TvPoster(m, pw ?: POSTER_W, (if (m == items.first()) Modifier.focusRequester(fr) else Modifier).memoFocus()) }
+            items(items, key = { it.id }) { m -> TvPoster(m, pw ?: POSTER_W, (if (m == items.first()) Modifier.focusRequester(fr).tvPageTop() else Modifier).memoFocus()) }
         }
         LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { fr.requestFocus() } } }
     }
@@ -751,7 +751,7 @@ fun TvSearch() {
         }
         // one-row keyboard: mic, 123/abc, space, a–z (or 0–9), delete
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            KeyChip(null, Icons.Filled.Mic) { listen() }
+            KeyChip(null, Icons.Filled.Mic, modifier = Modifier.tvPageTop()) { listen() }
             KeyChip(if (digits) "abc" else "123", small = true) { digits = !digits }
             KeyChip(tr("CÁCH", "SPACE"), small = true) { type(" ") }
             val keys = if (digits) ('0'..'9').map { it.toString() } else ('a'..'z').map { it.toString() }
