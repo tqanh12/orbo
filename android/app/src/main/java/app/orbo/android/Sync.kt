@@ -74,3 +74,54 @@ object Sync {
         } finally { applying = false }
     }
 }
+
+/** Settings sync (Cane 19/12, APP_SPEC 9.11): every setting follows the profile to every device and platform, EXCEPT the
+ *  language, which each device keeps (`devLang.<profileId>`). Screens keep using their usual `App.prefs` keys; this copies
+ *  them into the profile's `prefs` object (uploaded with the normal 4 s profile save, no extra request) and writes the
+ *  profile's values back when a profile is picked or the account is pulled. Same keys as iOS UserDefaults and web.
+ *  Not synced: external player, notifications, downloads/storage, TV-only layout switches. */
+object SettingsSync {
+    val bools = setOf("autoNext", "autoSkipIntro", "showTitles", "hideSubStreams", "askDownloadSubs", "sub_autoSync", "sub_stripSDH",
+        "sub_forced", "sub_bold", "sub_outline", "sub_shadow", "sub2_bold", "sub2_italic", "bilingual")
+    val floats = setOf("subSize", "subPos", "sub2_size", "sub_textOp", "sub_bgOp")
+    val ints = setOf("sub_syncTol")
+    val strs = setOf("audioLang", "sub_font", "sub_color", "sub_bg", "sub2_color", "sub2_pos")
+    val all = bools + floats + ints + strs
+    fun langKey(id: String) = "devLang.${id.uppercase()}"
+
+    /** Synced keys this device has a value for, as JSON values (numbers as Double, like iOS). */
+    private fun local(): Map<String, Any> {
+        val r = mutableMapOf<String, Any>()
+        for ((k, v) in App.prefs.all) if (k in all && v != null) r[k] = when (v) { is Float -> v.toDouble(); is Int -> v.toDouble(); is Long -> v.toDouble(); else -> v }
+        return r
+    }
+    private fun same(a: Any?, b: Any?) = if (a is Number && b is Number) a.toDouble() == b.toDouble() else a == b
+
+    /** Writes the profile's values into this device's prefs (only those that differ). */
+    fun apply(p: Prof) {
+        val o = p.j.optJSONObject("prefs") ?: return
+        val cur = App.prefs.all
+        val e = App.prefs.edit(); var n = 0
+        for (k in o.keys()) {
+            if (k !in all) continue
+            val v = o.opt(k)
+            if (cur[k] != null && same(cur[k], v)) continue
+            when {
+                k in bools && v is Boolean -> { e.putBoolean(k, v); n++ }
+                k in floats && v is Number -> { e.putFloat(k, v.toFloat()); n++ }
+                k in ints && v is Number -> { e.putInt(k, v.toInt()); n++ }
+                k in strs && v is String -> { e.putString(k, v); n++ }
+            }
+        }
+        if (n > 0) e.apply()
+    }
+
+    /** Copies this device's values into the profile; true when something changed (caller saves). */
+    fun capture(p: Prof): Boolean {
+        val o = p.j.optJSONObject("prefs") ?: JSONObject()
+        var changed = false
+        for ((k, v) in local()) if (!o.has(k) || !same(o.opt(k), v)) { o.put(k, v); changed = true }
+        if (changed) p.j.put("prefs", o)
+        return changed
+    }
+}
