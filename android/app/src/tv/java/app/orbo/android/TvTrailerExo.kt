@@ -42,44 +42,76 @@ import org.json.JSONObject
 object TrailerDebug {
     var on by mutableStateOf(App.prefs.getBoolean("tvTrailerDebug", false))
     val why = java.util.concurrent.ConcurrentHashMap<String, String>()   // key -> why the app player was not used
+    val client = java.util.concurrent.ConcurrentHashMap<String, String>()   // key -> which YouTube app identity got the files
 }
 
 object TrailerStreams {
-    class Pick(val video: String, val audio: String, val w: Int, val h: Int)
-    private const val VER = "1.65.10"
-    const val UA = "com.google.android.apps.youtube.vr.oculus/$VER (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+    class Pick(val video: String, val audio: String, val w: Int, val h: Int, val ua: String)
+    /** One YouTube app identity asked for the file addresses. Tried in order: YouTube started answering the VR app with
+     *  "Sign in to confirm you're not a bot" (LOGIN_REQUIRED, Cane's TV 19/12), the Android app still gets ready-to-play urls. */
+    private class Client(val name: String, val id: String, val ver: String, val ua: String, val extra: JSONObject.() -> Unit)
+    private val clients = listOf(
+        Client("ANDROID", "3", "20.10.38", "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip") {
+            put("androidSdkVersion", 34); put("osName", "Android"); put("osVersion", "14") },
+        Client("ANDROID_VR", "28", "1.65.10", "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip") {
+            put("deviceMake", "Oculus"); put("deviceModel", "Quest 3"); put("androidSdkVersion", 32); put("osName", "Android"); put("osVersion", "12L") },
+    )
+    const val UA = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
     private val memo = HashMap<String, Pair<Long, Pick>>()
     private val failed = HashSet<String>()
     fun markFailed(key: String, why: String = "?") { synchronized(failed) { failed.add(key) }; TrailerDebug.why.putIfAbsent(key, why) }
     fun didFail(key: String) = synchronized(failed) { key in failed }
 
+    /** A visitor id from YouTube (like a fresh browser gets), sent with every ask; kept for the app's run. */
+    @Volatile private var visitor: String? = null
+    private fun visitorData(): String? {
+        visitor?.let { return it }
+        return runCatching {
+            val body = JSONObject().put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB").put("clientVersion", "2.20241126.01.00").put("hl", "en").put("gl", "US")))
+            val req = Request.Builder().url("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")
+                .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+            Net.client.newCall(req).execute().use { r -> JSONObject(r.body?.string() ?: "{}").optJSONObject("responseContext")?.optString("visitorData")?.takeIf { it.isNotEmpty() } }
+        }.getOrNull()?.also { visitor = it }
+    }
+
     suspend fun get(key: String): Pick? = withContext(Dispatchers.IO) {
         synchronized(memo) { memo[key]?.takeIf { System.currentTimeMillis() - it.first < 3_600_000 }?.second }?.let { return@withContext it }
-        runCatching {
-            val body = JSONObject().put("videoId", key).put("contentCheckOk", true).put("racyCheckOk", true)
-                .put("context", JSONObject().put("client", JSONObject().put("clientName", "ANDROID_VR").put("clientVersion", VER)
-                    .put("deviceMake", "Oculus").put("deviceModel", "Quest 3").put("androidSdkVersion", 32).put("userAgent", UA)
-                    .put("osName", "Android").put("osVersion", "12L").put("hl", "en").put("gl", "US")))
-            val req = Request.Builder().url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
-                .header("User-Agent", UA).header("X-YouTube-Client-Name", "28").header("X-YouTube-Client-Version", VER)
-                .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-            val j = Net.client.newCall(req).execute().use { r -> if (!r.isSuccessful) { TrailerDebug.why[key] = "API HTTP ${r.code}"; return@runCatching null }; JSONObject(r.body?.string() ?: return@runCatching null) }
-            val ps = j.optJSONObject("playabilityStatus")
-            if (ps?.optString("status") != "OK") { TrailerDebug.why[key] = "API ${ps?.optString("status")}: ${ps?.optString("reason")}"; return@runCatching null }
-            val fmts = j.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: run { TrailerDebug.why[key] = "API: no adaptiveFormats"; return@runCatching null }
-            var v: JSONObject? = null; var a: JSONObject? = null
-            for (i in 0 until fmts.length()) {
-                val f = fmts.getJSONObject(i); val mime = f.optString("mimeType"); if (!f.has("url")) continue
-                if (mime.startsWith("video/mp4") && "avc1" in mime) {
-                    val hh = f.optInt("height"); if (hh > 1080) continue
-                    if (v == null || hh > v.optInt("height") || (hh == v.optInt("height") && f.optInt("bitrate") > v.optInt("bitrate"))) v = f
-                } else if (mime.startsWith("audio/mp4")) {
-                    if (a == null || f.optInt("bitrate") > a.optInt("bitrate")) a = f
-                }
+        val vd = visitorData()
+        val whys = mutableListOf<String>()
+        for (c in clients) {
+            val p = runCatching { ask(key, c, vd) }.getOrElse { Result.failure(it) }
+            p.getOrNull()?.let { pk -> TrailerDebug.why.remove(key); TrailerDebug.client[key] = c.name
+                synchronized(memo) { if (memo.size > 60) memo.clear(); memo[key] = System.currentTimeMillis() to pk }; return@withContext pk }
+            whys += c.name + ": " + (p.exceptionOrNull()?.message?.take(70) ?: "?")
+        }
+        TrailerDebug.why[key] = whys.joinToString(" | ")
+        null
+    }
+
+    private fun ask(key: String, c: Client, vd: String?): Result<Pick> {
+        val client = JSONObject().put("clientName", c.name).put("clientVersion", c.ver).put("userAgent", c.ua).put("hl", "en").put("gl", "US").apply(c.extra)
+        if (vd != null) client.put("visitorData", vd)
+        val body = JSONObject().put("videoId", key).put("contentCheckOk", true).put("racyCheckOk", true).put("context", JSONObject().put("client", client))
+        val rb = Request.Builder().url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+            .header("User-Agent", c.ua).header("X-YouTube-Client-Name", c.id).header("X-YouTube-Client-Version", c.ver)
+        if (vd != null) rb.header("X-Goog-Visitor-Id", vd)
+        val j = Net.client.newCall(rb.post(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use { r ->
+            if (!r.isSuccessful) return Result.failure(Exception("HTTP ${r.code}")); JSONObject(r.body?.string() ?: "{}") }
+        val ps = j.optJSONObject("playabilityStatus")
+        if (ps?.optString("status") != "OK") return Result.failure(Exception("${ps?.optString("status")} ${ps?.optString("reason")}"))
+        val fmts = j.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: return Result.failure(Exception("no adaptiveFormats"))
+        var v: JSONObject? = null; var a: JSONObject? = null
+        for (i in 0 until fmts.length()) {
+            val f = fmts.getJSONObject(i); val mime = f.optString("mimeType"); if (!f.has("url")) continue
+            if (mime.startsWith("video/mp4") && "avc1" in mime) {
+                val hh = f.optInt("height"); if (hh > 1080) continue
+                if (v == null || hh > v.optInt("height") || (hh == v.optInt("height") && f.optInt("bitrate") > v.optInt("bitrate"))) v = f
+            } else if (mime.startsWith("audio/mp4")) {
+                if (a == null || f.optInt("bitrate") > a.optInt("bitrate")) a = f
             }
-            if (v == null || a == null) { TrailerDebug.why[key] = "API: no " + (if (v == null) "H.264 video" else "audio") + " with url"; null }
-            else Pick(v.getString("url"), a.getString("url"), v.optInt("width", 1920), v.optInt("height", 1080))
-        }.onFailure { TrailerDebug.why[key] = "API error: ${it.javaClass.simpleName} ${it.message?.take(60)}" }.getOrNull()?.also { p -> synchronized(memo) { if (memo.size > 60) memo.clear(); memo[key] = System.currentTimeMillis() to p } }
+        }
+        if (v == null || a == null) return Result.failure(Exception("no " + (if (v == null) "H.264 video" else "audio") + " with url"))
+        return Result.success(Pick(v.getString("url"), a.getString("url"), v.optInt("width", 1920), v.optInt("height", 1080), c.ua))
     }
 }
 
@@ -102,7 +134,7 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
     }
     val p = pick ?: return
     val player = remember(key, p) {
-        val http = DefaultHttpDataSource.Factory().setUserAgent(TrailerStreams.UA).setAllowCrossProtocolRedirects(true)
+        val http = DefaultHttpDataSource.Factory().setUserAgent(p.ua).setAllowCrossProtocolRedirects(true)
         ExoPlayer.Builder(ctx).build().apply {
             setMediaSource(MergingMediaSource(
                 ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(p.video)),
@@ -144,7 +176,7 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
         AndroidView({ c -> TextureView(c).also { player.setVideoTextureView(it) } }, Modifier.requiredSize(wv.dp, (wv / va).dp))
         if (TrailerDebug.on) { tick
             fun clk(ms: Long) = if (ms < 0) "--" else "%d:%02d".format(ms / 60000, ms / 1000 % 60)
-            TrailerDebugLine("App player · ${p.h}p · ${clk(player.currentPosition)}/${clk(player.duration)} · state ${player.playbackState}" + (if (errText.isNotEmpty()) " · $errText" else ""), Modifier.align(Alignment.TopStart))
+            TrailerDebugLine("App player (${TrailerDebug.client[key] ?: "?"}) · ${p.h}p · ${clk(player.currentPosition)}/${clk(player.duration)} · state ${player.playbackState}" + (if (errText.isNotEmpty()) " · $errText" else ""), Modifier.align(Alignment.TopStart))
         }
     }
 }
