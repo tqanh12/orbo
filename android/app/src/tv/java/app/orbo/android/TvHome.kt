@@ -413,7 +413,7 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
 }
 
 /** Play from Home: continue where the profile stopped, else the title page starts the usual pick right away. */
-private fun tvPlay(m: Meta) {
+internal fun tvPlay(m: Meta) {
     val h = App.current?.history?.filter { it.imdb == m.imdbID && !it.completed && it.progress < 0.95 }?.maxByOrNull { it.watchedAt }
     if (h != null && h.position > 30) App.scope.launch { launchContinue(h, m) } else TvNav.push { TvDetail(m, autoPlay = true) }
 }
@@ -612,14 +612,14 @@ private fun TvRowCard(m: Meta, modifier: Modifier, rank: Int? = null, progress: 
  * together (-0.09 em) and shows most of the 0 (Cane 18/12).
  */
 @Composable
-internal fun RankedSlot(rank: Int, posterW: Dp = POSTER_W, card: @Composable () -> Unit) {
+internal fun RankedSlot(rank: Int, posterW: Dp = POSTER_W, tuckK: Float = 1f, card: @Composable () -> Unit) {
     val dens = LocalDensity.current
     val k = posterW / POSTER_W   // smaller posters (UI 3) get a smaller number, same look (Cane 19/12)
     val style = TextStyle(fontFamily = RankFont, fontSize = (118 * k).sp, color = Color.White, letterSpacing = if (rank >= 10) (-0.09).em else 0.em,
         drawStyle = Stroke(width = with(dens) { (2.5.dp * k.coerceAtLeast(0.8f)).toPx() }))
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val textW = remember(rank, k) { measurer.measure("$rank", style).size.width }
-    val tuck = with(dens) { (posterW * (if (rank >= 10) 0.20f else 0.14f)).roundToPx() }
+    val tuck = with(dens) { (posterW * (if (rank >= 10) 0.20f else 0.14f) * tuckK).roundToPx() }
     val slot = (textW - tuck).coerceAtLeast(with(dens) { 14.dp.roundToPx() })
     Layout({
         Text("$rank", maxLines = 1, softWrap = false, style = style, modifier = Modifier.offset(y = 18.dp * k))

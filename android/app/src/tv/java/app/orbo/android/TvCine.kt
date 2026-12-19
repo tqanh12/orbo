@@ -20,6 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -59,7 +62,7 @@ private const val CINE_MS = 700
 private fun <T> cineTween() = tween<T>(CINE_MS, easing = FastOutSlowInEasing)
 private const val CINE_SCALE = 0.72f   // posters 92 dp wide instead of Lite's 128
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     val p = App.current ?: return
@@ -80,6 +83,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     var playing by remember { mutableStateOf(false) }   // ... and is shown
     var hideDesc by remember { mutableStateOf(false) }
     var chosenAt by remember { mutableLongStateOf(0L) }
+    val playFr = remember { FocusRequester() }
     // a new title (or a page opened on top): trailer off at once; its trailer starts loading hidden right away
     LaunchedEffect(m?.id, covered) {
         key = null; started = false; playing = false; hideDesc = false; chosenAt = System.currentTimeMillis()
@@ -94,14 +98,17 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fullW = maxWidth + menuW; val h = maxHeight
-        val topH = h * 0.54f   // a little more for the picture/trailer part (Cane 19/12)
-        val picW = topH * 16f / 9f                         // top-right part: the landscape picture
-        val boxW = minOf(topH * aspect, fullW)              // the trailer: same height, 21:9 reaches further left
+        val topH = h * 0.54f   // where the rows start
+        // the picture / trailer part reaches down to the first row's posters (Cane 19/12: its bottom edge right above them); the row
+        // title sits on its faded bottom
+        val picH = topH + 34.dp
+        val picW = picH * 16f / 9f                         // top-right part: the landscape picture
+        val boxW = minOf(picH * aspect, fullW)              // the trailer: same height, 21:9 reaches further left
         val picA by animateFloatAsState(if (playing) 0f else 1f, cineTween(), label = "pic")
         val trA by animateFloatAsState(if (playing) 1f else 0f, cineTween(), label = "tr")
 
         // ---- top right: picture, trailer and their fading edges (no edge is ever visible, Cane hates image edges)
-        Crossfade(m?.bgURL, animationSpec = tween(500), modifier = Modifier.align(Alignment.TopEnd).width(picW).height(topH), label = "bg") { url ->
+        Crossfade(m?.bgURL, animationSpec = tween(500), modifier = Modifier.align(Alignment.TopEnd).width(picW).height(picH), label = "bg") { url ->
             if (url != null) OImage(url, Modifier.fillMaxSize().graphicsLayer { alpha = picA; compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
@@ -110,8 +117,8 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                 }, maxPx = 1280)
         }
         val k = key
-        if (k != null) Box(Modifier.align(Alignment.TopEnd).width(boxW).height(topH).graphicsLayer { alpha = trA }) {
-            TrailerView(k, Modifier.fillMaxSize(), zoomBars = true, onPlaying = { started = true }, onEnded = { started = false; playing = false; key = null })
+        if (k != null) Box(Modifier.align(Alignment.TopEnd).width(boxW).height(picH).graphicsLayer { alpha = trA }) {
+            TrailerView(k, Modifier.fillMaxSize(), zoomBars = true, live = playing, onPlaying = { started = true }, onEnded = { started = false; playing = false; key = null })
             // the video is a native view: its edges are faded by black gradients drawn over it
             Box(Modifier.fillMaxHeight().fillMaxWidth(0.18f).background(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent)))
             Box(Modifier.fillMaxWidth().fillMaxHeight(0.2f).align(Alignment.BottomStart).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black)))
@@ -120,21 +127,29 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
         // ---- top left: smaller logo + info + summary (the logo goes down when the summary fades)
         if (m != null) Box(Modifier.fillMaxWidth().height(topH)) {
             Column(Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 10.dp).widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LogoView(m, 340.dp, 110.dp, fontSize = 34)   // original size, never shrunk (Cane 19/12)
+                // original size; shrinks a little into its corner while the trailer plays (Cane 19/12)
+                val ls by animateFloatAsState(if (playing) 0.8f else 1f, cineTween(), label = "logo")
+                LogoView(m, 340.dp, 110.dp, Modifier.graphicsLayer { scaleX = ls; scaleY = ls; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }, fontSize = 34)
                 AnimatedVisibility(!hideDesc, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             m.yearText?.let { TvDim(it) }; m.runtime?.let { TvDim(it) }; m.imdbRating?.let { IMDbBadge(it) }
-                            m.genres?.takeIf { it.isNotEmpty() }?.let { TvDim(it.take(3).joinToString(" · ")) }
                         }
+                        // genres on their own single line under year/time/IMDb (never wrapped next to them, Cane 19/12)
+                        m.genres?.takeIf { it.isNotEmpty() }?.let { Text(it.take(3).joinToString(" · "), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                     }
+                }
+                // the hero's buttons (Cane 19/12: the first title had none and ▲ could not get back to it): Play + More info act on the
+                // title shown here; ▲ from the first row comes back to Play
+                Row(Modifier.padding(top = 2.dp).focusProperties { enter = { playFr } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TvPill(t("play"), androidx.compose.material.icons.Icons.Filled.PlayArrow, true, Modifier.focusRequester(playFr).memoFocus()) { tvPlay(m) }
+                    TvPill(tr("Thông tin", "More info"), null, false, Modifier.memoFocus()) { TvNav.open(m) }
                 }
             }
         }
 
         // ---- bottom half: the rows, fixed in place (smaller posters: the focused row, the next row's title and a strip of its posters)
-        val first = remember { FocusRequester() }
         var firstSet by remember { mutableStateOf(false) }
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         val scope = rememberCoroutineScope()
@@ -144,12 +159,13 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                 contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
                     Box(Modifier.onFocusChanged { if (it.hasFocus && atRow != i) { atRow = i; scope.launch { list.animateScrollToItem(i) } } }) {
-                        LiteHomeRow(k, filter, if (!firstSet) first else null) { if (!firstSet) firstSet = true }
+                        LiteHomeRow(k, filter, null) { if (!firstSet) firstSet = true }
                     }
                 }
             }
         }
-        LaunchedEffect(firstSet) { if (firstSet && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { first.requestFocus() } } }
+        // the screen opens on the hero's Play button (its featured title), like a hero; ▼ goes to the rows
+        LaunchedEffect(firstSet, m != null) { if (firstSet && m != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { playFr.requestFocus() } } }
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tvprovider.media.tv.TvContractCompat
 import androidx.tvprovider.media.tv.WatchNextProgram
@@ -102,14 +103,18 @@ fun CastInbox() {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 /** [zoomBars] = zoom a 21:9 trailer (letterbox baked into the 16:9 video) to fill the box; off for the full-screen Trailer button (Cane 19/12: shown as is). */
-fun TrailerView(key: String, modifier: Modifier = Modifier, zoomBars: Boolean = true, onPlaying: () -> Unit = {}, onEnded: () -> Unit = {}) {
+fun TrailerView(key: String, modifier: Modifier = Modifier, zoomBars: Boolean = true, live: Boolean = true, onPlaying: () -> Unit = {}, onEnded: () -> Unit = {}) {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val bw = maxWidth.value; val bh = maxHeight.value
         if (bw <= 0f || bh <= 0f || bw.isInfinite() || bh.isInfinite()) return@BoxWithConstraints
+        // leaving the app (Home button): the trailer stops at once, no sound in the background (Cane 19/12)
+        val life by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+        val endNow = rememberUpdatedState(onEnded)
+        if (!life.isAtLeast(Lifecycle.State.STARTED)) { LaunchedEffect(Unit) { endNow.value() }; return@BoxWithConstraints }
         // the app's own player first (plays to the end, with sound); the YouTube page only if that can't play this trailer
         var web by remember(key) { mutableStateOf(TrailerStreams.didFail(key)) }
         if (web) TrailerWeb(key, bw, bh, zoomBars, onPlaying, onEnded)
-        else TrailerExo(key, zoomBars, onPlaying, onEnded) { web = true }
+        else TrailerExo(key, zoomBars, live, onPlaying, onEnded) { web = true }
     }
 }
 
