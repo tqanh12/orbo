@@ -106,7 +106,10 @@ fun TrailerView(key: String, modifier: Modifier = Modifier, zoomBars: Boolean = 
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val bw = maxWidth.value; val bh = maxHeight.value
         if (bw <= 0f || bh <= 0f || bw.isInfinite() || bh.isInfinite()) return@BoxWithConstraints
-        TrailerWeb(key, bw, bh, zoomBars, onPlaying, onEnded)
+        // the app's own player first (plays to the end, with sound); the YouTube page only if that can't play this trailer
+        var web by remember(key) { mutableStateOf(TrailerStreams.didFail(key)) }
+        if (web) TrailerWeb(key, bw, bh, zoomBars, onPlaying, onEnded)
+        else TrailerExo(key, zoomBars, onPlaying, onEnded) { web = true }
     }
 }
 
