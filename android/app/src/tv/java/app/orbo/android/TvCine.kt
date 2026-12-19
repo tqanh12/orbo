@@ -89,7 +89,14 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
             val kid = if (p.kid) p.kidMaxAge else null
             (SharedTop10.load(filter == "series", kid, p.onlyReleased, App.lang) + if (filter == null) SharedTop10.load(true, kid, p.onlyReleased, App.lang) else emptyList()).take(16)
         }.getOrDefault(emptyList()) }
-        App.unhidden(pool).randomOrNull()?.let { CineHero.m[heroKey] = it }
+        App.unhidden(pool).randomOrNull()?.let { x ->
+            CineHero.m[heroKey] = x
+            // Top 10 entries are short: the full details (summary, genres, runtime, IMDb) like any focused title (Cane 19/12)
+            if (x.description.isNullOrEmpty() || x.genres.isNullOrEmpty() || x.background == null) {
+                val f = withContext(Dispatchers.IO) { MetaPrefetch.get(x.id, App.lang) ?: runCatching { AddonClient.meta(App.addons, x.type, x.imdbID) }.getOrNull() }
+                if (f != null && CineHero.m[heroKey]?.id == x.id) CineHero.m[heroKey] = x.merged(f)
+            }
+        }
     }
     val hero = CineHero.m[heroKey]
     // the hero (its featured title + Play/More info) shows until the rows take focus, and again after ▲ from the first row; a
