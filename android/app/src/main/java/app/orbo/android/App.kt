@@ -53,7 +53,7 @@ object App {
     suspend fun boot() {
         if (Backend.configured) {
             val e = Backend.restore()
-            if (e != null) { email = e; pull() } else if (Backend.secureGet("sb.refresh") == null) email = null
+            if (e != null) { email = e; if (!pull()) retryPull() } else if (Backend.secureGet("sb.refresh") == null) email = null
             else scope.launch {   // still signed in but offline / slow at launch: keep retrying so the picker gets the account's current profiles
                 for (wait in listOf(2_000L, 5_000L, 15_000L, 45_000L)) { delay(wait); val r = Backend.restore(); if (r != null) { email = r; pull(); break } }
             }
@@ -82,15 +82,28 @@ object App {
     }
     suspend fun signOut() { flushSaves(); Backend.signOut(); email = null; currentID = null; prefs.edit().remove("email").remove("profiles").apply(); profiles = emptyList() }
     suspend fun refreshFromAccount() { if (saveJobs.isEmpty()) pull() }
+    /** The picker (shown, or the app brought back to it) re-reads the account's profiles, at most every 30 s:
+     *  a profile made on another device used to stay missing here until the app data was cleared (Cane 19/12). */
+    suspend fun refreshProfilesIfStale() { if (email != null && saveJobs.isEmpty() && System.currentTimeMillis() - lastPull > 30_000) { if (!pull()) retryPull() } }
+    private var lastPull = 0L
+    private var retrying: Job? = null
+    /** A failed fetch at launch (slow network, token not refreshed yet) is tried again instead of leaving the cached list for good. */
+    private fun retryPull() {
+        if (retrying?.isActive == true) return
+        retrying = scope.launch {
+            for (wait in listOf(2_000L, 5_000L, 15_000L, 45_000L)) { delay(wait); if (email == null) return@launch; if (Backend.access == null) Backend.restore(); if (pull()) return@launch }
+        }
+    }
 
     /** Setting `email` swaps the login card for the profile picker, which cancels the login card's coroutine scope.
      *  Run the profile fetch in the app scope so it survives that (first login used to show an empty picker). */
     private suspend fun pullDetached() { scope.launch { pull() }.join() }
 
-    private suspend fun pull() {
+    private suspend fun pull(): Boolean {
         var remote = Backend.loadProfiles()
         if (remote == null) { delay(1200); Backend.restore(); remote = Backend.loadProfiles() }
-        if (remote == null) return
+        if (remote == null) return false
+        lastPull = System.currentTimeMillis()
         profiles = remote.map { Prof(it) }.sortedBy { it.createdKey }
         persistLocal()
         // older profiles get their creation time written once, so every device and platform agrees on the order
@@ -99,6 +112,7 @@ object App {
         prefs.getString("lastProfileID", null)?.let { id -> profiles.firstOrNull { it.id.equals(id, true) }?.let { lastLang = it.language } }
         bump()
         scope.launch(Dispatchers.IO) { Devices.hello() }
+        return true
     }
 
     // ---- profiles
