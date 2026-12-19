@@ -41,6 +41,15 @@ final class AppState: ObservableObject {
         Trackers.onChange = { [weak self] pid, svc, secret in
             self?.edit(pid) { if let s = secret { $0.trackerSecrets[svc] = s } else { $0.trackerSecrets.removeValue(forKey: svc) } }
         }
+        // a synced setting changed on this device (any screen writes UserDefaults): copy it into the current profile (APP_SPEC 9.11)
+        prefsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.captureSettings() }
+        }
+    }
+    private var prefsObserver: NSObjectProtocol?
+    func captureSettings() {
+        guard let p = current, let merged = SettingsSync.captured(p.prefs) else { return }
+        edit(p.id) { $0.prefs = merged }
     }
 
     var lang: String { current?.language ?? lastLang }
@@ -110,10 +119,39 @@ final class AppState: ObservableObject {
     /// Pull-to-refresh in the library: fetch the account's profiles again (skipped while local edits are still waiting to upload).
     func refreshFromAccount() async { guard saveTasks.isEmpty else { return }; await pull() }
 
-    private func pull() async {
+    /// Coming back to the app: fetch the account's profiles again so changes made on another device (add-on order, settings…)
+    /// show here without a restart. One Supabase read (not Cinesense), at most every 30 s, skipped while local edits wait to upload.
+    func refreshOnForeground() async {
+        guard email != nil, backend.isRemote, saveTasks.isEmpty, savesInFlight == 0, Date().timeIntervalSince(lastPull) > 30 else { return }
+        let before = current
+        await pull(ifIdle: true)
+        if let b = before, let now = current, b.addons != now.addons || b.homeRows != now.homeRows || b.heroKeys != now.heroKeys || b.searchRows != now.searchRows {
+            syncCatalogRows(); reloadTick += 1
+        }
+    }
+    private var lastPull = Date.distantPast
+
+    private func pull(ifIdle: Bool = false) async {
         guard backend.isRemote, let loaded = try? await backend.loadProfiles() else { return }
-        let remote = loaded.byCreation()
+        if ifIdle && (!saveTasks.isEmpty || savesInFlight > 0) { return }   // edited while the read was on the wire: keep the edit
+        lastPull = Date()
+        let old = profiles
+        var remote = loaded.byCreation()
+        // the language is the one setting each DEVICE keeps (Cane 19/12): same profile can be English here and Vietnamese elsewhere
+        for i in remote.indices {
+            let id = remote[i].id, key = SettingsSync.langKey(id)
+            let mine = d.string(forKey: key) ?? old.first(where: { $0.id == id })?.language ?? remote[i].language
+            if d.string(forKey: key) != mine { d.set(mine, forKey: key) }
+            guard remote[i].language != mine else { continue }
+            remote[i].language = mine
+            // keep this device's Cinesense add-on (catalog names in this device's language), at the account's position and on/off state
+            if let la = old.first(where: { $0.id == id })?.addons.first(where: { $0.base.hasPrefix(Cinesense.base) }),
+               let j = remote[i].addons.firstIndex(where: { $0.base == la.base }) {
+                var a = la; a.disabled = remote[i].addons[j].disabled; remote[i].addons[j] = a
+            }
+        }
         profiles = remote
+        if let c = current { SettingsSync.apply(c.prefs) }
         persistLocal()
         // older profiles get their creation time written once, so every device and platform agrees on the order
         for p in remote where p.createdAt == 0 { edit(p.id) { $0.createdAt = $0.createdKey } }
@@ -185,8 +223,11 @@ final class AppState: ObservableObject {
     private func flushSave(_ id: UUID) async {
         saveTasks[id] = nil
         guard let p = profiles.first(where: { $0.id == id }) else { return }
+        savesInFlight += 1; defer { savesInFlight -= 1 }
         try? await backend.save(p)
     }
+    /// Uploads still on the wire: a pull now would bring back the old copy and undo the edit.
+    private var savesInFlight = 0
     /// Called when the app goes to the background so nothing waits in the debounce queue.
     func flushSaves() async {
         for id in Array(saveTasks.keys) { saveTasks[id]?.cancel(); await flushSave(id) }
@@ -200,6 +241,8 @@ final class AppState: ObservableObject {
         currentID = id
         d.set(id.uuidString, forKey: "lastProfileID")
         applyDebridKeys()
+        // the profile's settings first, then anything set only on this device so far goes up (APP_SPEC 9.11)
+        if let p = current { SettingsSync.apply(p.prefs); captureSettings() }
         if let p = current { lastLang = p.language; AddonClient.cineLang = p.language }
         // the profile's language may have been changed on another device: data cached here in another language is dropped (Cane 18/12)
         let lang = current?.language
@@ -228,6 +271,7 @@ final class AppState: ObservableObject {
     func createProfile(name: String, language: String, kid: Bool = false, kidMaxAge: Int = 12, avatar: Int? = nil, pin: String? = nil, subs: [String]? = nil, copyAddons: Bool = false) async {
         guard profiles.count < Self.maxProfiles else { return }
         var p = Profile(name: name, language: language)
+        d.set(language, forKey: SettingsSync.langKey(p.id))
         // "Copy add-ons from <first profile>": same list, order and on/off state; Cinesense is personal, so the new profile gets its own link (below)
         if copyAddons, let first = profiles.first {
             let copied = first.addons.filter { !$0.base.hasPrefix(Cinesense.base) }
@@ -268,6 +312,7 @@ final class AppState: ObservableObject {
     }
 
     func setLanguage(_ code: String) {
+        if let id = currentID { d.set(code, forKey: SettingsSync.langKey(id)) }
         mutateCurrent { $0.language = code }
         lastLang = code
         if let t = current?.cinesenseToken { Task { await Cinesense.saveLang(token: t, lang: code) } }
@@ -275,6 +320,7 @@ final class AppState: ObservableObject {
 
     /// Switching a profile's language: shows a loading screen while Cinesense is updated, every cache is dropped and Home reloads.
     func changeLanguage(_ id: UUID, to code: String) {
+        d.set(code, forKey: SettingsSync.langKey(id))   // per device, never taken from the account (APP_SPEC 9.11)
         edit(id) { $0.language = code }
         if id == currentID { lastLang = code; AddonClient.cineLang = code }
         d.set(code, forKey: "dataLang.\(id.uuidString)")
