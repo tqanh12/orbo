@@ -765,11 +765,11 @@ Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua i
 
 ### 16.11 UI 3 (Cane 19/12, thử nghiệm)
 - Lựa chọn thứ ba ở màn chọn giao diện (thẻ "UI 3", nhãn "Thử nghiệm") và ở Cài đặt > Tài khoản > Giao diện (OK đổi vòng Orbo → Orbo Lite → UI 3). Orbo và Lite giữ nguyên làm mốc. Pref `tvUi = "cine"`, code `TvCine.kt` (menu trái, hàng poster và `LiteFeature` của Lite).
-- Màn chia 4 phần (bản 19/12 tối): **trên-trái** = logo (nhỏ hơn Lite, 260×84) + năm/thời lượng/IMDb/thể loại + tóm tắt 3 dòng; **trên-phải** = ảnh ngang của phim đang chọn (16:9, căn về góc trên-phải, không căn giữa màn), mép trái và mép dưới mờ hẳn vào nền đen; **nửa dưới** = các hàng catalog, **không bao giờ di chuyển** theo trailer. Poster nhỏ hơn Lite (×0,72) để thấy hàng đang chọn + tên hàng dưới + một phần poster hàng dưới.
+- Màn chia 4 phần (bản 19/12 tối): **trên-trái** = logo (cỡ gốc 340×110) + năm/thời lượng/IMDb/thể loại + tóm tắt 3 dòng; **trên-phải** = ảnh ngang của phim đang chọn (16:9, căn về góc trên-phải, không căn giữa màn), mép trái và mép dưới mờ hẳn vào nền đen; **nửa dưới** = các hàng catalog, **không bao giờ di chuyển** theo trailer. Poster nhỏ hơn Lite (×0,72) để thấy hàng đang chọn + tên hàng dưới + một phần poster hàng dưới.
 - Trailer phát **ở đúng chỗ ảnh ngang**, chiều cao luôn bằng nửa trên màn: 16:9 lấp góc trên-phải, 21:9 rộng hơn nên **lấn sang trái** (phần logo); không zoom, không cắt hình. Mép video mờ vào nền đen (gradient đè lên video).
 - Trailer **tải ngầm ngay khi chọn** phim (sau 250 ms để bỏ qua lúc chỉ lướt qua), hiện khi thật sự phát nhưng **không sớm hơn 1 s** sau khi chọn; ảnh ngang mờ đi, trailer hiện dần; ~3,5 s sau tóm tắt mờ đi, logo trượt xuống. Chọn phim khác: trailer tắt ngay. Trailer hết / đứng hình: về ảnh.
 - Mọi chuyển động cùng nhịp 700 ms ease-in-out.
-- Chỉnh 19/12 tối: phần trên cao 54 % màn (ô 2 to hơn); vệt mờ ở mép ảnh/trailer ngắn lại (ảnh: trái 20 %, dưới 22 %; trailer: trái 18 %, dưới 20 %); logo nhỏ hơn (210×66) và thu thêm còn 80 % khi trailer phát; hàng Top 10 dùng số rỗng viền trắng nằm sau poster như Orbo, cỡ theo poster nhỏ.
+- Chỉnh 19/12 tối: phần trên cao 54 % màn (ô 2 to hơn); vệt mờ ở mép ảnh/trailer ngắn lại (ảnh: trái 20 %, dưới 22 %; trailer: trái 18 %, dưới 20 %); logo giữ cỡ gốc (340×110), không thu nhỏ kể cả khi trailer phát; hàng Top 10 dùng số rỗng viền trắng nằm sau poster như Orbo, cỡ theo poster nhỏ.
 
 ## 17. Widget, lối tắt icon, Live Activity, tải thông minh, Cast (Cane 18/12, iOS + Android)
 Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/Shared/SharedStore.swift`, `AppLinks.swift`, `SmartDownloads.swift`, `Cast.swift`; Android `Extras.kt`, `Cast.kt`, `res/layout/widget_*.xml`.
