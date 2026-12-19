@@ -6,7 +6,7 @@ import { t, lang, LANGS } from './i18n';
 import { isLinked } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
-import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle } from './store';
+import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
 import * as A from './addons';
 import * as cine from './cinesense';
 import * as sb from './supabase';
@@ -418,9 +418,9 @@ export async function searchView(el: HTMLElement) {
 
 // ---------------- Library ----------------
 let libType = 'all';
-let libSort = localStorage.getItem('orbo.libSort') ?? 'added';
 export function libraryView(el: HTMLElement) {
   const p = state.current!;
+  const libSort: string = p.libSort ?? 'added';   // synced with the profile like on iOS/Android (APP_SPEC 9.11)
   let list = ([...(p.watchlist ?? [])] as { id: string; type: string; name: string; poster?: string }[]).filter((x) => libType === 'all' || x.type === libType);
   if (libSort === 'az') list.sort((a, b) => a.name.localeCompare(b.name)); else if (libSort === 'za') list.sort((a, b) => b.name.localeCompare(a.name)); else if (libSort === 'old') list.reverse();
   const seen = new Set<string>(), hidL = hiddenIds(); list = list.filter((x) => !isHidden(hidL, x.id) && !seen.has(x.id) && seen.add(x.id));
@@ -430,7 +430,7 @@ export function libraryView(el: HTMLElement) {
     <label class="sortb">${I.sort}<select id="sort">${[['added', t('sortAdded')], ['old', t('sortOld')], ['az', 'A → Z'], ['za', 'Z → A']].map(([k, n]) => `<option value="${k}" ${k === libSort ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
     ${list.length ? `<div class="grid libgrid">${list.map((m) => posterCard(m)).join('')}</div>` : `<div class="empty" style="padding-top:30vh">${esc(t('empty'))}</div>`}</div>`;
   el.querySelectorAll<HTMLElement>('.pill').forEach((b) => (b.onclick = () => { libType = b.dataset.k!; libraryView(el); }));
-  ($('#sort', el) as HTMLSelectElement).onchange = (e) => { libSort = (e.target as HTMLSelectElement).value; localStorage.setItem('orbo.libSort', libSort); libraryView(el); };
+  ($('#sort', el) as HTMLSelectElement).onchange = (e) => { const v = (e.target as HTMLSelectElement).value; edit((x) => { x.libSort = v; }); libraryView(el); };
 }
 
 // ---------------- Profile / Settings / Addons ----------------
@@ -487,7 +487,7 @@ export const PLAYERS: [string, string][] = ANDROID
   : [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
 export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
 
-export function applyPosterScale() { document.body.classList.toggle('stitles', localStorage.getItem('orbo.showTitles') === '1'); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2 * (document.documentElement.classList.contains('desk') ? 1.25 : 1))}px` : `${Math.round(100 * sc)}px`); }
+export function applyPosterScale() { document.body.classList.toggle('stitles', pref('showTitles', false)); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2 * (document.documentElement.classList.contains('desk') ? 1.25 : 1))}px` : `${Math.round(100 * sc)}px`); }
 const subPrio = (): string[] => { const p = state.current!; const l = p.preferredSubs?.length ? p.preferredSubs : [p.primarySub, p.secondarySub].filter(Boolean) as string[]; return [...new Set(l)].filter((c) => c && c !== 'unknown'); };
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export function settingsView(el: HTMLElement, params: string[] = []) {
@@ -520,9 +520,9 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       </div><div data-g="playback" ${show('playback')}><h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
       <button class="item" id="plrow"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')} ›</span></button></div>
       <h3 class="sec">${esc(tr('Nguồn', 'Sources'))}</h3><div class="list"><button class="item" id="odb"><span>${esc(tr('Chỉ hiện link debrid', 'Only debrid links'))}<small>${esc(tr('Bật: danh sách nguồn chỉ giữ link qua dịch vụ debrid (TorBox, Real-Debrid...). Tắt: hiện mọi nguồn.', 'On: the stream list keeps only links that go through a debrid service (TorBox, Real-Debrid…). Off: show every source.'))}</small></span>${sw(p.stream?.onlyDebrid === true)}</button></div>
-      <h3 class="sec">${esc(tr('Phụ đề', 'Subtitles'))}</h3><div class="list"><button class="item" id="hss"><span>${esc(tr('Ẩn file phụ đề khỏi danh sách luồng', 'Hide subtitle files from the stream list'))}<small>${esc(tr('Một số addon trả cả file .srt như một luồng. Bật: ẩn chúng (vẫn dùng làm phụ đề).', 'Some addons return .srt files as streams. On: hide them (still used as subtitles).'))}</small></span>${sw(localStorage.getItem('orbo.showSubStreams') !== '1')}</button><button class="item" id="ask"><span>${esc(tr('Đề xuất phụ đề khi phát phim', 'Suggest subtitles when playing'))}<small>${esc(tr('Tự động tải file phụ đề về để chọn trong trình phát.', 'Downloads the subtitle file so you can pick it in the player.'))}<br>${esc(tr('* Với VLC: tự phát kèm phụ đề, không cần tải.', '* With VLC: plays with the subtitle automatically, no download needed.'))}</small></span>${sw(localStorage.getItem('orbo.askSub') !== '0')}</button></div>
+      <h3 class="sec">${esc(tr('Phụ đề', 'Subtitles'))}</h3><div class="list"><button class="item" id="hss"><span>${esc(tr('Ẩn file phụ đề khỏi danh sách luồng', 'Hide subtitle files from the stream list'))}<small>${esc(tr('Một số addon trả cả file .srt như một luồng. Bật: ẩn chúng (vẫn dùng làm phụ đề).', 'Some addons return .srt files as streams. On: hide them (still used as subtitles).'))}</small></span>${sw(pref('hideSubStreams', true))}</button><button class="item" id="ask"><span>${esc(tr('Đề xuất phụ đề khi phát phim', 'Suggest subtitles when playing'))}<small>${esc(tr('Tự động tải file phụ đề về để chọn trong trình phát.', 'Downloads the subtitle file so you can pick it in the player.'))}<br>${esc(tr('* Với VLC: tự phát kèm phụ đề, không cần tải.', '* With VLC: plays with the subtitle automatically, no download needed.'))}</small></span>${sw(localStorage.getItem('orbo.askSub') !== '0')}</button></div>
       <h3 class="sec">${esc(t('subPriority'))}</h3><p class="note">${esc(t('subOrderDesc'))}</p><div class="list" id="slist">${subPrio().map((c, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${i + 1}  ${esc(LANGS.find((l) => l.code === c)?.name ?? c)}</span><span class="acts"><button data-sx="${i}" class="v">✕</button></span></div>`).join('')}<div class="item"><span>${esc(t('addLanguage'))}</span><select class="field" id="sadd" style="width:0;height:0;opacity:0;position:absolute;pointer-events:none"><option value=""></option>${LANGS.filter((l) => !subPrio().includes(l.code)).map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('')}</select></div></div>
-      <div class="list" style="margin-top:12px"><button class="item" id="opref"><span>${esc(t('onlyPreferredSubs'))}<small>${esc(tr('Bảng chọn phụ đề chỉ hiện sub rời và các ngôn ngữ ưu tiên ở trên, theo đúng thứ tự.', 'The subtitle picker only lists loose subs and the preferred languages above, in that order.'))}</small></span>${sw(localStorage.getItem('orbo.onlyPrefSubs') !== '0')}</button></div>
+      <div class="list" style="margin-top:12px"><button class="item" id="opref"><span>${esc(t('onlyPreferredSubs'))}<small>${esc(tr('Bảng chọn phụ đề chỉ hiện sub rời và các ngôn ngữ ưu tiên ở trên, theo đúng thứ tự.', 'The subtitle picker only lists loose subs and the preferred languages above, in that order.'))}</small></span>${sw(state.current?.onlyPreferredSubs === true)}</button></div>
       </div><div data-g="content" ${show('content')}><div class="list" style="margin-bottom:6px"><a class="item" href="#/addons" style="text-decoration:none;color:inherit"><span>${esc(t('addons'))}</span><span class="v">›</span></a><a class="item" href="#/settings/catalogs" style="text-decoration:none;color:inherit"><span>${esc(t('catalogs'))}</span><span class="v">›</span></a><a class="item" href="#/settings/searchsrc" style="text-decoration:none;color:inherit"><span>${esc(t('searchSources'))}</span><span class="v">›</span></a></div><h3 class="sec">${esc(t('contentFilters'))}</h3><div class="list">
       <button class="item" id="rel"><span>${esc(t('onlyReleased'))}<small>${esc(t('onlyReleasedDesc'))}</small></span>${sw(p.onlyReleased === true)}</button></div>
       <h3 class="sec">Cinesense</h3><div class="list">
@@ -538,7 +538,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <h3 class="sec">${esc(t('posterSize'))}</h3><div class="seg3" id="psz">${[[1.05, 'S'], [1.2, 'M'], [1.4, 'L']].map(([v, n]) => `<button data-v="${v}" class="${(p.posterScale ?? 1.2) === v ? 'on' : ''}">${n}</button>`).join('')}</div>
       <h3 class="sec">${esc(t('continueStyle'))}</h3><div class="seg3" id="cst">${[[1, t('portraitCard')], [0, t('landscapeCard')]].map(([v, n]) => `<button data-v="${v}" class="${(p.continuePortrait !== false ? 1 : 0) === v ? 'on' : ''}">${esc(String(n))}</button>`).join('')}</div>
       <div class="list" style="margin-top:14px">
-        <button class="item" id="stt"><span>${esc(t('showTitles'))}</span>${sw(localStorage.getItem('orbo.showTitles') === '1')}</button>
+        <button class="item" id="stt"><span>${esc(t('showTitles'))}</span>${sw(pref('showTitles', false))}</button>
         <button class="item" id="sts"><span>${esc(t('showType'))}</span>${sw(!!p.showTypeSuffix)}</button></div>
       <h3 class="sec">${esc(t('ratingsShown'))}</h3><div class="list"><div class="item"><span>IMDb</span>${sw(true)}</div></div>
       </div><div data-g="catalogs" ${show('catalogs')}>
@@ -566,7 +566,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
 
     const ps = $('#psz', el); if (ps) ps.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.posterScale = +b.dataset.v!; }); applyPosterScale(); draw(); }));
     const cs = $('#cst', el); if (cs) cs.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.continuePortrait = b.dataset.v === '1'; }); void clearRowCache(); draw(); }));
-    const stt = $('#stt', el); if (stt) stt.onclick = () => { localStorage.setItem('orbo.showTitles', localStorage.getItem('orbo.showTitles') === '1' ? '0' : '1'); applyPosterScale(); draw(); };
+    const stt = $('#stt', el); if (stt) stt.onclick = () => { setPref('showTitles', !pref('showTitles', false)); applyPosterScale(); draw(); };
     const sts = $('#sts', el); if (sts) sts.onclick = () => { edit((x) => { x.showTypeSuffix = !x.showTypeSuffix; }); void clearRowCache(); draw(); };
     const dv = $('#devs', el); if (dv) dv.onclick = () => openDevices();
     const pwc = $('#pwc', el); if (pwc) pwc.onclick = () => openChangePassword();
@@ -599,8 +599,8 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       s.querySelectorAll<HTMLElement>('[data-pk]').forEach((b) => b.onclick = () => { localStorage.setItem('orbo.player', b.dataset.pk!); (s as any).close(); draw(); });
     };
     const odb = $('#odb', el); if (odb) odb.onclick = () => { edit((x) => { x.stream = { ...(x.stream ?? {}), onlyDebrid: x.stream?.onlyDebrid !== true }; }); draw(); };
-    const hss = $('#hss', el); if (hss) hss.onclick = () => { localStorage.setItem('orbo.showSubStreams', localStorage.getItem('orbo.showSubStreams') === '1' ? '0' : '1'); draw(); };
-    const opref = $('#opref', el); if (opref) opref.onclick = () => { localStorage.setItem('orbo.onlyPrefSubs', localStorage.getItem('orbo.onlyPrefSubs') === '0' ? '1' : '0'); draw(); };
+    const hss = $('#hss', el); if (hss) hss.onclick = () => { setPref('hideSubStreams', !pref('hideSubStreams', true)); draw(); };
+    const opref = $('#opref', el); if (opref) opref.onclick = () => { edit((x) => { x.onlyPreferredSubs = x.onlyPreferredSubs !== true; }); draw(); };
     const ask = $('#ask', el); if (ask) ask.onclick = () => { localStorage.setItem('orbo.askSub', localStorage.getItem('orbo.askSub') === '0' ? '1' : '0'); draw(); };
     $('#rel', el)!.onclick = () => { edit((x) => { x.onlyReleased = x.onlyReleased !== true; if (x.cinesenseToken) cine.saveFlags(x.cinesenseToken, x.onlyReleased); }); draw(); };
     const rl = $('#relink', el); if (rl) rl.onclick = async () => { await ensureLink(p); draw(); };
@@ -797,7 +797,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const s = sheet(`<h3>${esc(t('streams'))}</h3><div class="spin"></div>`);
   const list = await A.streams(state.addons, m.type, streamID);
   // temporary: no subtitle download / auto-pick on play (Cane is testing plain playback in the external players)
-  const hideSubs = localStorage.getItem('orbo.showSubStreams') !== '1';
+  const hideSubs = pref('hideSubStreams', true);
   const onlyDebrid = state.current?.stream?.onlyDebrid === true;   // profile toggle "Only debrid links" (default off)
   const imdb = m.id.split(':')[0];
   const picks = () => (state.current?.seriesPicks ?? {}) as Record<string, A.SeriesPick>;
@@ -854,7 +854,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       return;
     }
     const prio = subPrio();
-    const onlyPref = localStorage.getItem('orbo.onlyPrefSubs') !== '0';
+    const onlyPref = state.current?.onlyPreferredSubs === true;
     const addons = await A.subtitles(state.addons, m.type, streamID, { filename: A.fileNameOf(st), videoSize: st.videoSize ? String(st.videoSize) : '', videoHash: st.videoHash ?? '' }).catch(() => [] as A.Sub[]);
     const isDual = (x: A.Sub) => /dual/i.test(x.addon);
     // iOS rule: when the addon already lists named loose subs, its id-only copies (release name as "language") are dropped
