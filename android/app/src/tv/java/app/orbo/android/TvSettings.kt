@@ -40,7 +40,7 @@ fun TvSettings() {
             sections.forEachIndexed { i, s ->
                 var f by remember { mutableStateOf(false) }
                 Text(s, color = if (f) Color.Black else if (sec == i) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 18.sp, fontWeight = if (sec == i) FontWeight.Bold else FontWeight.Medium,
-                    modifier = Modifier.fillMaxWidth().focusRequester(secFr[i]).onFocusChanged { f = it.isFocused; if (it.isFocused) sec = i }.tvClick(RoundedCornerShape(8.dp), 1.02f, ring = false) { sec = i }
+                    modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.tvPageTop() else Modifier).focusRequester(secFr[i]).onFocusChanged { f = it.isFocused; if (it.isFocused) sec = i }.tvClick(RoundedCornerShape(8.dp), 1.02f, ring = false) { sec = i }
                         .background(if (f) Color.White else Color.Transparent).padding(horizontal = 14.dp, vertical = 10.dp))
             }
         }
