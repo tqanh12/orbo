@@ -481,7 +481,7 @@ private suspend fun filtered(l: List<Meta>, p: Prof, cinesense: Boolean): List<M
 private object TvRowMemo { val m = java.util.concurrent.ConcurrentHashMap<String, List<Meta>>() }
 
 /** The open profile's language changed (here or on another device): drop every in-memory TV cache that holds text or logos (Cane 18/12). */
-fun tvLangReset() { TvFeature.clearLang(); TvRowMemo.m.clear(); TvHeroMemo.m.clear(); liteLangReset() }
+fun tvLangReset() { TvFeature.clearLang(); TvRowMemo.m.clear(); TvHeroMemo.m.clear(); liteLangReset(); cineLangReset() }
 
 /** Typical visible part of a Top 10 number (for where the focus box sits in that row); each number is measured, see [RankedSlot]. */
 private val RANK_SLOT = 56.dp
