@@ -612,16 +612,17 @@ private fun TvRowCard(m: Meta, modifier: Modifier, rank: Int? = null, progress: 
  * together (-0.09 em) and shows most of the 0 (Cane 18/12).
  */
 @Composable
-private fun RankedSlot(rank: Int, card: @Composable () -> Unit) {
+internal fun RankedSlot(rank: Int, posterW: Dp = POSTER_W, card: @Composable () -> Unit) {
     val dens = LocalDensity.current
-    val style = TextStyle(fontFamily = RankFont, fontSize = 118.sp, color = Color.White, letterSpacing = if (rank >= 10) (-0.09).em else 0.em,
-        drawStyle = Stroke(width = with(dens) { 2.5.dp.toPx() }))
+    val k = posterW / POSTER_W   // smaller posters (UI 3) get a smaller number, same look (Cane 19/12)
+    val style = TextStyle(fontFamily = RankFont, fontSize = (118 * k).sp, color = Color.White, letterSpacing = if (rank >= 10) (-0.09).em else 0.em,
+        drawStyle = Stroke(width = with(dens) { (2.5.dp * k.coerceAtLeast(0.8f)).toPx() }))
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val textW = remember(rank) { measurer.measure("$rank", style).size.width }
-    val tuck = with(dens) { (POSTER_W * (if (rank >= 10) 0.20f else 0.14f)).roundToPx() }
+    val textW = remember(rank, k) { measurer.measure("$rank", style).size.width }
+    val tuck = with(dens) { (posterW * (if (rank >= 10) 0.20f else 0.14f)).roundToPx() }
     val slot = (textW - tuck).coerceAtLeast(with(dens) { 14.dp.roundToPx() })
     Layout({
-        Text("$rank", maxLines = 1, softWrap = false, style = style, modifier = Modifier.offset(y = 18.dp))
+        Text("$rank", maxLines = 1, softWrap = false, style = style, modifier = Modifier.offset(y = 18.dp * k))
         card()
     }) { ms, c ->
         val cardP = ms[1].measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
