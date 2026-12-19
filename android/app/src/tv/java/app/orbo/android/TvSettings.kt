@@ -89,8 +89,8 @@ private fun AccountSec() {
         item { TvRow(t("switchProfile"), App.current?.name) { App.currentID = null } }
         item { TvRow(tr("Đồng bộ lại từ tài khoản", "Sync from account now")) { scope.launch { App.refreshFromAccount(); App.pullTrackers(force = true); App.showToast("✓") } } }
         item { TvRow(t("signOut")) { scope.launch { App.signOut() } } }
-        item { TvRow(tr("Giao diện", "Layout"), TvUi.label(), tr("OK để đổi: Orbo → Orbo Lite (tối giản, không trailer) → UI 3 (màn lớn tràn viền)", "OK cycles: Orbo → Orbo Lite (minimal, no trailers) → UI 3 (edge-to-edge)")) {
-            TvUi.set(when (TvUi.mode) { "lite" -> "cine"; "cine" -> "full"; else -> "lite" }) } }
+        item { TvRow(tr("Giao diện", "Layout"), TvUi.label(), tr("OK để đổi: Orbo Cinema ↔ Orbo Spotlight", "OK switches: Orbo Cinema ↔ Orbo Spotlight")) {
+            TvUi.set(if (TvUi.mode == "cine") "full" else "cine") } }
         item { val ctx = androidx.compose.ui.platform.LocalContext.current
             TvRow(tr("Bảo vệ màn hình Orbo", "Orbo screen saver"), null, tr("Ảnh nền + logo phim từ Top 10 và Danh sách. OK để mở cài đặt Android TV và chọn \"Orbo\".", "Backdrops + title logos from Top 10 and My List. OK opens Android TV settings: pick \"Orbo\".")) {
                 runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -167,11 +167,10 @@ private fun PlaybackSec() {
             tr("Tắt: bấm Phát sẽ mở danh sách nguồn để chọn", "Off: Play opens the source list")) { on -> App.mutate { it.stream = it.stream.copy(mode = if (on) "highest" else "manual") } } }
         item { TvToggleRow(tr("Chỉ link debrid", "Only debrid links"), sp.onlyDebrid) { on -> App.mutate { it.stream = it.stream.copy(onlyDebrid = on) }; StreamMemo.clear() } }
         item { TvToggleRow(tr("Dùng lại link lần trước", "Reuse last link"), sp.reuseLast) { on -> App.mutate { it.stream = it.stream.copy(reuseLast = on) } } }
+        // one switch (Cane 20/12): off = no trailers anywhere and the focused poster stays a poster (the old Lite feel) in both layouts
         item { var tr0 by remember { mutableStateOf(TvFeature.trailersOn) }
-            TvToggleRow(tr("Tự phát trailer", "Autoplay trailers"), tr0, tr("Dừng ở một phim khoảng 1 giây thì trailer phát trong thẻ đang chọn và ở ảnh lớn đầu trang", "Rest on a title ~1 s and its trailer plays inside the card and in the big Home banner")) { tr0 = it; App.prefs.edit().putBoolean("tvTrailers", it).apply(); if (!it) TvFeature.stop() } }
-        item { TvToggleRow(tr("Chẩn đoán trailer", "Trailer diagnostics"), TrailerDebug.on, tr("Hiện một dòng nhỏ trên trailer: đang phát bằng player của app hay trang YouTube, thời gian, lỗi", "Shows a small line on trailers: app player or YouTube page, time, errors")) { TrailerDebug.on = it; App.prefs.edit().putBoolean("tvTrailerDebug", it).apply() } }
-        item { var ex by remember { mutableStateOf(TvFeature.expandOn) }
-            TvToggleRow(tr("Mở thẻ ngang khi chọn", "Open the card wide on focus"), ex, tr("Poster đang chọn nở thành thẻ ngang (ảnh nền + logo)", "The focused poster opens into a wide card (backdrop + logo)")) { ex = it; App.prefs.edit().putBoolean("tvExpand", it).apply(); TvFeature.expandOn = it; if (!it) TvFeature.stop() } }
+            TvToggleRow(tr("Phát trailer khi chọn poster", "Play trailers on focus"), tr0, tr("Tắt: poster đang chọn không mở rộng, không phát trailer (giao diện vẫn giữ nguyên)", "Off: the focused poster doesn't open wide and no trailer plays (the layout stays)")) {
+                tr0 = it; App.prefs.edit().putBoolean("tvTrailers", it).putBoolean("tvExpand", it).apply(); TvFeature.expandOn = it; if (!it) TvFeature.stop() } }
         item { TvToggleRow(t("autoNext"), autoNext) { autoNext = it; pr.edit().putBoolean("autoNext", it).apply() } }
         item { TvToggleRow(t("autoSkipIntro"), autoSkip) { autoSkip = it; pr.edit().putBoolean("autoSkipIntro", it).apply() } }
         item { Note(tr("Trong lúc xem: OK = dừng/tiếp, ◀ ▶ = lùi/tới 10 giây (giữ = tua nhanh), ▲ ▼ = hiện nút. Trên thanh tiến độ: ◀ ▶ = 10 giây, giữ = tua nhanh.", "While playing: OK = pause/play, ◀ ▶ = 10 s back/forward (hold = fast seek), ▲ ▼ = controls. On the progress bar: ◀ ▶ = 10 s, hold = fast seek.")) }
