@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.*
+import dev.chrisbanes.haze.*
 
 @Composable
 fun IMDbBadge(rating: String) {
@@ -90,7 +91,7 @@ fun HomeScreen() {
     val list = rememberLazyListState(); val scope = rememberCoroutineScope()
     var filter by remember { mutableStateOf<String?>(null) }
     var heroes by remember { mutableStateOf<List<Meta>>(emptyList()) }
-    val ps = remember { PullState() }
+    val ps = remember { PullState() }; val topHaze = remember { HazeState() }
     var showDownloads by remember { mutableStateOf(false) }; var showNotifs by remember { mutableStateOf(false) }
     LaunchedEffect(AppLinks.openDownloads) { if (AppLinks.openDownloads) { AppLinks.openDownloads = false; showDownloads = true } }   // app shortcut / download notification
     val p = App.current ?: return
@@ -169,13 +170,13 @@ fun HomeScreen() {
     val pullDp = with(dens) { (if (ps.refreshing) 0f else ps.pull).toDp() }
 
     Box(Modifier.fillMaxSize().background(Theme.bg).nestedScroll(conn)) {
-        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 110.dp)) {
+        LazyColumn(Modifier.fillMaxSize().haze(topHaze), list, contentPadding = PaddingValues(bottom = 110.dp)) {
             item { Spacer(Modifier.height(gap + pullDp.coerceAtMost(60.dp))) }
             item { HeroPager(heroes, heroH) }
             item { Spacer(Modifier.height(8.dp)) }
             items(rowKeys, key = { it }) { k -> HomeRow(k, filter) }
         }
-        HomeTopBar(ps, filter, { filter = if (filter == it) null else it }, { showDownloads = true }, { showNotifs = true })
+        HomeTopBar(topHaze, ps, filter, { filter = if (filter == it) null else it }, { showDownloads = true }, { showNotifs = true })
         val t = (ps.pull / threshold).coerceIn(0f, 1f); val ready = ps.refreshing || t >= 1f
         val finalY = 74.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val y = if (ps.refreshing) finalY else (-54).dp + (finalY + 54.dp) * t
@@ -203,13 +204,19 @@ private fun HeroPager(heroes: List<Meta>, height: Dp) {
 }
 
 @Composable
-private fun HomeTopBar(ps: PullState, filter: String?, onFilter: (String) -> Unit, onDownloads: () -> Unit, onNotifs: () -> Unit) {
+private fun HomeTopBar(haze: HazeState, ps: PullState, filter: String?, onFilter: (String) -> Unit, onDownloads: () -> Unit, onNotifs: () -> Unit) {
     val a = (ps.y / 120f).coerceIn(0f, 1f)
     val updateBuild = App.prefs.getInt("updateBuild", 0)
     val wide = LocalConfiguration.current.screenWidthDp > 700
-    Column(Modifier.fillMaxWidth().drawBehind { drawRect(Color(0xFF2A2A2E).copy(alpha = 0.88f * a)) }.statusBarsPadding().padding(top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // transparent over the hero, turning into frosted glass as content scrolls under it: iOS = .regularMaterial + black 35 %
+    // (it used to be a flat grey #2A2A2E with no blur, much lighter than the iOS glass; Cane 19/12)
+    Box(Modifier.fillMaxWidth()) {
+    if (a > 0f) Box(Modifier.matchParentSize().graphicsLayer { alpha = a }
+        .hazeChild(haze, style = HazeStyle(backgroundColor = Theme.bg, tint = HazeTint(Color(0xFF26262B).copy(alpha = 0.62f)), blurRadius = 30.dp, noiseFactor = 0f))
+        .drawBehind { drawRect(Color.Black.copy(alpha = 0.35f)) })
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("ORBO", color = Theme.text, fontSize = if (wide) 32.sp else 22.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = if (wide) 6.sp else 4.sp, modifier = Modifier.weight(1f))
+            Text("ORBO", color = Theme.text, fontSize = if (wide) 32.sp else 22.sp, fontFamily = OrboThin, fontWeight = FontWeight.Thin, letterSpacing = if (wide) 6.sp else 4.sp, modifier = Modifier.weight(1f))
             Icon(Icons.Outlined.FileDownload, null, tint = Color.White, modifier = Modifier.size(24.dp).tap { Haptic.tap(); onDownloads() })
             Icon(if (updateBuild > 0) Icons.Filled.NotificationsActive else Icons.Outlined.Notifications, null, tint = if (updateBuild > 0) Color(0xFFFFC857) else Color.White, modifier = Modifier.size(24.dp).tap { Haptic.tap(); onNotifs() })
         }
@@ -221,6 +228,7 @@ private fun HomeTopBar(ps: PullState, filter: String?, onFilter: (String) -> Uni
                 }
             }
         }
+    }
     }
 }
 
@@ -405,7 +413,7 @@ fun ContinueCard(h: HistItem) {
     val m = Meta(h.imdb, h.type, h.name, h.poster)
     val portrait = App.current?.continuePortrait ?: true
     val w = if (portrait) (100 * App.posterScale).dp else 270.dp
-    var resolving by remember { mutableStateOf(false) }; var menu by remember { mutableStateOf(false) }; var rate by remember { mutableStateOf(false) }
+    var resolving by remember { mutableStateOf(false) }; var menu by remember { mutableStateOf(false) }; var rate by remember { mutableStateOf(false) }; var sheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); App.rev; val showTitles = App.prefs.getBoolean("showTitles", false)
     val isEp = h.type == "series" && h.videoID.split(":").size >= 3
     val epLabel = if (isEp) h.videoID.split(":").let { "S${it[1]} E${it[2]}" } else null
@@ -432,8 +440,39 @@ fun ContinueCard(h: HistItem) {
                 MenuItem(t("rate") + " ▸") { rate = true }, MenuItem(t("removeRow")) { App.removeFromContinue(h.imdb) }, MenuItem(t("hideTitle"), true) { App.hide(m) })) { menu = false }
             if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(m, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(m, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(m, 3) })) { rate = false }
         }
-        if (portrait) ProgressBar(h.progress, Modifier.width(w))
+        if (portrait) {
+            ProgressBar(h.progress, Modifier.width(w))
+            // portrait only (like iOS): details | options under the poster; the landscape card has none
+            Row(Modifier.width(w).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1A1D2E).copy(alpha = 0.9f)), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(36.dp).tap { Nav.open(m) }, Alignment.Center) { Icon(Icons.Outlined.Info, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp)) }
+                Box(Modifier.size(1.dp, 20.dp).background(Color.White.copy(alpha = 0.25f)))
+                Box(Modifier.weight(1f).height(36.dp).tap { sheet = true }, Alignment.Center) { Icon(Icons.Filled.MoreHoriz, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(22.dp)) }
+            }
+        }
         if (showTitles) Text(h.name, color = Theme.text.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+    }
+    if (sheet) ContinueOptions(h, m) { sheet = false }
+}
+
+/** The (…) sheet of a portrait Continue-watching card (same rows as iOS ContinueCard.optionsSheet). */
+@Composable
+private fun ContinueOptions(h: HistItem, m: Meta, close: () -> Unit) {
+    Sheet(close, full = false) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(h.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        @Composable fun row(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, act: () -> Unit) {
+            Row(Modifier.fillMaxWidth().tap { close(); act() }.padding(horizontal = 22.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp)); Text(title, color = Color.White, fontSize = 16.sp)
+            }
+        }
+        row(Icons.Outlined.Info, t("details")) { Nav.open(m) }
+        row(Icons.Outlined.FileDownload, t("download")) { Nav.push(Route.Detail(m, autoDownload = true)) }
+        row(Icons.Outlined.ThumbDown, t("dislike")) { App.rate(m, 1) }
+        row(Icons.Outlined.ThumbUp, t("like")) { App.rate(m, 2) }
+        row(Icons.Outlined.FavoriteBorder, t("love")) { App.rate(m, 3) }
+        row(Icons.Outlined.Cancel, t("removeRow")) { App.removeFromContinue(h.imdb) }
+        Spacer(Modifier.height(24.dp))
     }
 }
 

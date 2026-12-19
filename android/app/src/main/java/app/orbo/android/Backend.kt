@@ -143,7 +143,9 @@ object Backend {
     }
 
     suspend fun loadProfiles(): List<JSONObject>? {
-        val (c, b) = Net.send("GET", "$url/rest/v1/profiles?select=data&order=updated_at.asc", null, headers(), 20)
+        // without a user token PostgREST answers 200 [] (row security): that is "unknown", never "no profiles"
+        if (access == null) return null
+        val (c, b) = Net.send("GET", "$url/rest/v1/profiles?select=data&order=updated_at.asc", null, headers() + mapOf("Cache-Control" to "no-cache"), 20)
         if (c != 200) return null
         return runCatching { JSONArray(b).objs().mapNotNull { it.optJSONObject("data") } }.getOrNull()
     }
