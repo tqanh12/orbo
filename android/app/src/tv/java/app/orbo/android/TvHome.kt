@@ -307,6 +307,8 @@ private object TvHeroMemo { val m = HashMap<String, Meta>() }
 
 private const val ROW_PAD = 48
 private val POSTER_W = 150.dp
+/** UI 3: one poster width for every page (Home rows, Search, My List); null = the layout's own size. */
+val LocalTvPosterW = androidx.compose.runtime.staticCompositionLocalOf<Dp?> { null }
 /** Focused card grows this much (Cane 18/12: a bit bigger), growing to the right so it never covers the card before it. */
 private const val FOCUS_GROW = 0.11f
 
@@ -669,8 +671,9 @@ fun TvMyList() {
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         if (items.isEmpty()) TvDim(tr("Chưa có gì. Mở một phim và chọn \"Danh sách\".", "Nothing yet. Open a title and choose \"My List\"."), Modifier.padding(start = ROW_PAD.dp, top = 20.dp))
         val fr = remember { FocusRequester() }
-        LazyVerticalGrid(GridCells.Adaptive(POSTER_W), contentPadding = PaddingValues(horizontal = ROW_PAD.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            items(items, key = { it.id }) { m -> TvPoster(m, POSTER_W, (if (m == items.first()) Modifier.focusRequester(fr) else Modifier).memoFocus()) }
+        val pw = LocalTvPosterW.current
+        LazyVerticalGrid(if (pw != null) GridCells.FixedSize(pw) else GridCells.Adaptive(POSTER_W), contentPadding = PaddingValues(horizontal = ROW_PAD.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            items(items, key = { it.id }) { m -> TvPoster(m, pw ?: POSTER_W, (if (m == items.first()) Modifier.focusRequester(fr) else Modifier).memoFocus()) }
         }
         LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { fr.requestFocus() } } }
     }
@@ -778,7 +781,7 @@ fun TvSearch() {
                 val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                 val gridFr = remember { FocusRequester() }
                 val gridFirst by remember { derivedStateOf { gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y >= -8 }?.index ?: gridState.firstVisibleItemIndex } }
-                LazyVerticalGrid(GridCells.Fixed(5), Modifier.focusProperties { enter = { gridFr } }.focusGroup(), state = gridState, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LazyVerticalGrid(LocalTvPosterW.current?.let { GridCells.FixedSize(it) } ?: GridCells.Fixed(5), Modifier.focusProperties { enter = { gridFr } }.focusGroup(), state = gridState, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     itemsIndexed(list, key = { _, m -> m.id }) { i, m -> TvGridPoster(m, if (i == gridFirst) Modifier.focusRequester(gridFr) else Modifier) }
                 }
             }

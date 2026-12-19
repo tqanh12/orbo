@@ -96,7 +96,8 @@ fun TvLiteMain(cine: Boolean = false) {
         if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) { TvNav.stack.clear(); tab = 0; true } else false }) {
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.width(76.dp))
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+              CompositionLocalProvider(LocalTvPosterW provides if (cine) 128.dp * cineScale(maxHeight) else null) {
                 key(App.currentID, tab) {
                     when (tab) {
                         0 -> TvSearch()
@@ -107,6 +108,7 @@ fun TvLiteMain(cine: Boolean = false) {
                         else -> TvSettings()
                     }
                 }
+              }
             }
         }
         val w by animateDpAsState(if (menuFocus) 240.dp else 76.dp, tween(180), label = "menu")
