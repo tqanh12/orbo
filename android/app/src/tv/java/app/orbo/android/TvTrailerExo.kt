@@ -45,8 +45,11 @@ object TrailerDebug {
     val client = java.util.concurrent.ConcurrentHashMap<String, String>()   // key -> which YouTube app identity got the files
 }
 
+/** The trailer key of a TMDB detail, remembering which title it belongs to (the IMDb trailer is looked up by title). */
+fun trailerKeyOf(d: TmdbInfo?, imdb: String): String? = d?.trailers?.firstOrNull()?.key?.also { if (imdb.startsWith("tt")) TrailerStreams.imdbOf[it] = imdb }
+
 object TrailerStreams {
-    class Pick(val video: String, val audio: String, val w: Int, val h: Int, val ua: String, val client: String)
+    class Pick(val video: String, val audio: String?, val w: Int, val h: Int, val ua: String, val client: String)
     /** One YouTube app identity asked for the file addresses. Tried in order: YouTube started answering the VR app with
      *  "Sign in to confirm you're not a bot" (LOGIN_REQUIRED, Cane's TV 19/12), the Android app still gets ready-to-play urls. */
     private class Client(val name: String, val id: String, val ver: String, val ua: String, val extra: JSONObject.() -> Unit)
@@ -63,6 +66,32 @@ object TrailerStreams {
     fun didFail(key: String) = synchronized(failed) { key in failed }
 
     /** A visitor id from YouTube (like a fresh browser gets), sent with every ask; kept for the app's run. */
+    /** YouTube key -> IMDb id of its title (filled where the keys are looked up, [trailerKeyOf]). */
+    val imdbOf = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** IMDb's own trailer file for the title (Cane's TV 20/12: YouTube refused every app identity, bot check / 403). A plain mp4 on
+     *  IMDb's video servers, up to 1080p, no ads, no bot check. Same query as IMDb's site (graphql, latestTrailer). */
+    private fun askImdb(imdb: String): Result<Pick> {
+        val q = "query T(\$id: ID!) { title(id: \$id) { latestTrailer { playbackURLs { displayName { value } videoMimeType url } } } }"
+        val body = JSONObject().put("operationName", "T").put("query", q).put("variables", JSONObject().put("id", imdb))
+        val req = Request.Builder().url("https://graphql.prod.api.imdb.a2z.com/").header("Referer", "https://www.imdb.com/").header("Origin", "https://www.imdb.com")
+            .header("User-Agent", BROWSER_UA).post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        val j = Net.client.newCall(req).execute().use { r -> if (!r.isSuccessful) return Result.failure(Exception("HTTP ${r.code}")); JSONObject(r.body?.string() ?: "{}") }
+        val urls = j.optJSONObject("data")?.optJSONObject("title")?.optJSONObject("latestTrailer")?.optJSONArray("playbackURLs") ?: return Result.failure(Exception("no trailer"))
+        var best: Pair<Int, String>? = null
+        for (i in 0 until urls.length()) {
+            val u = urls.getJSONObject(i); if (u.optString("videoMimeType") != "MP4") continue
+            val name = u.optJSONObject("displayName")?.optString("value") ?: ""
+            val h = Regex("(\\d{3,4})p").find(name)?.groupValues?.get(1)?.toIntOrNull() ?: (if (name.equals("SD", true)) 480 else 0)
+            if (h > 1080) continue
+            if (best == null || h > best.first) best = h to u.optString("url")
+        }
+        val b = best ?: return Result.failure(Exception("no mp4"))
+        val hh = if (b.first > 0) b.first else 1080
+        return Result.success(Pick(b.second, null, hh * 16 / 9, hh, BROWSER_UA, "IMDb"))
+    }
+    private const val BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
     @Volatile private var visitor: String? = null
     private fun visitorData(): String? {
         visitor?.let { return it }
@@ -78,8 +107,15 @@ object TrailerStreams {
      *  (403, nothing after 12 s) is skipped on the next try (Cane's TV 19/12: Android client files answered 403). */
     suspend fun get(key: String, skip: Set<String> = emptySet()): Pick? = withContext(Dispatchers.IO) {
         synchronized(memo) { memo[key]?.takeIf { System.currentTimeMillis() - it.first < 3_600_000 && it.second.client !in skip }?.second }?.let { return@withContext it }
-        val vd = visitorData()
         val whys = mutableListOf<String>()
+        val imdb = imdbOf[key]
+        if (imdb != null && "IMDb" !in skip) {
+            val p = runCatching { askImdb(imdb) }.getOrElse { Result.failure(it) }
+            p.getOrNull()?.let { pk -> TrailerDebug.why.remove(key); TrailerDebug.client[key] = "IMDb"
+                synchronized(memo) { if (memo.size > 60) memo.clear(); memo[key] = System.currentTimeMillis() to pk }; return@withContext pk }
+            whys += "IMDb: " + (p.exceptionOrNull()?.message?.take(70) ?: "?")
+        }
+        val vd = visitorData()
         for (c in clients) {
             if (c.name in skip) continue
             val p = runCatching { ask(key, c, vd) }.getOrElse { Result.failure(it) }
@@ -142,9 +178,8 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
     val player = remember(key, p) {
         val http = DefaultHttpDataSource.Factory().setUserAgent(p.ua).setAllowCrossProtocolRedirects(true)
         ExoPlayer.Builder(ctx).build().apply {
-            setMediaSource(MergingMediaSource(
-                ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(p.video)),
-                ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(p.audio))))
+            val v = ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(p.video))
+            setMediaSource(if (p.audio == null) v else MergingMediaSource(v, ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(p.audio))))   // IMDb: one file with sound
             volume = 1f; playWhenReady = false   // waits on its first frame; sound and motion start only when it is shown (Cane 19/12: sound came before the picture)
             prepare(); seekTo(4000)   // same start as before: skips studio logos
         }
