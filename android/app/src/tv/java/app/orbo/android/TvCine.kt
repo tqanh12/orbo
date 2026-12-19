@@ -123,7 +123,9 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     LaunchedEffect(started) { if (started) { delay((1000L - (System.currentTimeMillis() - chosenAt)).coerceAtLeast(0L)); playing = true } }
     LaunchedEffect(playing) { if (playing) { delay(3500); hideDesc = true } }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // coming in from the menu (OK or ▶ on a tab) lands on the hero's Play while the hero shows; from the rows' side the rows
+    // keep their own place (Cane 19/12)
+    BoxWithConstraints(Modifier.fillMaxSize().focusProperties { enter = { if (heroMode && hero != null) playFr else FocusRequester.Default } }.focusGroup()) {
         val fullW = maxWidth + menuW; val h = maxHeight
         val topH = h * 0.54f   // where the rows start
         // the picture / trailer part reaches down to the first row's posters (Cane 19/12: its bottom edge right above them); the row

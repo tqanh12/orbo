@@ -121,7 +121,10 @@ fun TvLiteMain(cine: Boolean = false) {
             Spacer(Modifier.weight(1f))
             liteTabs.forEachIndexed { i, tb ->
                 var f by remember { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth().focusRequester(tabFr[i]).onFocusChanged { f = it.isFocused; if (it.isFocused) pending = i }.tvClick(RoundedCornerShape(10.dp), 1f, ring = false) { open(i) }
+                Row(Modifier.fillMaxWidth().focusRequester(tabFr[i]).onFocusChanged { f = it.isFocused; if (it.isFocused) pending = i }
+                    // ▶ on a menu item = OK: opens that page and goes into it (Cane 19/12)
+                    .onPreviewKeyEvent { e -> if (e.key == Key.DirectionRight && e.type == KeyEventType.KeyDown) { open(i); true } else false }
+                    .tvClick(RoundedCornerShape(10.dp), 1f, ring = false) { open(i) }
                     .background(if (f) Color.White else Color.Transparent).padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     val c = if (f) Color.Black else if (tab == i) Color.White else Color.White.copy(alpha = 0.55f)
                     Icon(tb.icon, null, tint = c, modifier = Modifier.size(26.dp))
