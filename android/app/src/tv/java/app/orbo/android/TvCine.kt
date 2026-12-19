@@ -57,8 +57,8 @@ private object CineKeys {
     fun clear() { m.clear(); none.clear() }
     suspend fun get(x: Meta): String? {
         m[x.id]?.let { return it }; if (x.id in none) return null
-        val k = runCatching { TmdbDetail.load(x.imdbID, x.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
-            ?: if (App.lang == "en") null else runCatching { TmdbDetail.load(x.imdbID, x.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
+        val k = runCatching { trailerKeyOf(TmdbDetail.load(x.imdbID, x.isSeries, App.lang, emptyList()), x.imdbID) }.getOrNull()
+            ?: if (App.lang == "en") null else runCatching { trailerKeyOf(TmdbDetail.load(x.imdbID, x.isSeries, "en", emptyList()), x.imdbID) }.getOrNull()
         if (k != null) m[x.id] = k else none.add(x.id)
         return k
     }
@@ -156,12 +156,14 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
 
         // ---- top left: smaller logo + info + summary (the logo goes down when the summary fades)
         if (m != null) Box(Modifier.fillMaxWidth().height(topH)) {
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 10.dp).widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // never squeezed by the box: with the hero's buttons the block is taller than the top part, so it grows upwards instead
+            // (Cane 20/12: the Play / More info pills were cut in half)
+            Column(Modifier.align(Alignment.BottomStart).wrapContentHeight(Alignment.Bottom, unbounded = true).padding(start = 40.dp, bottom = 10.dp).widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // original size; shrinks a little into its corner while the trailer plays (Cane 19/12)
                 val ls by animateFloatAsState(if (playing) 0.8f else 1f, cineTween(), label = "logo")
                 LogoView(m, 340.dp, 110.dp, Modifier.graphicsLayer { scaleX = ls; scaleY = ls; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }, fontSize = 34)
                 AnimatedVisibility(!hideDesc, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             m.yearText?.let { TvDim(it) }; m.runtime?.let { TvDim(it) }; m.imdbRating?.let { IMDbBadge(it) }
                         }
@@ -210,7 +212,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
             }
         }
         // the screen opens on the hero's Play button (its featured title), like a hero; ▼ goes to the rows
-        LaunchedEffect(firstSet, hero != null) { if (firstSet && hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { playFr.requestFocus() } } }
+        LaunchedEffect(firstSet, hero != null) { if (firstSet && hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); tvAutoFocus(playFr) } }
     }
 }
 
