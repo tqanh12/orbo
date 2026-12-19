@@ -113,7 +113,10 @@ fun TrailerView(key: String, modifier: Modifier = Modifier, zoomBars: Boolean = 
         if (!life.isAtLeast(Lifecycle.State.STARTED)) { LaunchedEffect(Unit) { endNow.value() }; return@BoxWithConstraints }
         // the app's own player first (plays to the end, with sound); the YouTube page only if that can't play this trailer
         var web by remember(key) { mutableStateOf(TrailerStreams.didFail(key)) }
-        if (web) TrailerWeb(key, bw, bh, zoomBars, onPlaying, onEnded)
+        if (web) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            TrailerWeb(key, bw, bh, zoomBars, onPlaying, onEnded)
+            if (TrailerDebug.on) TrailerDebugLine("YouTube page · why: " + (TrailerDebug.why[key] ?: "?"))
+        }
         else TrailerExo(key, zoomBars, live, onPlaying, onEnded) { web = true }
     }
 }
