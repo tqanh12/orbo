@@ -120,9 +120,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
         // ---- top left: smaller logo + info + summary (the logo goes down when the summary fades)
         if (m != null) Box(Modifier.fillMaxWidth().height(topH)) {
             Column(Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 10.dp).widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // logo clearly smaller than Lite's, and a bit smaller again while the trailer plays (Cane 19/12)
-                val ls by animateFloatAsState(if (playing) 0.8f else 1f, cineTween(), label = "logo")
-                LogoView(m, 210.dp, 66.dp, Modifier.graphicsLayer { scaleX = ls; scaleY = ls; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }, fontSize = 24)
+                LogoView(m, 340.dp, 110.dp, fontSize = 34)   // original size, never shrunk (Cane 19/12)
                 AnimatedVisibility(!hideDesc, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
