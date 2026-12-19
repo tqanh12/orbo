@@ -53,10 +53,9 @@ fun TvApp() {
                 val show = introDone && !App.booting
                 if (show) {
                     when {
-                        TvUi.mode == null -> TvUiChooser()   // first launch: Orbo or Orbo Lite (APP_SPEC 16.10)
+                        TvUi.mode == null -> TvUiChooser()   // first launch: Orbo Cinema or Orbo Spotlight (APP_SPEC 16.10)
                         App.email == null -> TvLogin()
                         App.current == null -> TvProfiles()
-                        TvUi.mode == "lite" -> TvLiteMain()
                         TvUi.mode == "cine" -> TvLiteMain(cine = true)   // UI 3 (Cane 19/12, APP_SPEC 16.11)
                         else -> TvMain()
                     }
@@ -185,12 +184,15 @@ fun TvFocalImage(url: String?, modifier: Modifier, tx: Float = 0.68f, ty: Float 
 
 /** Which TV interface this TV uses (per device, key tvUi): "full" (Netflix-style), "lite" or "cine" (UI 3); null = not chosen yet. */
 object TvUi {
-    var mode by mutableStateOf<String?>(App.prefs.getString("tvUi", null))
-    fun label(m: String? = mode) = when (m) { "lite" -> "Orbo Lite"; "cine" -> "UI 3"; else -> "Orbo" }
+    // Orbo Lite was dropped (Cane 20/12): a TV that had it opens Orbo Spotlight with trailers off (the Lite feel)
+    var mode by mutableStateOf<String?>(App.prefs.getString("tvUi", null).let { m ->
+        if (m == "lite") { App.prefs.edit().putString("tvUi", "cine").putBoolean("tvTrailers", false).putBoolean("tvExpand", false).apply(); "cine" } else m })
+    /** Names (Cane 20/12): "full" = Orbo Cinema (Netflix-like, card opens wide with its trailer), "cine" = Orbo Spotlight (UI 3). */
+    fun label(m: String? = mode) = if (m == "cine") "Orbo Spotlight" else "Orbo Cinema"
     fun set(m: String) { App.prefs.edit().putString("tvUi", m).apply(); TvFocusMemo.last = null; TvFeature.stop(); mode = m }
 }
 
-/** First launch (Cane 18/12): choose between Orbo and Orbo Lite; changeable later in Settings > Account. */
+/** First launch: choose Orbo Cinema or Orbo Spotlight (Cane 20/12: Lite dropped); changeable later in Settings > Account. */
 @Composable
 fun TvUiChooser() {
     val fr = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -201,15 +203,12 @@ fun TvUiChooser() {
             Text(tr("Chọn giao diện cho TV", "Choose your TV layout"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
             Text(tr("Đổi lại lúc nào cũng được trong Cài đặt", "You can change it any time in Settings"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                UiCard("Orbo", tr("Khuyên dùng", "Recommended"), listOf(tr("Ảnh lớn đầu trang, trailer tự phát", "Big banner on top, trailers play by themselves"),
-                    tr("Phim đang chọn nở ngang, phát trailer ngay trong thẻ", "The focused title opens wide and plays its trailer inside the card"),
+                UiCard("Orbo Cinema", tr("Khuyên dùng", "Recommended"), listOf(tr("Ảnh lớn đầu trang, phim đang chọn nở thành thẻ ngang", "Big banner on top, the focused title opens into a wide card"),
+                    tr("Trailer phát ngay trong thẻ đang chọn", "Its trailer plays right inside the card"),
                     tr("Như rạp chiếu tại nhà", "Feels like a cinema at home")), Modifier.focusRequester(fr), { FullSketch() }) { TvUi.set("full") }
-                UiCard("UI 3", tr("Thử nghiệm", "Preview"), listOf(tr("Màn hình lớn tràn viền, không khung", "A big edge-to-edge screen, no frames"),
-                    tr("Dừng 1,5 giây ở một phim là trailer phát rộng hết màn", "Rest 1.5 s on a title and its trailer plays full width"),
-                    tr("Hàng poster lùi xuống nhường chỗ, trailer 21:9 không bị cắt", "Rows step down to make room; 21:9 trailers are never cropped")), Modifier, { CineSketch() }) { TvUi.set("cine") }
-                UiCard("Orbo Lite", null, listOf(tr("Tối giản, nhẹ và nhanh, hợp TV/box yếu", "Minimal, light and fast, good for slower TVs/boxes"),
-                    tr("Không trailer, poster không phóng to khi chọn", "No trailers, posters don't open wide"),
-                    tr("Danh sách poster cổ điển", "Classic poster lists")), Modifier, { LiteSketch() }) { TvUi.set("lite") }
+                UiCard("Orbo Spotlight", null, listOf(tr("Logo và thông tin bên trái, ảnh và trailer ở góc trên bên phải", "Logo and details on the left, picture and trailer top right"),
+                    tr("Hàng poster đứng yên ở nửa dưới màn hình", "Poster rows stay put in the lower half"),
+                    tr("Trailer 21:9 hiện đủ, không bị cắt", "21:9 trailers show whole, never cropped")), Modifier, { CineSketch() }) { TvUi.set("cine") }
             }
         }
     }
@@ -256,23 +255,19 @@ private fun FullSketch() = Column(verticalArrangement = Arrangement.spacedBy(8.d
 
 /** Picture of UI 3: an edge-to-edge picture with the logo low on the left, one row peeking at the bottom. */
 @Composable
-private fun CineSketch() = Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp))
-    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF6A3A2A), Color(0xFFC9703A), Color(0xFF2A2A3A))))) {
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.5f to Color.Transparent, 0.85f to Color(0xFF0B0C12))))
-    Box(Modifier.padding(start = 9.dp, top = 70.dp).size(62.dp, 12.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
-    Row(Modifier.align(Alignment.BottomStart).padding(start = 9.dp).offset(y = 22.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        repeat(9) { i -> Box(Modifier.size(24.dp, 36.dp).clip(RoundedCornerShape(3.dp)).background(sketchColors[i % sketchColors.size])) }
+private fun CineSketch() = Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(Color(0xFF0B0C12))) {
+    // Orbo Spotlight: picture top right fading into black, logo + details top left, poster rows in the lower half
+    Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.62f).fillMaxHeight(0.58f)
+        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF6A3A2A), Color(0xFFC9703A), Color(0xFF2A2A3A)))))
+    Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.62f).fillMaxHeight(0.58f).background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color(0xFF0B0C12), 0.3f to Color.Transparent)))
+    Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.62f).fillMaxHeight(0.58f).background(androidx.compose.ui.graphics.Brush.verticalGradient(0.7f to Color.Transparent, 1f to Color(0xFF0B0C12))))
+    Column(Modifier.padding(start = 9.dp, top = 22.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(54.dp, 12.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
+        Box(Modifier.size(70.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.5f)))
+        Box(Modifier.size(62.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.35f)))
+    }
+    Row(Modifier.align(Alignment.BottomStart).padding(start = 9.dp).offset(y = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        repeat(9) { i -> Box(Modifier.size(22.dp, 33.dp).clip(RoundedCornerShape(3.dp)).background(sketchColors[i % sketchColors.size])) }
     }
 }
 
-/** Picture of Orbo Lite: two rows of small upright posters. */
-@Composable
-private fun LiteSketch() = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    repeat(2) { r ->
-        Box(Modifier.size(if (r == 0) 52.dp else 38.dp, 5.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.5f)))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(8) { i -> Box(Modifier.size(30.dp, 45.dp).clip(RoundedCornerShape(3.dp)).background(sketchColors[(i + r * 3) % sketchColors.size])
-                .then(if (r == 0 && i == 0) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(3.dp)) else Modifier)) }
-        }
-    }
-}
