@@ -773,6 +773,8 @@ Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua i
 - Chỉnh 19/12 khuya: khung ảnh/trailer kéo xuống sát poster hàng đầu (cao = phần trên + 34 dp, tên hàng nằm trên phần mờ), rộng theo; logo cỡ gốc nhưng **thu còn 80 % khi trailer phát**; thể loại thành **một dòng riêng** dưới năm/thời lượng/IMDb; hero có nút **Phát** + **Thông tin** (mở app focus ở Phát, ▲ từ hàng đầu về Phát; ▼ quay lại các hàng thì về đúng poster vừa rời, không về poster đầu); lướt ngang trong hàng **giống Orbo**: poster đang chọn đứng yên ở mép trái, cả hàng trượt sang trái khi bấm ▶; số Top 10 lùi ra xa poster hơn (poster phóng to khi chọn không che số).
 - Chỉnh 19/12 tối: phần trên cao 54 % màn (ô 2 to hơn); vệt mờ ở mép ảnh/trailer ngắn lại (ảnh: trái 20 %, dưới 22 %; trailer: trái 18 %, dưới 20 %); logo giữ cỡ gốc (340×110), không thu nhỏ kể cả khi trailer phát; hàng Top 10 dùng số rỗng viền trắng nằm sau poster như Orbo, cỡ theo poster nhỏ.
 
+- Chỉnh 20/12: poster to theo màn, vừa đủ thấy **trọn hàng đang chọn + tên hàng dưới**, không thấy poster hàng dưới (danh sách cắt ngay dưới tên đó); poster chỉ lớn xuống dưới, hàng vẫn bắt đầu ở 54 %. Nút Phát và Thông tin đều **xám** khi chưa chọn. **Chỉ hero** (phim nổi bật, giữ riêng theo hồ sơ + tab) có 2 nút: xuống hàng catalog thì nút mờ đi, poster đang chọn chỉ hiện logo + thông tin + tóm tắt (OK mở trang phim); ▲ từ hàng đầu về lại hero (phim nổi bật + nút, focus Phát).
+
 ## 17. Widget, lối tắt icon, Live Activity, tải thông minh, Cast (Cane 18/12, iOS + Android)
 Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/Shared/SharedStore.swift`, `AppLinks.swift`, `SmartDownloads.swift`, `Cast.swift`; Android `Extras.kt`, `Cast.kt`, `res/layout/widget_*.xml`.
 
