@@ -339,7 +339,7 @@ private fun AddServerDialog(kind: String, dismiss: () -> Unit, onDone: (ExtServe
             Text(tr("Ví dụ: https://jellyfin.example.com hoặc 192.168.1.10:8096", "Example: https://jellyfin.example.com or 192.168.1.10:8096"), color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp)
             OutlinedTextField(url, { url = it }, label = { Text(tr("Địa chỉ máy chủ", "Server address")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             OutlinedTextField(user, { user = it }, label = { Text(tr("Tên đăng nhập", "Username")) }, singleLine = true)
-            OutlinedTextField(pass, { pass = it }, label = { Text(tr("Mật khẩu (có thể để trống)", "Password (may be empty)")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(pass, { pass = it }, label = { Text(tr("Mật khẩu (có thể để trống)", "Password (may be empty)")) }, singleLine = true, visualTransformation = TightMask)
             if (kind == "jellyfin") Text(tr("Dùng máy chủ demo của Jellyfin", "Use the public Jellyfin demo server"), color = Theme.light, fontSize = 13.sp, modifier = Modifier.tap { url = "https://demo.jellyfin.org/stable"; user = "demo"; pass = "" })
             err?.let { Text(it, color = Color(0xFFFF453A), fontSize = 13.sp) }
         } },
