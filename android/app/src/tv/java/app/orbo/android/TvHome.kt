@@ -86,7 +86,7 @@ object TvFeature {
     /** Settings > Playback "Autoplay trailers" (key tvTrailers, default on). */
     val trailersOn get() = App.prefs.getBoolean("tvTrailers", true)
     /** Settings > Playback "Open the card wide on focus" (key tvExpand, default on). */
-    var expandOn by mutableStateOf(App.prefs.getBoolean("tvExpand", true))   // a state, not a prefs read in every card on every frame (smoothness)
+    var expandOn by mutableStateOf(App.prefs.getBoolean("tvTrailers", true) && App.prefs.getBoolean("tvExpand", true))   // a state, not a prefs read in every card on every frame (smoothness)
     fun known(id: String) = full[id]
     fun focus(m: Meta, withTrailer: Boolean = true) {
         if (meta?.id == m.id && (trailerFor == m.id || job?.isActive == true)) return
