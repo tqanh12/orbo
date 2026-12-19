@@ -73,7 +73,7 @@ private val liteTabs = listOf(LiteTab(Icons.Outlined.Search) { t("search") }, Li
 /** Lite main screen: left icon menu (labels while it has focus) + the chosen page. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-fun TvLiteMain() {
+fun TvLiteMain(cine: Boolean = false) {
     var tab by rememberSaveable { mutableIntStateOf(1) }
     var menuFocus by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -100,9 +100,9 @@ fun TvLiteMain() {
                 key(App.currentID, tab) {
                     when (tab) {
                         0 -> TvSearch()
-                        1 -> LiteHomePage(null)
-                        2 -> LiteHomePage("movie")
-                        3 -> LiteHomePage("series")
+                        1 -> if (cine) CineHomePage(null, 76.dp) else LiteHomePage(null)
+                        2 -> if (cine) CineHomePage("movie", 76.dp) else LiteHomePage("movie")
+                        3 -> if (cine) CineHomePage("series", 76.dp) else LiteHomePage("series")
                         4 -> TvMyList()
                         else -> TvSettings()
                     }
