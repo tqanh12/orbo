@@ -98,8 +98,8 @@ object TvFeature {
                 }
             }
             if (!withTrailer || !trailersOn || !m.imdbID.startsWith("tt")) return@launch
-            val k = trailers[m.id] ?: withContext(Dispatchers.IO) { runCatching { TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
-                ?: withContext(Dispatchers.IO) { if (App.lang == "en") null else runCatching { TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull() }
+            val k = trailers[m.id] ?: withContext(Dispatchers.IO) { runCatching { trailerKeyOf(TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList()), m.imdbID) }.getOrNull() }
+                ?: withContext(Dispatchers.IO) { if (App.lang == "en") null else runCatching { trailerKeyOf(TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList()), m.imdbID) }.getOrNull() }
                 ?: return@launch
             trailers[m.id] = k
             if (meta?.id == m.id && Nav.stack.isEmpty() && TvNav.stack.isEmpty()) { trailer = k; trailerFor = m.id }
@@ -109,8 +109,8 @@ object TvFeature {
     fun prefetchKey(m: Meta) {
         if (!trailersOn || !m.imdbID.startsWith("tt") || trailers.containsKey(m.id)) return
         App.scope.launch(Dispatchers.IO) {
-            val k = runCatching { TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
-                ?: if (App.lang == "en") null else runCatching { TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
+            val k = runCatching { trailerKeyOf(TmdbDetail.load(m.imdbID, m.isSeries, App.lang, emptyList()), m.imdbID) }.getOrNull()
+                ?: if (App.lang == "en") null else runCatching { trailerKeyOf(TmdbDetail.load(m.imdbID, m.isSeries, "en", emptyList()), m.imdbID) }.getOrNull()
             if (k != null) withContext(Dispatchers.Main) {
                 trailers[m.id] = k
                 // the hero already has focus and was waiting for this key

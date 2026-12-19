@@ -57,8 +57,8 @@ private object CineKeys {
     fun clear() { m.clear(); none.clear() }
     suspend fun get(x: Meta): String? {
         m[x.id]?.let { return it }; if (x.id in none) return null
-        val k = runCatching { TmdbDetail.load(x.imdbID, x.isSeries, App.lang, emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
-            ?: if (App.lang == "en") null else runCatching { TmdbDetail.load(x.imdbID, x.isSeries, "en", emptyList())?.trailers?.firstOrNull()?.key }.getOrNull()
+        val k = runCatching { trailerKeyOf(TmdbDetail.load(x.imdbID, x.isSeries, App.lang, emptyList()), x.imdbID) }.getOrNull()
+            ?: if (App.lang == "en") null else runCatching { trailerKeyOf(TmdbDetail.load(x.imdbID, x.isSeries, "en", emptyList()), x.imdbID) }.getOrNull()
         if (k != null) m[x.id] = k else none.add(x.id)
         return k
     }
