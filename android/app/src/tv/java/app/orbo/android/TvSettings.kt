@@ -59,7 +59,7 @@ private val LocalSecFocus = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** Park focus on the open section while a screen with nothing focusable (QR page) is shown. */
 @Composable
-private fun ParkFocus() { val park = LocalSecFocus.current; LaunchedEffect(Unit) { delay(60); park() } }
+private fun ParkFocus() { val park = LocalSecFocus.current; LaunchedEffect(Unit) { delay(60); if (!TvBarPreview.menu && !TvBarPreview.active) park() } }
 
 /**
  * A settings list. [grab] != null: the list takes focus on its FIRST row when it appears (a sub-list was opened, or the user came back
@@ -71,7 +71,7 @@ private fun SecList(grab: Any? = null, content: androidx.compose.foundation.lazy
     val fr = remember { androidx.compose.ui.focus.FocusRequester() }
     val scope = rememberCoroutineScope()
     var has by remember { mutableStateOf(false) }
-    if (grab != null) LaunchedEffect(grab) { repeat(4) { delay(70L * (it + 1)); if (has) return@LaunchedEffect; runCatching { fr.requestFocus() } } }
+    if (grab != null) LaunchedEffect(grab) { repeat(4) { delay(70L * (it + 1)); if (has) return@LaunchedEffect; tvAutoFocus(fr) } }
     // ▶ from the section column lands on the list's FIRST row, never the row at the same height (Cane 19/12: fixed entry points)
     LazyColumn(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }.focusRequester(fr)
         .focusProperties { enter = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Enter) androidx.compose.ui.focus.FocusRequester.Default
