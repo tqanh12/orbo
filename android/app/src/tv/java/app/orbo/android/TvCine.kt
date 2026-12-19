@@ -94,7 +94,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fullW = maxWidth + menuW; val h = maxHeight
-        val topH = h * 0.5f
+        val topH = h * 0.54f   // a little more for the picture/trailer part (Cane 19/12)
         val picW = topH * 16f / 9f                         // top-right part: the landscape picture
         val boxW = minOf(topH * aspect, fullW)              // the trailer: same height, 21:9 reaches further left
         val picA by animateFloatAsState(if (playing) 0f else 1f, cineTween(), label = "pic")
@@ -105,22 +105,24 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
             if (url != null) OImage(url, Modifier.fillMaxSize().graphicsLayer { alpha = picA; compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.35f to Color.Black), blendMode = BlendMode.DstIn)
-                    drawRect(Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.2f to Color.Black), blendMode = BlendMode.DstIn)
+                    drawRect(Brush.verticalGradient(0.78f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
                 }, maxPx = 1280)
         }
         val k = key
         if (k != null) Box(Modifier.align(Alignment.TopEnd).width(boxW).height(topH).graphicsLayer { alpha = trA }) {
             TrailerView(k, Modifier.fillMaxSize(), zoomBars = true, onPlaying = { started = true }, onEnded = { started = false; playing = false; key = null })
             // the video is a native view: its edges are faded by black gradients drawn over it
-            Box(Modifier.fillMaxHeight().fillMaxWidth(0.3f).background(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent)))
-            Box(Modifier.fillMaxWidth().fillMaxHeight(0.3f).align(Alignment.BottomStart).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black)))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(0.18f).background(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent)))
+            Box(Modifier.fillMaxWidth().fillMaxHeight(0.2f).align(Alignment.BottomStart).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black)))
         }
 
         // ---- top left: smaller logo + info + summary (the logo goes down when the summary fades)
         if (m != null) Box(Modifier.fillMaxWidth().height(topH)) {
             Column(Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 10.dp).widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LogoView(m, 260.dp, 84.dp, fontSize = 28)
+                // logo clearly smaller than Lite's, and a bit smaller again while the trailer plays (Cane 19/12)
+                val ls by animateFloatAsState(if (playing) 0.8f else 1f, cineTween(), label = "logo")
+                LogoView(m, 210.dp, 66.dp, Modifier.graphicsLayer { scaleX = ls; scaleY = ls; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }, fontSize = 24)
                 AnimatedVisibility(!hideDesc, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
