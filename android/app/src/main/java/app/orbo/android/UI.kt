@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.window.Popup
 import coil.ImageLoader
 import coil.compose.AsyncImage
@@ -170,14 +171,16 @@ fun PosterCard(m: Meta, width: Dp = (100 * App.posterScale).dp, showTitle: Boole
 fun SpokeSpinner(progress: Float, spinning: Boolean, modifier: Modifier = Modifier) {
     val inf = rememberInfiniteTransition(label = "spin")
     val step by inf.animateFloat(0f, 12f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "s")
-    androidx.compose.foundation.Canvas(modifier.size(28.dp)) {
-        val r = size.minDimension / 2
+    // same geometry as iOS SpokeSpinner: 2.6 x 8 capsules whose centre sits 11 from the middle (spokes span 7..15),
+    // whatever frame the caller gives (it used to scale with a 44 dp frame and looked far too big, Cane 19/12)
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = 2.6.dp.toPx(); val r0 = 7.dp.toPx() + w / 2; val r1 = 15.dp.toPx() - w / 2
         for (i in 0 until 12) {
             val lit = if (spinning) { val d = ((step.toInt() - i) % 12 + 12) % 12; 1f - d / 12f * 0.8f } else if (progress * 12 > i) 1f else 0.25f
             val a = Math.toRadians(i * 30.0 - 90)
-            val c = Offset(center.x + (r * 0.66f * Math.cos(a)).toFloat(), center.y + (r * 0.66f * Math.sin(a)).toFloat())
-            val e = Offset(center.x + (r * 0.98f * Math.cos(a)).toFloat(), center.y + (r * 0.98f * Math.sin(a)).toFloat())
-            drawLine(Color.White.copy(alpha = lit.coerceIn(0.25f, 1f)), c, e, 2.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val c = Offset(center.x + (r0 * Math.cos(a)).toFloat(), center.y + (r0 * Math.sin(a)).toFloat())
+            val e = Offset(center.x + (r1 * Math.cos(a)).toFloat(), center.y + (r1 * Math.sin(a)).toFloat())
+            drawLine(Color.White.copy(alpha = lit.coerceIn(0.25f, 1f)), c, e, w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
     }
 }
@@ -194,5 +197,16 @@ fun Modifier.focusRing(shape: androidx.compose.ui.graphics.Shape = androidx.comp
         if (f) { val g = 4.dp.toPx(); val sw = width.toPx()
             val o = shape.createOutline(androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g), layoutDirection, this)
             translate(-g, -g) { drawOutline(o, Color.White, style = Stroke(sw)) } }
+    }
+}
+
+/** Password / API-key mask with the dots close together like iOS (Cane 19/12): the platform bullet of some system fonts
+ *  (e.g. MIUI/HyperOS) has a very wide advance, so the dots are drawn in the fixed-width monospace face, slightly tightened. */
+object TightMask : androidx.compose.ui.text.input.VisualTransformation {
+    override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText {
+        val n = text.length
+        val s = androidx.compose.ui.text.AnnotatedString("\u2022".repeat(n), spanStyles = if (n == 0) emptyList() else listOf(
+            androidx.compose.ui.text.AnnotatedString.Range(androidx.compose.ui.text.SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, letterSpacing = (-0.1).em), 0, n)))
+        return androidx.compose.ui.text.input.TransformedText(s, androidx.compose.ui.text.input.OffsetMapping.Identity)
     }
 }

@@ -53,7 +53,7 @@ object App {
     suspend fun boot() {
         if (Backend.configured) {
             val e = Backend.restore()
-            if (e != null) { email = e; pull() } else if (Backend.secureGet("sb.refresh") == null) email = null
+            if (e != null) { email = e; if (!pull()) retryPull() } else if (Backend.secureGet("sb.refresh") == null) email = null
             else scope.launch {   // still signed in but offline / slow at launch: keep retrying so the picker gets the account's current profiles
                 for (wait in listOf(2_000L, 5_000L, 15_000L, 45_000L)) { delay(wait); val r = Backend.restore(); if (r != null) { email = r; pull(); break } }
             }
@@ -82,10 +82,21 @@ object App {
     }
     suspend fun signOut() { flushSaves(); Backend.signOut(); email = null; currentID = null; prefs.edit().remove("email").remove("profiles").apply(); profiles = emptyList() }
     suspend fun refreshFromAccount() { if (saveJobs.isEmpty()) pull() }
+    /** The picker (shown, or the app brought back to it) re-reads the account's profiles, at most every 30 s:
+     *  a profile made on another device used to stay missing here until the app data was cleared (Cane 19/12). */
+    suspend fun refreshProfilesIfStale() { if (email != null && saveJobs.isEmpty() && savesInFlight == 0 && System.currentTimeMillis() - lastPull > 30_000) { if (!pull(ifIdle = true)) retryPull() } }
+    private var lastPull = 0L
+    private var retrying: Job? = null
+    /** A failed fetch at launch (slow network, token not refreshed yet) is tried again instead of leaving the cached list for good. */
+    private fun retryPull() {
+        if (retrying?.isActive == true) return
+        retrying = scope.launch {
+            for (wait in listOf(2_000L, 5_000L, 15_000L, 45_000L)) { delay(wait); if (email == null) return@launch; if (Backend.access == null) Backend.restore(); if (pull()) return@launch }
+        }
+    }
 
     /** Back in the app: fetch the account's profiles again so changes made on another device (add-on order, settings…) show
      *  without a restart (APP_SPEC 9.11). One Supabase read (not Cinesense), at most every 30 s, skipped while local edits upload. */
-    private var lastPull = 0L
     suspend fun refreshOnForeground() {
         if (email == null || !Backend.configured || saveJobs.isNotEmpty() || savesInFlight > 0 || System.currentTimeMillis() - lastPull < 30_000) return
         val before = current?.let { Triple(it.j.optJSONArray("addons")?.toString(), it.j.optJSONArray("homeRows")?.toString(), it.heroKeys to it.searchRows) }
@@ -100,11 +111,11 @@ object App {
      *  Run the profile fetch in the app scope so it survives that (first login used to show an empty picker). */
     private suspend fun pullDetached() { scope.launch { pull() }.join() }
 
-    private suspend fun pull(ifIdle: Boolean = false) {
+    private suspend fun pull(ifIdle: Boolean = false): Boolean {
         var remote = Backend.loadProfiles()
         if (remote == null) { delay(1200); Backend.restore(); remote = Backend.loadProfiles() }
-        if (remote == null) return
-        if (ifIdle && (saveJobs.isNotEmpty() || savesInFlight > 0)) return   // edited while the read was on the wire: keep the edit
+        if (remote == null) return false
+        if (ifIdle && (saveJobs.isNotEmpty() || savesInFlight > 0)) return true   // edited while the read was on the wire: keep the edit
         lastPull = System.currentTimeMillis()
         val old = profiles
         val fresh = remote.map { Prof(it) }.sortedBy { it.createdKey }
@@ -128,6 +139,7 @@ object App {
         prefs.getString("lastProfileID", null)?.let { id -> profiles.firstOrNull { it.id.equals(id, true) }?.let { lastLang = it.language } }
         bump()
         scope.launch(Dispatchers.IO) { Devices.hello() }
+        return true
     }
 
     // ---- profiles
