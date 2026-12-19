@@ -603,7 +603,7 @@ private fun TvRowCard(m: Meta, modifier: Modifier, rank: Int? = null, progress: 
         }
     }
     if (rank == null) content()
-    else RankedSlot(rank, content)
+    else RankedSlot(rank, card = content)
 }
 
 /**
