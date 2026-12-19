@@ -210,7 +210,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
             }
         }
         // the screen opens on the hero's Play button (its featured title), like a hero; ▼ goes to the rows
-        LaunchedEffect(firstSet, hero != null) { if (firstSet && hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { playFr.requestFocus() } } }
+        LaunchedEffect(firstSet, hero != null) { if (firstSet && hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); tvAutoFocus(playFr) } }
     }
 }
 

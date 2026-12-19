@@ -68,7 +68,11 @@ import kotlinx.coroutines.*
 /** Height of the info block under a Home row: info line (20) + gap (5) + 3 description lines (60) (Cane 18/12: fixed). */
 private const val INFO_H = 85
 
-object TvBarPreview { var active by mutableStateOf(false) }
+/** [active]: a page is shown only as a preview of the focused menu item. [menu]: the menu / top bar has focus. While it has, no page
+ *  may pull focus to itself when it finishes loading (Cane 20/12: scrolling the menu, a page that loaded late took focus). */
+object TvBarPreview { var active by mutableStateOf(false); @Volatile var menu = false }
+/** A page's own focus grab (first item after loading): skipped while the user is in the menu. Checked when it happens, not before a delay. */
+fun tvAutoFocus(fr: FocusRequester) { if (!TvBarPreview.menu && !TvBarPreview.active) runCatching { fr.requestFocus() } }
 
 object TvFeature {
     var meta by mutableStateOf<Meta?>(null)
@@ -147,7 +151,7 @@ object TvGlow {
 /** Where focus was on the main screen, so it comes back after a title page or the player closes. */
 object TvFocusMemo {
     var last: FocusRequester? = null
-    fun restore() { last?.let { runCatching { it.requestFocus() } } }
+    fun restore() { last?.let { tvAutoFocus(it) } }
 }
 
 @Composable
@@ -209,7 +213,7 @@ fun TvMain() {
             // ---- top bar
             Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 40.dp)
                 .focusProperties { enter = { tabFr[tab] } }.focusGroup()
-                .onFocusChanged { barFocus = it.hasFocus; if (!it.hasFocus) { pending = null; TvBarPreview.active = false } }) {
+                .onFocusChanged { barFocus = it.hasFocus; TvBarPreview.menu = it.hasFocus; if (!it.hasFocus) { pending = null; TvBarPreview.active = false } }) {
                 var af by remember { mutableStateOf(false) }
                 Row(Modifier.align(Alignment.CenterStart).onFocusChanged { af = it.isFocused }.tvClick(RoundedCornerShape(10.dp), 1.08f, ring = false) { menu = true }
                     .background(if (af) Color.White.copy(alpha = 0.22f) else Color.Transparent, RoundedCornerShape(10.dp)).padding(5.dp),
@@ -356,7 +360,7 @@ fun TvHomePage(filter: String?) {
     val heroShown by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     LaunchedEffect(heroShown) { TvGlow.on = heroShown }
     DisposableEffect(Unit) { onDispose { TvGlow.on = false } }
-    LaunchedEffect(hero != null) { if (hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); runCatching { playFr.requestFocus() } } }
+    LaunchedEffect(hero != null) { if (hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); tvAutoFocus(playFr) } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroH = maxHeight - 58.dp
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoScrollSpec) {
@@ -677,7 +681,7 @@ fun TvMyList() {
         LazyVerticalGrid(if (pw != null) GridCells.FixedSize(pw) else GridCells.Adaptive(POSTER_W), contentPadding = PaddingValues(horizontal = ROW_PAD.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             items(items, key = { it.id }) { m -> TvPoster(m, pw ?: POSTER_W, (if (m == items.first()) Modifier.focusRequester(fr).tvPageTop() else Modifier).memoFocus()) }
         }
-        LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { fr.requestFocus() } } }
+        LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); tvAutoFocus(fr) } }
     }
 }
 
@@ -707,7 +711,7 @@ fun TvSearch() {
     var lastKey by remember { mutableIntStateOf(2) }
     LaunchedEffect(DeepLink.search) { DeepLink.search?.let { q = it; DeepLink.search = null } }
     LaunchedEffect(Unit) {
-        if (TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); runCatching { keyFr[0].requestFocus() } }
+        if (TvFocusMemo.last == null && !TvBarPreview.active) { delay(150); tvAutoFocus(keyFr[0]) }
         // recommendations = the two shared Top 10 lists (already cached for Home; no extra request)
         if (recommended.isEmpty()) recommended = withContext(Dispatchers.IO) { runCatching {
             val kid = if (p.kid) p.kidMaxAge else null

@@ -780,6 +780,7 @@ Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua i
 - Phim nổi bật của hero (lấy từ Top 10, vốn thiếu chi tiết) được tải đủ chi tiết như poster đang chọn: tóm tắt, thể loại, thời lượng, IMDb hiện dưới logo.
 - Menu trái (Orbo Lite + UI 3), mọi mục: ▶ = OK (mở trang đó và vào luôn), và vào trang thì **luôn đứng ở ô trên cùng bên trái** của trang (UI 3 Home/Phim/Series: nút Phát của hero, hàng catalog về đầu; Tìm kiếm: phím CÁCH; Danh sách: poster đầu; Cài đặt: mục đầu; Lite Home: poster đầu hàng đầu), không về chỗ cũ (`TvPageTop`).
 - Quay lại một hàng poster (▲ rồi ▼, Cane 20/12): đứng đúng **poster vừa rời** nếu nó còn trên màn hình (hàng Top 10 của UI 3 trước đây nhảy sang số kế vì số lòi ra bên trái poster); hàng khác thì vào poster đầu tiên thấy được ít nhất một nửa. Áp dụng cả hàng của Orbo.
+- Khi menu trái / thanh trên đang có focus, **không trang nào được tự kéo focus** vào mình lúc tải xong (Cane 20/12: lướt menu, trang tải chậm tự giành focus). Mọi lần tự focus của trang (`tvAutoFocus`) kiểm tra ngay lúc focus, không chỉ trước lúc chờ; chỉ OK/▶ mới đưa focus vào trang.
 - Một cỡ poster cho cả UI 3: Tìm kiếm và Danh sách dùng đúng cỡ poster của Home (lưới cột cố định theo cỡ đó).
 
 ## 17. Widget, lối tắt icon, Live Activity, tải thông minh, Cast (Cane 18/12, iOS + Android)
