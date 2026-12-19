@@ -203,8 +203,11 @@ fun LiteFeatureArea(modifier: Modifier) {
     }
 }
 
+/** Poster size of the Lite rows: 1 in Lite, smaller in UI 3 so the focused row, the next row's title and a strip of its posters fit (Cane 19/12). */
+val LocalLiteScale = staticCompositionLocalOf { 1f }
+
 @Composable
-private fun LiteRowHead(s: String) = Text(s, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 40.dp, bottom = 8.dp, top = 6.dp))
+private fun LiteRowHead(s: String) = Text(s, color = Color.White, fontSize = (19 * LocalLiteScale.current.coerceAtLeast(0.85f)).sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 40.dp, bottom = 8.dp, top = 6.dp))
 
 /** One home row, same keys, sources and filters as the phone (APP_SPEC 4.5): continue, Top 10s, add-on catalogs, providers. */
 @Composable
@@ -254,7 +257,8 @@ fun LiteMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusRequ
     }
     if (items.isEmpty() && loaded) return
     if (!ranked && loaded && items.size < 5) return
-    val w = 128.dp
+    val sc = LocalLiteScale.current
+    val w = 128.dp * sc
     Column {
         LiteRowHead(title)
         if (items.isEmpty()) Row(Modifier.padding(start = 40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(6) { SkeletonCard(w) } }
@@ -264,7 +268,7 @@ fun LiteMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusRequ
                     val m = items[i]
                     val fm = em.then(if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier)
                     if (ranked) Row(verticalAlignment = Alignment.Bottom) {
-                        Text("${i + 1}", fontFamily = RankFont, fontSize = 118.sp, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.offset(y = 18.dp).padding(end = 2.dp))
+                        Text("${i + 1}", fontFamily = RankFont, fontSize = (118 * sc).sp, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.offset(y = 18.dp * sc).padding(end = 2.dp))
                         LitePoster(m, w, fm, expand = true)
                     } else LitePoster(m, w, fm, expand = true)
             }
@@ -300,7 +304,7 @@ private fun LiteContinueRow(firstFr: FocusRequester?, onFirstReady: () -> Unit) 
                 val m = Meta(h.imdb, h.type, h.name, h.poster)
                 val ep = if (h.type == "series") h.videoID.split(":").takeIf { it.size >= 3 }?.let { "S${it[1]} E${it[2]}" } else null
                 Box {
-                    LitePoster(m, 128.dp, em.then(if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier), expand = true, progress = h.progress, badge = ep) {
+                    LitePoster(m, 128.dp * LocalLiteScale.current, em.then(if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier), expand = true, progress = h.progress, badge = ep) {
                         if (busy == null) { busy = h.videoID; scope.launch { try { launchContinue(h, m) } finally { busy = null } } } }
                     if (busy == h.videoID) TvSpinner(Modifier.align(Alignment.Center))
                 }
@@ -344,7 +348,7 @@ private fun LiteRowList(key: String, count: Int, spacing: Dp, item: @Composable 
     val spec = remember(margin) { LiteMinScroll(margin) }
     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
         LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } }.focusGroup(),
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp * LocalLiteScale.current), horizontalArrangement = Arrangement.spacedBy(spacing * LocalLiteScale.current)) {
             items(count) { i -> item(i, if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier) }
         }
     }
