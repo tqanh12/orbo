@@ -27,6 +27,11 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,27 +63,35 @@ private object CineKeys {
         return k
     }
 }
-fun cineLangReset() = CineKeys.clear()
+/** The hero's featured title per profile + tab: kept apart from the focused poster, so ▲ back to the hero shows it again. */
+private object CineHero { val m = mutableStateMapOf<String, Meta>() }
+fun cineLangReset() { CineKeys.clear(); CineHero.m.clear() }
 
 /** One timing for every move on this screen (picture/trailer fades, summary, logo), so nothing jumps (Cane 19/12). */
 private const val CINE_MS = 700
 private fun <T> cineTween() = tween<T>(CINE_MS, easing = FastOutSlowInEasing)
-private const val CINE_SCALE = 0.72f   // posters 92 dp wide instead of Lite's 128
+/** Height of a row title (LiteRowHead: ~16 sp text on a 24 sp line + 6/8 dp padding). */
+private const val CINE_HEAD = 38f
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     val p = App.current ?: return
     val rowKeys = remember(App.rev, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
-    LaunchedEffect(App.currentID, filter) {
-        if (LiteFeature.meta != null && (filter == null || LiteFeature.meta?.type == filter)) return@LaunchedEffect
+    val heroKey = "${App.currentID}|${filter ?: ""}"
+    LaunchedEffect(heroKey) {
+        if (CineHero.m[heroKey] != null) return@LaunchedEffect
         val pool = withContext(Dispatchers.IO) { runCatching {
             val kid = if (p.kid) p.kidMaxAge else null
             (SharedTop10.load(filter == "series", kid, p.onlyReleased, App.lang) + if (filter == null) SharedTop10.load(true, kid, p.onlyReleased, App.lang) else emptyList()).take(16)
         }.getOrDefault(emptyList()) }
-        App.unhidden(pool).randomOrNull()?.let { LiteFeature.focus(it) }
+        App.unhidden(pool).randomOrNull()?.let { CineHero.m[heroKey] = it }
     }
-    val m = LiteFeature.meta
+    val hero = CineHero.m[heroKey]
+    // the hero (its featured title + Play/More info) shows until the rows take focus, and again after ▲ from the first row; a
+    // focused poster shows only its logo + info + summary: OK on it opens its page (Cane 19/12)
+    var heroMode by remember { mutableStateOf(true) }
+    val m = if (heroMode) hero else LiteFeature.meta ?: hero
     val covered = TvNav.stack.isNotEmpty() || Nav.stack.isNotEmpty()
     var key by remember { mutableStateOf<String?>(null) }
     var aspect by remember { mutableFloatStateOf(16f / 9f) }
@@ -145,31 +158,44 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                 }
                 // the hero's buttons (Cane 19/12: the first title had none and ▲ could not get back to it): Play + More info act on the
                 // title shown here; ▲ from the first row comes back to Play
-                Row(Modifier.padding(top = 2.dp).focusProperties { enter = { playFr } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TvPill(t("play"), Icons.Filled.PlayArrow, true, Modifier.focusRequester(playFr).memoFocus()) { tvPlay(m) }
-                    TvPill(tr("Thông tin", "More info"), null, false, Modifier.memoFocus()) { TvNav.open(m) }
+                // both grey until focused (Cane 19/12)
+                AnimatedVisibility(heroMode, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
+                    Row(Modifier.padding(top = 2.dp).focusProperties { enter = { playFr } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TvPill(t("play"), Icons.Filled.PlayArrow, false, Modifier.focusRequester(playFr).memoFocus()) { tvPlay(m) }
+                        TvPill(tr("Thông tin", "More info"), null, false, Modifier.memoFocus()) { TvNav.open(m) }
+                    }
                 }
             }
         }
 
-        // ---- bottom half: the rows, fixed in place (smaller posters: the focused row, the next row's title and a strip of its posters)
+        // ---- bottom half: the rows, fixed in place. Posters as big as fits: the focused row whole + the next row's title, none of
+        // its posters (Cane 19/12); they grow downwards only, the rows still start at topH. Row = head + 10·sc + 1.5·128·sc + 10·sc.
+        val rowsH = h - topH
+        val sc = ((rowsH.value - 2f * CINE_HEAD - 2f) / 212f).coerceIn(0.6f, 0.95f)
+        val viewH = minOf(rowsH, (2f * CINE_HEAD + 2f + 212f * sc).dp)   // clipped right under the next row's title
         var firstSet by remember { mutableStateOf(false) }
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         val scope = rememberCoroutineScope()
         var atRow by remember { mutableIntStateOf(-1) }
-        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides CineNoScroll, LocalLiteScale provides CINE_SCALE) {
+        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides CineNoScroll, LocalLiteScale provides sc) {
             // coming back to the rows (from the hero buttons or the menu) lands on the poster that was left, not the first one (Cane 19/12)
-            LazyColumn(Modifier.fillMaxWidth().height(h - topH).offset { IntOffset(0, topH.roundToPx()) }.focusRestorer(), state = list,
+            LazyColumn(Modifier.fillMaxWidth().height(viewH).offset { IntOffset(0, topH.roundToPx()) }.focusRestorer(), state = list,
                 contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
-                    Box(Modifier.onFocusChanged { if (it.hasFocus && atRow != i) { atRow = i; scope.launch { list.animateScrollToItem(i) } } }) {
+                    Box(Modifier.onFocusChanged { if (it.hasFocus) { heroMode = false; if (atRow != i) { atRow = i; scope.launch { list.animateScrollToItem(i) } } } }
+                        .then(if (i == 0) Modifier.onPreviewKeyEvent { e ->
+                            // ▲ from the first row: back to the hero (its buttons come back first, then take focus)
+                            if (e.key == Key.DirectionUp && e.type == KeyEventType.KeyDown) {
+                                heroMode = true; scope.launch { withFrameNanos { }; withFrameNanos { }; runCatching { playFr.requestFocus() } }; true
+                            } else false
+                        } else Modifier)) {
                         LiteHomeRow(k, filter, null) { if (!firstSet) firstSet = true }
                     }
                 }
             }
         }
         // the screen opens on the hero's Play button (its featured title), like a hero; ▼ goes to the rows
-        LaunchedEffect(firstSet, m != null) { if (firstSet && m != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { playFr.requestFocus() } } }
+        LaunchedEffect(firstSet, hero != null) { if (firstSet && hero != null && TvFocusMemo.last == null && !TvBarPreview.active) { delay(200); runCatching { playFr.requestFocus() } } }
     }
 }
 
