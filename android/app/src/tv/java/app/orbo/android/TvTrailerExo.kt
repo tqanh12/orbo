@@ -54,10 +54,13 @@ object TrailerStreams {
      *  "Sign in to confirm you're not a bot" (LOGIN_REQUIRED, Cane's TV 19/12), the Android app still gets ready-to-play urls. */
     private class Client(val name: String, val id: String, val ver: String, val ua: String, val extra: JSONObject.() -> Unit)
     private val clients = listOf(
-        Client("ANDROID_VR", "28", "1.65.10", "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip") {
-            put("deviceMake", "Oculus"); put("deviceModel", "Quest 3"); put("androidSdkVersion", 32); put("osName", "Android"); put("osVersion", "12L") },
+        // tested from Cane's home network 20/12: IOS + ANDROID files play to the end; ANDROID_VR files 403 in the middle
+        Client("IOS", "5", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)") {
+            put("deviceMake", "Apple"); put("deviceModel", "iPhone16,2"); put("osName", "iPhone"); put("osVersion", "18.3.2.22D82") },
         Client("ANDROID", "3", "20.10.38", "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip") {
             put("androidSdkVersion", 34); put("osName", "Android"); put("osVersion", "14") },
+        Client("ANDROID_VR", "28", "1.65.10", "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip") {
+            put("deviceMake", "Oculus"); put("deviceModel", "Quest 3"); put("androidSdkVersion", 32); put("osName", "Android"); put("osVersion", "12L") },
     )
     const val UA = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
     private val memo = HashMap<String, Pair<Long, Pick>>()
@@ -74,7 +77,7 @@ object TrailerStreams {
     private fun askImdb(imdb: String): Result<Pick> {
         val q = "query T(\$id: ID!) { title(id: \$id) { latestTrailer { playbackURLs { displayName { value } videoMimeType url } } } }"
         val body = JSONObject().put("operationName", "T").put("query", q).put("variables", JSONObject().put("id", imdb))
-        val req = Request.Builder().url("https://graphql.prod.api.imdb.a2z.com/").header("Referer", "https://www.imdb.com/").header("Origin", "https://www.imdb.com")
+        val req = Request.Builder().url("https://api.graphql.imdb.com/").header("x-imdb-client-name", "imdb-web-next-localized")   // the a2z host answers 403 (tested from Cane's home network 20/12)
             .header("User-Agent", BROWSER_UA).post(body.toString().toRequestBody("application/json".toMediaType())).build()
         val j = Net.client.newCall(req).execute().use { r -> if (!r.isSuccessful) return Result.failure(Exception("HTTP ${r.code}")); JSONObject(r.body?.string() ?: "{}") }
         val urls = j.optJSONObject("data")?.optJSONObject("title")?.optJSONObject("latestTrailer")?.optJSONArray("playbackURLs") ?: return Result.failure(Exception("no trailer"))
@@ -176,7 +179,9 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
     }
     val p = pick ?: return
     val player = remember(key, p) {
-        val http = DefaultHttpDataSource.Factory().setUserAgent(p.ua).setAllowCrossProtocolRedirects(true)
+        // the same HTTP client as the API ask: YouTube ties the file urls to the asking IP; a second stack (IPv4 vs IPv6) got 403 on
+        // Cane's TV while the same urls played from a PC on the same network (20/12)
+        val http = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(Net.client).setUserAgent(p.ua)
         ExoPlayer.Builder(ctx).build().apply {
             val v = ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(p.video))
             setMediaSource(if (p.audio == null) v else MergingMediaSource(v, ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(p.audio))))   // IMDb: one file with sound
