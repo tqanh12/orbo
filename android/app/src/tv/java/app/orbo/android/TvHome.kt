@@ -229,7 +229,7 @@ fun TvMain() {
                         }
                     }
                 }
-                Text("ORBO", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 5.sp, modifier = Modifier.align(Alignment.CenterEnd))
+                Text("ORBO", color = Color.White, fontSize = 26.sp, fontFamily = OrboThin, fontWeight = FontWeight.Thin, letterSpacing = 5.sp, modifier = Modifier.align(Alignment.CenterEnd))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 key(App.currentID, tab) {

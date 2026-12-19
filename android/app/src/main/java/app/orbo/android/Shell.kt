@@ -30,6 +30,11 @@ fun MainShell() {
     val p = App.current
     LaunchedEffect(App.currentID) { Remote.refresh() }
     HandleAppLinks { tab = it }   // widgets, app shortcuts, download notification (APP_SPEC 17.2)
+    // a text field (search) must never keep focus behind another tab or across a trip out of the app:
+    // it used to blink unseen and bring the keyboard back over Home when the app was reopened (Cane 19/12)
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(tab) { focus.clearFocus(force = true) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { focus.clearFocus(force = true) }
     NavHost {
         Box(Modifier.fillMaxSize()) {
             val seen = remember { mutableStateListOf(0) }

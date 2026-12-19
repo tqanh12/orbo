@@ -272,7 +272,7 @@ private fun PasswordPage(back: () -> Unit) {
             listOf(tr("Mật khẩu mới", "New password") to 0, tr("Nhập lại mật khẩu mới", "Confirm new password") to 1).forEach { (hint, i) -> row {
                 val v = if (i == 0) pw else pw2
                 BasicTextField(v, { if (i == 0) pw = it else pw2 = it; error = null }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth().padding(16.dp, 14.dp),
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    visualTransformation = TightMask,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
                     decorationBox = { f -> if (v.isEmpty()) Text(hint, color = Color.White.copy(alpha = 0.4f), fontSize = 16.sp); f() })
             } }
@@ -365,7 +365,7 @@ private fun AppearancePage(back: () -> Unit) {
         Sect(tr("Điểm đánh giá hiển thị", "Ratings shown"), tr("Dùng được không cần key.", "Works without any key.")) { row { Toggle("IMDb", null, pref("rate_imdb", true)) { setPref("rate_imdb", it) } } }
         Sect(tr("Khoá MDBList cho điểm thêm", "MDBList key for more ratings"), tr("Thêm điểm Rotten Tomatoes, Metacritic, Trakt, Letterboxd, TMDB cần API key MDBList miễn phí.", "More ratings need a free MDBList API key.")) {
             row { Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicTextField(mdb, { mdb = it; App.prefs.edit().putString("mdblistKey", it.trim()).apply() }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White), modifier = Modifier.weight(1f), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                BasicTextField(mdb, { mdb = it; App.prefs.edit().putString("mdblistKey", it.trim()).apply() }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White), modifier = Modifier.weight(1f), visualTransformation = TightMask,
                     decorationBox = { f -> if (mdb.isEmpty()) Text("MDBList API key", color = Color.White.copy(alpha = 0.4f), fontSize = 16.sp); f() }) } }
             val on = mdbValid   // only enable the toggles once the key is verified against MDBList
             if (mdb.trim().isNotEmpty()) {
@@ -764,7 +764,7 @@ private fun DebridPage(back: () -> Unit) {
 private fun ColumnScope.DebridKeyRow(svc: String, title: String, footer: String) {
     var k by remember { mutableStateOf(Debrid.key(svc) ?: "") }; var status by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
     Sect(title, footer) {
-        row { BasicTextField(k, { k = it; status = null }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth().padding(16.dp, 14.dp), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        row { BasicTextField(k, { k = it; status = null }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth().padding(16.dp, 14.dp), visualTransformation = TightMask,
             decorationBox = { f -> if (k.isEmpty()) Text("API key", color = Color.White.copy(alpha = 0.4f), fontSize = 16.sp); f() }) }
         row { Row2(if (busy) tr("Đang kiểm tra…", "Checking…") else tr("Lưu và kiểm tra", "Save and check"), status, { }) {
             if (busy) return@Row2
