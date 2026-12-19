@@ -197,7 +197,7 @@ fun TvUiChooser() {
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); runCatching { fr.requestFocus() } }
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF15182A), Color.Black), center = androidx.compose.ui.geometry.Offset(960f, 0f), radius = 1400f))) {
         Column(Modifier.fillMaxSize().padding(top = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("ORBO", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = 6.sp)
+            Text("ORBO", color = Color.White, fontSize = 28.sp, fontFamily = OrboThin, fontWeight = FontWeight.Thin, letterSpacing = 6.sp)
             Text(tr("Chọn giao diện cho TV", "Choose your TV layout"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
             Text(tr("Đổi lại lúc nào cũng được trong Cài đặt", "You can change it any time in Settings"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
