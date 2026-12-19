@@ -121,7 +121,8 @@ internal fun trailerCover(w: Float, h: Float): FloatArray {
  * CSS + JS put into YouTube's own embed page (Cane 18/12, real TV): only the <video> is left, covering the box (object-fit: cover,
  * centred, no extra zoom); every YouTube layer (title bar, channel logo, play/pause bezel, captions, "more videos", end screen,
  * spinner, watermark) is hidden. The page reports "playing" only once frames really move, keeps the video playing if YouTube pauses
- * it, stops ~2 s before the end, and gives up after 10 s without playing (back to the picture).
+ * it, stops ~2 s before the end, gives up after 10 s without playing, and also when the picture stops moving for 5 s mid-way
+ * (YouTube sometimes stops sending the stream: it used to stay black, Cane 19/12) – back to the picture in every case.
  */
 private const val TRAILER_CSS = "html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important}" +
     "body *{visibility:hidden!important}video{visibility:visible!important}" +
@@ -130,9 +131,14 @@ private const val TRAILER_CSS = "html,body{margin:0!important;padding:0!importan
     ".html5-video-container{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important}" +
     "video{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;object-fit:cover!important;transform-origin:50% 50%!important}"
 
+/** YouTube keeps "muted" in its own storage; write "volume 100, not muted" before its player starts (first trailer was silent, Cane 19/12). */
+private const val TRAILER_VOL = "(function(){try{var n=Date.now(),d=JSON.stringify({volume:100,muted:false});" +
+    "localStorage.setItem('yt-player-volume',JSON.stringify({data:d,expiration:n+2592000000,creation:n}));" +
+    "sessionStorage.setItem('yt-player-volume',JSON.stringify({data:d,creation:n}));}catch(e){}})();"
+
 private val TRAILER_JS = """(function(){if(window.__orbo)return;window.__orbo=1;
 var st=document.createElement('style');st.id='orboCss';st.textContent='$TRAILER_CSS';(document.head||document.documentElement).appendChild(st);
-var shown=false,done=false,tries=0;
+var shown=false,done=false,tries=0,lastT=-1,still=0;
 function end(){if(done)return;done=true;try{var v=document.querySelector('video');if(v)v.pause();}catch(e){}OrboT.ended();}
 setInterval(function(){if(done)return;tries++;
  var p=document.getElementById('movie_player');
@@ -145,7 +151,9 @@ setInterval(function(){if(done)return;tries++;
  if(v&&(v.muted||v.volume<1)){v.muted=false;v.volume=1;}
  if(v){if(v.paused&&!v.ended){v.muted=false;try{var r=v.play();if(r&&r.catch)r.catch(function(){});}catch(e){}}
   if(!shown&&!v.paused&&v.currentTime>0.3&&v.readyState>=3){shown=true;setTimeout(function(){OrboT.playing();},300);}
-  var d=v.duration;if(v.ended||(shown&&d>10&&v.currentTime>1&&d-v.currentTime<2))end();}
+  var d=v.duration;if(v.ended||(shown&&d>10&&v.currentTime>1&&d-v.currentTime<2))end();
+  if(shown){if(Math.abs(v.currentTime-lastT)<0.01){still++;if(still>20)end();}else still=0;lastT=v.currentTime;}}
+ else if(shown){still++;if(still>20)end();}
  if(!shown&&tries>40)end();
 },250);})();"""
 
@@ -188,7 +196,7 @@ private fun TrailerWeb(key: String, bw: Float, bh: Float, zoomBars: Boolean, onP
     val zoomNow = rememberUpdatedState(zoom)
     // YouTube's embed page is opened as the WebView's own page (not inside an iframe), so the CSS/JS above can reach its player.
     // The WebView is exactly the box, so the video's object-fit: cover fits it whatever its size (card growing included).
-    val url = "https://www.youtube-nocookie.com/embed/$key?autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&start=4&cc_load_policy=0&enablejsapi=1&origin=https%3A%2F%2Forbo-tv.pages.dev&widget_referrer=https%3A%2F%2Forbo-tv.pages.dev%2F"
+    val url = "https://www.youtube-nocookie.com/embed/$key?autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&mute=0&start=4&cc_load_policy=0&enablejsapi=1&origin=https%3A%2F%2Forbo-tv.pages.dev&widget_referrer=https%3A%2F%2Forbo-tv.pages.dev%2F"
     val endCb = rememberUpdatedState(onEnded)
     val playCb = rememberUpdatedState(onPlaying)
     AndroidView({ c -> WebView(c).apply {
@@ -208,7 +216,7 @@ private fun TrailerWeb(key: String, bw: Float, bh: Float, zoomBars: Boolean, onP
         // no grey play / pause icon from the WebView's default video poster
         webChromeClient = object : WebChromeClient() { override fun getDefaultVideoPoster(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888) }
         webViewClient = object : android.webkit.WebViewClient() {
-            override fun onPageStarted(v: WebView, u: String?, f: android.graphics.Bitmap?) { v.postDelayed({ v.evaluateJavascript("window.__orboZ=${zoomNow.value};" + TRAILER_JS, null) }, 300) }
+            override fun onPageStarted(v: WebView, u: String?, f: android.graphics.Bitmap?) { v.evaluateJavascript(TRAILER_VOL, null); v.postDelayed({ v.evaluateJavascript("window.__orboZ=${zoomNow.value};" + TRAILER_JS, null) }, 300) }
             override fun onPageFinished(v: WebView, u: String?) { v.evaluateJavascript("window.__orboZ=${zoomNow.value};" + TRAILER_JS, null) }
             // never leave the embed (no clicks reach it anyway)
             override fun shouldOverrideUrlLoading(v: WebView, r: android.webkit.WebResourceRequest) = !r.url.host.orEmpty().contains("youtube")
