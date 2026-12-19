@@ -73,6 +73,10 @@ private fun <T> cineTween() = tween<T>(CINE_MS, easing = FastOutSlowInEasing)
 /** Height of a row title (LiteRowHead: ~16 sp text on a 24 sp line + 6/8 dp padding). */
 private const val CINE_HEAD = 38f
 
+/** UI 3 poster scale for a page of height [h] (rows start at 54 %): the focused row whole + the next row's title fit. Every UI 3
+ *  page (Search, My List) uses the same poster width, 128 dp × this (Cane 19/12: one poster size per interface). */
+fun cineScale(h: androidx.compose.ui.unit.Dp): Float = ((h.value * 0.46f - 2f * CINE_HEAD - 2f) / 212f).coerceIn(0.6f, 0.95f)
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
@@ -171,7 +175,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
         // ---- bottom half: the rows, fixed in place. Posters as big as fits: the focused row whole + the next row's title, none of
         // its posters (Cane 19/12); they grow downwards only, the rows still start at topH. Row = head + 10·sc + 1.5·128·sc + 10·sc.
         val rowsH = h - topH
-        val sc = ((rowsH.value - 2f * CINE_HEAD - 2f) / 212f).coerceIn(0.6f, 0.95f)
+        val sc = cineScale(h)
         val viewH = minOf(rowsH, (2f * CINE_HEAD + 2f + 212f * sc).dp)   // clipped right under the next row's title
         var firstSet by remember { mutableStateOf(false) }
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
