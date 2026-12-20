@@ -27,7 +27,6 @@ addEventListener('resize', () => requestAnimationFrame(syncTabBlob));
 
 // ---------------- poster -> detail zoom (grows from the tapped poster, shrinks back into it on Back) ----------------
 let zoomFrom: { el: HTMLElement; src: string; t: number } | null = null;
-let zoomAnim: Animation | null = null;
 const EASE = 'cubic-bezier(.32,.72,0,1)';
 const zoomOK = () => isGlass() && innerWidth < 700 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 addEventListener('click', (e) => {
@@ -36,44 +35,49 @@ addEventListener('click', (e) => {
   const img = card.querySelector('img');
   zoomFrom = { el: card, src: img?.currentSrc || img?.src || '', t: Date.now() };
 }, true);
-/** Keyframes that map the full-screen detail onto the poster's box (scale by width, clip the bottom to the poster's height). */
-function boxFrames(r: DOMRect) {
-  const s = r.width / innerWidth, h = r.height / s;
-  return [
-    { transform: `translate(${r.left}px,${r.top}px) scale(${s})`, clipPath: `inset(0px 0px ${Math.max(0, innerHeight - h)}px 0px round ${14 / s}px)` },
-    { transform: 'translate(0px,0px) scale(1)', clipPath: `inset(0px 0px 0px 0px round 0px)` },
-  ];
-}
-function ghostLayer(dv: HTMLElement, src: string) {
+/** A copy of the poster, fixed on top of everything. Only transform / opacity are animated (they run on the compositor, so the zoom
+ *  stays smooth while the detail page is being built underneath). */
+function ghost(src: string, r: DOMRect) {
   const g = document.createElement('div'); g.className = 'zghost';
-  g.style.cssText = `position:absolute;left:0;right:0;top:${dv.scrollTop}px;height:${innerHeight}px;z-index:50;pointer-events:none;background:#000 url("${src.replace(/"/g, '%22')}") center top/cover no-repeat;`;
-  dv.appendChild(g); return g;
+  g.style.cssText = `position:fixed;z-index:200;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:14px;overflow:hidden;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;background:#000 url("${src.replace(/"/g, '%22')}") center/cover no-repeat;`;
+  document.body.appendChild(g); return g;
 }
+/** Transform that makes the poster box cover the whole screen (keeps its 2:3 shape, centred, overflow off-screen). */
+function coverT(r: DOMRect) {
+  const s = Math.max(innerWidth / r.width, innerHeight / r.height);
+  return `translate(${((innerWidth - r.width * s) / 2 - r.left).toFixed(1)}px,${((innerHeight - r.height * s) / 2 - r.top).toFixed(1)}px) scale(${s.toFixed(4)})`;
+}
+const veil = () => { const v = document.createElement('div'); v.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;pointer-events:none;'; document.body.appendChild(v); return v; };
 addEventListener('hashchange', () => {
-  const z = zoomFrom; if (!z || Date.now() - z.t > 1500 || !location.hash.startsWith('#/title/')) return;
-  requestAnimationFrame(() => {
-    const dv = document.getElementById('dview'); if (!dv || !dv.classList.contains('on') || !z.el.isConnected) return;
-    const r = z.el.getBoundingClientRect();
-    zoomAnim?.cancel(); dv.style.transformOrigin = '0 0';
-    const ghost = z.src ? ghostLayer(dv, z.src) : null;
-    z.el.style.visibility = 'hidden';
-    zoomAnim = dv.animate(boxFrames(r), { duration: 520, easing: EASE });
-    ghost?.animate([{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], { duration: 520, fill: 'forwards' });
-    zoomAnim.onfinish = () => { ghost?.remove(); z.el.style.visibility = ''; zoomAnim = null; };
-  });
-});
-/** Back button: shrink into the poster it came from (when that poster is still on the page under the detail), then go back. */
-function zoomBack(done: () => void) {
-  const z = zoomFrom, dv = document.getElementById('dview');
-  if (!z || !zoomOK() || !dv || !z.el.isConnected) { done(); return; }
+  const z = zoomFrom; if (!z || Date.now() - z.t > 1500 || !location.hash.startsWith('#/title/') || !z.el.isConnected || !z.src) return;
   const r = z.el.getBoundingClientRect();
-  if (r.bottom < 0 || r.top > innerHeight) { done(); return; }
-  zoomAnim?.cancel(); dv.style.transformOrigin = '0 0';
-  const ghost = z.src ? ghostLayer(dv, z.src) : null;
-  ghost?.animate([{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 1 }], { duration: 420, fill: 'forwards' });
+  const g = ghost(z.src, r), v = veil();
   z.el.style.visibility = 'hidden';
-  const a = dv.animate(boxFrames(r).reverse(), { duration: 420, easing: EASE, fill: 'forwards' });
-  a.onfinish = () => { done(); setTimeout(() => { a.cancel(); ghost?.remove(); z.el.style.visibility = ''; }, 60); zoomFrom = null; };
+  v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
+  // 1) the poster grows to fill the screen, 2) it fades to black while the page underneath comes in
+  const a = g.animate([{ transform: 'none', borderRadius: '14px' }, { transform: coverT(r), borderRadius: '0px' }], { duration: 430, easing: EASE, fill: 'forwards' });
+  a.onfinish = () => {
+    z.el.style.visibility = '';
+    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).onfinish = () => g.remove();
+    v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 60, easing: 'ease-out', fill: 'forwards' }).onfinish = () => v.remove();
+  };
+});
+/** Back button: the page darkens into the poster picture, which shrinks back into its own spot on the page below. */
+function zoomBack(done: () => void) {
+  const z = zoomFrom;
+  if (!z || !zoomOK() || !z.el.isConnected || !z.src) { done(); return; }
+  const r0 = z.el.getBoundingClientRect();
+  if (r0.bottom < 0 || r0.top > innerHeight) { done(); return; }
+  const g = ghost(z.src, r0);
+  g.style.transform = coverT(r0); g.style.opacity = '0';
+  g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
+    done(); z.el.style.visibility = 'hidden';
+    requestAnimationFrame(() => {
+      const r = z.el.getBoundingClientRect();
+      const a = g.animate([{ transform: coverT(r), borderRadius: '0px' }, { transform: `translate(${r.left - r0.left}px,${r.top - r0.top}px)`, borderRadius: '14px' }], { duration: 420, easing: EASE, fill: 'forwards' });
+      a.onfinish = () => { z.el.style.visibility = ''; g.remove(); zoomFrom = null; };
+    });
+  };
 }
 
 // ---------------- page dots with a running timer (used by BOTH UIs) ----------------
@@ -148,87 +152,110 @@ const muteIcon = (muted: boolean) => muted
 
 // ---------------- Home hero ----------------
 let gTimer: number | undefined;
-const SLIDE_MS = 8000, SLIDE_TRAILER_MS = 30000;
+const SLIDE_MS = 8000, SLIDE_TRAILER_MS = 30000, NUDGE = 46; // the next picture waits under the current one, NUDGE px to the side
+/** Stacked pages (not side by side): the next picture lies under the current one, shifted a little to the side. Swiping moves the current
+ *  picture away and fades it out while the next one slides to the centre and fades in; logo, text and buttons don't move, they fade out
+ *  in place and the new ones fade in once the change is done. The picture layer scrolls up slower than the page (parallax). */
 export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
   clearTimeout(gTimer);
   const p = state.current!;
   const n = heads.length;
   hero.className = 'hero ghero';
   const meta = (m: A.Meta) => [m.type === 'series' ? tr('Phim bộ', 'TV Show') : tr('Phim', 'Movie'), ...(m.genres ?? []).slice(0, 2)].map(esc).join(' · ');
-  const slide = (m: A.Meta, k: number) => `<div class="gslide" data-k="${k}"><div class="gart" style="background-image:url(${esc(imgUrl(m.background || m.poster))})"></div><div class="gblur"></div><div class="gshade"></div>
-    <div class="ginfo">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
-    <div class="gmeta">${meta(m)}${m.imdbRating ? ` <span class="gbadge">IMDb ${esc(String(m.imdbRating))}</span>` : ''}</div>
-    ${m.description ? `<div class="gdesc">${esc(m.description)}</div>` : ''}
-    <div class="gbtns"><a class="gplay" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}<span>${esc(tr('Phát', 'Play'))}</span></a><button class="gplus" data-l="${k}" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div></div></div>`;
-  // one copy of the first slide at the end: the loop goes forward into it and then jumps back to the real first one without anyone seeing
-  hero.innerHTML = `<div class="gtrack">${heads.map(slide).join('')}${n > 1 ? slide(heads[0], 0).replace('class="gslide"', 'class="gslide clone"') : ''}</div><button class="gmute hidden" aria-label="sound">${muteIcon(true)}</button>`;
-  const track = hero.querySelector<HTMLElement>('.gtrack')!;
-  const slides = [...track.querySelectorAll<HTMLElement>('.gslide')];
+  hero.innerHTML = `<div class="gpics">${heads.map((m, k) => `<div class="gart" data-k="${k}" style="background-image:url(${esc(imgUrl(m.background || m.poster))})"></div>`).join('')}</div>
+    <div class="gblur"></div><div class="gshade"></div>
+    <div class="ginfos">${heads.map((m, k) => `<div class="ginfo" data-k="${k}">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
+      <div class="gmeta">${meta(m)}${m.imdbRating ? ` <span class="gbadge">IMDb ${esc(String(m.imdbRating))}</span>` : ''}</div>
+      ${m.description ? `<div class="gdesc">${esc(m.description)}</div>` : ''}
+      <div class="gbtns"><a class="gplay" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}<span>${esc(tr('Phát', 'Play'))}</span></a><button class="gplus" data-l="${k}" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div></div>`).join('')}</div>
+    <button class="gmute hidden" aria-label="sound">${muteIcon(true)}</button>`;
+  const arts = [...hero.querySelectorAll<HTMLElement>('.gart')], infos = [...hero.querySelectorAll<HTMLElement>('.ginfo')];
   const dots = makeDots(n, 'gdots'); if (n > 1) hero.appendChild(dots.el);
   const mute = hero.querySelector<HTMLElement>('.gmute')!;
-  let muted = true;
-  // portrait art without text, per title (falls back to the landscape picture, cropped)
+  let muted = true, cur = 0, busy = false;
   heads.forEach((m, k) => void portraitArt(m.id, m.type).then((u) => {
     if (!u) return; const im = new Image(); im.src = u;
-    im.decode().then(() => slides.filter((s) => +s.dataset.k! === k).forEach((s) => { const a = s.querySelector<HTMLElement>('.gart')!; a.style.backgroundImage = `url(${u})`; a.classList.add('portrait'); })).catch(() => undefined);
+    im.decode().then(() => { arts[k].style.backgroundImage = `url(${u})`; arts[k].classList.add('portrait'); }).catch(() => undefined);
   }));
   hero.querySelectorAll<HTMLElement>('.gplus').forEach((b) => (b.onclick = (e) => {
     e.stopPropagation(); const m = heads[+b.dataset.l!]; toggleList('watchlist', m as any); haptic();
-    hero.querySelectorAll<HTMLElement>(`.gplus[data-l="${b.dataset.l}"]`).forEach((x) => (x.innerHTML = inList(p.watchlist, m.id) ? I.check : I.plus));
+    b.innerHTML = inList(p.watchlist, m.id) ? I.check : I.plus;
   }));
-  hero.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('a,button')) return;
-    const m = heads[cur]; if (m) location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
-  });
-  let cur = 0, stop: (() => void) | null = null, trailerTm: number | undefined;
+  // resting state: only the current page is visible
+  const rest = (k: number) => arts.forEach((a, i) => { a.style.transition = 'none'; a.style.transform = ''; a.style.opacity = i === k ? '1' : '0'; a.style.zIndex = i === k ? '2' : '1'; });
+  const showInfo = (k: number, fade: boolean) => infos.forEach((f, i) => { f.style.transition = fade ? 'opacity .45s ease' : 'none'; f.style.opacity = i === k ? '1' : '0'; f.style.pointerEvents = i === k ? 'auto' : 'none'; });
+  /** Draw a swipe in progress: t = 0..1 of the way to page `nk`, dir = +1 (next, comes from the right) / -1 (previous, from the left). */
+  const paint = (t: number, nk: number, dir: number) => {
+    arts.forEach((a, i) => {
+      a.style.transition = 'none';
+      if (i === cur) { a.style.zIndex = '2'; a.style.opacity = String(1 - t); a.style.transform = `translate3d(${(-dir * t * 0.38 * hero.clientWidth).toFixed(1)}px,0,0)`; }
+      else if (i === nk) { a.style.zIndex = '1'; a.style.opacity = String(Math.min(1, t * 1.15)); a.style.transform = `translate3d(${(dir * (1 - t) * NUDGE).toFixed(1)}px,0,0)`; }
+      else { a.style.opacity = '0'; }
+    });
+    infos.forEach((f, i) => { f.style.transition = 'none'; f.style.opacity = i === cur ? String(Math.max(0, 1 - t * 3)) : '0'; });
+  };
+  let stop: (() => void) | null = null, trailerTm: number | undefined;
   const dur = () => (glassTrailer() ? SLIDE_TRAILER_MS : SLIDE_MS);
-  const show = (k: number) => {
-    cur = k; dots.set(k, n > 1 ? dur() : 0);
-    clearTimeout(gTimer); if (n > 1) gTimer = window.setTimeout(next, dur());
-    stop?.(); stop = null; clearTimeout(trailerTm); mute.classList.add('hidden');
-    if (glassTrailer()) trailerTm = window.setTimeout(async () => {
+  const arm = () => { clearTimeout(gTimer); if (n > 1) gTimer = window.setTimeout(() => { if (hero.isConnected) go(cur + 1, 1); }, dur()); };
+  const startTrailer = (k: number) => {
+    stop?.(); stop = null; clearTimeout(trailerTm); mute.classList.add('hidden'); hero.classList.remove('playing');
+    if (!glassTrailer()) return;
+    trailerTm = window.setTimeout(async () => {
       const m = heads[k]; const key = await trailerKey(m.id, m.type); if (!key || cur !== k || !hero.isConnected) return;
-      const art = slides[k].querySelector<HTMLElement>('.gart')!;
-      stop = playCropped(art, key, (on) => { mute.classList.toggle('hidden', !on); slides[k].classList.toggle('playing', on); if (on && !muted) setTimeout(() => ytCommand(art, 'unMute'), 300); });
+      stop = playCropped(arts[k], key, (on) => { mute.classList.toggle('hidden', !on); hero.classList.toggle('playing', on); if (on && !muted) setTimeout(() => ytCommand(arts[k], 'unMute'), 300); });
     }, 3000);
   };
-  const go = (k: number) => track.scrollTo({ left: k * track.clientWidth, behavior: 'smooth' });
-  // dots switch the moment the picture starts to move (not when the scroll has settled)
-  const next = () => { if (!hero.isConnected) return; const k = cur + 1; show(k >= n ? 0 : k); go(k); };
-  mute.onclick = (e) => { e.stopPropagation(); muted = !muted; mute.innerHTML = muteIcon(muted); ytCommand(slides[cur].querySelector('.gart')!, muted ? 'mute' : 'unMute'); };
-  // the finger moves the slides itself (native scroll snapping); the page is read when the scroll settles
-  let st: number | undefined;
-  let raf = 0;
-  const look = () => {
-    raf = 0; const w = track.clientWidth; if (!w) return; const sl = track.scrollLeft;
-    slides.forEach((sd, i) => {
-      const off = i * w - sl, d = Math.min(1, Math.abs(off) / w); if (d >= 1) return;
-      const art = sd.querySelector<HTMLElement>('.gart')!, info = sd.querySelector<HTMLElement>('.ginfo')!;
-      art.style.transform = d > 0.002 ? `translate3d(${(-off * 0.35).toFixed(1)}px,var(--py,0px),0) scale(${(1 + d * 0.06).toFixed(3)})` : '';
-      art.style.filter = d > 0.002 ? `blur(${(d * 16).toFixed(1)}px)` : '';
-      info.style.opacity = d > 0.002 ? String(Math.max(0, 1 - d * 1.6)) : '';
-    });
+  /** Finish a change to page k (from wherever the swipe left it): the dot switches right away, the pictures glide, the new text fades in. */
+  const go = (k: number, dir: number, from = 0) => {
+    if (n < 2 || busy) return;
+    const nk = (k + n) % n; busy = true;
+    dots.set(nk, dur());
+    if (from === 0) paint(0, nk, dir);
+    void hero.offsetWidth; // apply the start state before the transition
+    const ms = 520, ease = 'cubic-bezier(.32,.72,0,1)';
+    arts[cur].style.transition = arts[nk].style.transition = `transform ${ms}ms ${ease}, opacity ${ms}ms ease`;
+    arts[cur].style.opacity = '0'; arts[cur].style.transform = `translate3d(${(-dir * 0.38 * hero.clientWidth).toFixed(1)}px,0,0)`;
+    arts[nk].style.opacity = '1'; arts[nk].style.transform = 'translate3d(0,0,0)';
+    infos[cur].style.transition = 'opacity .2s ease'; infos[cur].style.opacity = '0';
+    setTimeout(() => { cur = nk; rest(cur); showInfo(cur, true); busy = false; arm(); startTrailer(cur); }, ms);
   };
-  track.addEventListener('scroll', () => {
-    if (!raf) raf = requestAnimationFrame(look);
-    const w = track.clientWidth; if (!w) return;
-    // live: the dot follows the finger as soon as the next picture covers half the screen
-    const live = Math.round(track.scrollLeft / w) % n;
-    if (live !== cur) { show(live); haptic(); }
-    clearTimeout(st);
-    st = window.setTimeout(() => { if (Math.round(track.scrollLeft / w) >= n) track.scrollTo({ left: 0, behavior: 'instant' as ScrollBehavior }); }, 120); // the clone of slide 1
+  const back = (from: number) => { // swipe not far enough: everything returns
+    const ms = 320; busy = true;
+    arts.forEach((a) => { a.style.transition = `transform ${ms}ms ease, opacity ${ms}ms ease`; });
+    arts.forEach((a, i) => { if (i === cur) { a.style.opacity = '1'; a.style.transform = ''; } else a.style.opacity = '0'; });
+    showInfo(cur, true); void from;
+    setTimeout(() => { rest(cur); busy = false; arm(); }, ms);
+  };
+  // the finger: horizontal moves page, vertical scrolls the page as usual
+  let sx = 0, sy = 0, st = 0, lock: '' | 'x' | 'y' = '', t = 0, dir = 1;
+  hero.addEventListener('touchstart', (e) => { if (busy || n < 2) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); lock = ''; t = 0; clearTimeout(gTimer); }, { passive: true });
+  hero.addEventListener('touchmove', (e) => {
+    if (busy || n < 2) return;
+    const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+    if (!lock && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (lock !== 'x') return;
+    e.preventDefault();
+    dir = dx < 0 ? 1 : -1; t = Math.min(1, Math.abs(dx) / (hero.clientWidth * 0.75));
+    paint(t, (cur + dir + n) % n, dir);
+  }, { passive: false });
+  hero.addEventListener('touchend', (e) => {
+    if (lock !== 'x') { if (!busy) arm(); return; }
+    const dx = e.changedTouches[0].clientX - sx, fast = Math.abs(dx) / Math.max(1, Date.now() - st) > 0.45;
+    if (t > 0.28 || (fast && Math.abs(dx) > 30)) { haptic(); go(cur + dir, dir, t); } else back(t);
+    lock = '';
   }, { passive: true });
-  // a finger on the hero restarts the clock when it lets go (like a page control being touched)
-  track.addEventListener('touchstart', () => clearTimeout(gTimer), { passive: true });
-  track.addEventListener('touchend', () => { clearTimeout(gTimer); if (n > 1) { dots.set(cur, dur()); gTimer = window.setTimeout(next, dur()); } }, { passive: true });
-  // scrolling the page up: the picture moves up slower than the text (parallax)
-  const para = () => {
-    if (!hero.isConnected) { removeEventListener('scroll', para); return; }
-    const y = Math.max(0, scrollY); if (y > hero.offsetHeight + 50) return;
-    hero.style.setProperty('--py', (y * 0.45).toFixed(1) + 'px');
-  };
-  addEventListener('scroll', para, { passive: true }); para();
-  show(0);
+  hero.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('a,button') || busy) return;
+    const m = heads[cur]; if (m) location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
+  });
+  mute.onclick = (e) => { e.stopPropagation(); muted = !muted; mute.innerHTML = muteIcon(muted); ytCommand(arts[cur], muted ? 'mute' : 'unMute'); };
+  // picture layer scrolls up slower than the page (CSS scroll timeline where Safari has it, else a scroll listener)
+  if (!CSS.supports?.('animation-timeline: scroll()')) {
+    const pics = hero.querySelector<HTMLElement>('.gpics')!;
+    const para = () => { if (!hero.isConnected) { removeEventListener('scroll', para); return; } const y = Math.max(0, scrollY); if (y < hero.offsetHeight + 50) pics.style.transform = `translate3d(0,${(y * 0.45).toFixed(1)}px,0)`; };
+    addEventListener('scroll', para, { passive: true }); para();
+  }
+  rest(0); showInfo(0, false); dots.set(0, n > 1 ? dur() : 0); arm(); startTrailer(0);
 }
 
 // ---------------- detail page ----------------
@@ -295,7 +322,12 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   const art = $q(el, '#gart');
   const sc = scroller as any;
   if (sc._gscroll) scroller.removeEventListener('scroll', sc._gscroll);
-  sc._gscroll = () => { const a = el.querySelector<HTMLElement>('#gart'); if (!a) return; const y = scroller.scrollTop; a.style.transform = y < 0 ? `translateY(${y}px) scale(${1 + -y / a.clientHeight})` : `translate3d(0,${(y * 0.5).toFixed(1)}px,0)`; };
+  const timeline = !!CSS.supports?.('animation-timeline: scroll()');
+  sc._gscroll = () => {
+    const a = el.querySelector<HTMLElement>('#gart'); if (!a) return; const y = scroller.scrollTop;
+    if (y < 0) { a.style.translate = `0 ${y}px`; a.style.scale = String(1 + -y / a.clientHeight); a.style.transformOrigin = 'top center'; }
+    else { a.style.translate = ''; a.style.scale = ''; if (!timeline) a.style.transform = `translate3d(0,${(y * 0.5).toFixed(1)}px,0)`; }
+  };
   scroller.addEventListener('scroll', sc._gscroll, { passive: true });
   // portrait art without text; then (test switch) the cropped trailer after a moment
   void portraitArt(m.id, m.type).then((u) => { if (!u) return; const im = new Image(); im.src = u; im.decode().then(() => { art.style.backgroundImage = `url(${u})`; art.classList.add('portrait'); }).catch(() => undefined); });

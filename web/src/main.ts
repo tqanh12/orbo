@@ -257,7 +257,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(timer); }, { passive: true });
   addEventListener('touchend', () => clearTimeout(timer), { passive: true });
   addEventListener('touchcancel', () => clearTimeout(timer), { passive: true });
-  addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest?.('.cwact [data-more]'); if (!b) return; e.preventDefault(); contMenu(b.closest('.cw') as HTMLElement, refresh); });
+  addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest?.('.cwact [data-more], .cwdots[data-more]') as HTMLElement | null; if (!b) return; e.preventDefault(); e.stopPropagation(); if (b.matches('.cwdots')) { const r = b.getBoundingClientRect(); setMenuAt(r.right - 250, r.bottom + 6); } contMenu(b.closest('.cw') as HTMLElement, refresh); });
   addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) { setMenuAt((e as MouseEvent).clientX, (e as MouseEvent).clientY); if (c.closest('.cw')) contMenu(c, refresh); else posterMenu(c, refresh); } fired = false; });
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
