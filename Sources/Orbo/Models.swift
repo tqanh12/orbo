@@ -284,6 +284,8 @@ struct Profile: Codable, Identifiable, Hashable {
     var watchlist: [Saved] = []
     var favorites: [Saved] = []
     var history: [HistItem] = []
+    /// Titles removed from the watch history (videoID -> ms), so a device with an older copy does not bring them back (APP_SPEC 9.12).
+    var histDel: [String: Double] = [:]
     var pending: [HistItem] = []
     var hue: Double = Double.random(in: 0.55...0.8)
     var kid = false
@@ -328,7 +330,7 @@ struct Profile: Codable, Identifiable, Hashable {
     enum K: String, CodingKey {
         case id, name, language, primarySub, secondarySub, preferredSubs, cinesenseToken, appKey, cinesenseNote, addons, stream
         case lastLinks, seriesPicks, watchlist, favorites, history, pending, hue, kid, kidMaxAge, homeRows, homeRowsV, subOffsets
-        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, trackerSecrets, debridKeys, preferLooseSubs, hidden, createdAt, prefs
+        case avatar, pin, showTypeSuffix, onlyReleased, onlySourced, heroKeys, ratings, libSort, posterScale, onlyPreferredSubs, continuePortrait, autoSubs, searchRows, linkedServices, trackerSecrets, debridKeys, preferLooseSubs, hidden, createdAt, prefs, histDel
     }
 
     init(from d: Decoder) throws {
@@ -349,6 +351,7 @@ struct Profile: Codable, Identifiable, Hashable {
         watchlist = (try? c.decode([Saved].self, forKey: .watchlist)) ?? []
         favorites = (try? c.decode([Saved].self, forKey: .favorites)) ?? []
         history = (try? c.decode([HistItem].self, forKey: .history)) ?? []
+        histDel = (try? c.decode([String: Double].self, forKey: .histDel)) ?? [:]
         pending = (try? c.decode([HistItem].self, forKey: .pending)) ?? []
         hue = (try? c.decode(Double.self, forKey: .hue)) ?? 0.65
         kid = (try? c.decode(Bool.self, forKey: .kid)) ?? false
@@ -403,6 +406,30 @@ enum PrefVal: Codable, Hashable {
     func encode(to e: Encoder) throws {
         var c = e.singleValueContainer()
         switch self { case .b(let x): try c.encode(x); case .n(let x): try c.encode(x); case .s(let x): try c.encode(x) }
+    }
+}
+
+/// Watch history sync (APP_SPEC 9.12, same rule on iOS, Android and web). The profile is still uploaded whole, so a device with an
+/// older copy could wipe what another device just watched ("Continue watching" differed between iPhone and Android). Every pull
+/// merges this device's history with the account's: per videoID the newer `watchedAt` wins (same time: the finished one, else the
+/// account's), titles deleted after their last watch are dropped, newest first, at most 200. If that differs from the account, upload.
+enum HistSync {
+    static let cap = 200, delCap = 100
+    static func mergeDel(_ a: [String: Double], _ b: [String: Double]) -> [String: Double] {
+        let all = a.merging(b, uniquingKeysWith: max)
+        guard all.count > delCap else { return all }
+        return Dictionary(uniqueKeysWithValues: all.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(delCap).map { ($0.key, $0.value) })
+    }
+    static func merge(local: [HistItem], remote: [HistItem], deleted: [String: Double]) -> [HistItem] {
+        var by: [String: HistItem] = [:]
+        for r in remote where by[r.videoID] == nil { by[r.videoID] = r }
+        for l in local {
+            guard let r = by[l.videoID] else { by[l.videoID] = l; continue }
+            if l.watchedAt > r.watchedAt || (l.watchedAt == r.watchedAt && l.completed && !r.completed) { by[l.videoID] = l }
+        }
+        return by.values.filter { h in (deleted[h.videoID]).map { $0 < h.watchedAt } ?? true }
+            .sorted { $0.watchedAt != $1.watchedAt ? $0.watchedAt > $1.watchedAt : $0.videoID < $1.videoID }
+            .prefix(cap).map { $0 }
     }
 }
 

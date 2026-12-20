@@ -1118,7 +1118,7 @@ struct WatchHistoryView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .swipeActions { Button(role: .destructive) { app.edit(profileID) { p in p.history.removeAll { $0.videoID == h.videoID } } } label: { Label(app.t("delete"), systemImage: "trash") } }
+                .swipeActions { Button(role: .destructive) { app.edit(profileID) { p in p.history.removeAll { $0.videoID == h.videoID }; p.histDel = HistSync.mergeDel(p.histDel, [h.videoID: Date().timeIntervalSince1970 * 1000]) } } label: { Label(app.t("delete"), systemImage: "trash") } }
             }
         }
         .scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea())
