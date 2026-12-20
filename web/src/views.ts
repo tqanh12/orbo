@@ -710,7 +710,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
         tagline: d?.tagline ?? '', genres: (d?.genres ?? []).map((x: any) => x.name),
         cast: (d?.credits?.cast ?? []).slice(0, 15).map((c: any) => ({ name: c.name, role: c.character ?? '', photo: img(c.profile_path) })),
         crew: (d?.credits?.crew ?? []).filter((c: any) => ['Director', 'Writer', 'Screenplay', 'Creator'].includes(c.job)).slice(0, 8).map((c: any) => ({ name: c.name, role: c.job, photo: img(c.profile_path) })),
-        trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 6).map((v: any) => ({ key: v.key, name: v.name })),
+        trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 6).map((v: any) => ({ key: v.key, name: v.name, official: !!v.official })),
         similar: (p.kid ? await kidFilter(sim.filter(Boolean) as any, p.kidMaxAge ?? 12) : sim.filter(Boolean)).filter((x: any) => !isHidden(hiddenIds(), x.id)),
       };
     } catch { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; }
@@ -719,6 +719,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   };
   // episode runtimes: TMDB season data when a key is set, else the show's typical runtime
   const eprt = new Map<string, number>(); const loadedSeasons = new Set<number>();
+  const epStill = new Map<string, string>(), epOv = new Map<string, string>(); // TMDB season data: sharper stills + summaries Cinemeta lacks (Orbo Glass)
   const showRt = parseInt(m.runtime ?? '', 10) || 0;
   const loadRt = async (sn: number) => {
     if (!TMDB_KEY || !isSeries || loadedSeasons.has(sn)) return; loadedSeasons.add(sn);
@@ -726,8 +727,8 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     const f: any = await getJSON(`https://api.themoviedb.org/3/find/${m.id.split(':')[0]}?external_source=imdb_id${key}`, 24 * 3600_000, hdr);
     const tid = f?.tv_results?.[0]?.id; if (!tid) return;
     const d: any = await getJSON(`https://api.themoviedb.org/3/tv/${tid}/season/${sn}?language=${lang()}${key}`, 24 * 3600_000, hdr);
-    ((d?.episodes ?? []) as any[]).forEach((e) => { if (e.runtime) eprt.set(`${sn}:${e.episode_number}`, e.runtime); });
-    if (eprt.size) draw();
+    ((d?.episodes ?? []) as any[]).forEach((e) => { const k = `${sn}:${e.episode_number}`; if (e.runtime) eprt.set(k, e.runtime); if (e.still_path) epStill.set(k, 'https://image.tmdb.org/t/p/w780' + e.still_path); if (e.overview) epOv.set(k, e.overview); });
+    if (eprt.size || epStill.size) draw();
   };
 
   const toggleEp = (v: string) => { recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); };
@@ -761,11 +762,12 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const drawGlass = () => glassDetail(el, {
     m, isSeries, vids, seasons, season, doneIds, next: nextUnwatched, info, more,
     rt: (v) => eprt.get(`${v.season}:${v.episode}`) ?? showRt,
+    still: (v) => epStill.get(`${v.season}:${v.episode}`), overview: (v) => v.overview || epOv.get(`${v.season}:${v.episode}`),
     progress: (v) => { const hi = (p.history ?? []).find((h) => h.videoID === v.id); return hi && !hi.completed && hi.duration > 0 ? Math.min(1, hi.position / hi.duration) : 0; },
     onBack: () => { stopDetailTrailer(); if (history.length > 1) history.back(); else location.hash = '#/home'; },
     onPlay: () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id),
     onEp: (vid) => openStreams(m, vid, vid), onEpMenu: (vid) => epMenu(vid),
-    onSeason: (sn) => { season = sn; void loadRt(sn); draw(); }, onMore: () => { more = true; draw(); },
+    onSeason: (sn) => { season = sn; void loadRt(sn); draw(); }, onMore: () => { more = !more; draw(); },
     onList: () => { toggleList('watchlist', m as any); haptic(); draw(); }, onRate: (b) => openRate(b),
   });
   const draw = () => {
