@@ -180,3 +180,7 @@ html.glass .cmscrim .sheet, html.glass .scrim.cmpop .sheet { background:rgba(58,
 html.glass .scrim.cmpop .sheet { border-radius:26px; padding:6px; }
 html.glass .scrim.cmpop { background:rgba(0,0,0,.12); }
 html.glass .cmrow + .cmrow::before { background:rgba(255,255,255,.1); }
+/* Glass detail loading state (same art as the zoom lands on, grey bars where the text comes) */
+.gsk .gdin { display:flex; flex-direction:column; align-items:center; gap:12px; }
+.gsk .skel { display:block; background:rgba(255,255,255,.1); border-radius:8px; animation:pulse 1.4s ease-in-out infinite; }
+.gsk .gbtns { width:100%; display:flex; gap:10px; }

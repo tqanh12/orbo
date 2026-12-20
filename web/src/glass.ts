@@ -26,14 +26,14 @@ addEventListener('hashchange', () => requestAnimationFrame(() => requestAnimatio
 addEventListener('resize', () => requestAnimationFrame(syncTabBlob));
 
 // ---------------- poster -> detail zoom (grows from the tapped poster, shrinks back into it on Back) ----------------
-let zoomFrom: { el: HTMLElement; src: string; t: number } | null = null;
+let zoomFrom: { el: HTMLElement; src: string; t: number; id: string } | null = null;
 const EASE = 'cubic-bezier(.32,.72,0,1)';
 const zoomOK = () => isGlass() && innerWidth < 700 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 addEventListener('click', (e) => {
   if (!zoomOK()) return;
   const card = (e.target as HTMLElement).closest?.('a.card-p[href^="#/title/"]') as HTMLElement | null; if (!card) return;
   const img = card.querySelector('img');
-  zoomFrom = { el: card, src: img?.currentSrc || img?.src || '', t: Date.now() };
+  zoomFrom = { el: card, src: img?.currentSrc || img?.src || '', t: Date.now(), id: decodeURIComponent(card.getAttribute('href')!.split('/').pop() || '') };
 }, true);
 /** A copy of the poster, fixed on top of everything. Only transform / opacity are animated (they run on the compositor, so the zoom
  *  stays smooth while the detail page is being built underneath). */
@@ -47,19 +47,43 @@ function coverT(r: DOMRect) {
   const s = Math.max(innerWidth / r.width, innerHeight / r.height);
   return `translate(${((innerWidth - r.width * s) / 2 - r.left).toFixed(1)}px,${((innerHeight - r.height * s) / 2 - r.top).toFixed(1)}px) scale(${s.toFixed(4)})`;
 }
+/** Transform that puts the poster box exactly where the detail page's art sits (full width, top, art height, centred like
+ *  background-size:cover + position center top), so the zoom ends on the same picture the page shows underneath. */
+const artH = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vh')) || innerHeight) * 0.9 - 57;
+function artT(r: DOMRect) {
+  const h = artH(), s = Math.max(innerWidth / r.width, h / r.height);
+  return `translate(${((innerWidth - r.width * s) / 2 - r.left).toFixed(1)}px,${(-r.top).toFixed(1)}px) scale(${s.toFixed(4)})`;
+}
+/** Picture the detail page should start with: the textless portrait if we already know it, else the tapped poster (same image the zoom
+ *  ends on, so nothing flips), else nothing (page uses its backdrop). */
+const artMemo = new Map<string, string>();
+export function seedArt(id: string): string | null {
+  const z = zoomFrom;
+  return artMemo.get(id) ?? (z && z.id === id && Date.now() - z.t < 20000 && z.src ? z.src : null);
+}
+/** Loading state of the Glass detail page: the art (seedArt) + grey bars where logo / buttons / text will be. */
+export function glassSkeleton(id: string, back: string): string {
+  const a = seedArt(id);
+  return `<div class="gd gsk"><button class="gcirc gback" id="bk" aria-label="back">${back}</button>
+    <div class="gdart${a ? ' portrait' : ''}" style="${a ? `background-image:url(${a.replace(/[()"]/g, encodeURIComponent)})` : ''}"></div>
+    <div class="gdhead"><div class="gblur"></div><div class="gdin"><i class="skel" style="width:52%;height:44px"></i><i class="skel" style="width:40%;height:12px"></i>
+    <div class="gbtns"><i class="skel" style="flex:1;height:50px;border-radius:999px"></i><i class="skel" style="width:50px;height:50px;border-radius:50%"></i></div>
+    <i class="skel" style="width:100%;height:12px"></i><i class="skel" style="width:86%;height:12px"></i></div></div></div>`;
+}
 const veil = () => { const v = document.createElement('div'); v.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;pointer-events:none;'; document.body.appendChild(v); return v; };
 addEventListener('hashchange', () => {
   const z = zoomFrom; if (!z || Date.now() - z.t > 1500 || !location.hash.startsWith('#/title/') || !z.el.isConnected || !z.src) return;
   const r = z.el.getBoundingClientRect();
   const g = ghost(z.src, r), v = veil();
   z.el.style.visibility = 'hidden';
-  v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
-  // 1) the poster grows to fill the screen, 2) it fades to black while the page underneath comes in
-  const a = g.animate([{ transform: 'none', borderRadius: '14px' }, { transform: coverT(r), borderRadius: '0px' }], { duration: 430, easing: EASE, fill: 'forwards' });
+  // black comes in fast behind the growing poster (hides the page swap); the poster lands exactly on the detail page's art, then
+  // poster + black fade together and the page (its loading state, or the real page when cached) is already there with the same picture
+  v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
+  const a = g.animate([{ transform: 'none', borderRadius: '14px' }, { transform: artT(r), borderRadius: '0px' }], { duration: 380, easing: EASE, fill: 'forwards' });
   a.onfinish = () => {
     z.el.style.visibility = '';
-    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).onfinish = () => g.remove();
-    v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 60, easing: 'ease-out', fill: 'forwards' }).onfinish = () => v.remove();
+    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).onfinish = () => g.remove();
+    v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).onfinish = () => v.remove();
   };
 });
 /** Back button: the page darkens into the poster picture, which shrinks back into its own spot on the page below. */
@@ -69,12 +93,14 @@ function zoomBack(done: () => void) {
   const r0 = z.el.getBoundingClientRect();
   if (r0.bottom < 0 || r0.top > innerHeight) { done(); return; }
   const g = ghost(z.src, r0);
-  g.style.transform = coverT(r0); g.style.opacity = '0';
+  const sc = document.querySelector('#dview') as HTMLElement | null, top = (sc?.scrollTop ?? scrollY) < 8;
+  const from = (r: DOMRect) => (top ? artT(r) : coverT(r));
+  g.style.transform = from(r0); g.style.opacity = '0';
   g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
     done(); z.el.style.visibility = 'hidden';
     requestAnimationFrame(() => {
       const r = z.el.getBoundingClientRect();
-      const a = g.animate([{ transform: coverT(r), borderRadius: '0px' }, { transform: `translate(${r.left - r0.left}px,${r.top - r0.top}px)`, borderRadius: '14px' }], { duration: 420, easing: EASE, fill: 'forwards' });
+      const a = g.animate([{ transform: from(r0), borderRadius: '0px' }, { transform: `translate(${r.left - r0.left}px,${r.top - r0.top}px)`, borderRadius: '14px' }], { duration: 420, easing: EASE, fill: 'forwards' });
       a.onfinish = () => { z.el.style.visibility = ''; g.remove(); zoomFrom = null; };
     });
   };
@@ -175,7 +201,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
   let muted = true, cur = 0, busy = false;
   heads.forEach((m, k) => void portraitArt(m.id, m.type).then((u) => {
     if (!u) return; const im = new Image(); im.src = u;
-    im.decode().then(() => { arts[k].style.backgroundImage = `url(${u})`; arts[k].classList.add('portrait'); }).catch(() => undefined);
+    im.decode().then(() => { artMemo.set(m.id, u); arts[k].style.backgroundImage = `url(${u})`; arts[k].classList.add('portrait'); }).catch(() => undefined);
   }));
   hero.querySelectorAll<HTMLElement>('.gplus').forEach((b) => (b.onclick = (e) => {
     e.stopPropagation(); const m = heads[+b.dataset.l!]; toggleList('watchlist', m as any); haptic();
@@ -188,7 +214,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
   const paint = (t: number, nk: number, dir: number) => {
     arts.forEach((a, i) => {
       a.style.transition = 'none';
-      if (i === cur) { a.style.zIndex = '2'; a.style.opacity = String(1 - t); a.style.transform = `translate3d(${(-dir * t * 0.38 * hero.clientWidth).toFixed(1)}px,0,0)`; }
+      if (i === cur) { a.style.zIndex = '2'; a.style.opacity = String(Math.max(0, 1 - t * 2.2)); a.style.transform = `translate3d(${(-dir * t * 0.38 * hero.clientWidth).toFixed(1)}px,0,0)`; }
       else if (i === nk) { a.style.zIndex = '1'; a.style.opacity = String(Math.min(1, t * 1.15)); a.style.transform = `translate3d(${(dir * (1 - t) * NUDGE).toFixed(1)}px,0,0)`; }
       else { a.style.opacity = '0'; }
     });
@@ -213,7 +239,8 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     if (from === 0) paint(0, nk, dir);
     void hero.offsetWidth; // apply the start state before the transition
     const ms = 520, ease = 'cubic-bezier(.32,.72,0,1)';
-    arts[cur].style.transition = arts[nk].style.transition = `transform ${ms}ms ${ease}, opacity ${ms}ms ease`;
+    arts[cur].style.transition = `transform ${ms}ms ${ease}, opacity 200ms ease-out`; // old picture is gone quickly
+    arts[nk].style.transition = `transform ${ms}ms ${ease}, opacity ${ms}ms ease`;
     arts[cur].style.opacity = '0'; arts[cur].style.transform = `translate3d(${(-dir * 0.38 * hero.clientWidth).toFixed(1)}px,0,0)`;
     arts[nk].style.opacity = '1'; arts[nk].style.transform = 'translate3d(0,0,0)';
     infos[cur].style.transition = 'opacity .2s ease'; infos[cur].style.opacity = '0';
@@ -268,7 +295,7 @@ export type GlassCtx = {
 let detailStop: (() => void) | null = null;
 const fmtMin = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}${tr('g', 'h')} ${min % 60 ? (min % 60) + tr('p', 'm') : ''}`.trim() : `${min}${tr('p', 'm')}`);
 export function glassDetail(el: HTMLElement, c: GlassCtx) {
-  const { m, isSeries, info } = c, p = state.current!;
+  const { m, isSeries, info } = c, p = state.current!, seed = seedArt(m.id);
   const scroller = (el.closest('#dview') as HTMLElement) ?? document.scrollingElement as HTMLElement;
   const keepY = scroller.scrollTop, keepX = new Map<string, number>();
   el.querySelectorAll<HTMLElement>('[data-row]').forEach((r) => keepX.set(r.dataset.row!, r.scrollLeft));
@@ -287,7 +314,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   };
   const row = (title: string, key: string, body: string, cls = '') => body ? `<section class="gsec"><h3>${esc(title)}<span class="chev">›</span></h3><div class="gstrip ${cls}" data-row="${key}">${body}</div></section>` : '';
   el.innerHTML = `<div class="gd"><button class="gcirc gback" id="bk" aria-label="back">${I.back}</button>
-    <div class="gdart" id="gart" style="background-image:url(${esc(imgUrl(m.background || m.poster))})"></div>
+    <div class="gdart${seed ? ' portrait' : ''}" id="gart" style="background-image:url(${esc(seed ?? imgUrl(m.background || m.poster))})"></div>
     <div class="gdhead"><div class="gblur"></div><div class="gdin">
       ${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}
       <div class="gmeta">${line}</div>
@@ -330,7 +357,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   };
   scroller.addEventListener('scroll', sc._gscroll, { passive: true });
   // portrait art without text; then (test switch) the cropped trailer after a moment
-  void portraitArt(m.id, m.type).then((u) => { if (!u) return; const im = new Image(); im.src = u; im.decode().then(() => { art.style.backgroundImage = `url(${u})`; art.classList.add('portrait'); }).catch(() => undefined); });
+  void portraitArt(m.id, m.type).then((u) => { if (!u) return; const im = new Image(); im.src = u; im.decode().then(() => { artMemo.set(m.id, u); if (art.style.backgroundImage.includes(u)) return; art.style.backgroundImage = `url(${u})`; art.classList.add('portrait'); }).catch(() => undefined); });
   detailStop?.(); detailStop = null;
   if (glassTrailer() && !(el as any)._gtrl) {
     (el as any)._gtrl = true;
