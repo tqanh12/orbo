@@ -232,7 +232,7 @@ struct DetailView: View {
         }
         .overlay { if blocked { ZStack { Theme.bg; Text(app.t("blockedKid")).foregroundColor(Theme.text) }.ignoresSafeArea() } }
         .overlay { if resolving { ZStack { Color.black.opacity(0.6); VStack(spacing: 10) { ProgressView(); Text(app.t("findingSources")).font(.footnote) } }.ignoresSafeArea() } }
-        .fullScreenCover(item: $play) { r in PlayerScreen(request: r) }
+        .onChange(of: play?.id) { _ in if let r = play { play = nil; app.playing = r } }   // shown by the root (APP_SPEC 6.12)
     }
 
 
