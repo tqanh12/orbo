@@ -107,11 +107,11 @@ final class MPVHostView: UIView {
         }, Unmanaged.passUnretained(self).toOpaque())
     }
 
-    private var pending: (url: URL, start: Double, headers: [String: String]?)?
+    private var pending: (url: URL, start: Double, headers: [String: String]?, paused: Bool)?
 
     /// mpv's Vulkan/Metal output needs a laid-out layer: starting it on a 0x0 layer gives audio but no picture.
-    func load(_ url: URL, start: Double, headers: [String: String]? = nil) {
-        pending = (url, start, headers)
+    func load(_ url: URL, start: Double, headers: [String: String]? = nil, paused: Bool = false) {
+        pending = (url, start, headers, paused)
         startIfReady()
     }
 
@@ -119,17 +119,17 @@ final class MPVHostView: UIView {
         guard let p = pending, window != nil, bounds.width > 1, bounds.height > 1 else { return }
         pending = nil
         layoutIfNeeded()
-        reallyLoad(p.url, start: p.start, headers: p.headers)
+        reallyLoad(p.url, start: p.start, headers: p.headers, paused: p.paused)
     }
 
     override func didMoveToWindow() { super.didMoveToWindow(); startIfReady() }
 
-    private func reallyLoad(_ url: URL, start: Double, headers: [String: String]?) {
+    private func reallyLoad(_ url: URL, start: Double, headers: [String: String]?, paused: Bool) {
         setup()
         guard let h = mpv else { return }
         mpv_set_property_string(h, "http-header-fields", (headers ?? [:]).map { "\($0.key): \($0.value)" }.joined(separator: ","))
         mpv_set_property_string(h, "start", start > 1 ? String(Int(start)) : "0")
-        mpv_set_property_string(h, "pause", "no")
+        mpv_set_property_string(h, "pause", paused ? "yes" : "no")
         run(["loadfile", url.absoluteString, "replace"])
     }
 
