@@ -15,6 +15,7 @@ import { CINESENSE, TMDB_KEY } from './config';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
 import { withLogo } from './logo';
+import { isGlass, applyUi, glassHero, makeDots, glassDetail, maybeChooseUi, uiSettingsHTML, bindUiSettings, stopDetailTrailer } from './glass';
 const kidAge = (p: any): number | null => (p?.kid ? (p.kidMaxAge ?? 12) : null);
 
 type Params = string[];
@@ -248,6 +249,7 @@ export async function homeView(el: HTMLElement) {
     if (pool.length) void drawHero(pool.slice(0, 8));
   })();
   lazyRows(el, jobs);
+  maybeChooseUi(() => dispatchEvent(new HashChangeEvent('hashchange')));
   // the first catalog loads immediately for the hero
   if (jobs[0]) { const first = jobs[0]; const html = await first.run(); if (html) first.el.outerHTML = html; else first.el.remove(); jobs.shift(); }
 
@@ -265,6 +267,7 @@ export async function homeView(el: HTMLElement) {
   }
   async function renderHero(heads: A.Meta[]) {
     const hero = $('#hero', el); if (!hero || !heads.length) return;
+    if (isGlass()) { glassHero(hero, heads); return; }
     let i = 0;
     // backdrop + logo of a slide are fetched and decoded together; a slide is shown only when both are ready (or after a short timeout)
     const ready = new Map<number, Promise<void>>();
@@ -295,6 +298,11 @@ export async function homeView(el: HTMLElement) {
     heads.forEach((_, k) => void load(k));
     await load(0);
     hero.innerHTML = heads.map((h, n) => `<div class="bg ${n === 0 ? 'on' : ''}" style="background-image:url(${esc(imgUrl(h.background || h.poster))})"></div>`).join('') + '<div class="infoBox"></div>';
+    // page dots: the current one is a pill that fills up until the next slide (same clock as the auto-advance)
+    const HERO_MS = 7000, dots = makeDots(heads.length);
+    if (heads.length > 1) hero.appendChild(dots.el);
+    const go = async (n: number) => { const k = (n + heads.length) % heads.length; await load(k); i = k; draw(i); };
+    const arm = () => { clearTimeout(heroTimer); heroTimer = window.setTimeout(() => { if (hero.isConnected) void go(i + 1); }, HERO_MS); };
     heads.forEach((_, k) => apply(k));
     const box = $('.infoBox', hero)!;
     const draw = (k: number) => {
@@ -303,7 +311,8 @@ export async function homeView(el: HTMLElement) {
       box.innerHTML = `<div class="info fresh">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
         <div class="meta">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>${(m.genres ?? []).length ? `<div class="genres">${esc((m.genres ?? []).slice(0, 3).join(' · '))}</div>` : ''}
         <div class="desc">${esc(m.description ?? '')}</div>
-        <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>${heads.length > 1 ? `<div class="dots">${heads.map((_, n) => `<i class="${n === k ? 'on' : ''}"></i>`).join('')}</div>` : ''}`;
+        <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>`;
+      if (heads.length > 1) { dots.set(k, HERO_MS); arm(); }
       box.querySelector('.info')?.addEventListener('animationend', (e) => (e.currentTarget as HTMLElement).classList.remove('fresh'), { once: true });
       $('#hl', hero)!.onclick = () => { toggleList('watchlist', m as any); draw(k); haptic(); };
     };
@@ -315,9 +324,6 @@ export async function homeView(el: HTMLElement) {
       const m = heads[i]; if (m) location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
     });
     if (heads.length > 1) {
-      const go = async (n: number) => { const k = (n + heads.length) % heads.length; await load(k); i = k; draw(i); };
-      const arm = () => { clearInterval(heroTimer); heroTimer = window.setInterval(() => go(i + 1), 7000); };
-      arm();
       // desktop (mouse): arrows on both sides of the hero
       hero.insertAdjacentHTML('beforeend', '<button class="harrow l" aria-label="Previous"><svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6 5 24l12 18"/></svg></button><button class="harrow r" aria-label="Next"><svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l12 18L7 42"/></svg></button>');
       hero.querySelector<HTMLElement>('.harrow.l')!.onclick = () => { void go(i - 1); arm(); };
@@ -511,7 +517,7 @@ export const PLAYERS: [string, string][] = ANDROID
   : [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
 export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
 
-export function applyPosterScale() { document.body.classList.toggle('stitles', pref('showTitles', false)); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2 * (document.documentElement.classList.contains('desk') ? 1.25 : 1))}px` : `${Math.round(100 * sc)}px`); }
+export function applyPosterScale() { applyUi(); document.body.classList.toggle('stitles', pref('showTitles', false)); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2 * (document.documentElement.classList.contains('desk') ? 1.25 : 1))}px` : `${Math.round(100 * sc)}px`); }
 const subPrio = (): string[] => { const p = state.current!; const l = p.preferredSubs?.length ? p.preferredSubs : [p.primarySub, p.secondarySub].filter(Boolean) as string[]; return [...new Set(l)].filter((c) => c && c !== 'unknown'); };
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export function settingsView(el: HTMLElement, params: string[] = []) {
@@ -559,6 +565,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="list" style="margin-top:12px"><button class="item" id="devs"><span>${esc(tr('Thiết bị đã đăng nhập', 'Signed-in devices'))}</span><span class="v">›</span></button><button class="item" id="pwc"><span>${esc(tr('Đổi mật khẩu', 'Change password'))}</span><span class="v">›</span></button></div>
       <div class="list" style="margin-top:12px"><button class="item danger" id="so"><span>${esc(t('signOut'))}</span></button></div>
       </div><div data-g="appearance" ${show('appearance')}>
+      ${uiSettingsHTML()}
       <h3 class="sec">${esc(t('posterSize'))}</h3><div class="seg3" id="psz">${[[1.05, 'S'], [1.2, 'M'], [1.4, 'L']].map(([v, n]) => `<button data-v="${v}" class="${(p.posterScale ?? 1.2) === v ? 'on' : ''}">${n}</button>`).join('')}</div>
       <h3 class="sec">${esc(t('continueStyle'))}</h3><div class="seg3" id="cst">${[[1, t('portraitCard')], [0, t('landscapeCard')]].map(([v, n]) => `<button data-v="${v}" class="${(p.continuePortrait !== false ? 1 : 0) === v ? 'on' : ''}">${esc(String(n))}</button>`).join('')}</div>
       <div class="list" style="margin-top:14px">
@@ -588,6 +595,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     const sre = $('#sre', el) as HTMLInputElement | null; if (sre) sre.onchange = () => edit((x) => { x.stream = { ...(x.stream ?? {}), regex: sre.value }; });
     const ssc = $('#sscope', el) as HTMLSelectElement | null; if (ssc) ssc.onchange = () => edit((x) => { x.stream = { ...(x.stream ?? {}), scope: ssc.value }; });
 
+    bindUiSettings(el, draw);
     const ps = $('#psz', el); if (ps) ps.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.posterScale = +b.dataset.v!; }); applyPosterScale(); draw(); }));
     const cs = $('#cst', el); if (cs) cs.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.continuePortrait = b.dataset.v === '1'; }); void clearRowCache(); draw(); }));
     const stt = $('#stt', el); if (stt) stt.onclick = () => { setPref('showTitles', !pref('showTitles', false)); applyPosterScale(); draw(); };
@@ -722,8 +730,47 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     if (eprt.size) draw();
   };
 
+  const toggleEp = (v: string) => { recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); };
+    // long-press an episode: options sheet (mark watched / unwatched, see sources)
+    const epMenu = (vid: string) => {
+      const v = vids.find((x) => x.id === vid); if (!v) return;
+      const done = doneIds.has(vid);
+      const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+      const rows: [string, string, string][] = [['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), done ? tr('Bỏ đánh dấu đã xem', 'Mark as unwatched') : t('markWatched')], ['s', ic('<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor"/>'), tr('Xem nguồn phát', 'See sources')]];
+      const sh = sheet(`<div class="cmhead"><h3>${esc(`S${v.season}E${v.episode}${v.title ? ' · ' + v.title : ''}`)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
+      sh.classList.add('cmscrim'); placeMenu(sh);
+      sh.querySelector<HTMLElement>('.cmx')!.onclick = () => (sh as any).close();
+      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid); }));
+    };
+    const openRate = (btn: HTMLElement) => {
+      // small floating menu right at the Rate button (like the app's Menu): Not for me / I like this / Love this!
+      document.querySelector('.ratepop')?.remove();
+      const rc = btn.getBoundingClientRect();
+      const pop = document.createElement('div'); pop.className = 'ratepop';
+      pop.innerHTML = `<div class="rpscrim"></div><div class="rpmenu">${[[1, I.thumbDown, t('dislike')], [2, I.thumbUp, t('like')], [3, I.heart, t('love')]].map(([n, ic, l]) => `<button data-r="${n}"><span class="rpi">${ic}</span><span>${esc(String(l))}</span></button>`).join('')}</div>`;
+      document.body.appendChild(pop);
+      const menu = pop.querySelector('.rpmenu') as HTMLElement, mh = menu.offsetHeight, mw = menu.offsetWidth;
+      const above = rc.top - mh - 8 >= 70;
+      menu.style.left = `${Math.max(12, Math.min(innerWidth - mw - 12, rc.left))}px`;
+      menu.style.top = `${above ? rc.top - mh - 8 : rc.bottom + 8}px`;
+      menu.style.transformOrigin = above ? 'bottom left' : 'top left';
+      const close = () => pop.remove();
+      pop.querySelector('.rpscrim')!.addEventListener('click', close);
+      pop.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { close(); { const n = +b.dataset.r!, cur = p.ratings?.[m.id] ?? 0, v = cur === n ? 0 : n; rate(m, v); if (v > 0 && !isSeries) doneIds.add(m.id); haptic(); draw(); } }));
+    };
+  const drawGlass = () => glassDetail(el, {
+    m, isSeries, vids, seasons, season, doneIds, next: nextUnwatched, info, more,
+    rt: (v) => eprt.get(`${v.season}:${v.episode}`) ?? showRt,
+    progress: (v) => { const hi = (p.history ?? []).find((h) => h.videoID === v.id); return hi && !hi.completed && hi.duration > 0 ? Math.min(1, hi.position / hi.duration) : 0; },
+    onBack: () => { stopDetailTrailer(); if (history.length > 1) history.back(); else location.hash = '#/home'; },
+    onPlay: () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id),
+    onEp: (vid) => openStreams(m, vid, vid), onEpMenu: (vid) => epMenu(vid),
+    onSeason: (sn) => { season = sn; void loadRt(sn); draw(); }, onMore: () => { more = true; draw(); },
+    onList: () => { toggleList('watchlist', m as any); haptic(); draw(); }, onRate: (b) => openRate(b),
+  });
   const draw = () => {
     const r = p.ratings?.[m.id] ?? 0;
+    if (isGlass()) { drawGlass(); void loadRt(season); return; }
     el.innerHTML = `<button class="back" id="bk">${I.back}</button>
       <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}</div>
       <div class="dbody">
@@ -748,42 +795,15 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
     $('#wl', el)!.onclick = () => { toggleList('watchlist', m as any); haptic(); draw(); };
     const setRate = (n: number) => () => { const v = r === n ? 0 : n; rate(m, v); if (v > 0 && !isSeries) doneIds.add(m.id); haptic(); draw(); };
-    $('#rate', el)!.onclick = (ev) => {
-      // small floating menu right at the Rate button (like the app's Menu): Not for me / I like this / Love this!
-      document.querySelector('.ratepop')?.remove();
-      const btn = ev.currentTarget as HTMLElement, rc = btn.getBoundingClientRect();
-      const pop = document.createElement('div'); pop.className = 'ratepop';
-      pop.innerHTML = `<div class="rpscrim"></div><div class="rpmenu">${[[1, I.thumbDown, t('dislike')], [2, I.thumbUp, t('like')], [3, I.heart, t('love')]].map(([n, ic, l]) => `<button data-r="${n}"><span class="rpi">${ic}</span><span>${esc(String(l))}</span></button>`).join('')}</div>`;
-      document.body.appendChild(pop);
-      const menu = pop.querySelector('.rpmenu') as HTMLElement, mh = menu.offsetHeight, mw = menu.offsetWidth;
-      const above = rc.top - mh - 8 >= 70;
-      menu.style.left = `${Math.max(12, Math.min(innerWidth - mw - 12, rc.left))}px`;
-      menu.style.top = `${above ? rc.top - mh - 8 : rc.bottom + 8}px`;
-      menu.style.transformOrigin = above ? 'bottom left' : 'top left';
-      const close = () => pop.remove();
-      pop.querySelector('.rpscrim')!.addEventListener('click', close);
-      pop.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { close(); setRate(+b.dataset.r!)(); }));
-    };
+    $('#rate', el)!.onclick = (ev) => openRate(ev.currentTarget as HTMLElement);
     const seen = $('#seen', el); if (seen) seen.onclick = () => { recordWatch(m, m.id, !doneIds.has(m.id)); if (doneIds.has(m.id)) doneIds.delete(m.id); else doneIds.add(m.id); draw(); };
     const mo = $('#more', el); if (mo) mo.onclick = () => { more = !more; draw(); };
     $('#play', el)!.onclick = () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id);
     el.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab!; draw(); }));
     const ss = $('#seasel', el) as HTMLSelectElement | null; if (ss) ss.onchange = () => { season = +ss.value; draw(); };
     el.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-w]')) return; openStreams(m, b.dataset.v!, b.dataset.v!); }));
-    const toggleEp = (v: string) => { recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); };
     void loadRt(season);
     el.querySelectorAll<HTMLElement>('[data-w]').forEach((b) => (b.onclick = () => toggleEp(b.dataset.w!)));
-    // long-press an episode: options sheet (mark watched / unwatched, see sources)
-    const epMenu = (vid: string) => {
-      const v = vids.find((x) => x.id === vid); if (!v) return;
-      const done = doneIds.has(vid);
-      const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-      const rows: [string, string, string][] = [['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), done ? tr('Bỏ đánh dấu đã xem', 'Mark as unwatched') : t('markWatched')], ['s', ic('<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor"/>'), tr('Xem nguồn phát', 'See sources')]];
-      const sh = sheet(`<div class="cmhead"><h3>${esc(`S${v.season}E${v.episode}${v.title ? ' · ' + v.title : ''}`)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
-      sh.classList.add('cmscrim'); placeMenu(sh);
-      sh.querySelector<HTMLElement>('.cmx')!.onclick = () => (sh as any).close();
-      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid); }));
-    };
     el.querySelectorAll<HTMLElement>('.ep[data-v]').forEach((row) => {
       let tm: number | undefined, fired = false;
       row.addEventListener('touchstart', () => { fired = false; tm = window.setTimeout(() => { fired = true; haptic(); epMenu(row.dataset.v!); }, 500); }, { passive: true });
