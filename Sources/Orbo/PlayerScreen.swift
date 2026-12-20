@@ -670,6 +670,7 @@ struct PlayerScreen: View {
     @State private var guide: [(String, String)] = []
     @State private var showGuide = false
     @State private var guideShown = false
+    @State private var guideStep = 0
     @State private var subLang = ""
     @State private var epSeason = 1
     @AppStorage("subSize") private var subSize = 20.0
@@ -698,8 +699,8 @@ struct PlayerScreen: View {
                 else if let p = model.text(model.primaryCues) { StyledCue(text: p, size: subSize) }
                 if sub2Pos != "top", let s = model.text(model.secondaryCues) { StyledCue(text: s, size: sub2Size, secondary: true) }
             }
-            .padding(.bottom, max(showControls && !locked ? 130 : 0, 12 + subPos * (min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) - 120))).padding(.horizontal, 60).allowsHitTesting(false)
-            .animation(.easeInOut(duration: 0.2), value: showControls)
+            // fixed: the cue never jumps up when the controls show (APP_SPEC 6.3)
+            .padding(.bottom, 12 + subPos * (min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) - 120)).padding(.horizontal, 60).allowsHitTesting(false)
 
             Color.clear.contentShape(Rectangle())
                 .gesture(SpatialTapGesture(count: 2).onEnded { v in doubleTap(at: v.location.x) })
@@ -879,11 +880,13 @@ struct PlayerScreen: View {
 
     private var guideView: some View {
         VStack { HStack {
+            // lines appear one by one from the top, each fading in (APP_SPEC 6.3)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(guide.indices, id: \.self) { i in
                     HStack(spacing: 6) { Text(guide[i].0).bold().foregroundColor(.white); Text("· " + guide[i].1).foregroundColor(.white.opacity(0.65)) }.font(.subheadline)
+                        .opacity(i < guideStep ? 1 : 0).offset(y: i < guideStep ? 0 : -6)
                 }
-            }.padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(Color.white).frame(width: 3) }
+            }.padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(Color.white).frame(width: 3).opacity(guideStep > 0 ? 1 : 0) }
             Spacer()
         }.padding(.horizontal, 20).padding(.top, 24); Spacer() }
         .transition(.opacity).allowsHitTesting(false)
@@ -942,7 +945,7 @@ struct PlayerScreen: View {
                                 ForEach(model.audio) { t in row(t.title, nil, t.selected) { model.selectAudio(t) } }
                             case .episodes:
                                 ForEach(model.episodes.filter { $0.season == epSeason }) { v in
-                                    row("\(v.episode ?? 0). \(v.title ?? "")", nil, v.id == model.videoID) {
+                                    episodeRow(v) {
                                         panel = nil
                                         Task { await model.playEpisode(v, addons: app.addons, profile: app.current) }
                                     }
@@ -952,7 +955,7 @@ struct PlayerScreen: View {
                         }
                     }
                 }
-                .padding(20).frame(width: 340).frame(maxHeight: .infinity)
+                .padding(20).frame(width: p == .episodes ? 440 : 340).frame(maxHeight: .infinity)
                 .background(.ultraThinMaterial).background(Color.black.opacity(0.4)).ignoresSafeArea()
             }
         }
@@ -999,6 +1002,28 @@ struct PlayerScreen: View {
             .padding(.horizontal, 16).padding(.bottom, 8)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Episode list row (APP_SPEC 6.3): still on the left, title on the right, the summary below it fills the still's height, then "…".
+    private func episodeRow(_ v: Video, _ action: @escaping () -> Void) -> some View {
+        let h: CGFloat = 72, on = v.id == model.videoID
+        return Button(action: action) {
+            HStack(alignment: .top, spacing: 12) {
+                CachedImage(url: v.thumbnail, maxPixel: 128 * 3, fallback: request.meta.background) { Color.white.opacity(0.08) }
+                    .frame(width: 128, height: h).clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white, lineWidth: on ? 2 : 0))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(v.episode ?? 0). \(v.title ?? "")").font(.subheadline.weight(.semibold)).foregroundColor(.white).lineLimit(1)
+                    if let o = v.overview, !o.isEmpty {
+                        Text(o).font(.caption).foregroundColor(.white.opacity(0.65)).lineLimit(3).truncationMode(.tail)
+                    }
+                    Spacer(minLength: 0)
+                }.frame(maxWidth: .infinity, maxHeight: h, alignment: .topLeading)
+            }
+            .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            .background(on ? Color.white.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
     private func row(_ title: String, _ sub: String?, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
@@ -1329,10 +1354,18 @@ struct PlayerScreen: View {
     }
 
     private func flashGuide() {
-        guard !guideShown else { return }
+        guard !guideShown, !guide.isEmpty else { return }
         guideShown = true
-        withAnimation { showGuide = true }
-        Task { try? await Task.sleep(nanoseconds: 7_000_000_000); withAnimation { showGuide = false } }
+        guideStep = 0
+        showGuide = true
+        Task {
+            for i in 1...guide.count {
+                try? await Task.sleep(nanoseconds: i == 1 ? 150_000_000 : 450_000_000)
+                withAnimation(.easeOut(duration: 0.45)) { guideStep = i }
+            }
+            try? await Task.sleep(nanoseconds: 7_000_000_000)
+            withAnimation(.easeInOut(duration: 0.4)) { showGuide = false }
+        }
     }
 
     private var failureDetail: String {

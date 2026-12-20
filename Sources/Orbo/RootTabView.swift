@@ -140,8 +140,7 @@ struct PadDetailPanel: View {
                     HStack(spacing: 10) {
                         CastCornerButton()   // next to close, like Netflix (APP_SPEC 16.7)
                         Button { close() } label: {
-                            Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
-                                .frame(width: 34, height: 34).background(.black.opacity(0.55), in: Circle())
+                            Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white).cornerCircle(34)
                         }
                     }.padding(.top, geo.safeAreaInsets.top + 14).padding(.trailing, 14)
                 }
