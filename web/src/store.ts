@@ -10,7 +10,7 @@ import { deviceLang, setLang } from './i18n';
 export interface Profile {
   id: string; name: string; language: string; primarySub: string; secondarySub?: string | null; preferredSubs: string[];
   cinesenseToken?: string | null; appKey?: string | null; cinesenseNote?: string | null; addons: Addon[];
-  watchlist: Saved[]; favorites: Saved[]; history: Hist[]; pending: Hist[]; ratings: Record<string, number>;
+  watchlist: Saved[]; favorites: Saved[]; history: Hist[]; histDel?: Record<string, number>; pending: Hist[]; ratings: Record<string, number>;
   /** creation time (ms); profiles are listed by it (APP_SPEC 3.8) */
   createdAt?: number;
   avatar: number; pin?: string | null; kid: boolean; kidMaxAge: number; onlyReleased: boolean; [k: string]: any;
@@ -53,9 +53,39 @@ export async function pull(got?: Profile[]) {
     const la = was?.addons?.find((a) => a.base.startsWith(CINESENSE)), i = la ? (p.addons ?? []).findIndex((a) => a.base === la.base) : -1;
     if (la && i >= 0) p.addons[i] = { ...la, disabled: p.addons[i].disabled };
   }
+  // watch history is merged, not replaced (APP_SPEC 9.12): what only this browser has goes back up to the account
+  const push: Profile[] = [];
+  for (const p of list) {
+    const was = old.find((x) => x.id === p.id); if (!was) continue;
+    const del = mergeDel(was.histDel ?? {}, p.histDel ?? {});
+    const h = mergeHistory(was.history ?? [], p.history ?? [], del);
+    if (JSON.stringify(h) !== JSON.stringify(p.history ?? []) || JSON.stringify(del) !== JSON.stringify(p.histDel ?? {})) { p.history = h; p.histDel = del; push.push(p); }
+  }
   state.profiles = list.map((p, i) => [p, i] as const).sort((a, b) => createdKey(a[0]) - createdKey(b[0]) || a[1] - b[1]).map((x) => x[0]);
   // older profiles get their creation time written once, so every device and platform agrees on the order
   for (const p of state.profiles) if (!(p.createdAt && p.createdAt > 0)) { p.createdAt = createdKey(p); persist(p); }
+  for (const p of push) persist(p);
+}
+/** Watch history sync (APP_SPEC 9.12, same rule as iOS HistSync / Android HistSync). The profile is still uploaded whole, so a
+ *  device with an older copy could wipe what another device just watched. Per videoID the newer watchedAt wins (same time: the
+ *  finished one, else the account's), titles deleted after their last watch are dropped, newest first, at most HIST_CAP. */
+export const HIST_CAP = 200;
+export function mergeDel(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
+  const all: Record<string, number> = { ...a };
+  for (const [k, v] of Object.entries(b)) all[k] = Math.max(v, all[k] ?? v);
+  const e = Object.entries(all);
+  if (e.length <= 100) return all;
+  return Object.fromEntries(e.sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).slice(0, 100));
+}
+export function mergeHistory(local: Hist[], remote: Hist[], deleted: Record<string, number>): Hist[] {
+  const by = new Map<string, Hist>();
+  for (const r of remote) if (!by.has(r.videoID)) by.set(r.videoID, r);
+  for (const l of local) {
+    const r = by.get(l.videoID);
+    if (!r || l.watchedAt > r.watchedAt || (l.watchedAt === r.watchedAt && l.completed && !r.completed)) by.set(l.videoID, l);
+  }
+  return [...by.values()].filter((h) => !(deleted[h.videoID] >= h.watchedAt))
+    .sort((x, y) => y.watchedAt - x.watchedAt || (x.videoID < y.videoID ? -1 : x.videoID > y.videoID ? 1 : 0)).slice(0, HIST_CAP);
 }
 /** Back on the page: fetch the account's profiles again so changes made on another device (add-on order, settings…) show
  *  without a reload. One Supabase read, at most every 30 s, skipped while edits here wait to upload. true = the open profile changed. */
@@ -169,7 +199,7 @@ export function toggleList(kind: 'watchlist' | 'favorites', m: { id: string; typ
 export function recordWatch(m: { id: string; type: string; name: string; poster?: string }, videoID: string, completed: boolean) {
   const p = state.current; if (!p) return;
   const h: Hist = { videoID, imdb: m.id.split(':')[0], type: m.type, name: m.name, poster: m.poster ?? null, watchedAt: Date.now(), position: 0, duration: 0, completed };
-  p.history = [h, ...(p.history ?? []).filter((x) => x.videoID !== videoID)].slice(0, 300);
+  p.history = [h, ...(p.history ?? []).filter((x) => x.videoID !== videoID)].slice(0, HIST_CAP);
   if (completed) {
     const ev: cine.HistEvent = { imdb: h.imdb, type: h.type, watchedAt: h.watchedAt, progress: 1, completed: true };
     const parts = videoID.split(':'); if (h.type === 'series' && parts.length >= 3) { ev.season = +parts[parts.length - 2]; ev.episode = +parts[parts.length - 1]; }
@@ -184,7 +214,7 @@ export function rate(m: { id: string; type: string; name?: string; poster?: stri
     const watched = r > 0; // a vote means watched (movies and series; for a series a series-level event, no episode numbers)
     if (watched) {
       const h: Hist = { videoID: m.id, imdb: m.id.split(':')[0], type: m.type, name: m.name ?? '', poster: m.poster ?? null, watchedAt: Date.now(), position: 0, duration: 0, completed: true };
-      p.history = [h, ...(p.history ?? []).filter((x) => x.videoID !== m.id)].slice(0, 300);
+      p.history = [h, ...(p.history ?? []).filter((x) => x.videoID !== m.id)].slice(0, HIST_CAP);
     }
     p.ratings ??= {}; if (r === 0) delete p.ratings[m.id]; else p.ratings[m.id] = r;
     if (p.cinesenseToken && p.appKey) {

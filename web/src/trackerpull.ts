@@ -3,7 +3,7 @@
  * the same Trakt/Simkl account shows up in this profile's history and "Continue watching". One "last activities" call per service at most
  * every 15 min; the playback list / new history are fetched only when that call says something changed.
  */
-import { state, persist, Hist } from './store';
+import { state, persist, Hist, HIST_CAP } from './store';
 import * as cine from './cinesense';
 import { links, trackingKeys } from './tracking';
 
@@ -122,7 +122,7 @@ export async function pullTrackers(force = false): Promise<boolean> {
     });
     const h = [...hist];
     for (const it of items) { const j = h.findIndex((x) => x.videoID === it.videoID); if (j >= 0) h.splice(j, 1); const i = h.findIndex((x) => x.watchedAt < it.watchedAt); h.splice(i < 0 ? h.length : i, 0, it); }
-    p.history = h.slice(0, 300);
+    p.history = h.slice(0, HIST_CAP);
     persist(p);
     // Cinesense learns the finished ones (never pushed back to the trackers: they came from there)
     const done = items.filter((x) => x.completed);
