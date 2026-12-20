@@ -89,7 +89,7 @@ private fun AccountSec() {
         item { TvRow(t("switchProfile"), App.current?.name) { App.currentID = null } }
         item { TvRow(tr("Đồng bộ lại từ tài khoản", "Sync from account now")) { scope.launch { App.refreshFromAccount(); App.pullTrackers(force = true); App.showToast("✓") } } }
         item { TvRow(t("signOut")) { scope.launch { App.signOut() } } }
-        item { TvRow(tr("Giao diện", "Layout"), TvUi.label(), tr("OK để đổi: Orbo Cinema ↔ Orbo Spotlight", "OK switches: Orbo Cinema ↔ Orbo Spotlight")) {
+        item { TvRow(tr("Giao diện", "Layout"), TvUi.label(), tr("OK để đổi: Orbo Spotlight ↔ Orbo Cinema", "OK switches: Orbo Spotlight ↔ Orbo Cinema")) {
             TvUi.set(if (TvUi.mode == "cine") "full" else "cine") } }
         item { val ctx = androidx.compose.ui.platform.LocalContext.current
             TvRow(tr("Bảo vệ màn hình Orbo", "Orbo screen saver"), null, tr("Ảnh nền + logo phim từ Top 10 và Danh sách. OK để mở cài đặt Android TV và chọn \"Orbo\".", "Backdrops + title logos from Top 10 and My List. OK opens Android TV settings: pick \"Orbo\".")) {
