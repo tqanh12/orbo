@@ -130,9 +130,19 @@ object App {
             // keep this device's Cinesense add-on (catalog names in this device's language), at the account's position and on/off state
             was?.addons?.firstOrNull { it.isCinesense }?.let { la -> val l = p.addons; val i = l.indexOfFirst { it.base == la.base }; if (i >= 0) p.addons = l.toMutableList().also { it[i] = la.copy(disabled = l[i].disabled) } }
         }
+        // watch history is merged, not replaced (APP_SPEC 9.12): what only this device has goes back up to the account
+        val push = mutableListOf<String>()
+        for (p in fresh) {
+            val was = old.firstOrNull { it.id.equals(p.id, true) } ?: continue
+            val remoteH = p.history; val remoteD = p.histDel
+            val del = HistSync.mergeDel(was.histDel, remoteD)
+            val h = HistSync.merge(was.history, remoteH, del)
+            if (h != remoteH || del != remoteD) { p.history = h; p.histDel = del; push += p.id }
+        }
         profiles = fresh
         current?.let { SettingsSync.apply(it) }
         persistLocal()
+        push.forEach { scheduleSave(it) }
         // older profiles get their creation time written once, so every device and platform agrees on the order
         profiles.filter { it.createdAt == 0L }.forEach { p -> edit(p.id) { it.createdAt = it.createdKey } }
         Sync.reconcile(profiles); current?.let { Sync.applyDebrid(it) }

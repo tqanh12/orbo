@@ -150,9 +150,18 @@ final class AppState: ObservableObject {
                 var a = la; a.disabled = remote[i].addons[j].disabled; remote[i].addons[j] = a
             }
         }
+        // watch history is merged, not replaced (APP_SPEC 9.12): what only this device has goes back up to the account
+        var push: [UUID] = []
+        for i in remote.indices {
+            guard let mine = old.first(where: { $0.id == remote[i].id }) else { continue }
+            let del = HistSync.mergeDel(mine.histDel, remote[i].histDel)
+            let h = HistSync.merge(local: mine.history, remote: remote[i].history, deleted: del)
+            if h != remote[i].history || del != remote[i].histDel { remote[i].history = h; remote[i].histDel = del; push.append(remote[i].id) }
+        }
         profiles = remote
         if let c = current { SettingsSync.apply(c.prefs) }
         persistLocal()
+        for id in push { scheduleSave(id) }
         // older profiles get their creation time written once, so every device and platform agrees on the order
         for p in remote where p.createdAt == 0 { edit(p.id) { $0.createdAt = $0.createdKey } }
         syncTrackerSecrets()

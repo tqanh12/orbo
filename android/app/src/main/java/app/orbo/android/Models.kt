@@ -127,6 +127,30 @@ data class HistItem(val videoID: String, val imdb: String, val type: String, val
     }
 }
 
+/** Watch history sync (APP_SPEC 9.12, same rule as iOS HistSync / web mergeHistory). The profile is still uploaded whole, so a device
+ *  with an older copy could wipe what another device just watched. Every pull merges this device's history with the account's: per
+ *  videoID the newer watchedAt wins (same time: the finished one, else the account's), titles deleted after their last watch are
+ *  dropped, newest first, at most 200. If that differs from the account, the profile is uploaded again. */
+object HistSync {
+    const val CAP = 200
+    private const val DEL_CAP = 100
+    fun mergeDel(a: Map<String, Double>, b: Map<String, Double>): Map<String, Double> {
+        val all = HashMap(a); for ((k, v) in b) all[k] = maxOf(v, all[k] ?: v)
+        if (all.size <= DEL_CAP) return all
+        return all.entries.sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key }).take(DEL_CAP).associate { it.key to it.value }
+    }
+    fun merge(local: List<HistItem>, remote: List<HistItem>, deleted: Map<String, Double>): List<HistItem> {
+        val by = LinkedHashMap<String, HistItem>()
+        for (r in remote) if (r.videoID !in by) by[r.videoID] = r
+        for (l in local) {
+            val r = by[l.videoID]
+            if (r == null || l.watchedAt > r.watchedAt || (l.watchedAt == r.watchedAt && l.completed && !r.completed)) by[l.videoID] = l
+        }
+        return by.values.filter { h -> deleted[h.videoID]?.let { it < h.watchedAt } ?: true }
+            .sortedWith(compareByDescending<HistItem> { it.watchedAt }.thenBy { it.videoID }).take(CAP)
+    }
+}
+
 /** Source chosen for a series (APP_SPEC "Same source for the next episode"); same JSON as iOS SeriesPick, kept in the profile's `seriesPicks` by IMDb id. */
 data class SeriesPick(val addon: String = "", val group: String = "", val res: Int = 0, val hdr: Boolean = false, val dv: Boolean = false, val codec: String = "",
                       val debrid: Boolean = false, val sub: String? = null, val at: Double = 0.0) {
@@ -185,6 +209,9 @@ class Prof(val j: JSONObject) {
     var favorites: List<Saved> get() = j.optJSONArray("favorites").objs().map { Saved.parse(it) }; set(v) { j.put("favorites", v.toJsonArr { it.toJson() }) }
     var hidden: List<Saved> get() = j.optJSONArray("hidden").objs().map { Saved.parse(it) }; set(v) { j.put("hidden", v.toJsonArr { it.toJson() }) }
     var history: List<HistItem> get() = j.optJSONArray("history").objs().map { HistItem.parse(it) }; set(v) { j.put("history", v.toJsonArr { it.toJson() }) }
+    /** Titles removed from the watch history (videoID -> ms), so an older copy on another device does not bring them back (APP_SPEC 9.12). */
+    var histDel: Map<String, Double> get() = j.optJSONObject("histDel")?.let { o -> o.keys().asSequence().associateWith { o.optDouble(it, 0.0) } } ?: emptyMap()
+        set(v) { j.put("histDel", JSONObject(v)) }
     var pending: List<HistItem> get() = j.optJSONArray("pending").objs().map { HistItem.parse(it) }; set(v) { j.put("pending", v.toJsonArr { it.toJson() }) }
     var createdAt: Long get() = j.optLong("createdAt", 0L); set(v) { j.put("createdAt", v) }
     /** Order of creation (APP_SPEC 3.8): createdAt, or for older profiles their oldest watch, or a fixed point before the field shipped. */
