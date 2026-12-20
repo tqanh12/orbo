@@ -227,8 +227,11 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
     // app in the background with the player open: pause (same as iOS). A player left running for hours keeps downloading and holding its buffer.
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val bg = remember { BgState() }
     DisposableEffect(owner) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) player.pause() }
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { player.pause(); bg.at = System.currentTimeMillis(); bg.fg = 0L; bg.tried = false }
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START && bg.at > 0) bg.fg = System.currentTimeMillis() }
         owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
     }
 
@@ -417,7 +420,11 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 if (syncActive && embeddedText.isNotEmpty() && player.isPlaying && System.currentTimeMillis() - lastSeekAt > 2000) syncStarts.add(player.currentPosition / 1000.0) }
             override fun onPositionDiscontinuity(o: Player.PositionInfo, n: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis() }
             override fun onPlayerError(e: PlaybackException) {
-                errors += "${e.errorCodeName}: ${e.message}"; triedSources += cur.url
+                errors += "${e.errorCodeName}: ${e.message}"
+                // the connection died while the app was in the background: reopen the same link where it was, paused,
+                // instead of the loading screen / another source (APP_SPEC 6.12)
+                if (ready && bg.recent() && !bg.tried) { bg.tried = true; val at = (time * 1000).toLong(); player.playWhenReady = false; player.seekTo(at); player.prepare(); return }
+                triedSources += cur.url
                 val next = sources.filter { it.playable && it.url !in triedSources }.firstOrNull()
                 if (cur.fallback && next != null) { App.showToast(tr("Nguồn lỗi, thử nguồn khác", "Source failed, trying another")); switchTo(next) } else failed = e.errorCodeName
             }
@@ -804,6 +811,10 @@ private fun EpRow(v: Video, selected: Boolean, fallback: String?, onClick: () ->
         }
     }
 }
+
+/** When the player last went to the background / came back (for reopening a link that died meanwhile). */
+private class BgState { var at = 0L; var fg = 0L; var tried = false
+    fun recent() = at > 0 && (fg == 0L || System.currentTimeMillis() - fg < 15_000) }
 
 @Composable
 private fun PRow(title: String, sub: String?, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
