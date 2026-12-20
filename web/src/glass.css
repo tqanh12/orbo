@@ -193,17 +193,6 @@ html.glass .searchbox input::placeholder { color:rgba(235,235,245,.55); }
 html.glass .searchbox svg { left:16px; opacity:.75; }
 html.glass .page:has(.searchbox)::before { content:''; position:fixed; z-index:29; left:0; right:0; top:0; height:calc(var(--safe-t, 0px) + 34px); background:linear-gradient(#000 45%, rgba(0,0,0,0)); pointer-events:none; }
 html.glass .sbig, html.glass .lib .big { font-size:34px; font-weight:800; letter-spacing:-.02em; margin-top:6px; }
-/* genre tiles */
-.ggenres { display:grid; grid-template-columns:repeat(3, 1fr); gap:11px; padding:0 16px 30px; }
-.gtile { position:relative; aspect-ratio:2/3; border-radius:14px; overflow:hidden; border:0; padding:0; background:hsl(var(--h) 45% 22%); color:#fff; text-align:left; -webkit-tap-highlight-color:transparent; transition:transform .18s ease; }
-.gtile:active { transform:scale(.97); }
-.gtile::before { content:''; position:absolute; inset:0; z-index:3; border-radius:inherit; border:1px solid rgba(255,255,255,.2); pointer-events:none; }
-.gtimg { position:absolute; inset:0; background:center/cover no-repeat; filter:grayscale(.35) contrast(1.05); }
-.gttint { position:absolute; inset:0; background:linear-gradient(160deg, hsla(var(--h),85%,55%,.72), hsla(calc(var(--h) + 30),80%,42%,.8)); mix-blend-mode:color; }
-.gttint::after { content:''; position:absolute; inset:0; background:linear-gradient(to top, hsla(var(--h),60%,12%,.85), transparent 48%); }
-.gtile b { position:absolute; z-index:2; left:10px; right:8px; bottom:9px; font-size:15px; font-weight:700; line-height:1.15; text-shadow:0 1px 8px rgba(0,0,0,.5); }
-.ggenhead { display:flex; align-items:center; gap:12px; padding:0 16px 12px; } .ggenhead h2 { margin:0; font-size:26px; font-weight:800; }
-.ggenhead .gcirc { position:static; flex:none; }
 /* glass pills / sort button / settings groups */
 html.glass .pill { background:rgba(118,118,128,.24); border:1px solid rgba(255,255,255,.1); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
 html.glass .pill.on { background:#fff; color:#000; border-color:#fff; }
@@ -214,3 +203,41 @@ html.glass .rec .recrow, html.glass .rec { border-radius:18px; }
 .gnavbar { position:fixed; z-index:40; left:0; right:0; top:0; padding-top:var(--safe-t, 0px); height:44px; display:flex; align-items:center; justify-content:center; background:rgba(12,12,14,.55); -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); border-bottom:1px solid rgba(255,255,255,.08); opacity:0; pointer-events:none; transition:opacity .2s ease; }
 .gnavbar b { font-size:17px; font-weight:600; }
 .gnavbar.on { opacity:1; }
+
+/* ---------- round 7: frosted-glass buttons on Search, Apple-style Profile / Settings ---------- */
+html.glass .gbigt { font-size:34px; font-weight:800; letter-spacing:-.02em; margin:6px 0 14px; padding:0 16px; }
+/* search: every button is frosted glass */
+html.glass .recitem .rplay { width:40px; height:40px; border-radius:50%; align-items:center; justify-content:center; font-size:0; color:#fff; background:rgba(118,118,128,.26); -webkit-backdrop-filter:blur(18px) saturate(180%); backdrop-filter:blur(18px) saturate(180%); border:1px solid rgba(255,255,255,.14); box-shadow:inset 0 1px 0 rgba(255,255,255,.1); flex:none; }
+html.glass .recitem .rplay svg { width:16px; height:16px; margin-left:2px; }
+html.glass .recitem img { box-shadow:0 0 0 1px rgba(255,255,255,.18); }
+html.glass .rechead .v, html.glass .hlink { background:rgba(118,118,128,.26); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); border:1px solid rgba(255,255,255,.14); border-radius:999px; padding:6px 14px; color:#fff; font-size:14px; font-weight:600; }
+html.glass .hlink { display:block; margin:18px auto; }
+html.glass .qclr { width:26px; height:26px; border-radius:50%; background:rgba(255,255,255,.22); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border:0; color:#fff; font-size:12px; display:grid; place-items:center; }
+html.glass .qclr[hidden] { display:none; }
+html.glass #res > .recrow#all { margin:10px 16px; width:calc(100% - 32px); border-radius:999px; background:rgba(118,118,128,.26); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); border:1px solid rgba(255,255,255,.14); justify-content:center; }
+/* profile + settings: account card, inset groups, coloured icon tiles like iOS Settings */
+html.glass .prof .me, html.glass .sethead { display:grid; grid-template-columns:64px 1fr; column-gap:14px; align-items:center; justify-items:start; text-align:left; margin:0 16px 22px; padding:14px 16px; background:rgba(28,28,30,.92); border:1px solid rgba(255,255,255,.06); border-radius:24px; }
+html.glass .prof .me img, html.glass .sethead img { grid-row:1 / span 3; width:64px; height:64px; border:0; }
+html.glass .prof .me b, html.glass .sethead b { font-size:20px; font-weight:700; }
+html.glass .prof .me small { font-size:13px; }
+html.glass .prof .me .swlink, html.glass .sethead .swlink { text-decoration:none; color:#4C8DFF; font-size:15px; margin-top:2px; }
+html.glass .sethead > div { display:flex; flex-direction:column; align-items:flex-start; }
+html.glass .sic { width:30px; height:30px; border-radius:8px; background:var(--ic, #636366); color:#fff; }
+html.glass .sic svg { width:17px; height:17px; }
+html.glass .srow { min-height:52px; }
+html.glass .srow + .srow::before { content:''; position:absolute; top:0; right:0; left:60px; height:1px; background:rgba(255,255,255,.08); }
+html.glass .srow .chev { color:rgba(235,235,245,.3); }
+html.glass .srow.dangerrow .sic { color:#fff; --ic:#ff453a; } html.glass .srow.dangerrow .stt { color:#ff6961; }
+html.glass .srow[href="#/settings"] .sic { --ic:#8e8e93; }
+html.glass .srow[href="#/addons"] .sic { --ic:#5e5ce6; }
+html.glass .srow[href="#/settings/tracking"] .sic { --ic:#0a84ff; }
+html.glass .srow[href="#/profile/history"] .sic { --ic:#ff9f0a; }
+html.glass .srow[href="#/profile/hidden"] .sic { --ic:#636366; }
+html.glass .srow[data-k="account"] .sic { --ic:#0a84ff; }
+html.glass .srow[data-k="profile"] .sic { --ic:#30b0c7; }
+html.glass .srow[data-k="content"] .sic { --ic:#34c759; }
+html.glass .srow[data-k="appearance"] .sic { --ic:#5e5ce6; }
+html.glass .srow[data-k="playback"] .sic { --ic:#ff9f0a; }
+html.glass .srow[data-k="tracking"] .sic { --ic:#0a84ff; }
+html.glass .srow[data-k="advanced"] .sic { --ic:#8e8e93; }
+html.glass .srow[data-k="about"] .sic { --ic:#636366; }
