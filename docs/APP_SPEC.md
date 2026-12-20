@@ -553,6 +553,13 @@ Trong **Cài đặt → Tài khoản** (chỉ khi có Supabase), dưới khối 
 - **Không đồng bộ** (theo máy, có chủ đích): trình phát ngoài (mỗi nền tảng app khác nhau), thông báo (quyền hệ điều hành), tải xuống/lưu trữ, công tắc riêng của TV (`tvUi`, `tvTrailers`, `tvExpand`).
 - Giới hạn: profile vẫn ghi nguyên khối (máy ghi sau thắng). Hai máy cùng mở và cùng sửa trong vòng vài giây thì thay đổi của máy ghi trước có thể mất; quay lại app là thấy bản mới.
 
+### 9.12 Đồng bộ lịch sử xem / Xem tiếp giữa thiết bị (Cane 20/12; iOS, Android + TV, web)
+- Lỗi: profile được ghi **nguyên khối** (9.11), nên máy có bản cũ ghi đè lên tài khoản là mất phim vừa xem ở máy khác → hàng Xem tiếp mỗi máy một khác (iPhone 3 phim, Android 2).
+- Sửa: mỗi lần kéo profile (mở app, quay lại app, chọn tài khoản) **gộp** `history` của máy với của tài khoản thay vì thay thế: theo `videoID`, `watchedAt` mới hơn thắng; bằng nhau thì bản `completed` thắng (Xóa khỏi hàng), còn lại lấy bản tài khoản. Sắp mới nhất trước (bằng giờ thì `videoID` tăng dần), tối đa **200** mục (web cũng 200, trước là 300, để không đẩy qua đẩy lại). Kết quả khác bản tài khoản → lưu profile lại (đợt lưu 4 s / web 0,8 s), không thêm lần đọc nào.
+- Xóa khỏi lịch sử (iOS vuốt xóa) ghi dấu `histDel {videoID: ms}` trong profile (tối đa 100 mục mới nhất, gộp lấy max); mục có `watchedAt` ≤ dấu xóa bị bỏ khi gộp, để máy có bản cũ không đem về lại. Xem lại sau đó thì hiện lại bình thường.
+- Hàm: iOS `HistSync` (Models.swift) trong `AppState.pull`, Android `HistSync` (Models.kt) trong `App.pull`, web `mergeHistory/mergeDel` trong `store.pull`.
+- Giới hạn: máy chỉ thấy phim xem ở máy khác sau khi kéo lại (quay lại app, tối đa 1 lần/30 s); máy đang mở liên tục không tự cập nhật.
+
 ## 10. Nguồn ngoài: Jellyfin / Emby / Plex / file trên máy (`MediaSources.swift`, `Plex.swift`)
 
 Đã có trên iOS (ngoài Stremio addon). Màn **Nguồn ngoài** (sheet, mở từ icon `externaldrive` ở Library hoặc Cài đặt → Nội dung):
