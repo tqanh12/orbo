@@ -271,6 +271,32 @@ final class PlayerModel: ObservableObject {
     func pauseForBackground() {
         if useMPV { mpv.setPaused(true) } else if !player.isExternalPlaybackActive { player.pause() }
         onProgress?(time, duration)
+        bgAt = Date(); fgAt = nil; reopenTried = false; reopenPending = false
+    }
+
+    // The stream's connection often dies while the app sits in the background. Coming back, that failure must not show the loading
+    // screen or jump to another source: the same link is reopened where it was, paused, behind the last picture (APP_SPEC 6.12).
+    private var bgAt: Date?
+    private var fgAt: Date?
+    private var reopenTried = false
+    private var reopenPending = false
+    private var failedAfterBackground: Bool {
+        guard bgAt != nil else { return false }
+        guard let f = fgAt else { return true }
+        return Date().timeIntervalSince(f) < 15
+    }
+
+    func backToForeground() {
+        guard bgAt != nil else { return }
+        fgAt = Date()
+        if reopenPending { reopenPending = false; reopenSame() }
+    }
+
+    private func reopenSame() {
+        mark("reopen after background")
+        let at = time
+        if useMPV { mpv.load(currentURL, start: at, headers: headers(for: currentURL), paused: true) }
+        else { loadAV(currentURL, seek: at, keepUI: true) }
     }
 
     func togglePause() {
@@ -322,11 +348,12 @@ final class PlayerModel: ObservableObject {
 
     private var pendingSniff: Task<Void, Never>?
 
-    private func loadAV(_ url: URL, seek: Double) {
+    /// keepUI: reopening after the background – stays "ready" (no loading screen) and paused.
+    private func loadAV(_ url: URL, seek: Double, keepUI: Bool = false) {
         mark("AVPlayer: opening")
         if useMPV { mpv.setPaused(true); useMPV = false }
         currentURL = url
-        failed = false; ready = false
+        failed = false; if !keepUI { ready = false }
         pendingSeek = seek
         let asset: AVURLAsset
         if let h = headers(for: url), !h.isEmpty { asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": h]) } else { asset = AVURLAsset(url: url) }
@@ -353,6 +380,7 @@ final class PlayerModel: ObservableObject {
             }
         }
         player.replaceCurrentItem(with: item)
+        if keepUI { if pendingSeek > 5 { player.seek(to: CMTime(seconds: pendingSeek, preferredTimescale: 600)) }; return }
         player.play()
         startWatch?.cancel()
         startWatch = Task { [weak self] in
@@ -363,6 +391,11 @@ final class PlayerModel: ObservableObject {
 
     private func handleFailure(onlyIfNotReady: Bool = false) {
         if onlyIfNotReady && ready { return }
+        if ready && failedAfterBackground && !reopenTried {
+            reopenTried = true
+            if fgAt == nil { reopenPending = true } else { reopenSame() }
+            return
+        }
         // AVPlayer could not play it -> try mpv at the same position before moving to another source
         if !useMPV, currentURL.scheme != Debrid.scheme, !mpvTried.contains(currentURL) { loadMPV(currentURL, seek: max(time, pendingSeek)); return }
         if fallback, let next = sources.first(where: { $0.url != nil && !tried.contains($0.url!) }) {
@@ -795,6 +828,7 @@ struct PlayerScreen: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in model.pauseForBackground() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in model.backToForeground() }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             if let b = origBrightness { UIScreen.main.brightness = b }   // give the screen its brightness back
