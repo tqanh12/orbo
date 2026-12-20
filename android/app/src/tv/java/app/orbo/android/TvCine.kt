@@ -133,7 +133,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
         // title sits on its faded bottom
         val picH = topH + 34.dp
         val picW = picH * 16f / 9f                         // top-right part: the landscape picture
-        val boxW = minOf(picH * aspect, fullW)              // the trailer: same height, 21:9 reaches further left
+        val boxW by animateDpAsState(minOf(picH * aspect, fullW), cineTween(), label = "box")   // the trailer: same height, 21:9 reaches further left (grows smoothly when its bars are found)
         val picA by animateFloatAsState(if (playing) 0f else 1f, cineTween(), label = "pic")
         val trA by animateFloatAsState(if (playing) 1f else 0f, cineTween(), label = "tr")
 
