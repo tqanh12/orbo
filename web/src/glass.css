@@ -184,3 +184,33 @@ html.glass .cmrow + .cmrow::before { background:rgba(255,255,255,.1); }
 .gsk .gdin { display:flex; flex-direction:column; align-items:center; gap:12px; }
 .gsk .skel { display:block; background:rgba(255,255,255,.1); border-radius:8px; animation:pulse 1.4s ease-in-out infinite; }
 .gsk .gbtns { width:100%; display:flex; gap:10px; }
+
+/* ---------- Orbo Glass: Search / Library / Profile (round 6) ---------- */
+/* search field sticks under the status bar as glass while the page scrolls under it */
+html.glass .page:has(.searchbox) > .searchbox { position:sticky; top:calc(var(--safe-t, 0px) + 8px); z-index:30; margin:0 16px 20px; }
+html.glass .searchbox input { background:rgba(118,118,128,.24); -webkit-backdrop-filter:blur(22px) saturate(180%); backdrop-filter:blur(22px) saturate(180%); border:1px solid rgba(255,255,255,.12); box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 6px 24px rgba(0,0,0,.25); padding:14px 44px 14px 46px; font-size:17px; }
+html.glass .searchbox input::placeholder { color:rgba(235,235,245,.55); }
+html.glass .searchbox svg { left:16px; opacity:.75; }
+html.glass .page:has(.searchbox)::before { content:''; position:fixed; z-index:29; left:0; right:0; top:0; height:calc(var(--safe-t, 0px) + 34px); background:linear-gradient(#000 45%, rgba(0,0,0,0)); pointer-events:none; }
+html.glass .sbig, html.glass .lib .big { font-size:34px; font-weight:800; letter-spacing:-.02em; margin-top:6px; }
+/* genre tiles */
+.ggenres { display:grid; grid-template-columns:repeat(3, 1fr); gap:11px; padding:0 16px 30px; }
+.gtile { position:relative; aspect-ratio:2/3; border-radius:14px; overflow:hidden; border:0; padding:0; background:hsl(var(--h) 45% 22%); color:#fff; text-align:left; -webkit-tap-highlight-color:transparent; transition:transform .18s ease; }
+.gtile:active { transform:scale(.97); }
+.gtile::before { content:''; position:absolute; inset:0; z-index:3; border-radius:inherit; border:1px solid rgba(255,255,255,.2); pointer-events:none; }
+.gtimg { position:absolute; inset:0; background:center/cover no-repeat; filter:grayscale(.35) contrast(1.05); }
+.gttint { position:absolute; inset:0; background:linear-gradient(160deg, hsla(var(--h),85%,55%,.72), hsla(calc(var(--h) + 30),80%,42%,.8)); mix-blend-mode:color; }
+.gttint::after { content:''; position:absolute; inset:0; background:linear-gradient(to top, hsla(var(--h),60%,12%,.85), transparent 48%); }
+.gtile b { position:absolute; z-index:2; left:10px; right:8px; bottom:9px; font-size:15px; font-weight:700; line-height:1.15; text-shadow:0 1px 8px rgba(0,0,0,.5); }
+.ggenhead { display:flex; align-items:center; gap:12px; padding:0 16px 12px; } .ggenhead h2 { margin:0; font-size:26px; font-weight:800; }
+.ggenhead .gcirc { position:static; flex:none; }
+/* glass pills / sort button / settings groups */
+html.glass .pill { background:rgba(118,118,128,.24); border:1px solid rgba(255,255,255,.1); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
+html.glass .pill.on { background:#fff; color:#000; border-color:#fff; }
+html.glass .sortb { background:rgba(118,118,128,.24); border:1px solid rgba(255,255,255,.12); }
+html.glass .sgroup { border-radius:24px; background:rgba(28,28,30,.92); border:1px solid rgba(255,255,255,.06); }
+html.glass .rec .recrow, html.glass .rec { border-radius:18px; }
+/* small title in a glass bar once the large title has scrolled away */
+.gnavbar { position:fixed; z-index:40; left:0; right:0; top:0; padding-top:var(--safe-t, 0px); height:44px; display:flex; align-items:center; justify-content:center; background:rgba(12,12,14,.55); -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); border-bottom:1px solid rgba(255,255,255,.08); opacity:0; pointer-events:none; transition:opacity .2s ease; }
+.gnavbar b { font-size:17px; font-weight:600; }
+.gnavbar.on { opacity:1; }
