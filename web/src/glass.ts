@@ -12,7 +12,69 @@ const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export const isGlass = () => pref<string>('webUi', 'orbo') === 'glass';
 /** Test switch: play the (landscape) trailer cropped to portrait inside the big poster. */
 export const glassTrailer = () => pref('glassTrailer', false);
-export function applyUi() { document.documentElement.classList.toggle('glass', !!state.current && isGlass()); }
+export function applyUi() { document.documentElement.classList.toggle('glass', !!state.current && isGlass()); requestAnimationFrame(syncTabBlob); }
+
+// ---------------- liquid-glass tab bar: one glass blob that slides to the current tab ----------------
+function syncTabBlob() {
+  const tabs = document.getElementById('tabs'); if (!tabs) return;
+  let blob = tabs.querySelector<HTMLElement>('.tabblob');
+  if (!blob) { blob = document.createElement('i'); blob.className = 'tabblob'; tabs.prepend(blob); if (getComputedStyle(tabs).position === 'static') tabs.style.position = 'fixed'; }
+  const on = tabs.querySelector<HTMLElement>('.tab.on'); if (!on) { blob.style.opacity = '0'; return; }
+  blob.style.opacity = '1'; blob.style.width = on.offsetWidth + 'px'; blob.style.transform = `translateX(${on.offsetLeft}px)`;
+}
+addEventListener('hashchange', () => requestAnimationFrame(() => requestAnimationFrame(syncTabBlob)));
+addEventListener('resize', () => requestAnimationFrame(syncTabBlob));
+
+// ---------------- poster -> detail zoom (grows from the tapped poster, shrinks back into it on Back) ----------------
+let zoomFrom: { el: HTMLElement; src: string; t: number } | null = null;
+let zoomAnim: Animation | null = null;
+const EASE = 'cubic-bezier(.32,.72,0,1)';
+const zoomOK = () => isGlass() && innerWidth < 700 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+addEventListener('click', (e) => {
+  if (!zoomOK()) return;
+  const card = (e.target as HTMLElement).closest?.('a.card-p[href^="#/title/"]') as HTMLElement | null; if (!card) return;
+  const img = card.querySelector('img');
+  zoomFrom = { el: card, src: img?.currentSrc || img?.src || '', t: Date.now() };
+}, true);
+/** Keyframes that map the full-screen detail onto the poster's box (scale by width, clip the bottom to the poster's height). */
+function boxFrames(r: DOMRect) {
+  const s = r.width / innerWidth, h = r.height / s;
+  return [
+    { transform: `translate(${r.left}px,${r.top}px) scale(${s})`, clipPath: `inset(0px 0px ${Math.max(0, innerHeight - h)}px 0px round ${14 / s}px)` },
+    { transform: 'translate(0px,0px) scale(1)', clipPath: `inset(0px 0px 0px 0px round 0px)` },
+  ];
+}
+function ghostLayer(dv: HTMLElement, src: string) {
+  const g = document.createElement('div'); g.className = 'zghost';
+  g.style.cssText = `position:absolute;left:0;right:0;top:${dv.scrollTop}px;height:${innerHeight}px;z-index:50;pointer-events:none;background:#000 url("${src.replace(/"/g, '%22')}") center top/cover no-repeat;`;
+  dv.appendChild(g); return g;
+}
+addEventListener('hashchange', () => {
+  const z = zoomFrom; if (!z || Date.now() - z.t > 1500 || !location.hash.startsWith('#/title/')) return;
+  requestAnimationFrame(() => {
+    const dv = document.getElementById('dview'); if (!dv || !dv.classList.contains('on') || !z.el.isConnected) return;
+    const r = z.el.getBoundingClientRect();
+    zoomAnim?.cancel(); dv.style.transformOrigin = '0 0';
+    const ghost = z.src ? ghostLayer(dv, z.src) : null;
+    z.el.style.visibility = 'hidden';
+    zoomAnim = dv.animate(boxFrames(r), { duration: 520, easing: EASE });
+    ghost?.animate([{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], { duration: 520, fill: 'forwards' });
+    zoomAnim.onfinish = () => { ghost?.remove(); z.el.style.visibility = ''; zoomAnim = null; };
+  });
+});
+/** Back button: shrink into the poster it came from (when that poster is still on the page under the detail), then go back. */
+function zoomBack(done: () => void) {
+  const z = zoomFrom, dv = document.getElementById('dview');
+  if (!z || !zoomOK() || !dv || !z.el.isConnected) { done(); return; }
+  const r = z.el.getBoundingClientRect();
+  if (r.bottom < 0 || r.top > innerHeight) { done(); return; }
+  zoomAnim?.cancel(); dv.style.transformOrigin = '0 0';
+  const ghost = z.src ? ghostLayer(dv, z.src) : null;
+  ghost?.animate([{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 1 }], { duration: 420, fill: 'forwards' });
+  z.el.style.visibility = 'hidden';
+  const a = dv.animate(boxFrames(r).reverse(), { duration: 420, easing: EASE, fill: 'forwards' });
+  a.onfinish = () => { done(); setTimeout(() => { a.cancel(); ghost?.remove(); z.el.style.visibility = ''; }, 60); zoomFrom = null; };
+}
 
 // ---------------- page dots with a running timer (used by BOTH UIs) ----------------
 /** Dots under the hero: the current one is a pill whose white fill runs left to right while the slide is on screen (the auto-advance clock);
@@ -136,7 +198,19 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
   mute.onclick = (e) => { e.stopPropagation(); muted = !muted; mute.innerHTML = muteIcon(muted); ytCommand(slides[cur].querySelector('.gart')!, muted ? 'mute' : 'unMute'); };
   // the finger moves the slides itself (native scroll snapping); the page is read when the scroll settles
   let st: number | undefined;
+  let raf = 0;
+  const look = () => {
+    raf = 0; const w = track.clientWidth; if (!w) return; const sl = track.scrollLeft;
+    slides.forEach((sd, i) => {
+      const off = i * w - sl, d = Math.min(1, Math.abs(off) / w); if (d >= 1) return;
+      const art = sd.querySelector<HTMLElement>('.gart')!, info = sd.querySelector<HTMLElement>('.ginfo')!;
+      art.style.transform = d > 0.002 ? `translate3d(${(-off * 0.35).toFixed(1)}px,var(--py,0px),0) scale(${(1 + d * 0.06).toFixed(3)})` : '';
+      art.style.filter = d > 0.002 ? `blur(${(d * 16).toFixed(1)}px)` : '';
+      info.style.opacity = d > 0.002 ? String(Math.max(0, 1 - d * 1.6)) : '';
+    });
+  };
   track.addEventListener('scroll', () => {
+    if (!raf) raf = requestAnimationFrame(look);
     const w = track.clientWidth; if (!w) return;
     // live: the dot follows the finger as soon as the next picture covers half the screen
     const live = Math.round(track.scrollLeft / w) % n;
@@ -161,7 +235,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
 export type GlassCtx = {
   m: A.Meta; isSeries: boolean; vids: A.Video[]; seasons: number[]; season: number; doneIds: Set<string>; next?: A.Video;
   info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[] } | null;
-  rt: (v: A.Video) => number; progress: (v: A.Video) => number; more: boolean;
+  rt: (v: A.Video) => number; still: (v: A.Video) => string | undefined; overview: (v: A.Video) => string | undefined; progress: (v: A.Video) => number; more: boolean;
   onBack: () => void; onPlay: () => void; onEp: (vid: string) => void; onEpMenu: (vid: string) => void; onSeason: (s: number) => void; onMore: () => void; onList: () => void; onRate: (btn: HTMLElement) => void;
 };
 let detailStop: (() => void) | null = null;
@@ -178,9 +252,10 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   const nx = c.next;
   const playLbl = isSeries && nx ? `${tr('Phát', 'Play')} S${nx.season}, ${tr('T', 'E')}${nx.episode}` : tr('Phát', 'Play');
   const epCard = (v: A.Video) => {
-    const rt = c.rt(v), pr = c.progress(v), done = c.doneIds.has(v.id);
-    return `<div class="gep ${done ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="gepimg">${v.thumbnail ? `<img loading="lazy" src="${esc(imgUrl(v.thumbnail))}" alt="">` : ''}</div><div class="gepblur"></div>
-      <div class="geptx"><small>${esc(tr('TẬP', 'EPISODE'))} ${v.episode}</small><b>${esc(v.title || `${tr('Tập', 'Episode')} ${v.episode}`)}</b>${v.overview ? `<p>${esc(v.overview)}</p>` : '<p></p>'}
+    const rt = c.rt(v), pr = c.progress(v), done = c.doneIds.has(v.id), ov = c.overview(v);
+    const pic = c.still(v) ?? (v.thumbnail ? imgUrl(v.thumbnail) : '');
+    return `<div class="gep ${done ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="gepimg">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}</div><div class="gepblur">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}</div>
+      <div class="geptx"><small>${esc(tr('TẬP', 'EPISODE'))} ${v.episode}</small><b>${esc(v.title || `${tr('Tập', 'Episode')} ${v.episode}`)}</b><p>${esc(ov ?? '')}</p>
       <div class="gepft"><span>${done ? I.check : I.play}${rt ? esc(fmtMin(rt)) : ''}</span>${pr > 0.01 ? `<i class="gepbar"><i style="width:${pr * 100}%"></i></i>` : ''}<button class="gepmore" data-em="${esc(v.id)}" aria-label="more">•••</button></div></div></div>`;
   };
   const row = (title: string, key: string, body: string, cls = '') => body ? `<section class="gsec"><h3>${esc(title)}<span class="chev">›</span></h3><div class="gstrip ${cls}" data-row="${key}">${body}</div></section>` : '';
@@ -190,13 +265,13 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       ${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}
       <div class="gmeta">${line}</div>
       <div class="gbtns"><button class="gplay wide" id="play">${I.play}<span>${esc(playLbl)}</span></button><button class="gplus" id="wl" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div>
-      ${m.description ? `<div class="gdesc2 ${c.more ? 'open' : ''}"><span>${esc(m.description)}</span>${c.more ? '' : `<button class="gmore" id="more">${esc(tr('THÊM', 'MORE'))}</button>`}</div>` : ''}
+      ${m.description ? (m.description.length < 80 ? `<div class="gdesc2 open short"><span>${esc(m.description)}</span></div>` : `<div class="gdesc2 ${c.more ? 'open' : ''}" id="more"><span>${esc(m.description)}</span><button class="gmore">${esc(c.more ? tr('ẨN', 'LESS') : tr('THÊM', 'MORE'))}</button></div>`) : ''}
       <div class="gfacts">${facts}${m.imdbRating ? ` <span class="gbadge">IMDb ${esc(String(m.imdbRating))}</span>` : ''}<button class="gbadge rate" id="rate">${rated === 3 ? I.heart : rated === 1 ? I.thumbDown : I.thumbUp}</button></div>
     </div></div>
     <div class="gdbody">
       ${isSeries && c.seasons.length ? `<section class="gsec"><h3 class="gseason">${esc(c.season === 0 ? tr('Đặc biệt', 'Specials') : `${tr('Mùa', 'Season')} ${c.season}`)}${c.seasons.length > 1 ? `<span class="chev down">⌄</span><select id="seasel">${c.seasons.map((s) => `<option value="${s}" ${s === c.season ? 'selected' : ''}>${s === 0 ? esc(tr('Đặc biệt', 'Specials')) : `${esc(tr('Mùa', 'Season'))} ${s}`}</option>`).join('')}</select>` : ''}</h3>
         <div class="gstrip geps" data-row="eps${c.season}">${c.vids.filter((v) => v.season === c.season).map(epCard).join('')}</div></section>` : ''}
-      ${row(tr('Trailer', 'Trailers'), 'trl', (info?.trailers ?? []).map((x: any) => `<button class="gtrlcard" data-yt="${esc(x.key)}"><img loading="lazy" src="https://img.youtube.com/vi/${esc(x.key)}/hqdefault.jpg" alt=""><span class="gtt"><b>${esc(x.name)}</b><small>${I.play}</small></span></button>`).join(''), 'wide')}
+      ${row(tr('Trailer', 'Trailers'), 'trl', trailerOrder(info?.trailers ?? []).map((x: any) => `<button class="gtrlcard" data-yt="${esc(x.key)}"><img loading="lazy" src="https://i.ytimg.com/vi/${esc(x.key)}/hq720.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(x.key)}/mqdefault.jpg'" alt=""><span class="gtt"><b>${esc(x.name)}</b><small>${I.play}</small></span></button>`).join(''), 'wide')}
       ${row(tr('Liên quan', 'Related'), 'sim', (info?.similar ?? []).map((x: any) => posterCard(x)).join(''))}
       ${row(tr('Diễn viên và đoàn phim', 'Cast & Crew'), 'cast', [...(info?.cast ?? []), ...(info?.crew ?? [])].map((x: any) => `<div class="gperson"><span class="ph">${x.photo ? `<img loading="lazy" src="${esc(x.photo)}" alt="">` : ''}</span><b>${esc(x.name)}</b><small>${esc(x.role)}</small></div>`).join(''))}
       ${!info ? '<div class="spin"></div>' : ''}
@@ -206,7 +281,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   el.querySelectorAll<HTMLElement>('[data-row]').forEach((r) => { const x = keepX.get(r.dataset.row!); if (x != null) r.scrollLeft = x; });
   // first draw of a series: the next episode to watch is the first card on screen
   if (isSeries && nx && !keepX.has(`eps${c.season}`)) { const card = el.querySelector<HTMLElement>(`.gep[data-v="${CSS.escape(nx.id)}"]`); const strip = card?.parentElement; if (card && strip) strip.scrollLeft = card.offsetLeft - strip.offsetLeft - 16; }
-  $q(el, '#bk').onclick = c.onBack;
+  $q(el, '#bk').onclick = () => zoomBack(c.onBack);
   $q(el, '#play').onclick = c.onPlay;
   $q(el, '#wl').onclick = c.onList;
   $q(el, '#rate').onclick = (e) => c.onRate(e.currentTarget as HTMLElement);
@@ -231,6 +306,11 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     const start = async () => { const key = k ?? await trailerKey(m.id, m.type); const a = el.querySelector<HTMLElement>('#gart'); if (!key || !a || !a.isConnected) return; detailStop = playCropped(a, key); };
     window.setTimeout(start, 2500);
   }
+}
+/** Official trailers first (TMDB lists them in upload order), then other trailers. */
+function trailerOrder(l: any[]): any[] {
+  const score = (x: any) => (/official trailer/i.test(x.name) ? 0 : x.official ? 1 : /trailer/i.test(x.name) ? 2 : 3);
+  return [...l].sort((a, b) => score(a) - score(b));
 }
 export function stopDetailTrailer() { detailStop?.(); detailStop = null; }
 function $q(el: HTMLElement, s: string) { return el.querySelector<HTMLElement>(s)!; }
