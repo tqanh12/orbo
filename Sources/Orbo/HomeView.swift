@@ -570,7 +570,7 @@ struct ContinueCard: View {
         }
         .background(NavigationLink(destination: DetailView(meta: m), isActive: $goDetail) { EmptyView() }.opacity(0))
         .sheet(isPresented: $sheet) { optionsSheet(m).presentationDetents([.height(400)]) }
-        .fullScreenCover(item: $play) { PlayerScreen(request: $0) }
+        .onChange(of: play?.id) { _ in if let r = play { play = nil; app.playing = r } }   // shown by the root (APP_SPEC 6.12)
         .task { await loadEpisode(m) }
     }
 

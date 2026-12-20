@@ -51,6 +51,7 @@ struct RootTabView: View {
         Group { if UIDevice.current.userInterfaceIdiom == .pad { padBody.tint(Theme.light) } else { phoneBody } }
             .overlay { ToastOverlay() }
             .modifier(DeepLinkHost(tab: $tab))
+            .fullScreenCover(item: $app.playing) { PlayerScreen(request: $0).environmentObject(app) }
     }
 
     private var phoneBody: some View {
