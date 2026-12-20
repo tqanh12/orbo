@@ -210,13 +210,37 @@ struct CastCornerButton: View {
     @ObservedObject var lan = OrboLan.shared
     @ObservedObject var bridge = CastBridge.shared
     @State private var open = false
+    var size: CGFloat = 34
     var body: some View {
         Button { open = true } label: {
-            CastGlyph(on: CastHub.active).frame(width: 18, height: 15)
-                .frame(width: 34, height: 34).background(.black.opacity(0.55), in: Circle())
+            CastGlyph(on: CastHub.active).frame(width: size * 0.53, height: size * 0.44).cornerCircle(size)
         }
         .sheet(isPresented: $open) { CastSheet { open = false }.environmentObject(app) }
     }
+}
+
+extension View {
+    /// One round frame for the corner buttons over artwork (back, cast, close): system Liquid Glass on iOS 26, a dark disc before that.
+    @ViewBuilder func cornerCircle(_ d: CGFloat) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.frame(width: d, height: d).contentShape(Circle()).glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            self.frame(width: d, height: d).background(.black.opacity(0.55), in: Circle())
+        }
+        #else
+        self.frame(width: d, height: d).background(.black.opacity(0.55), in: Circle())
+        #endif
+    }
+}
+
+/// Swipe-from-edge back keeps working on pages that hide the navigation bar (iOS 16/17; iOS 18+ uses the zoom transition's own gestures).
+extension UINavigationController: UIGestureRecognizerDelegate {
+    open override func viewDidLoad() {
+        super.viewDidLoad()
+        if #unavailable(iOS 18.0) { interactivePopGestureRecognizer?.delegate = self }
+    }
+    public func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { viewControllers.count > 1 }
 }
 
 /// The usual cast icon (screen + waves from the bottom-left corner); filled screen while connected.
