@@ -7,6 +7,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import org.json.JSONObject
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -537,7 +540,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             Modifier.fillMaxSize(), update = { it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT })
 
         // subtitles
-        val bottomPad = maxOf(if (showControls && !locked) 130.dp else 0.dp, 12.dp + with(dens) { (subPos * (minOf(screenW, screenH) / dens.density - 120f)).dp })
+        val bottomPad = 12.dp + with(dens) { (subPos * (minOf(screenW, screenH) / dens.density - 120f)).dp }   // fixed: never jumps up with the controls (APP_SPEC 6.3)
         val pText = if (!subsOn) null else if (primary?.url?.startsWith("embedded:") == true) embeddedText.ifEmpty { null } else pCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
         val secEmbedded = primary?.url?.startsWith("embedded:") != true && secondary?.url?.startsWith("embedded:") == true
         val sText = if (!subsOn || !bilingual) null else if (secEmbedded) embeddedText.ifEmpty { null } else sCues.firstOrNull { time + subOffset >= it.start && time + subOffset < it.end }?.text
@@ -693,7 +696,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 onBilingual = { on -> bilingual = on; prefs.edit().putBoolean("bilingual", on).apply(); if (!on && secondary != null) { userPicked = true; scope.launch { choose(primary, null) } } },
                 onOffset = { subOffset = it }, onSize = { subSize = it; prefs.edit().putFloat("subSize", it).apply() }, onPos = { subPos = it; prefs.edit().putFloat("subPos", it).apply() })
             else if (panel == "speed") SpeedPanel(speed) { speed = it }
-            else Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(340.dp).background(Color(0xCC15161C)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            else Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (panel == "episodes") 440.dp else 340.dp).background(Color(0xCC15161C)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when (panel) { "sources" -> t("streams"); "audio" -> t("audio"); else -> t("episodes") }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 var menu by remember { mutableStateOf(false) }
                 if (panel == "episodes") Box { Text(t("season") + " " + epSeason + " ▾", color = Color.White, modifier = Modifier.tap { menu = true }.padding(vertical = 4.dp))
@@ -702,7 +705,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                     when (panel) {
                         "sources" -> { if (sources.none { it.playable }) Text(if (loadingSources) t("findingSources") else t("noStreams"), color = Color.White.copy(alpha = 0.6f)); sources.filter { it.playable }.take(60).forEach { s -> val l = s.info.label; PRow(s.addon + " · " + (l.ifEmpty { s.name }), s.detail, s.url == cur.url) { switchTo(s); panel = null; scheduleHide() } } }
                         "audio" -> { if (audio.isEmpty()) Text(t("none"), color = Color.White.copy(alpha = 0.6f)); audio.forEach { a -> PRow(a.title, null, a.selected) { selectAudio(a) } } }
-                        else -> episodes.filter { it.season == epSeason }.sortedBy { it.episode }.forEach { v -> PRow("${v.episode}. ${v.title}", null, v.id == videoID) { panel = null; playEpisode(v) } }
+                        else -> episodes.filter { it.season == epSeason }.sortedBy { it.episode }.forEach { v -> EpRow(v, v.id == videoID, cur.meta.background) { panel = null; playEpisode(v) } }
                     }
                 }
             }
@@ -724,11 +727,20 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             }
             guide = out.sortedBy { it.first }.take(5).map { it.second to it.third }
         }
-        LaunchedEffect(ready, guide) { if (ready && guide.isNotEmpty() && !guideShown) { guideShown = true; showGuide = true; delay(7000); showGuide = false } }
-        AnimatedVisibility(showGuide && guide.isNotEmpty(), Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
+        // the lines appear one by one from the top, each fading in (APP_SPEC 6.3)
+        var guideStep by remember { mutableIntStateOf(0) }
+        LaunchedEffect(ready, guide) { if (ready && guide.isNotEmpty() && !guideShown) { guideShown = true; guideStep = 0; showGuide = true
+            for (i in 1..guide.size) { delay(if (i == 1) 150 else 450); guideStep = i }
+            delay(7000); showGuide = false } }
+        AnimatedVisibility(showGuide && guide.isNotEmpty(), Modifier.align(Alignment.TopStart), enter = EnterTransition.None, exit = fadeOut(tween(400))) {
             Row(Modifier.padding(start = 75.dp, top = 24.dp).statusBarsPadding().height(IntrinsicSize.Min)) {
-                Box(Modifier.width(3.dp).fillMaxHeight().background(Color.White)); Spacer(Modifier.width(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { guide.forEach { (n, l) -> Row { Text(n, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp); Text(" · $l", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp) } } }
+                val barA by animateFloatAsState(if (guideStep > 0) 1f else 0f, tween(450), label = "gbar")
+                Box(Modifier.width(3.dp).fillMaxHeight().graphicsLayer { alpha = barA }.background(Color.White)); Spacer(Modifier.width(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { guide.forEachIndexed { i, (n, l) ->
+                    val on = i < guideStep
+                    val a by animateFloatAsState(if (on) 1f else 0f, tween(450), label = "g$i")
+                    val dy by animateFloatAsState(if (on) 0f else -6f, tween(450), label = "gy$i")
+                    Row(Modifier.graphicsLayer { alpha = a; translationY = dy * density }) { Text(n, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp); Text(" · $l", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp) } } }
             }
         }
         if (switching || (!ready && failed == null)) LoadingView(cur.meta, if (switching) t("findingSources") else t("buildingPlayer"), onExit)
@@ -775,6 +787,21 @@ private fun BoxScope.SpeedPanel(speed: Float, onSpeed: (Float) -> Unit) {
             }
         }
         Text(tr("1.0 = Bình thường", "1.0 = Normal"), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+    }
+}
+
+/** Episode list row (APP_SPEC 6.3): still on the left, title on the right, the summary below it fills the still's height, then "…". */
+@Composable
+private fun EpRow(v: Video, selected: Boolean, fallback: String?, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
+        .background(if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent).tap { Haptic.select(); onClick() }.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OImage(v.thumbnail, Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.08f))
+            .then(if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(6.dp)) else Modifier), maxPx = 400, fallback = fallback)
+        Column(Modifier.weight(1f).height(72.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("${v.episode}. ${v.title}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!v.overview.isNullOrBlank()) Text(v.overview, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
