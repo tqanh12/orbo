@@ -57,9 +57,16 @@ function artT(r: DOMRect) {
 /** Picture the detail page should start with: the textless portrait if we already know it, else the tapped poster (same image the zoom
  *  ends on, so nothing flips), else nothing (page uses its backdrop). */
 const artMemo = new Map<string, string>();
+/** Finger lands on a poster: fetch + decode its textless art now, so the detail page usually has it ready when it opens. */
+addEventListener('touchstart', (e) => {
+  if (!isGlass()) return;
+  const c = (e.target as HTMLElement | null)?.closest?.('.card-p') as HTMLElement | null; const id = c?.dataset.id;
+  if (!id || artMemo.has(id)) return;
+  void portraitArt(id, c!.dataset.type || 'movie').then((u) => { if (!u) return; const im = new Image(); im.src = u; im.decode().then(() => artMemo.set(id, u)).catch(() => undefined); });
+}, { passive: true });
 export function seedArt(id: string): string | null {
   const z = zoomFrom;
-  return artMemo.get(id) ?? (z && z.id === id && Date.now() - z.t < 20000 && z.src ? z.src : null);
+  void z; return artMemo.get(id) ?? null;
 }
 /** Loading state of the Glass detail page: the art (seedArt) + grey bars where logo / buttons / text will be. */
 export function glassSkeleton(id: string, back: string): string {
@@ -76,15 +83,15 @@ addEventListener('hashchange', () => {
   const r = z.el.getBoundingClientRect();
   const g = ghost(z.src, r), v = veil();
   z.el.style.visibility = 'hidden';
-  // black comes in fast behind the growing poster (hides the page swap); the poster lands exactly on the detail page's art, then
-  // poster + black fade together and the page (its loading state, or the real page when cached) is already there with the same picture
-  v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
-  const a = g.animate([{ transform: 'none', borderRadius: '14px' }, { transform: artT(r), borderRadius: '0px' }], { duration: 380, easing: EASE, fill: 'forwards' });
-  a.onfinish = () => {
-    z.el.style.visibility = '';
-    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).onfinish = () => g.remove();
-    v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).onfinish = () => v.remove();
-  };
+  // poster grows towards the art spot and fades out WHILE it grows (gone by the end), black behind it covers the page swap and then
+  // lifts to show the detail page (its loading state or the real page). All four animations start now and run on the compositor,
+  // so a busy main thread (page being built) can't make the zoomed poster hang on screen.
+  const D = 380;
+  g.animate([{ transform: 'none', borderRadius: '14px' }, { transform: artT(r), borderRadius: '0px' }], { duration: D, easing: EASE, fill: 'forwards' });
+  g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: D - 200, easing: 'ease-in', fill: 'forwards' });
+  v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out', fill: 'forwards' });
+  v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: D - 60, easing: 'ease-out', fill: 'forwards', composite: 'replace' });
+  setTimeout(() => { z.el.style.visibility = ''; g.remove(); v.remove(); }, D + 260);
 });
 /** Back button: the page darkens into the poster picture, which shrinks back into its own spot on the page below. */
 function zoomBack(done: () => void) {
@@ -315,7 +322,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   };
   const row = (title: string, key: string, body: string, cls = '') => body ? `<section class="gsec"><h3>${esc(title)}<span class="chev">›</span></h3><div class="gstrip ${cls}" data-row="${key}">${body}</div></section>` : '';
   el.innerHTML = `<div class="gd"><button class="gcirc gback" id="bk" aria-label="back">${I.back}</button>
-    <div class="gdart${seed ? ' portrait' : ''}" id="gart" style="background-image:url(${esc(seed ?? imgUrl(m.background || m.poster))})"></div>
+    <div class="gdart${seed ? ' portrait' : ''}" id="gart" style="${seed ? `background-image:url(${esc(seed)})` : 'opacity:0'}"></div>
     <div class="gdhead"><div class="gblur"></div><div class="gdin">
       ${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}
       <div class="gmeta">${line}</div>
@@ -358,7 +365,16 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   };
   scroller.addEventListener('scroll', sc._gscroll, { passive: true });
   // portrait art without text; then (test switch) the cropped trailer after a moment
-  void portraitArt(m.id, m.type).then((u) => { if (!u) return; const im = new Image(); im.src = u; im.decode().then(() => { artMemo.set(m.id, u); if (art.style.backgroundImage.includes(u)) return; art.style.backgroundImage = `url(${u})`; art.classList.add('portrait'); }).catch(() => undefined); });
+  const showArt = (u: string, portrait: boolean) => {
+    if (art.style.backgroundImage.includes(u)) return;
+    art.style.backgroundImage = `url(${u})`; art.classList.toggle('portrait', portrait);
+    if (art.style.opacity === '0') { art.style.transition = 'opacity .3s ease'; art.style.opacity = '1'; }
+  };
+  if (!seed) void portraitArt(m.id, m.type).then((u) => {
+    const fb = imgUrl(m.background || m.poster || ''), src = u ?? fb; if (!src) return;
+    const im = new Image(); im.src = src;
+    im.decode().then(() => { if (u) artMemo.set(m.id, u); showArt(src, !!u); }).catch(() => showArt(src, !!u));
+  });
   detailStop?.(); detailStop = null;
   if (glassTrailer() && !(el as any)._gtrl) {
     (el as any)._gtrl = true;
@@ -399,40 +415,6 @@ export function uiSettingsHTML(): string {
 export function bindUiSettings(el: HTMLElement, redraw: () => void) {
   el.querySelectorAll<HTMLElement>('.uich [data-ui]').forEach((b) => (b.onclick = () => { setPref('webUi', b.dataset.ui); applyUi(); haptic(); redraw(); }));
   const g = el.querySelector<HTMLElement>('#gtr'); if (g) g.onclick = () => { setPref('glassTrailer', !glassTrailer()); redraw(); };
-}
-
-// ---------------- Search: genre tiles (3 columns, tinted art, name bottom-left) ----------------
-/** Cinemeta genre id, Vietnamese name, English name, tint hue. Kept in sync with Cinemeta's genre list. */
-export const GLASS_GENRES: [string, string, string, number][] = [
-  ['Action', 'Hành động', 'Action', 22], ['Sci-Fi', 'Khoa học viễn tưởng', 'Sci-Fi', 195], ['Comedy', 'Hài', 'Comedy', 140],
-  ['Drama', 'Chính kịch', 'Drama', 215], ['Romance', 'Lãng mạn', 'Romance', 335], ['Thriller', 'Giật gân', 'Thriller', 0],
-  ['Animation', 'Hoạt hình', 'Animation', 45], ['Family', 'Gia đình', 'Kids & Family', 95], ['Documentary', 'Tài liệu', 'Documentary', 205],
-  ['Adventure', 'Phiêu lưu', 'Adventure', 30], ['Fantasy', 'Kỳ ảo', 'Fantasy', 275], ['Crime', 'Hình sự', 'Crime', 355],
-  ['Mystery', 'Bí ẩn', 'Mystery', 250], ['Horror', 'Kinh dị', 'Horror', 5], ['History', 'Lịch sử', 'History', 35],
-  ['War', 'Chiến tranh', 'War', 70], ['Sport', 'Thể thao', 'Sport', 160], ['Biography', 'Tiểu sử', 'Biography', 185], ['Western', 'Miền Tây', 'Western', 25],
-];
-export const genreName = (g: string) => { const x = GLASS_GENRES.find((y) => y[0] === g); return x ? tr(x[1], x[2]) : g; };
-let tileArt: Map<string, string> | null = null; // genre -> picture, kept for the session (no refetch per visit)
-/** Fills `box` with the tiles; each tile's picture is the most popular title of that genre not already used by an earlier tile
- *  (textless portrait art when TMDB has one). `onPick(genre)` opens the genre. */
-export function glassGenreTiles(box: HTMLElement, hidden: Set<string>, onPick: (g: string) => void) {
-  box.className = 'ggenres';
-  box.innerHTML = GLASS_GENRES.map(([g, , , h]) => `<button class="gtile" data-g="${esc(g)}" style="--h:${h}"><i class="gtimg"${tileArt?.get(g) ? ` style="background-image:url(${tileArt.get(g)})"` : ''}></i><i class="gttint"></i><b>${esc(genreName(g))}</b></button>`).join('');
-  box.querySelectorAll<HTMLElement>('.gtile').forEach((b) => (b.onclick = () => { haptic(); onPick(b.dataset.g!); }));
-  if (tileArt) return;
-  tileArt = new Map();
-  void (async () => {
-    const Ad = await import('./addons');
-    const c = Ad.CINEMETA_ADDON.catalogs[0];
-    const lists = await Promise.all(GLASS_GENRES.map(([g]) => Ad.catalog(Ad.CINEMETA_ADDON, c, { genre: g }).catch(() => [] as A.Meta[])));
-    const used = new Set<string>();
-    GLASS_GENRES.forEach(([g], i) => {
-      const m = lists[i].find((x) => x.poster && !used.has(x.id) && !hidden.has(x.id)); if (!m) return; used.add(m.id);
-      const set = (u: string) => { tileArt!.set(g, u); const el = document.querySelector<HTMLElement>(`.gtile[data-g="${g}"] .gtimg`); if (el) el.style.backgroundImage = `url(${u})`; };
-      set(imgUrl(m.poster!));
-      void portraitArt(m.id, 'movie').then((u) => { if (!u) return; const im = new Image(); im.src = u.replace('/w780/', '/w342/'); im.decode().then(() => set(im.src)).catch(() => undefined); });
-    });
-  })();
 }
 
 // ---------------- large title -> small title in a glass bar when scrolled (Library, Settings…) ----------------
