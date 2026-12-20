@@ -143,7 +143,7 @@ struct DeepLinkHost: ViewModifier {
         content
             .onAppear { run() }
             .onChange(of: nav.pending) { _ in run() }
-            .fullScreenCover(item: $play) { PlayerScreen(request: $0) }
+            .onChange(of: play?.id) { _ in if let r = play { play = nil; app.playing = r } }   // the root shows the player
     }
 
     private func run() {
