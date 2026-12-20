@@ -201,14 +201,25 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
     // the black bars baked into THIS file (Cane 20/12: an IMDb 21:9 trailer is a 16:9 file with bars; the YouTube thumbnails
     // belong to another upload): read from the first frame while it still waits hidden, and from IMDb's own thumbnail; the larger
     // picture share wins (a dark first frame must not zoom in too far)
+    // Cane 20/12: a trailer can open with a full-screen studio intro (Netflix) and only then turn 21:9, so frames are read again
+    // during the first ~15 s of playback; the first real letterbox (bars 4-20 % each side, equal) sets the shape, and the box/zoom
+    // follow smoothly. A frame without bars never undoes it (dark scenes, intros).
     LaunchedEffect(shown, p) {
         if (!shown || !zoomBars) return@LaunchedEffect
-        delay(120)
-        val frame = tv?.getBitmap(320, 180)?.let { b -> TrailerAspect.pictureShare(b).also { b.recycle() } }
-        val share = maxOf(frame ?: 0f, p.thumbShare ?: 0f).takeIf { it > 0f } ?: return@LaunchedEffect
         val fa = p.w.toFloat() / p.h
-        val a = if (share >= 0.92f) 16f / 9f else (fa / share).coerceIn(16f / 9f, 2.8f)
-        if (p.client == "IMDb" || a > aspect + 0.05f) { aspect = a; TrailerAspect.remember(key, a); aspectCb.value(a) }
+        fun ok(s: Float?) = s != null && s in 0.6f..0.92f
+        fun adopt(share: Float) { val a = (fa / share).coerceIn(16f / 9f, 2.8f); if (kotlin.math.abs(a - aspect) > 0.05f) { aspect = a; TrailerAspect.remember(key, a); aspectCb.value(a) } }
+        var best = p.thumbShare?.takeIf { ok(it) }
+        if (best != null) adopt(best)
+        else if (p.client == "IMDb" && aspect > 16f / 9f + 0.05f) { aspect = 16f / 9f; aspectCb.value(aspect) }   // the YouTube upload's shape is not this file's
+        var played = 0L; var lastPos = -1L
+        while (played < 15_000) {
+            delay(if (played == 0L) 120 else 1200)
+            val pos = player.currentPosition; if (lastPos >= 0 && pos > lastPos) played += pos - lastPos; if (lastPos < 0) played = 1; lastPos = pos
+            val s = tv?.getBitmap(320, 180)?.let { b -> TrailerAspect.pictureShare(b).also { b.recycle() } }
+            if (ok(s) && (best == null || s!! < best - 0.02f)) { best = s; adopt(s!!) }
+            if (best != null && played > 1) break   // shape known
+        }
     }
     var errText by remember(key) { mutableStateOf("") }
     var tick by remember(key) { mutableIntStateOf(0) }
@@ -234,11 +245,12 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
             if (shown && d > 10_000 && player.currentPosition > 1000 && d - player.currentPosition < 2000) { player.pause(); endCb.value(); break }
         }
     }
+    val aspectA by androidx.compose.animation.core.animateFloatAsState(aspect, androidx.compose.animation.core.tween(700), label = "zoom")
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
         val bw = maxWidth.value; val bh = maxHeight.value
         val va = vid?.let { it.width.toFloat() * it.pixelWidthHeightRatio / it.height } ?: (p.w.toFloat() / p.h)
         // width of the whole video frame: cover the box with the picture (zoomBars) or with the frame
-        val wv = if (zoomBars) maxOf(bw, bh * maxOf(aspect, va), bh * va) else maxOf(bw, bh * va)
+        val wv = if (zoomBars) maxOf(bw, bh * maxOf(aspectA, va), bh * va) else maxOf(bw, bh * va)
         AndroidView({ c -> TextureView(c).also { tv = it; player.setVideoTextureView(it) } }, Modifier.requiredSize(wv.dp, (wv / va).dp))
         if (TrailerDebug.on) { tick
             fun clk(ms: Long) = if (ms < 0) "--" else "%d:%02d".format(ms / 60000, ms / 1000 % 60)

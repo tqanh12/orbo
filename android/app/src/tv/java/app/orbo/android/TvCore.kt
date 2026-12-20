@@ -203,12 +203,12 @@ fun TvUiChooser() {
             Text(tr("Chọn giao diện cho TV", "Choose your TV layout"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
             Text(tr("Đổi lại lúc nào cũng được trong Cài đặt", "You can change it any time in Settings"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                UiCard("Orbo Cinema", tr("Khuyên dùng", "Recommended"), listOf(tr("Ảnh lớn đầu trang, phim đang chọn nở thành thẻ ngang", "Big banner on top, the focused title opens into a wide card"),
-                    tr("Trailer phát ngay trong thẻ đang chọn", "Its trailer plays right inside the card"),
-                    tr("Như rạp chiếu tại nhà", "Feels like a cinema at home")), Modifier.focusRequester(fr), { FullSketch() }) { TvUi.set("full") }
-                UiCard("Orbo Spotlight", null, listOf(tr("Logo và thông tin bên trái, ảnh và trailer ở góc trên bên phải", "Logo and details on the left, picture and trailer top right"),
+                UiCard("Orbo Spotlight", tr("Khuyên dùng", "Recommended"), listOf(tr("Logo và thông tin bên trái, ảnh và trailer ở góc trên bên phải", "Logo and details on the left, picture and trailer top right"),
                     tr("Hàng poster đứng yên ở nửa dưới màn hình", "Poster rows stay put in the lower half"),
-                    tr("Trailer 21:9 hiện đủ, không bị cắt", "21:9 trailers show whole, never cropped")), Modifier, { CineSketch() }) { TvUi.set("cine") }
+                    tr("Trailer 21:9 hiện đủ, không bị cắt", "21:9 trailers show whole, never cropped")), Modifier.focusRequester(fr), { CineSketch() }) { TvUi.set("cine") }
+                UiCard("Orbo Cinema", null, listOf(tr("Ảnh lớn đầu trang, phim đang chọn nở thành thẻ ngang", "Big banner on top, the focused title opens into a wide card"),
+                    tr("Trailer phát ngay trong thẻ đang chọn", "Its trailer plays right inside the card"),
+                    tr("Như rạp chiếu tại nhà", "Feels like a cinema at home")), Modifier, { FullSketch() }) { TvUi.set("full") }
             }
         }
     }
