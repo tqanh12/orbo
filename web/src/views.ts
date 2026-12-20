@@ -15,7 +15,7 @@ import { CINESENSE, TMDB_KEY } from './config';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
 import { withLogo } from './logo';
-import { isGlass, glassSkeleton, applyUi, glassHero, makeDots, glassDetail, maybeChooseUi, uiSettingsHTML, bindUiSettings, stopDetailTrailer } from './glass';
+import { isGlass, glassSkeleton, glassGenreTiles, genreName, applyUi, glassHero, makeDots, glassDetail, maybeChooseUi, uiSettingsHTML, bindUiSettings, stopDetailTrailer } from './glass';
 const kidAge = (p: any): number | null => (p?.kid ? (p.kidMaxAge ?? 12) : null);
 
 type Params = string[];
@@ -356,11 +356,29 @@ export async function searchView(el: HTMLElement) {
     const my = ++seq;
     const rc = recent();
     res.innerHTML = (rc.length ? `<div class="rec"><div class="rechead"><b>${esc(t('recent'))}</b><button class="v" id="clr">${esc(t('clear'))}</button></div>${rc.map((x) => `<button class="recrow" data-q="${esc(x)}">${I.search}<span>${esc(x)}</span></button>`).join('')}</div>` : '') + `<h3 class="sec">${esc(t('recommended'))}</h3><div id="recl"><div class="spin"></div></div>`;
+    if (isGlass() && innerWidth < 700) { // Orbo Glass: genre tiles instead of the recommended list
+      res.innerHTML = res.innerHTML.replace(/<h3 class="sec">[\s\S]*$/, '<div id="ggen"></div>');
+      glassGenreTiles($('#ggen', res)!, hiddenIds(), (g) => void showGenre(g, 'movie'));
+    }
     res.querySelectorAll<HTMLElement>('.recrow').forEach((b) => (b.onclick = () => { q.value = b.dataset.q!; void run(); }));
     const clr = $('#clr', res); if (clr) clr.onclick = () => { localStorage.removeItem(recentKey); void showHome(); };
+    if (isGlass() && innerWidth < 700) return;
     if (!recs) { const cats = A.CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 2); recs = (await Promise.all(cats.map((c) => A.catalog(A.CINEMETA_ADDON, c)))).flatMap((x) => x.slice(0, 8)); const hid = hiddenIds(); recs = recs.filter((m) => !hid.has(m.id)); }
     if (my !== seq) return;
     $('#recl', res)!.innerHTML = recs.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(imgUrl(m.background || m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span><i class="rplay">${I.play}</i></a>`).join('');
+  };
+  // Orbo Glass genre page: popular titles of one genre (Cinemeta), films / series switch
+  const showGenre = async (g: string, ty: string) => {
+    const my = ++seq;
+    const head = `<div class="ggenhead"><button class="gcirc" id="gb" aria-label="back">${I.back}</button><h2>${esc(genreName(g))}</h2></div><div class="seg sfilter">${[['movie', t('films')], ['series', t('series')]].map(([k, n]) => `<button class="pill ${k === ty ? 'on' : ''}" data-ty="${k}">${esc(n)}</button>`).join('')}</div>`;
+    const bind = () => { $('#gb', res)!.onclick = () => void showHome(); res.querySelectorAll<HTMLElement>('[data-ty]').forEach((b) => (b.onclick = () => void showGenre(g, b.dataset.ty!))); };
+    res.innerHTML = head + '<div class="spin"></div>'; bind(); window.scrollTo(0, 0);
+    const c = A.CINEMETA_ADDON.catalogs.find((x) => x.type === ty)!;
+    let list = await A.catalog(A.CINEMETA_ADDON, c, { genre: g }).catch(() => [] as A.Meta[]);
+    if (state.current?.kid) list = await kidFilter(list, state.current.kidMaxAge ?? 12);
+    const hid = hiddenIds(); list = list.filter((m) => m.poster && !isHidden(hid, m.id));
+    if (my !== seq) return;
+    res.innerHTML = head + (list.length ? `<div class="grid sgrid">${list.map((m) => posterCard(m)).join('')}</div>` : `<div class="empty">${esc(t('noResults'))}</div>`); bind();
   };
   const wide = () => innerWidth >= 700; // iPad / tablets: live search, three horizontal rows
   const run = async (live = false) => {
@@ -443,7 +461,7 @@ export async function searchView(el: HTMLElement) {
   qclr.onclick = () => { q.value = ''; lastQ = ''; qclr.hidden = true; clearTimeout(tm); seq++; void showHome(); q.focus(); };
   q.oninput = () => { qclr.hidden = !q.value; clearTimeout(tm); tm = window.setTimeout(wide() ? () => void run(true) : suggest, wide() ? 150 : 250); };
   q.onkeydown = (e) => { if (e.key === 'Enter') { clearTimeout(tm); q.blur(); if (wide() && q.value.trim().length >= 2) saveRecent(q.value.trim()); void run(true); } };
-  if (lastQ) run(); else { void showHome(); q.focus(); }
+  if (lastQ) run(); else { void showHome(); if (!isGlass()) q.focus(); }
 }
 
 // ---------------- Library ----------------

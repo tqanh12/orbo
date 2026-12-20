@@ -218,7 +218,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
       else if (i === nk) { a.style.zIndex = '1'; a.style.opacity = String(Math.min(1, t * 1.15)); a.style.transform = `translate3d(${(dir * (1 - t) * NUDGE).toFixed(1)}px,0,0)`; }
       else { a.style.opacity = '0'; }
     });
-    infos.forEach((f, i) => { f.style.transition = 'none'; f.style.opacity = i === cur ? String(Math.max(0, 1 - t * 3)) : '0'; });
+    infos.forEach((f, i) => { f.style.transition = 'none'; f.style.opacity = i === cur ? String(Math.max(0, 1 - t * 8)) : '0'; }); // old logo/text gone as soon as the swipe starts
   };
   let stop: (() => void) | null = null, trailerTm: number | undefined;
   const dur = () => (glassTrailer() ? SLIDE_TRAILER_MS : SLIDE_MS);
@@ -243,8 +243,9 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     arts[nk].style.transition = `transform ${ms}ms ${ease}, opacity ${ms}ms ease`;
     arts[cur].style.opacity = '0'; arts[cur].style.transform = `translate3d(${(-dir * 0.38 * hero.clientWidth).toFixed(1)}px,0,0)`;
     arts[nk].style.opacity = '1'; arts[nk].style.transform = 'translate3d(0,0,0)';
-    infos[cur].style.transition = 'opacity .2s ease'; infos[cur].style.opacity = '0';
-    setTimeout(() => { cur = nk; rest(cur); showInfo(cur, true); busy = false; arm(); startTrailer(cur); }, ms);
+    // text: old out at once, new in right away (on release / at the auto change), not after the pictures settle
+    infos.forEach((f, i) => { f.style.transition = i === nk ? 'opacity .22s ease-out' : 'opacity .1s linear'; f.style.opacity = i === nk ? '1' : '0'; f.style.pointerEvents = i === nk ? 'auto' : 'none'; });
+    setTimeout(() => { cur = nk; rest(cur); busy = false; arm(); startTrailer(cur); }, ms);
   };
   const back = (from: number) => { // swipe not far enough: everything returns
     const ms = 320; busy = true;
@@ -399,3 +400,50 @@ export function bindUiSettings(el: HTMLElement, redraw: () => void) {
   el.querySelectorAll<HTMLElement>('.uich [data-ui]').forEach((b) => (b.onclick = () => { setPref('webUi', b.dataset.ui); applyUi(); haptic(); redraw(); }));
   const g = el.querySelector<HTMLElement>('#gtr'); if (g) g.onclick = () => { setPref('glassTrailer', !glassTrailer()); redraw(); };
 }
+
+// ---------------- Search: genre tiles (3 columns, tinted art, name bottom-left) ----------------
+/** Cinemeta genre id, Vietnamese name, English name, tint hue. Kept in sync with Cinemeta's genre list. */
+export const GLASS_GENRES: [string, string, string, number][] = [
+  ['Action', 'Hành động', 'Action', 22], ['Sci-Fi', 'Khoa học viễn tưởng', 'Sci-Fi', 195], ['Comedy', 'Hài', 'Comedy', 140],
+  ['Drama', 'Chính kịch', 'Drama', 215], ['Romance', 'Lãng mạn', 'Romance', 335], ['Thriller', 'Giật gân', 'Thriller', 0],
+  ['Animation', 'Hoạt hình', 'Animation', 45], ['Family', 'Gia đình', 'Kids & Family', 95], ['Documentary', 'Tài liệu', 'Documentary', 205],
+  ['Adventure', 'Phiêu lưu', 'Adventure', 30], ['Fantasy', 'Kỳ ảo', 'Fantasy', 275], ['Crime', 'Hình sự', 'Crime', 355],
+  ['Mystery', 'Bí ẩn', 'Mystery', 250], ['Horror', 'Kinh dị', 'Horror', 5], ['History', 'Lịch sử', 'History', 35],
+  ['War', 'Chiến tranh', 'War', 70], ['Sport', 'Thể thao', 'Sport', 160], ['Biography', 'Tiểu sử', 'Biography', 185], ['Western', 'Miền Tây', 'Western', 25],
+];
+export const genreName = (g: string) => { const x = GLASS_GENRES.find((y) => y[0] === g); return x ? tr(x[1], x[2]) : g; };
+let tileArt: Map<string, string> | null = null; // genre -> picture, kept for the session (no refetch per visit)
+/** Fills `box` with the tiles; each tile's picture is the most popular title of that genre not already used by an earlier tile
+ *  (textless portrait art when TMDB has one). `onPick(genre)` opens the genre. */
+export function glassGenreTiles(box: HTMLElement, hidden: Set<string>, onPick: (g: string) => void) {
+  box.className = 'ggenres';
+  box.innerHTML = GLASS_GENRES.map(([g, , , h]) => `<button class="gtile" data-g="${esc(g)}" style="--h:${h}"><i class="gtimg"${tileArt?.get(g) ? ` style="background-image:url(${tileArt.get(g)})"` : ''}></i><i class="gttint"></i><b>${esc(genreName(g))}</b></button>`).join('');
+  box.querySelectorAll<HTMLElement>('.gtile').forEach((b) => (b.onclick = () => { haptic(); onPick(b.dataset.g!); }));
+  if (tileArt) return;
+  tileArt = new Map();
+  void (async () => {
+    const Ad = await import('./addons');
+    const c = Ad.CINEMETA_ADDON.catalogs[0];
+    const lists = await Promise.all(GLASS_GENRES.map(([g]) => Ad.catalog(Ad.CINEMETA_ADDON, c, { genre: g }).catch(() => [] as A.Meta[])));
+    const used = new Set<string>();
+    GLASS_GENRES.forEach(([g], i) => {
+      const m = lists[i].find((x) => x.poster && !used.has(x.id) && !hidden.has(x.id)); if (!m) return; used.add(m.id);
+      const set = (u: string) => { tileArt!.set(g, u); const el = document.querySelector<HTMLElement>(`.gtile[data-g="${g}"] .gtimg`); if (el) el.style.backgroundImage = `url(${u})`; };
+      set(imgUrl(m.poster!));
+      void portraitArt(m.id, 'movie').then((u) => { if (!u) return; const im = new Image(); im.src = u.replace('/w780/', '/w342/'); im.decode().then(() => set(im.src)).catch(() => undefined); });
+    });
+  })();
+}
+
+// ---------------- large title -> small title in a glass bar when scrolled (Library, Settings…) ----------------
+let gnav: HTMLElement | null = null;
+function syncNav() {
+  if (!isGlass()) { gnav?.classList.remove('on'); return; }
+  const h = document.querySelector<HTMLElement>('#view h1.big:not(.sbig)');
+  if (!gnav) { gnav = document.createElement('div'); gnav.className = 'gnavbar'; gnav.innerHTML = '<b></b>'; document.body.appendChild(gnav); }
+  const show = !!h && h.getBoundingClientRect().bottom < (parseFloat(getComputedStyle(gnav).paddingTop) || 0) + 30;
+  if (h) gnav.querySelector('b')!.textContent = h.textContent;
+  gnav.classList.toggle('on', show);
+}
+addEventListener('scroll', syncNav, { passive: true });
+addEventListener('hashchange', () => requestAnimationFrame(syncNav));
