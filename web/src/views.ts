@@ -136,24 +136,40 @@ async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> 
     return b?.file_path ? 'https://image.tmdb.org/t/p/w1280' + b.file_path : null;
   } catch { return null; }
 }
-/** Where the subject of a landscape image is (0..1, 0..1): skin-tone areas and strong local contrast on a small copy; null when the canvas is tainted. */
-function focalPoint(im: HTMLImageElement): { x: number; y: number } | null {
+/** Where the subject of a landscape image is (0..1, 0..1), like Focus.point in the app: faces first (the browser's FaceDetector where it exists,
+ *  union of the two biggest), else an attention guess; null when the canvas is tainted. */
+async function focalPoint(im: HTMLImageElement): Promise<{ x: number; y: number } | null> {
+  const FD = (window as any).FaceDetector;
+  if (FD) try {
+    const faces: { boundingBox: DOMRectReadOnly }[] = await new FD({ maxDetectedFaces: 4, fastMode: true }).detect(im);
+    if (faces.length) {
+      const big = faces.map((f) => f.boundingBox).sort((p, q) => q.width * q.height - p.width * p.height).slice(0, 2);
+      const l = Math.min(...big.map((r) => r.left)), r = Math.max(...big.map((r) => r.right)), t = Math.min(...big.map((r) => r.top)), b = Math.max(...big.map((r) => r.bottom));
+      return { x: (l + r) / 2 / im.naturalWidth, y: (t + b) / 2 / im.naturalHeight };
+    }
+  } catch { /* unsupported here: fall through to the guess */ }
+  return salient(im);
+}
+/** Attention guess on a small copy: strong contrast (squared, so a figure against the sky beats fine texture such as wires or foliage)
+ *  plus skin tones, centre-weighted; kept off the extreme edges. Same idea as Gate.salient on Android. */
+function salient(im: HTMLImageElement): { x: number; y: number } | null {
   try {
     const W = 64, H = Math.max(8, Math.round((64 * im.naturalHeight) / im.naturalWidth));
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(im, 0, 0, W, H);
     const d = g.getImageData(0, 0, W, H).data;
+    const L = new Float32Array(W * H); for (let i = 0; i < W * H; i++) L[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114;
     let sx = 0, sy = 0, sw = 0;
-    const lum = (i: number) => d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-      const i = (y * W + x) * 4, r = d[i], gg = d[i + 1], b = d[i + 2];
-      const grad = Math.abs(lum(i + 4) - lum(i - 4)) + Math.abs(lum(i + W * 4) - lum(i - W * 4));
+      const i = y * W + x, r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2];
+      const e = Math.abs(L[i + 1] - L[i - 1]) + Math.abs(L[i + W] - L[i - W]);
       const skin = r > 95 && gg > 40 && b > 20 && r > gg && r > b && r - Math.min(gg, b) > 15 && Math.abs(r - gg) > 10 ? 1 : 0;
-      const centre = 1 - 0.5 * (Math.abs(x / W - 0.5) * 2) * 0.6; // slight pull to the middle, like attention saliency
-      const w = (grad + skin * 60) * centre;
-      sx += w * (x / W); sy += w * (y / H); sw += w;
+      const dx = x / W - 0.5, dy = y / H - 0.45;
+      const w = (e * e + skin * 3600) * (1 - 1.2 * (dx * dx + dy * dy));
+      if (w > 0) { sx += w * (x / W); sy += w * (y / H); sw += w; }
     }
-    return sw > 0 ? { x: sx / sw, y: sy / sw } : null;
+    if (sw <= 0) return null;
+    return { x: Math.min(0.8, Math.max(0.2, sx / sw)), y: Math.min(0.7, Math.max(0.2, sy / sw)) };
   } catch { return null; }
 }
 /** CSS background-position that puts the focal point at (centre, targetY) of a `cover`-fitted box, without leaving the image. */
@@ -252,17 +268,24 @@ export async function homeView(el: HTMLElement) {
     let i = 0;
     // backdrop + logo of a slide are fetched and decoded together; a slide is shown only when both are ready (or after a short timeout)
     const ready = new Map<number, Promise<void>>();
+    // what each slide's job found (textless backdrop, subject); applied whenever its .bg exists — the jobs start before the slides are drawn
+    const look = new Map<number, { url?: string; f?: { x: number; y: number }; iw?: number; ih?: number }>();
+    const apply = (k: number) => {
+      const bg = hero.querySelectorAll<HTMLElement>('.bg')[k], l = look.get(k); if (!bg || !l) return;
+      if (l.url && !bg.dataset.u) { bg.dataset.u = '1'; bg.style.backgroundImage = `url(${l.url})`; }
+      if (l.f && l.iw && l.ih) { const box = hero.getBoundingClientRect(); bg.style.backgroundPosition = coverPosition(l.iw, l.ih, box.width, box.height, l.f, 0.38); }
+    };
     const load = (k: number) => {
       if (!ready.has(k)) {
         const h = heads[k]; const logoU = h.logo ? imgUrl(h.logo) : '';
         const bgJob = (async () => {
           const bgU = (await tmdbBackdrop(h.id, h.type)) ?? imgUrl(h.background || h.poster);
-          const bgEl = hero.querySelectorAll<HTMLElement>('.bg')[k]; if (bgEl && bgU !== imgUrl(h.background || h.poster)) bgEl.style.backgroundImage = `url(${bgU})`;
+          if (bgU !== imgUrl(h.background || h.poster)) look.set(k, { ...look.get(k), url: bgU }), apply(k);
           // CORS image so the subject can be located (like FocusImage/Vision in the app); without CORS the image still shows, centred
           const im = new Image(); im.crossOrigin = 'anonymous'; im.src = bgU;
           try { await im.decode(); } catch { const im2 = new Image(); im2.src = bgU; await im2.decode().catch(() => undefined); return; }
-          const f = focalPoint(im), box = hero.getBoundingClientRect(), bg = hero.querySelectorAll<HTMLElement>('.bg')[k];
-          if (bg && f) bg.style.backgroundPosition = coverPosition(im.naturalWidth, im.naturalHeight, box.width, box.height, f, 0.38);
+          const f = await focalPoint(im);
+          if (f) look.set(k, { ...look.get(k), f, iw: im.naturalWidth, ih: im.naturalHeight }), apply(k);
         })();
         const logoJob = logoU ? (() => { const im = new Image(); im.src = logoU; return im.decode().catch(() => undefined); })() : Promise.resolve();
         ready.set(k, Promise.race([Promise.all([bgJob, logoJob]).then(() => undefined), new Promise<void>((r) => setTimeout(r, 2500))]));
@@ -272,6 +295,7 @@ export async function homeView(el: HTMLElement) {
     heads.forEach((_, k) => void load(k));
     await load(0);
     hero.innerHTML = heads.map((h, n) => `<div class="bg ${n === 0 ? 'on' : ''}" style="background-image:url(${esc(imgUrl(h.background || h.poster))})"></div>`).join('') + '<div class="infoBox"></div>';
+    heads.forEach((_, k) => apply(k));
     const box = $('.infoBox', hero)!;
     const draw = (k: number) => {
       const m = heads[k];
