@@ -131,22 +131,29 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     }, 3000);
   };
   const go = (k: number) => track.scrollTo({ left: k * track.clientWidth, behavior: 'smooth' });
-  const next = () => { if (!hero.isConnected) return; go(cur + 1); };
+  // dots switch the moment the picture starts to move (not when the scroll has settled)
+  const next = () => { if (!hero.isConnected) return; const k = cur + 1; show(k >= n ? 0 : k); go(k); };
   mute.onclick = (e) => { e.stopPropagation(); muted = !muted; mute.innerHTML = muteIcon(muted); ytCommand(slides[cur].querySelector('.gart')!, muted ? 'mute' : 'unMute'); };
   // the finger moves the slides itself (native scroll snapping); the page is read when the scroll settles
   let st: number | undefined;
   track.addEventListener('scroll', () => {
+    const w = track.clientWidth; if (!w) return;
+    // live: the dot follows the finger as soon as the next picture covers half the screen
+    const live = Math.round(track.scrollLeft / w) % n;
+    if (live !== cur) { show(live); haptic(); }
     clearTimeout(st);
-    st = window.setTimeout(() => {
-      const w = track.clientWidth; if (!w) return;
-      let k = Math.round(track.scrollLeft / w);
-      if (k >= n) { track.scrollTo({ left: 0, behavior: 'instant' as ScrollBehavior }); k = 0; } // the clone of slide 1
-      if (k !== cur) { show(k); haptic(); }
-    }, 90);
+    st = window.setTimeout(() => { if (Math.round(track.scrollLeft / w) >= n) track.scrollTo({ left: 0, behavior: 'instant' as ScrollBehavior }); }, 120); // the clone of slide 1
   }, { passive: true });
   // a finger on the hero restarts the clock when it lets go (like a page control being touched)
   track.addEventListener('touchstart', () => clearTimeout(gTimer), { passive: true });
   track.addEventListener('touchend', () => { clearTimeout(gTimer); if (n > 1) { dots.set(cur, dur()); gTimer = window.setTimeout(next, dur()); } }, { passive: true });
+  // scrolling the page up: the picture moves up slower than the text (parallax)
+  const para = () => {
+    if (!hero.isConnected) { removeEventListener('scroll', para); return; }
+    const y = Math.max(0, scrollY); if (y > hero.offsetHeight + 50) return;
+    hero.style.setProperty('--py', (y * 0.45).toFixed(1) + 'px');
+  };
+  addEventListener('scroll', para, { passive: true }); para();
   show(0);
 }
 
@@ -213,7 +220,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   const art = $q(el, '#gart');
   const sc = scroller as any;
   if (sc._gscroll) scroller.removeEventListener('scroll', sc._gscroll);
-  sc._gscroll = () => { const a = el.querySelector<HTMLElement>('#gart'); if (!a) return; const y = scroller.scrollTop; a.style.transform = y < 0 ? `translateY(${y}px) scale(${1 + -y / a.clientHeight})` : ''; };
+  sc._gscroll = () => { const a = el.querySelector<HTMLElement>('#gart'); if (!a) return; const y = scroller.scrollTop; a.style.transform = y < 0 ? `translateY(${y}px) scale(${1 + -y / a.clientHeight})` : `translate3d(0,${(y * 0.5).toFixed(1)}px,0)`; };
   scroller.addEventListener('scroll', sc._gscroll, { passive: true });
   // portrait art without text; then (test switch) the cropped trailer after a moment
   void portraitArt(m.id, m.type).then((u) => { if (!u) return; const im = new Image(); im.src = u; im.decode().then(() => { art.style.backgroundImage = `url(${u})`; art.classList.add('portrait'); }).catch(() => undefined); });
