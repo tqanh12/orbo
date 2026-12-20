@@ -176,6 +176,20 @@ final class MPVHostView: UIView {
     private var speed = 1.0
     func setSpeed(_ s: Double) { speed = s; if let h = mpv { mpv_set_property_string(h, "speed", String(s)) } }
     func setFill(_ f: Bool) { if let h = mpv { mpv_set_property_string(h, "panscan", f ? "1.0" : "0.0") } }
+    /// No GPU work is allowed in the background: the Vulkan/Metal output dies there and the stream had to be opened again.
+    /// The video track is switched off while away and back on when the app returns (position, buffer and audio kept).
+    private var savedVid: String?
+    func videoOff() {
+        guard let h = mpv, savedVid == nil else { return }
+        let cur = mpv_get_property_string(h, "vid").map { s -> String in defer { mpv_free(s) }; return String(cString: s) } ?? "auto"
+        savedVid = (cur == "no" || cur.isEmpty) ? "auto" : cur
+        mpv_set_property_string(h, "vid", "no")
+    }
+    func videoOn() {
+        guard let h = mpv, let v = savedVid else { return }
+        savedVid = nil
+        mpv_set_property_string(h, "vid", v)
+    }
     func setPaused(_ p: Bool) { if let h = mpv { mpv_set_property_string(h, "pause", p ? "yes" : "no") } }
     func seek(to s: Double) { run(["seek", String(s), "absolute"]) }
 
