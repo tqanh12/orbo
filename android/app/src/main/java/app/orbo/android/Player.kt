@@ -175,7 +175,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var cur by remember { mutableStateOf(req) }
     var videoID by remember { mutableStateOf(req.videoID) }
     var sources by remember { mutableStateOf(req.streams) }
-    var showControls by remember { mutableStateOf(true) }
+    var showControls by remember { mutableStateOf(false) }   // the film starts bare: picture + parents guide only (APP_SPEC 6.3)
     var locked by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<String?>(null) }
     var ready by remember { mutableStateOf(false) }
