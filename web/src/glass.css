@@ -1,0 +1,142 @@
+/* ---------- page dots with running fill (BOTH UIs, 20/12) ---------- */
+.pdots { position:absolute; left:0; right:0; bottom:8px; z-index:3; display:flex; justify-content:center; align-items:center; gap:8px; pointer-events:none; }
+.pdots i { position:relative; display:block; flex:none; width:7px; height:7px; border-radius:4px; background:rgba(255,255,255,.36); overflow:hidden;
+  transition:width .5s cubic-bezier(.32,.72,0,1), height .4s cubic-bezier(.32,.72,0,1), margin .5s cubic-bezier(.32,.72,0,1), opacity .4s; }
+.pdots i.sm { width:5px; height:5px; }
+.pdots i.xs { width:3px; height:3px; }
+.pdots i.gone { width:0; height:0; margin:0 -4px; opacity:0; }
+.pdots i.on { width:28px; height:7px; }
+.pdots i b { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:4px; background:#fff; }
+.pdots i.on b { min-width:7px; }
+@keyframes pfill { from { width:0; } to { width:100%; } }
+.hero > .pdots { bottom:6px; }
+
+/* ---------- Orbo Glass: shared glass rim (thin light edge, brighter top-left / bottom-right) ---------- */
+html.glass .card-p, .gep, .gtrlcard, .gperson .ph { position:relative; }
+html.glass .card-p::before, .gep::before, .gtrlcard::before, .gperson .ph::before {
+  content:''; position:absolute; inset:0; z-index:4; border-radius:inherit; padding:1.1px; pointer-events:none;
+  background:linear-gradient(155deg, rgba(255,255,255,.78) 0%, rgba(255,255,255,.22) 18%, rgba(255,255,255,.07) 45%, rgba(255,255,255,.1) 70%, rgba(255,255,255,.42) 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude;
+}
+html.glass .card-p { border-radius:14px; box-shadow:0 8px 22px rgba(0,0,0,.45); }
+html.glass body.stitles .card-p > img, html.glass .card-p > img { border-radius:14px; }
+/* soft inner sheen at the top edge, like light on a glass pane */
+html.glass .card-p > img { -webkit-mask-image:linear-gradient(#000,#000); }
+html.glass .rowtitle { font-size:21px; font-weight:700; letter-spacing:-.01em; padding:0 20px; margin:0 0 12px; }
+html.glass .rowtitle::after { content:'›'; color:rgba(255,255,255,.5); font-weight:600; margin-left:2px; }
+html.glass .strip { gap:12px; padding:0 20px 8px; scroll-padding-left:20px; }
+html.glass .rows section { margin-bottom:26px; }
+
+/* ---------- Orbo Glass: home hero ---------- */
+html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78); min-height:520px; max-height:none; overflow:hidden; touch-action:auto; }
+.ghero::after { display:none; }
+.ghero .gtrack { position:absolute; inset:0; display:flex; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; }
+.ghero .gtrack::-webkit-scrollbar { display:none; }
+.gslide { position:relative; flex:none; width:100%; height:100%; scroll-snap-align:start; scroll-snap-stop:always; overflow:hidden; }
+.gart { position:absolute; inset:0; background-size:cover; background-position:center 30%; background-color:#111; overflow:hidden; }
+.gart.portrait { background-position:center top; }
+.gslide .gblur { position:absolute; left:0; right:0; bottom:0; height:48%; -webkit-backdrop-filter:blur(22px) saturate(1.25); backdrop-filter:blur(22px) saturate(1.25);
+  -webkit-mask-image:linear-gradient(to bottom, transparent, #000 60%); mask-image:linear-gradient(to bottom, transparent, #000 60%); }
+.gslide .gshade { position:absolute; inset:0; background:linear-gradient(to bottom, rgba(0,0,0,.42) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 46%, rgba(0,0,0,.45) 70%, rgba(0,0,0,.92) 94%, #000 100%); }
+.gslide.playing .gshade { background:linear-gradient(to bottom, rgba(0,0,0,.42) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 52%, rgba(0,0,0,.5) 74%, #000 100%); }
+.ginfo { position:absolute; z-index:2; left:0; right:0; bottom:46px; padding:0 22px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px; }
+.ginfo .logo, .gdin .logo { max-width:min(300px,74vw); max-height:118px; object-fit:contain; filter:drop-shadow(0 2px 14px rgba(0,0,0,.45)); }
+.ginfo h2, .gdin h1 { margin:0; font-size:34px; line-height:1.05; font-weight:800; letter-spacing:-.02em; }
+.gmeta { font-size:16px; color:rgba(255,255,255,.92); display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; text-shadow:0 1px 8px rgba(0,0,0,.35); }
+.gbadge { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:700; line-height:1; border:1.2px solid rgba(255,255,255,.75); border-radius:4px; padding:2px 4px; color:#fff; }
+.gdesc { font-size:15px; line-height:1.32; color:rgba(255,255,255,.8); max-width:520px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.gbtns { display:flex; gap:12px; align-items:center; margin-top:6px; }
+.gplay { display:inline-flex; align-items:center; justify-content:center; gap:9px; height:50px; min-width:min(210px,52vw); padding:0 28px; border-radius:999px; background:rgba(246,246,248,.97); color:#000; font-size:17px; font-weight:600; text-decoration:none; transition:transform .18s, background .18s; }
+.gplay svg { width:17px; height:17px; }
+.gplay:active, .gplus:active { transform:scale(.96); }
+.gplay.wide { min-width:min(300px,64vw); }
+.gplus { position:relative; width:50px; height:50px; flex:none; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:22px; transition:transform .18s;
+  background:rgba(118,118,128,.3); -webkit-backdrop-filter:blur(20px) saturate(1.7); backdrop-filter:blur(20px) saturate(1.7);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), inset 0 1px 0 rgba(255,255,255,.28); }
+.gplus svg { width:22px; height:22px; stroke-width:2.2; }
+.ghero .pdots { bottom:16px; }
+.gmute { position:absolute; z-index:5; right:16px; top:calc(var(--safe-t) + 60px); width:40px; height:40px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:19px;
+  background:rgba(60,40,30,.35); -webkit-backdrop-filter:blur(18px) saturate(1.6); backdrop-filter:blur(18px) saturate(1.6); box-shadow:inset 0 0 0 1px rgba(255,255,255,.16); }
+.gtrl { position:absolute; inset:0; overflow:hidden; opacity:0; transition:opacity .9s ease; pointer-events:none; background:#000; }
+.gtrl.on { opacity:1; }
+.gtrl iframe { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); border:0; pointer-events:none; }
+
+/* ---------- Orbo Glass: detail ---------- */
+.gd { position:relative; background:#000; min-height:100%; }
+.gcirc { position:fixed; z-index:10; top:calc(var(--safe-t) + 10px); left:16px; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:22px;
+  background:rgba(40,40,44,.3); -webkit-backdrop-filter:blur(18px) saturate(1.6); backdrop-filter:blur(18px) saturate(1.6); box-shadow:inset 0 0 0 1px rgba(255,255,255,.18), inset 0 1px 0 rgba(255,255,255,.3); }
+.gcirc svg { width:22px; height:22px; stroke-width:2.4; }
+.gdart { position:sticky; top:0; z-index:0; height:calc(var(--vh, 100dvh) * .9); background-size:cover; background-position:center 25%; background-color:#111; transform-origin:top center; overflow:hidden; }
+.gdart.portrait { background-position:center top; }
+.gdhead { position:relative; z-index:1; margin-top:calc(var(--vh, 100dvh) * -.5); padding:70px 0 20px; }
+.gdhead .gblur { position:absolute; inset:0; -webkit-backdrop-filter:blur(26px) saturate(1.3); backdrop-filter:blur(26px) saturate(1.3);
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 46%); mask-image:linear-gradient(to bottom, transparent 0, #000 46%);
+  background:linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,.25) 40%, rgba(0,0,0,.55) 100%); }
+.gdin { position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; gap:12px; padding:0 20px; }
+.gdesc2 { position:relative; align-self:stretch; text-align:left; font-size:16px; line-height:1.38; color:rgba(255,255,255,.78); margin-top:4px; }
+.gdesc2:not(.open) span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.gmore { position:absolute; right:-4px; bottom:-1px; padding:4px 13px; border-radius:999px; font-size:14px; font-weight:700; letter-spacing:.02em; color:#fff;
+  background:rgba(100,100,106,.6); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); box-shadow:-14px 0 14px -4px rgba(30,30,30,.5); }
+.gfacts { align-self:stretch; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:15px; color:rgba(255,255,255,.7); }
+.gfacts .rate { border:0; background:rgba(255,255,255,.14); padding:4px 7px; border-radius:6px; }
+.gfacts .rate svg { width:14px; height:14px; }
+.gdbody { position:relative; z-index:1; background:#000; padding-top:24px; }
+.gsec { margin:0 0 30px; }
+.gsec h3 { position:relative; display:flex; align-items:center; gap:6px; margin:0 20px 12px; font-size:22px; font-weight:700; letter-spacing:-.01em; }
+.gsec .chev { color:rgba(255,255,255,.5); font-weight:600; }
+.gsec .chev.down { font-size:18px; transform:translateY(-3px); }
+.gseason select { position:absolute; inset:0; width:100%; opacity:0; }
+.gstrip { display:flex; gap:12px; overflow-x:auto; padding:0 20px 6px; scroll-padding-left:20px; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }
+.gstrip::-webkit-scrollbar { display:none; }
+.gstrip > * { flex:none; scroll-snap-align:start; }
+.gep { width:min(82vw,380px); aspect-ratio:1/.97; border-radius:16px; overflow:hidden; background:#1c1c20; cursor:pointer; text-align:left; }
+.gepimg { position:absolute; inset:0; }
+.gepimg img { width:100%; height:100%; object-fit:cover; object-position:center top; }
+.gepblur { position:absolute; left:0; right:0; bottom:0; height:64%; -webkit-backdrop-filter:blur(22px) saturate(1.2); backdrop-filter:blur(22px) saturate(1.2);
+  -webkit-mask-image:linear-gradient(to bottom, transparent, #000 38%); mask-image:linear-gradient(to bottom, transparent, #000 38%);
+  background:linear-gradient(to bottom, rgba(40,40,44,0), rgba(40,40,44,.5) 40%, rgba(36,36,40,.78)); }
+.geptx { position:absolute; left:0; right:0; bottom:0; padding:0 18px 14px; display:flex; flex-direction:column; gap:4px; }
+.geptx small { font-size:13px; font-weight:600; letter-spacing:.05em; color:rgba(255,255,255,.72); }
+.geptx b { font-size:18px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.geptx p { margin:0; font-size:15px; line-height:1.38; color:rgba(255,255,255,.75); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; min-height:4.14em; }
+.gepft { display:flex; align-items:center; gap:10px; margin-top:6px; font-size:15px; color:rgba(255,255,255,.82); }
+.gepft > span { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.gepft svg { width:13px; height:13px; }
+.gepbar { flex:1; height:4px; border-radius:2px; background:rgba(255,255,255,.25); overflow:hidden; }
+.gepbar i { display:block; height:100%; background:#fff; }
+.gepmore { margin-left:auto; padding:4px 2px; font-size:13px; letter-spacing:2px; color:rgba(255,255,255,.85); }
+.gep.done .geptx small::after { content:' · ✓'; }
+.gtrlcard { width:min(82vw,380px); aspect-ratio:16/10; border-radius:16px; overflow:hidden; background:#1c1c20; text-align:left; }
+.gtrlcard img { width:100%; height:100%; object-fit:cover; }
+.gtrlcard .gtt { position:absolute; left:0; right:0; bottom:0; padding:30px 16px 12px; display:flex; flex-direction:column; gap:4px; background:linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,.7)); }
+.gtrlcard b { font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.gtrlcard small svg { width:12px; height:12px; }
+.gperson { width:92px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.gperson .ph { width:84px; height:84px; border-radius:50%; overflow:hidden; background:#1c1c20; }
+.gperson .ph img { width:100%; height:100%; object-fit:cover; }
+.gperson b { font-size:13px; font-weight:600; line-height:1.2; }
+.gperson small { font-size:12px; color:rgba(255,255,255,.55); line-height:1.2; }
+.gtrlscrim .sheet { padding:12px; }
+.gtrlplay iframe { display:block; width:100%; aspect-ratio:16/9; border:0; border-radius:12px; }
+html.glass #dview { overscroll-behavior-y:auto; }
+html.glass #dcard { overscroll-behavior-y:auto; }
+@media (min-width:700px) {
+  html.glass #dcard .gdart { height:min(70dvh,640px); }
+  html.glass #dcard .gdhead { margin-top:min(-30dvh,-280px); }
+  html.glass #dcard .gcirc { position:absolute; }
+}
+
+/* ---------- UI chooser (first launch + Settings) ---------- */
+.uich { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.uich button { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 10px 14px; border-radius:16px; background:rgba(255,255,255,.06); box-shadow:inset 0 0 0 1px rgba(255,255,255,.1); text-align:center; }
+.uich button.on { box-shadow:inset 0 0 0 2px #fff; }
+.uich b { font-size:15px; } .uich small { font-size:12px; color:var(--dim); line-height:1.3; }
+.uimk { position:relative; width:100%; aspect-ratio:3/4; border-radius:10px; overflow:hidden; background:#111; display:block; }
+.uimk.classic { background:linear-gradient(to bottom, #3b3b44 0 46%, #000 46%); }
+.uimk.classic i { position:absolute; top:56%; width:22%; aspect-ratio:2/3; border-radius:3px; background:#2a2a30; }
+.uimk.glassmk { background:linear-gradient(to bottom, #6b4a3a 0%, #3a2a24 55%, #000 72%); }
+.uimk.glassmk i { position:absolute; top:78%; width:26%; aspect-ratio:2/3; border-radius:5px; background:#26262c; box-shadow:inset 0 0 0 1px rgba(255,255,255,.55); }
+.uimk.glassmk::before { content:''; position:absolute; left:28%; right:28%; top:58%; height:7%; border-radius:99px; background:#f4f4f6; }
+.uimk.glassmk::after { content:''; position:absolute; left:42%; right:42%; top:69%; height:2.4%; border-radius:99px; background:linear-gradient(90deg,#fff 50%,rgba(255,255,255,.4) 50%); }
+.uimk i:nth-child(1) { left:6%; } .uimk i:nth-child(2) { left:39%; } .uimk i:nth-child(3) { left:72%; }
+.uimk.glassmk i:nth-child(2) { left:37%; } .uimk.glassmk i:nth-child(3) { left:68%; }
