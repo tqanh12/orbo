@@ -83,7 +83,6 @@ fun LibraryScreen() {
         when (p.libSort) { "az" -> l.sortedBy { it.name.lowercase() }; "za" -> l.sortedByDescending { it.name.lowercase() }; "old" -> l.reversed(); else -> l }.map { it.meta() }.let { App.unhidden(it) }
     }
     val dens = LocalDensity.current; val scope = rememberCoroutineScope()
-    val pull = remember { PullCtl(with(dens) { 80.dp.toPx() }, { App.refreshFromAccount() }, scope) }
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding()) {
         Row(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(t("myList"), color = Theme.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -93,16 +92,15 @@ fun LibraryScreen() {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Pill(t("all"), type == "all") { type = "all" }; Pill(t("films"), type == "movie") { type = "movie" }; Pill(t("series"), type == "series") { type = "series" }
             Spacer(Modifier.weight(1f))
-            Box { Icon(Icons.Filled.SwapVert, null, tint = Color.White, modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).tap { Haptic.tap(); sortMenu = true }.padding(8.dp).size(22.dp))
+            Box { Icon(Icons.Filled.SwapVert, null, tint = Color.White, modifier = Modifier.frost(CircleShape, 0.45f).tap { Haptic.tap(); sortMenu = true }.padding(8.dp).size(22.dp))
                 DropdownMenu(sortMenu, { sortMenu = false }) { listOf(t("sortAdded") to "added", t("sortOld") to "old", "A → Z" to "az", "Z → A" to "za").forEach { (l, v) -> DropdownMenuItem({ Text((if (p.libSort == v) "✓ " else "") + l) }, { App.mutate { it.libSort = v }; sortMenu = false }) } } }
         }
         if (items.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text(t("empty"), color = Theme.text.copy(alpha = 0.6f)) }
-        else Box(Modifier.fillMaxSize().nestedScroll(pull.conn)) {
+        else Box(Modifier.fillMaxSize()) {
             val pw = if (LocalConfiguration.current.screenWidthDp > 700) (100 * App.posterScale).dp else 105.dp
-            LazyVerticalGrid(GridCells.Adaptive(pw), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = with(dens) { (if (pull.refreshing) 50.dp else (pull.pull.toDp()).coerceAtMost(50.dp)) }, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyVerticalGrid(GridCells.Adaptive(pw), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 gitems(items, key = { it.id }) { m -> PosterCard(m, pw) { Nav.open(it) } }
             }
-            PullSpinner(pull, 2.dp, Modifier.align(Alignment.TopCenter))
         }
     }
     if (downloads) Sheet({ downloads = false }, full = false) { DownloadsContent() }
@@ -191,9 +189,9 @@ fun SearchScreen() {
     var hiddenPage by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(t("search"), color = Theme.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
-        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Search, null, tint = Color.White.copy(alpha = 0.6f))
-            BasicTextField(q, { q = it }, Modifier.weight(1f).onFocusChanged { focused = it.isFocused }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White),
+        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().frost(CircleShape, 0.5f).padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Search, null, tint = Color.White.copy(alpha = 0.7f))
+            BasicTextField(q, { q = it }, Modifier.weight(1f).onFocusChanged { focused = it.isFocused }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 17.sp), cursorBrush = SolidColor(Color.White),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { commit() }),
                 decorationBox = { f -> if (q.isEmpty()) Text(t("searchPlaceholder"), color = Color.White.copy(alpha = 0.5f), fontSize = 16.sp); f() })
             if (q.isNotEmpty()) Icon(Icons.Filled.Cancel, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.tap { q = ""; committed = "" })
@@ -256,8 +254,8 @@ fun SearchRow(m: Meta) {
     var menu by remember { mutableStateOf(false) }
     if (menu) HoldMenu(posterMenu(m)) { menu = false }
     Row(Modifier.fillMaxWidth().tapOrHold({ menu = true }) { Haptic.tap(); Nav.open(m) }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        FocusImage(m.bgURL, Modifier.size(138.dp, 78.dp).clip(RoundedCornerShape(6.dp)).background(Theme.surface), 0.4f, 600)
+        FocusImage(m.bgURL, Modifier.size(138.dp, 78.dp).clip(RoundedCornerShape(10.dp)).background(Theme.surface).glassRim(RoundedCornerShape(10.dp)), 0.4f, 600)
         Column(Modifier.weight(1f)) { Text(m.name, color = Theme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis); m.yearText?.let { Text(it, color = Theme.text.copy(alpha = 0.5f), fontSize = 12.sp) } }
-        Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(28.dp))
+        Box(Modifier.size(40.dp).frost(CircleShape, 0.5f), Alignment.Center) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
     }
 }
