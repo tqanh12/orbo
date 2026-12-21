@@ -573,7 +573,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
 
     Box(Modifier.fillMaxSize().background(Color.Black).then(if (Flavor.tv) Modifier.onFocusChanged { tvFocused = it.hasFocus; tvRootFocused = it.isFocused }.focusRequester(rootFr).onPreviewKeyEvent { tvPreview(it) }.onKeyEvent { tvLeftover(it) }.focusable() else Modifier)) {
-        key(compat, vlc) { AndroidView({ c -> (if (compat && !vlc) android.view.LayoutInflater.from(c).inflate(R.layout.player_texture, null) as PlayerView else PlayerView(c)).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
+        key(compat, vlc) { AndroidView({ c -> (if (compat && !vlc) android.view.LayoutInflater.from(c).inflate(R.layout.player_texture, null) as PlayerView else PlayerView(c)).apply { useController = false; if (vlc) setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
             Modifier.fillMaxSize(), update = { it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT }) }
 
         // subtitles
