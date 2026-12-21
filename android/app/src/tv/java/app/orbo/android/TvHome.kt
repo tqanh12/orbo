@@ -84,9 +84,15 @@ object TvFeature {
     fun clearLang() { full.clear(); trailers.clear(); stop(); meta = null }
     private var job: Job? = null
     /** Settings > Playback "Autoplay trailers" (key tvTrailers, default on). */
-    val trailersOn get() = App.prefs.getBoolean("tvTrailers", true)
+    val trailersOn get() = App.prefs.getBoolean("tvTrailers", !weakBox)
+    /** Low-end box (<= 2.5 GB RAM, low-RAM flag or small heap class, e.g. Xiaomi TV Box 3S): trailers + wide focus cards are off until the user turns them on (APP_SPEC 16.12). */
+    val weakBox: Boolean by lazy {
+        val am = Net.ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val mi = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        am.isLowRamDevice || am.memoryClass <= 192 || mi.totalMem < 2_600_000_000L
+    }
     /** Settings > Playback "Open the card wide on focus" (key tvExpand, default on). */
-    var expandOn by mutableStateOf(App.prefs.getBoolean("tvTrailers", true) && App.prefs.getBoolean("tvExpand", true))   // a state, not a prefs read in every card on every frame (smoothness)
+    var expandOn by mutableStateOf(App.prefs.getBoolean("tvTrailers", !weakBox) && App.prefs.getBoolean("tvExpand", !weakBox))   // a state, not a prefs read in every card on every frame (smoothness)
     fun known(id: String) = full[id]
     fun focus(m: Meta, withTrailer: Boolean = true) {
         if (meta?.id == m.id && (trailerFor == m.id || job?.isActive == true)) return
@@ -151,13 +157,27 @@ object TvGlow {
 /** Where focus was on the main screen, so it comes back after a title page or the player closes. */
 object TvFocusMemo {
     var last: FocusRequester? = null
-    fun restore() { last?.let { tvAutoFocus(it) } }
+    var lastKey: String? = null
+    /** Title id -> its poster's requester. When a row is rebuilt while the player / title page is open (Continue watching reorders), the old requester is gone; the same title is found again here. */
+    val byKey = HashMap<String, FocusRequester>()
+    /** Focus the exact poster that was focused; if it was rebuilt meanwhile, retry for ~2 s and then use the same title wherever it is now (never the Home tab). */
+    suspend fun restore() {
+        val k = lastKey
+        for (i in 0 until 20) {
+            val r = last ?: return
+            if (TvBarPreview.menu || TvBarPreview.active) return
+            if (runCatching { r.requestFocus() }.isSuccess) return
+            byKey[k]?.takeIf { it !== r }?.let { if (runCatching { it.requestFocus() }.isSuccess) { last = it; return } }
+            delay(100)
+        }
+    }
 }
 
 @Composable
-fun Modifier.memoFocus(): Modifier {
+fun Modifier.memoFocus(key: String? = null): Modifier {
     val fr = remember { FocusRequester() }
-    return this.focusRequester(fr).onFocusChanged { if (it.isFocused) TvFocusMemo.last = fr }
+    if (key != null) DisposableEffect(key, fr) { TvFocusMemo.byKey[key] = fr; onDispose { if (TvFocusMemo.byKey[key] === fr) TvFocusMemo.byKey.remove(key) } }
+    return this.focusRequester(fr).onFocusChanged { if (it.isFocused) { TvFocusMemo.last = fr; TvFocusMemo.lastKey = key } }
 }
 
 private data class Tab(val icon: ImageVector?, val label: () -> String)
@@ -578,7 +598,7 @@ private fun TvRowCard(m: Meta, modifier: Modifier, rank: Int? = null, progress: 
     val grow by animateFloatAsState(if (f) 1f + FOCUS_GROW else 1f, tween(160), label = "grow")
     val cardMod = Modifier.padding(end = if (f) width * FOCUS_GROW else 0.dp)
         .graphicsLayer { scaleX = grow; scaleY = grow; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
-        .then(modifier).memoFocus().width(width).height(h).onFocusChanged { f = it.isFocused }
+        .then(modifier).memoFocus(m.id).width(width).height(h).onFocusChanged { f = it.isFocused }
         .tvClick(shape, 1.0f, onFocus = { onFocused(); TvFeature.focus(m, withTrailer = TvFeature.expandOn) }) { onClick?.invoke() ?: TvNav.open(m) }
         .background(Theme.surface)
     val content: @Composable () -> Unit = {
@@ -820,7 +840,7 @@ private fun SearchKey(label: String?, icon: ImageVector?, modifier: Modifier = M
 @Composable
 private fun TvGridPoster(m: Meta, modifier: Modifier = Modifier) {
     val fb = if (m.id.startsWith("tt")) "https://images.metahub.space/poster/medium/${m.imdbID}/img" else null
-    Box(modifier.fillMaxWidth().aspectRatio(2f / 3f).memoFocus().tvClick(RoundedCornerShape(8.dp), 1.07f) { TvNav.open(m) }.background(Theme.surface)) {
+    Box(modifier.fillMaxWidth().aspectRatio(2f / 3f).memoFocus(m.id).tvClick(RoundedCornerShape(8.dp), 1.07f) { TvNav.open(m) }.background(Theme.surface)) {
         Text(m.name, color = Theme.text, fontSize = 12.sp, modifier = Modifier.padding(6.dp))
         OImage(m.poster?.takeIf { it.isNotEmpty() }?.hiRes() ?: fb, Modifier.fillMaxSize(), maxPx = 420, fallback = fb)
     }

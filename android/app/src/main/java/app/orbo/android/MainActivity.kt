@@ -25,6 +25,12 @@ class OrboApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         Net.init(this); Backend.init(this); App.init(this)
+        // keep the last crash's stack trace (shown on TV in Settings > About), then let Android handle it as usual
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { getSharedPreferences("orbo-crash", 0).edit().putString("last", "${java.util.Date()} · ${t.name}\n" + android.util.Log.getStackTraceString(e).take(1500)).commit() }
+            prev?.uncaughtException(t, e)
+        }
     }
     override fun newImageLoader(): ImageLoader = imageLoader(this)
     /** Background / low memory: drop in-memory caches (images, logos, metas, responses); disk copies stay (APP_SPEC "Memory"). */
