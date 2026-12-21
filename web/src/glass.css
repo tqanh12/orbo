@@ -245,16 +245,17 @@ html.glass .catt::after { content:none; }
 
 /* iPad / PC: hero text at the bottom left like the classic UI, backdrop picture */
 @media (min-width:700px) {
-  .ginfo { align-items:flex-start; text-align:left; padding:0 44px; bottom:50px; }
-  .ginfo .logo { max-width:380px; max-height:150px; object-position:left bottom; }
+  .ginfo { align-items:flex-start; text-align:left; padding:0 22px; bottom:50px; }
+  .ginfo .logo { max-width:290px; max-height:108px; object-position:left bottom; }
+  .ginfo .gbtns { margin-left:16px; }
   .gmeta { justify-content:flex-start; }
   .gdesc { max-width:560px; }
   .ghero .gart { background-position:center 25%; }
   html.glass .prof, html.glass .page:has(> .sethead) { max-width:760px; margin-left:auto; margin-right:auto; }
 }
 @media (min-width:1100px) {
-  .ginfo { padding:0 72px; bottom:56px; gap:12px; }
-  .ginfo .logo { max-width:520px; max-height:200px; }
+  .ginfo { padding:0 36px; bottom:56px; gap:12px; }
+  .ginfo .logo { max-width:400px; max-height:150px; }
   .ginfo h2 { font-size:46px; }
   .gmeta { font-size:18px; } .gdesc { font-size:17px; max-width:640px; }
   .gplay { height:56px; min-width:230px; font-size:18px; } .gplus { width:56px; height:56px; }
@@ -264,7 +265,7 @@ html.glass .catt::after { content:none; }
 .ghero.gload { background:#202024; }
 .ghero.gload .gsk { position:absolute; inset:0; }
 .ghero.gload .gld { position:absolute; left:0; right:0; bottom:60px; padding:0 22px; display:flex; flex-direction:column; align-items:center; gap:12px; }
-@media (min-width:700px) { .ghero.gload .gld { align-items:flex-start; padding:0 44px; } }
+@media (min-width:700px) { .ghero.gload .gld { align-items:flex-start; padding:0 22px; } }
 
 /* native rubber band at the top of Home (scrolling up from the catalogs bounces; the hero picture stretches with it, see glassHero) */
 html.glass, html.glass body { overscroll-behavior-y:auto; }
