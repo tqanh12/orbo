@@ -70,6 +70,8 @@ dependencies {
     implementation("androidx.mediarouter:mediarouter:1.7.0")
     // QR codes for the TV sign-in / linking screens
     "tvImplementation"("com.google.zxing:core:3.5.3")
+    // libVLC: second TV player (fallback when ExoPlayer shows no picture, or chosen in Settings > Playback; APP_SPEC 16.12)
+    "tvImplementation"("org.videolan.android:libvlc-all:3.6.2")
     // Android TV home screen "Continue watching" (Watch Next)
     "tvImplementation"("androidx.tvprovider:tvprovider:1.0.0")
 }
