@@ -16,8 +16,7 @@ private struct SettingsRow: View {
     var subtitle: String?
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.light)
-                .frame(width: 34, height: 34).background(Theme.surface.opacity(0.7)).clipShape(Circle())
+            Image(systemName: icon).font(.system(size: 20)).foregroundColor(.white).frame(width: 30)   // plain white icon, no coloured tile (Glass, 21/12)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundColor(Theme.text)
                 if let s = subtitle { Text(s).font(.caption).foregroundColor(Theme.text.opacity(0.55)) }
@@ -73,7 +72,7 @@ struct ProfileSettingsView: View {
                 }
             }
             .navigationTitle(standalone ? prof.name : app.t("profile"))
-            .navigationBarTitleDisplayMode(standalone ? .automatic : .inline)
+            .navigationBarTitleDisplayMode(.large)
             .sheet(item: $pinMode) { m in PinSetSheet(profileID: profileID, mode: m == .set ? .set : .remove) }
             .onChange(of: prof.kid) { _ in syncKid(prof) }
             .onChange(of: prof.kidMaxAge) { _ in syncKid(prof) }
@@ -89,14 +88,15 @@ struct ProfileSettingsView: View {
         let linked = Trackers.services.filter { Trackers.isLinked($0, profileID) }.count
         return List {
             Section {
-                VStack(spacing: 6) {
-                    MascotView(index: prof.avatar, size: 100)
-                    Text(prof.name).font(.title2.bold()).padding(.top, 6)
-                    if let e = app.email { Text(e).font(.subheadline).foregroundColor(Theme.text.opacity(0.6)) }
-                    Button { app.currentID = nil } label: {
-                        Text(app.t("switchProfile")).font(.body).underline().foregroundColor(.white)
-                    }.buttonStyle(.plain).padding(.top, 4)
-                }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                HStack(spacing: 14) {
+                    MascotView(index: prof.avatar, size: 64)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(prof.name).font(.title3.bold()).foregroundColor(Theme.text)
+                        if let e = app.email { Text(e).font(.footnote).foregroundColor(Theme.text.opacity(0.6)).lineLimit(1) }
+                        Button { app.currentID = nil } label: { Text(app.tr("Đổi hồ sơ", "Switch profile")).font(.subheadline.weight(.semibold)).foregroundColor(Color(hex: 0x4C8DFF)) }.buttonStyle(.plain)
+                    }
+                    Spacer(minLength: 0)
+                }.padding(.vertical, 4)
             }
             Section {
                 NavigationLink { settingsHub(prof).navigationTitle(app.t("settings")) } label: {
@@ -120,8 +120,7 @@ struct ProfileSettingsView: View {
             Section {
                 Button { confirmSignOut = true } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: "rectangle.portrait.and.arrow.right").font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.light)
-                            .frame(width: 34, height: 34).background(Theme.surface.opacity(0.7)).clipShape(Circle())
+                        Image(systemName: "rectangle.portrait.and.arrow.right").font(.system(size: 20)).foregroundColor(.red).frame(width: 30)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(app.t("signOut")).foregroundColor(.red)
                             if let e = app.email { Text(e).font(.caption).foregroundColor(Theme.text.opacity(0.55)) }
