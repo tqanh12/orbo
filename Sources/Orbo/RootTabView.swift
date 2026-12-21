@@ -220,6 +220,7 @@ struct PosterCard: View {
             }
             .frame(width: w, height: w * 1.5)
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.2), lineWidth: 1))   // Glass edge
             .zoomSource(zuid ?? meta.id, zns)
             if showTitles && !hideTitle { Text(meta.name).font(.footnote).foregroundColor(Theme.text.opacity(0.85)).lineLimit(1).frame(width: w, alignment: .leading) }
         }
@@ -239,6 +240,7 @@ struct LogoView: View {
     var maxWidth: CGFloat = 260
     var maxHeight: CGFloat = 90
     var font: Font = .system(size: 30, weight: .heavy)
+    var alignment: Alignment = .leading
     @State private var img: UIImage?
     @State private var dark = false
     @State private var failed = false
@@ -249,10 +251,10 @@ struct LogoView: View {
         Group {
             if let img {
                 Group { if dark { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
-                    .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading)
+                    .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: alignment)
                     .shadow(color: .black.opacity(0.45), radius: 4)
             } else if failed {
-                Text(meta.name).font(font).foregroundColor(.white).shadow(radius: 4)
+                Text(meta.name).font(font).foregroundColor(.white).multilineTextAlignment(alignment == .center ? .center : .leading).shadow(radius: 4)
             } else { Color.clear.frame(width: 10, height: maxHeight) }
         }
         .task(id: meta.id + app.lang + (meta.logo ?? "")) { await load() }

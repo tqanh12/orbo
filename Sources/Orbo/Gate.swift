@@ -211,7 +211,7 @@ struct LoginCard: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("ORBO").font(.system(size: 34, weight: .ultraLight)).tracking(6).foregroundColor(Theme.text)
+            Text("ORBO").font(.custom("SFProDisplay-Ultralight", size: 34)).tracking(6).foregroundColor(Theme.text)
             TextField(app.t("email"), text: $email)
                 .submitLabel(.done)
                 .textInputAutocapitalization(.never).keyboardType(.emailAddress).autocorrectionDisabled().textContentType(.emailAddress)

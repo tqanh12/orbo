@@ -47,7 +47,7 @@ targets:
         NSSupportsLiveActivities: true
         NSLocalNetworkUsageDescription: Orbo looks for TVs with the Orbo app and Chromecast devices on your Wi-Fi when you tap Cast.
         NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp, _orbo._tcp]
-        UIAppFonts: [cinesence.otf]
+        UIAppFonts: [cinesence.otf, orbo_thin.otf]
         CFBundleURLTypes:
           - CFBundleURLName: app.orbo.Orbo
             CFBundleURLSchemes: [orbo]
