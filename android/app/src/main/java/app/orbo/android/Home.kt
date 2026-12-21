@@ -71,7 +71,7 @@ fun HeroArt(meta: Meta?, wide: Boolean, modifier: Modifier = Modifier) {
                 Box(Modifier.fillMaxSize().fadeInDown(0.54f)) { OImage(u, Modifier.fillMaxSize().blur(22.dp), 500, alignment = Alignment.TopCenter, fade = 0) }
             }
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.34f to Color.Transparent, 0.56f to Color.Black.copy(alpha = 0.6f), 0.8f to Color.Black.copy(alpha = 0.88f), 0.94f to Color.Black.copy(alpha = 0.96f), 1f to Color.Black)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.46f to Color.Transparent, 0.7f to Color.Black.copy(alpha = 0.45f), 0.94f to Color.Black.copy(alpha = 0.92f), 1f to Color.Black)))
     }
 }
 
@@ -423,7 +423,7 @@ fun ProgressBar(progress: Double, modifier: Modifier = Modifier, h: Dp = 3.dp) {
 fun ContinueCard(h: HistItem) {
     val m = Meta(h.imdb, h.type, h.name, h.poster)
     val portrait = false   // Glass: Continue watching is always landscape (web .cw.land)
-    val w = if (portrait) (100 * App.posterScale).dp else 270.dp
+    val w = if (portrait) (100 * App.posterScale).dp else minOf(270f, LocalConfiguration.current.screenWidthDp * 0.62f).dp   // 62 % of the screen, at most 270 (same as iOS)
     var resolving by remember { mutableStateOf(false) }; var menu by remember { mutableStateOf(false) }; var rate by remember { mutableStateOf(false) }; var sheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); App.rev; val showTitles = App.prefs.getBoolean("showTitles", false)
     val isEp = h.type == "series" && h.videoID.split(":").size >= 3
@@ -440,7 +440,6 @@ fun ContinueCard(h: HistItem) {
                     epLabel?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                     Text(h.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     epVideo?.title?.takeIf { isEp && it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1) }
-                    ProgressBar(h.progress, Modifier.width(w * 0.28f).padding(top = 4.dp))
                 }
                 if (!isEp && h.duration > 0) { val s = maxOf(0, (h.duration - h.position).toInt()); val hr = s / 3600; val mn = (s % 3600) / 60
                     Text((if (hr > 0) "${hr}h ${mn}m " else "${maxOf(mn, 1)}m ") + tr("còn lại", "left"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 4.dp)) }
@@ -448,6 +447,7 @@ fun ContinueCard(h: HistItem) {
             if (portrait || resolving) Box(Modifier.align(Alignment.Center).size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).border(1.5.dp, Color.White, CircleShape), Alignment.Center) {
                 if (resolving) CircularProgressIndicator(Modifier.size(22.dp), Color.White, strokeWidth = 2.dp) else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(30.dp).frost(CircleShape, 0.45f).tap { Haptic.tap(); sheet = true }, Alignment.Center) { Icon(Icons.Filled.MoreHoriz, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            if (!portrait) ProgressBar(h.progress, Modifier.align(Alignment.BottomStart).fillMaxWidth())   // as long as the card
             Box(Modifier.matchParentSize().glassRim(RoundedCornerShape(14.dp)))
             if (menu) HoldMenu(listOf(MenuItem(t("details")) { Nav.open(m) }, MenuItem(t(if (App.inWatchlist(m)) "removeFromList" else "addToList")) { App.toggleWatchlist(m) }, MenuItem(t("markWatched")) { App.markWatched(m) },
                 MenuItem(t("rate") + " ▸") { rate = true }, MenuItem(t("removeRow")) { App.removeFromContinue(h.imdb) }, MenuItem(t("hideTitle"), true) { App.hide(m) })) { menu = false }
