@@ -4,6 +4,7 @@ import { esc, getJSON, haptic } from './util';
 import './glass.css';
 import { lang } from './i18n';
 import { I, imgUrl, posterCard, sheet } from './ui';
+import { links } from './tracking';
 import { state, pref, setPref, inList, toggleList } from './store';
 import { TMDB_KEY } from './config';
 import type * as A from './addons';
@@ -454,7 +455,7 @@ addEventListener('hashchange', () => requestAnimationFrame(syncNav));
 
 // ---- extra ratings from MDBList (same as iOS/Android: only the enabled `rate_*` ones, needs the MDBList key, 24 h cache) ----
 export const RATE_SOURCES: [string, string][] = [['tomatoes', '🍅 RT'], ['tomatoesaudience', '🍿'], ['metacritic', 'MC'], ['trakt', 'Trakt'], ['letterboxd', 'LB'], ['tmdb', 'TMDB']];
-export function mdbKey(): string { return String(pref<string>('mdblistKey', '') || '').trim(); }
+export function mdbKey(): string { return String(links().mdblist?.access || (state.current as any)?.trackerSecrets?.mdblist?.token || pref<string>('mdblistKey', '') || '').trim(); }
 async function fillRatings(el: HTMLElement, imdb: string, series: boolean) {
   const key = mdbKey(); const wanted = RATE_SOURCES.filter(([k]) => pref(`rate_${k}`, false));
   const box = el.querySelector<HTMLElement>('#xrate'); if (!key || !wanted.length || !box || !/^tt\d+/.test(imdb)) return;
