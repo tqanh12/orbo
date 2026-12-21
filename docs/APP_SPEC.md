@@ -809,6 +809,7 @@ Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua i
 - **Máy yếu** (RAM <= 2,5 GB, cờ low-RAM hoặc heap class <= 192): trailer + thẻ nở ngang mặc định TẮT (`TvFeature.weakBox`); người dùng vẫn bật được ở Cài đặt > Phát.
 - **APK TV**: chỉ arm64-v8a + armeabi-v7a, R8 + shrinkResources (`proguard-rules.pro`).
 - **Lỗi treo/crash**: stack trace lần crash gần nhất được lưu (`orbo-crash`) và hiện ở Cài đặt > Giới thiệu.
+- **Chữ ORBO (mọi nền tảng, 21/12)**: web và Android nhúng SF Pro Display Ultralight chỉ với 4 glyph O R B O (web `orbo-thin.woff2`, Android `res/font/orbo_thin.otf`, `OrboThin`), nên wordmark giống iOS trên mọi máy. Cần mọi chỗ dùng wordmark ORBO ở nền tảng mới đều dùng font này.
 - **Banner launcher TV**: PNG 640x360 / 960x540 (`tv_banner.png`): chữ "ORBO" 4 chữ in hoa, mảnh (cùng kiểu chữ ở thanh kính mờ trên cùng app), đặt trên nền xanh đậm, không logo ngang.
 
 ## 17. Widget, lối tắt icon, Live Activity, tải thông minh, Cast (Cane 18/12, iOS + Android)
