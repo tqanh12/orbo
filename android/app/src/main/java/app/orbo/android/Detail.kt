@@ -405,9 +405,9 @@ fun TrailerFullscreen(key: String, onClose: () -> Unit) {
     androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         var started by remember { mutableStateOf(false) }; var live by remember { mutableStateOf(true) }
         Box(Modifier.fillMaxSize().background(Color.Black).tap { live = !live }) {
-            TrailerExo(key, false, live, { started = true }, onClose, {}, {
+            TrailerExo(key, false, live, { started = true }, onClose, {}, fit = true) {
                 onClose(); runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$key")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }, fit = true)
+            }
             if (!started) CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp), Color.White, strokeWidth = 2.dp)
             Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).size(44.dp).frost(CircleShape, 0.5f).tap { onClose() }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
         }

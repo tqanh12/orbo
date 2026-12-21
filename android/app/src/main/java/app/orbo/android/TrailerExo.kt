@@ -170,7 +170,7 @@ object TrailerStreams {
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> Unit, onEnded: () -> Unit, onAspect: (Float) -> Unit, onFail: () -> Unit, fit: Boolean = false) {
+fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> Unit, onEnded: () -> Unit, onAspect: (Float) -> Unit, fit: Boolean = false, onFail: () -> Unit) {
     val ctx = LocalContext.current
     var pick by remember(key) { mutableStateOf<TrailerStreams.Pick?>(null) }
     var aspect by remember(key) { mutableFloatStateOf(16f / 9f) }
