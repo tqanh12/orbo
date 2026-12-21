@@ -7,7 +7,7 @@ struct LibraryView: View {
     @State private var typeFilter = "all"
     @State private var showDownloads = false
     @State private var showSources = false
-    private var posterW: CGFloat { AppState.isPad ? 100 * app.posterScale : 105 }   // iPad: same poster size as Home
+    private var posterW: CGFloat { 100 * app.posterScale }   // same poster size setting as Home (iPhone + iPad)
     private var cols: [GridItem] { [GridItem(.adaptive(minimum: posterW), spacing: 10)] }
 
     private var items: [Meta] {
