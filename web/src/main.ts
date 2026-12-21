@@ -289,7 +289,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   const end = async () => {
     if (!active) return; active = false; delete el.dataset.full;
     if (pull >= THRESH && !busy) {
-      busy = true; place(1, true); el.style.opacity = '1';
+      busy = true; place(1, true); el.style.opacity = '1'; emit(0);
       timer = window.setInterval(() => { step = (step + 1) % N; paint(N, true); }, 83);
       clearCache(); await new Promise((r) => setTimeout(r, 250));
       kept.clear(); dispatchEvent(new HashChangeEvent('hashchange'));

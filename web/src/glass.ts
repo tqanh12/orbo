@@ -407,8 +407,9 @@ addEventListener('orbo-pull', (e) => {
   if (!isGlass()) return;
   const px = (e as CustomEvent<number>).detail || 0;
   const view = document.getElementById('view'), hero = document.querySelector<HTMLElement>('#view .ghero'), pics = hero?.querySelector<HTMLElement>('.gpics');
-  if (!view || !hero || !pics) return;
+  if (!view) return;
   const rel = px === 0;
+  if (!hero || !pics) { view.style.transition = ''; view.style.transform = ''; return; }
   view.style.transition = rel ? 'transform .35s cubic-bezier(.32,.72,0,1)' : 'none';
   pics.style.transition = rel ? 'transform .35s cubic-bezier(.32,.72,0,1), translate .35s cubic-bezier(.32,.72,0,1), scale .35s cubic-bezier(.32,.72,0,1)' : 'none';
   view.style.transform = rel ? '' : `translate3d(0,${px.toFixed(1)}px,0)`;
