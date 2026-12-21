@@ -313,3 +313,6 @@ html.glass, html.glass body { overflow-x:clip; }
 html.glass #pills { display:none; }
 
 .gelist .gep { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+
+/* dark (black) title logos turn white, like the classic UI does */
+.ginfo .logo.dark, .gdin .logo.dark { filter:brightness(0) invert(1) drop-shadow(0 2px 14px rgba(0,0,0,.45)); }
