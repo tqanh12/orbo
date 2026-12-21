@@ -316,7 +316,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       <div class="gmeta">${line}</div>
       <div class="gbtns"><button class="gplay wide" id="play">${I.play}<span>${esc(playLbl)}</span></button><button class="gplus" id="wl" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div>
       ${m.description ? (m.description.length < 80 ? `<div class="gdesc2 open short"><span>${esc(m.description)}</span></div>` : `<div class="gdesc2 ${c.more ? 'open' : ''}" id="more"><span>${esc(m.description)}</span><button class="gmore">${esc(c.more ? tr('ẨN', 'LESS') : tr('THÊM', 'MORE'))}</button></div>`) : ''}
-      <div class="gfacts">${facts}${m.imdbRating ? ` <span class="gbadge imdb"><b>IMDb</b> ${esc(String(m.imdbRating))}</span>` : ''}<button class="gbadge rate" id="rate">${rated === 3 ? gIcon('heart') : rated === 1 ? gIcon('down') : gIcon('up')}</button></div>
+      <div class="gfacts">${facts}${m.imdbRating && pref('rate_imdb', true) ? ` <span class="gbadge imdb"><b>IMDb</b> ${esc(String(m.imdbRating))}</span>` : ''}<span id="xrate" class="xrate"></span><button class="gbadge rate" id="rate">${rated === 3 ? gIcon('heart') : rated === 1 ? gIcon('down') : gIcon('up')}</button></div>
     </div></div>
     <div class="gdbody">
       ${isSeries && c.seasons.length ? `<section class="gsec"><h3 class="gseason" id="seabtn" role="button">${esc(c.season === 0 ? tr('Đặc biệt', 'Specials') : `${tr('Mùa', 'Season')} ${c.season}`)}${c.seasons.length > 1 ? `<span class="chev down">⌄</span>` : ''}</h3>
@@ -353,6 +353,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   $q(el, '#bk').onclick = () => zoomBack(c.onBack);
   $q(el, '#play').onclick = c.onPlay;
   $q(el, '#wl').onclick = c.onList;
+  void fillRatings(el, m.id, isSeries);
   $q(el, '#rate').onclick = (e) => c.onRate(e.currentTarget as HTMLElement);
   const mo = el.querySelector<HTMLElement>('#more'); if (mo) mo.onclick = c.onMore;
   const sb = el.querySelector<HTMLElement>('#seabtn');
@@ -449,3 +450,19 @@ function syncNav() {
 }
 addEventListener('scroll', syncNav, { passive: true });
 addEventListener('hashchange', () => requestAnimationFrame(syncNav));
+
+
+// ---- extra ratings from MDBList (same as iOS/Android: only the enabled `rate_*` ones, needs the MDBList key, 24 h cache) ----
+export const RATE_SOURCES: [string, string][] = [['tomatoes', '🍅 RT'], ['tomatoesaudience', '🍿'], ['metacritic', 'MC'], ['trakt', 'Trakt'], ['letterboxd', 'LB'], ['tmdb', 'TMDB']];
+export function mdbKey(): string { return String(pref<string>('mdblistKey', '') || '').trim(); }
+async function fillRatings(el: HTMLElement, imdb: string, series: boolean) {
+  const key = mdbKey(); const wanted = RATE_SOURCES.filter(([k]) => pref(`rate_${k}`, false));
+  const box = el.querySelector<HTMLElement>('#xrate'); if (!key || !wanted.length || !box || !/^tt\d+/.test(imdb)) return;
+  const j: any = await getJSON(`https://api.mdblist.com/imdb/${series ? 'show' : 'movie'}/${imdb.split(':')[0]}?apikey=${encodeURIComponent(key)}`, 24 * 3600_000).catch(() => null);
+  const arr: any[] = j?.ratings; if (!Array.isArray(arr)) return;
+  box.outerHTML = wanted.map(([k, n]) => {
+    const v = Number(arr.find((r) => r.source === k)?.value); if (!(v > 0)) return '';
+    const s = k === 'letterboxd' || k === 'tmdb' ? v.toFixed(1) : `${Math.round(v)}${k === 'metacritic' ? '' : '%'}`;
+    return `<span class="gbadge xr"><b>${esc(n)}</b> ${s}</span>`;
+  }).join('');
+}
