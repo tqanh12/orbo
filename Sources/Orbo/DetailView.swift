@@ -1,5 +1,7 @@
 import SwiftUI
 
+struct TrailerURL: Identifiable { let id = UUID(); let url: URL }
+
 struct PlayRequest: Identifiable {
     let id = UUID()
     var meta: Meta
@@ -34,7 +36,8 @@ struct DetailView: View {
     @State private var info: TmdbInfo?
     @State private var openReview: TmdbInfo.Review?
     @State private var showAllReviews = false
-    @State private var tab = ""
+    @State private var trailer: TrailerURL?
+    @State private var openEps = Set<String>()
 
     init(meta: Meta) {
         if let c = DetailMemo.get(meta.id) {   // opened before in this session: show everything at once, refresh quietly
@@ -59,15 +62,6 @@ struct DetailView: View {
         Array(Set(shownVideos.compactMap { $0.season }.filter { $0 >= 0 })).sorted { ($0 == 0 ? 10_000 : $0) < ($1 == 0 ? 10_000 : $1) }
     }
 
-    private var tabs: [(id: String, title: String)] {
-        var t: [(String, String)] = []
-        if meta.isSeries, !seasons.isEmpty { t.append(("episodes", app.t("episodes"))) }
-        t.append(("details", app.t("detailsTab")))
-        if !(info?.trailers.isEmpty ?? true) { t.append(("trailers", app.t("trailers"))) }
-        if !similar.isEmpty { t.append(("similar", app.t("moreLikeThis"))) }
-        return t
-    }
-
     @State private var overviewOpen = false
     @State private var extraRatings: [(String, String)] = []
     private var overview: String {
@@ -84,7 +78,7 @@ struct DetailView: View {
     }
 
     private var ratingIcon: String {
-        switch app.rating(meta) { case 1: return "hand.thumbsdown.fill"; case 3: return "heart.fill"; case 2: return "hand.thumbsup.fill"; default: return "hand.thumbsup" }
+        switch app.rating(meta) { case 1: return "hand.thumbsdown.fill"; case 3: return "heart.fill"; case 2: return "hand.thumbsup.fill"; default: return "hand.thumbsup.fill" }
     }
 
     private func rateButton(_ icon: String, _ v: Int) -> some View {
@@ -95,87 +89,39 @@ struct DetailView: View {
         }
     }
 
+    private var center: Bool { !AppState.isPad }
+    private var typeLine: String {
+        let g = ((meta.fromCinesense ? meta.genres : nil) ?? (info?.genres.isEmpty == false ? info?.genres : nil) ?? meta.genres) ?? []
+        return ([meta.isSeries ? app.tr("Phim bộ", "TV Show") : app.tr("Phim", "Movie")] + g.prefix(2)).joined(separator: " · ")
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                // art from the very top, as originally (Cane 18/12: the lowered art + strip above looked unnatural); no pull-down past the top
-                Theme.deep.frame(height: 360).frame(maxWidth: .infinity)
-                    .overlay {
-                        CachedImage(url: (meta.background ?? meta.poster ?? "").hiRes, maxPixel: 1500) { Color.clear }
+        GeometryReader { geo in
+            let artH = geo.size.height * 0.9 - 57
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    // Orbo Glass: tall art (no title text) that scrolls up at half speed and stretches when pulled down; the info sits on a frosted fade over its lower part
+                    ZStack(alignment: .bottom) {
+                        DetailArt(meta: meta, width: geo.size.width, height: artH)
+                        glassInfo
                     }
-                    .clipped()
-                    .overlay { LinearGradient(colors: [.clear, Theme.bg], startPoint: .center, endPoint: .bottom) }
-                    .overlay(alignment: .bottomLeading) {
-                        Group {
-                            LogoView(meta: meta, maxWidth: 240, maxHeight: 80, font: .title.bold())
-                        }.padding(.horizontal, 16).padding(.bottom, 8)
-                    }
-                VStack(alignment: .leading, spacing: 14) {
-                    MetaFlow(spacing: 10, lineSpacing: 6) {
-                        if let y = meta.yearText { Text(y).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
-                        if let r = meta.runtime { Text(r).font(.footnote).foregroundColor(Theme.text.opacity(0.8)) }
-                        if let r = meta.imdbRating, UserDefaults.standard.object(forKey: "rate_imdb") as? Bool ?? true { imdbBadge(r) }
-                        ForEach(extraRatings, id: \.0) { r in
-                            HStack(spacing: 4) { Text(r.0).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.text.opacity(0.7)); Text(r.1).font(.footnote.weight(.semibold)).foregroundColor(Theme.text) }.lineLimit(1).fixedSize()
+                    .frame(width: geo.size.width, height: artH)
+                    VStack(alignment: .leading, spacing: 30) {
+                        if meta.isSeries, !seasons.isEmpty { episodesSection }
+                        if let t = info?.trailers, !t.isEmpty {
+                            rowSection(app.t("trailers")) { ForEach(trailerOrder(t)) { trailerCard($0) } }
                         }
-                    }
-                    if let g = ((meta.fromCinesense ? meta.genres : nil) ?? (info?.genres.isEmpty == false ? info?.genres : nil) ?? meta.genres), !g.isEmpty { Text(g.joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
-                    (AppState.isPad ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 8))) {
-                    Label(playLabel, systemImage: "play.fill").frame(maxWidth: .infinity).capsuleStyle(filled: true)
-                        .contentShape(Capsule())
-                        .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
-                        .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
-                    if !meta.isSeries {
-                        HStack(spacing: 6) {
-                            DownloadRing(videoID: meta.id, size: 20, pad: 0) { startPick(meta.id, title: meta.name, download: true) }
-                                .allowsHitTesting(false)
-                            Text(app.t("download"))
-                        }.frame(maxWidth: .infinity).capsuleStyle()
-                        .contentShape(Capsule())
-                        .onTapGesture {
-                            if let it = DownloadManager.shared.item(videoID: meta.id) { if !it.done { DownloadManager.shared.toggle(it.id) } }
-                            else { startPick(meta.id, title: meta.name, download: true) }
+                        if !similar.isEmpty {
+                            rowSection(app.t("moreLikeThis")) { ForEach(similar) { m in MetaLink(m) { PosterCard(meta: m, width: 105) } } }
                         }
+                        detailsTab.padding(.horizontal, 20)
+                        Color.clear.frame(height: 80)
                     }
-                    }
-                    if !overview.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(overview).font(.subheadline).foregroundColor(Theme.text.opacity(0.9)).lineLimit(overviewOpen ? nil : 3).fixedSize(horizontal: false, vertical: true)
-                            if overview.count > 150 {
-                                Button(overviewOpen ? app.t("showLess") : app.t("showMore")) { withAnimation { overviewOpen.toggle() } }
-                                    .font(.subheadline.weight(.semibold)).foregroundColor(Theme.light)
-                            }
-                        }
-                    }
-                    if let c = meta.cast, !c.isEmpty {
-                        Text("\(app.t("cast")): \(c.prefix(6).joined(separator: ", "))").font(.footnote).foregroundColor(Theme.text.opacity(0.6))
-                    }
-                    HStack(spacing: 22) {
-                        Button { app.toggleWatchlist(meta) } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: app.inWatchlist(meta) ? "checkmark" : "plus").font(.system(size: 20))
-                                Text(app.t("myList")).font(.caption2)
-                            }.foregroundColor(.white)
-                        }
-                        Menu {
-                            Button { app.rate(meta, 1) } label: { Label(app.t("dislike"), systemImage: "hand.thumbsdown") }
-                            Button { app.rate(meta, 2) } label: { Label(app.t("like"), systemImage: "hand.thumbsup") }
-                            Button { app.rate(meta, 3) } label: { Label(app.t("love"), systemImage: "heart") }
-                        } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: ratingIcon).font(.system(size: 20)).foregroundColor(app.rating(meta) == 3 ? .pink : .white)
-                                Text(app.t("rate")).font(.caption2).foregroundColor(.white)
-                            }
-                        }
-                        Spacer()
-                    }
-                    tabStrip
-                    tabContent
-                    Color.clear.frame(height: 100)
-                }.padding(.horizontal)
+                    .padding(.top, 8).frame(width: geo.size.width, alignment: .leading).background(Theme.bg)
+                }
+                .frame(width: geo.size.width)
             }
-            .frame(maxWidth: .infinity)
-            .background(NoTopBounce())   // no pull-down past the top (it showed an empty black area above the art)
+            .coordinateSpace(name: "dscroll")
         }
         .background(Theme.bg.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
@@ -203,6 +149,7 @@ struct DetailView: View {
             if MetaPrefetch.cached(meta.id) == nil, let c = await MetaPrefetch.load(meta.id) { meta = meta.merged(with: c) }   // saved on disk from an earlier visit
             if let full = await AddonClient.meta(app.addons, type: meta.type, id: meta.imdbID) { meta = meta.merged(with: full) }
             if let s = seasons.first, !seasons.contains(season) { season = s }
+            if let ns = nextVideo?.season, seasons.contains(ns) { season = ns }
             // warm the stream lists so Play is instant (movie / the episode that would start)
             let warmID = meta.isSeries ? firstEpisode() : meta.id
             let wp = app.current?.stream ?? StreamPrefs()
@@ -212,11 +159,9 @@ struct DetailView: View {
                 app.pendingDownload = nil
                 startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, download: true)
             }
-            if tab.isEmpty { tab = tabs.first?.id ?? "details" }
             async let sim: Void = loadSimilar()
             async let inf: Void = loadInfo()
             _ = await (sim, inf)
-            if !tabs.contains(where: { $0.id == tab }) { tab = tabs.first?.id ?? "details" }
             DetailMemo.set(meta.id, meta: meta, info: info, similar: similar)
         }
         .sheet(item: $subChoice) { c in
@@ -233,6 +178,7 @@ struct DetailView: View {
         .overlay { if blocked { ZStack { Theme.bg; Text(app.t("blockedKid")).foregroundColor(Theme.text) }.ignoresSafeArea() } }
         .overlay { if resolving { ZStack { Color.black.opacity(0.6); VStack(spacing: 10) { ProgressView(); Text(app.t("findingSources")).font(.footnote) } }.ignoresSafeArea() } }
         .onChange(of: play?.id) { _ in if let r = play { play = nil; app.playing = r } }   // shown by the root (APP_SPEC 6.12)
+        .fullScreenCover(item: $trailer) { u in SafariView(url: u.url).ignoresSafeArea() }
     }
 
 
@@ -287,92 +233,207 @@ struct DetailView: View {
         }
     }
 
-    private var tabStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 22) {
-                ForEach(tabs, id: \.id) { t in
-                    Button { tab = t.id } label: {
-                        VStack(spacing: 6) {
-                            Text(t.title).font(.subheadline.weight(.semibold)).foregroundColor(tab == t.id ? .white : .white.opacity(0.55))
-                            Rectangle().fill(tab == t.id ? Color.white : Color.clear).frame(height: 3).cornerRadius(1.5)
-                        }
-                    }
-                }
-            }
-        }.padding(.top, 6)
+    // MARK: Orbo Glass pieces
+
+    private var nextVideo: Video? {
+        guard meta.isSeries else { return nil }
+        let id = firstEpisode()
+        return shownVideos.first { $0.id == id }
     }
 
-    @ViewBuilder private var tabContent: some View {
-        switch tab {
-        case "episodes": episodesList
-        case "similar":
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
-                ForEach(similar) { m in MetaLink(m) { PosterCard(meta: m, width: AppState.isPad ? nil : 100) } }
+    private var glassInfo: some View {
+        VStack(alignment: center ? .center : .leading, spacing: 12) {
+            LogoView(meta: meta, maxWidth: center ? 290 : 340, maxHeight: center ? 110 : 120, font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading)
+            Text(typeLine).font(.system(size: 16)).foregroundColor(.white.opacity(0.92))
+            HStack(spacing: 12) {
+                GlassPlayPill(title: playLabel, wide: center)
+                    .contentShape(Capsule())
+                    .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
+                    .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
+                GlassCircleButton(icon: app.inWatchlist(meta) ? "checkmark" : "plus") { app.toggleWatchlist(meta) }
             }
-        case "trailers":
-            VStack(spacing: 12) {
-                ForEach(info?.trailers ?? []) { t in
-                    if let u = URL(string: "https://www.youtube.com/watch?v=\(t.key)") {
-                        Link(destination: u) {
-                            HStack(spacing: 12) {
-                                AsyncImage(url: URL(string: "https://img.youtube.com/vi/\(t.key)/hqdefault.jpg")) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }
-                                    .frame(width: 140, height: 79).clipShape(RoundedRectangle(cornerRadius: 8))
-                                    .overlay(Image(systemName: "play.circle.fill").font(.title).foregroundColor(.white.opacity(0.9)))
-                                Text(t.name).font(.subheadline).foregroundColor(Theme.text).multilineTextAlignment(.leading)
-                                Spacer()
-                            }
-                        }
-                    }
+            if !meta.isSeries {
+                HStack(spacing: 6) {
+                    DownloadRing(videoID: meta.id, size: 20, pad: 0) { startPick(meta.id, title: meta.name, download: true) }
+                        .allowsHitTesting(false)
+                    Text(app.t("download"))
+                }.capsuleStyle()
+                .contentShape(Capsule())
+                .onTapGesture {
+                    if let it = DownloadManager.shared.item(videoID: meta.id) { if !it.done { DownloadManager.shared.toggle(it.id) } }
+                    else { startPick(meta.id, title: meta.name, download: true) }
                 }
             }
-        default: detailsTab
+            if !overview.isEmpty { descBlock }
+            MetaFlow(spacing: 10, lineSpacing: 6) {
+                if let y = meta.yearText { Text([y, meta.runtime].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundColor(.white.opacity(0.85)) }
+                else if let r = meta.runtime { Text(r).font(.footnote).foregroundColor(.white.opacity(0.85)) }
+                if let r = meta.imdbRating, UserDefaults.standard.object(forKey: "rate_imdb") as? Bool ?? true { imdbBadge(r) }
+                ForEach(extraRatings, id: \.0) { r in
+                    HStack(spacing: 4) { Text(r.0).font(.system(size: 11, weight: .bold)).foregroundColor(.white.opacity(0.7)); Text(r.1).font(.footnote.weight(.semibold)).foregroundColor(.white) }.lineLimit(1).fixedSize()
+                }
+                rateMenu
+            }
+            .frame(maxWidth: .infinity, alignment: center ? .center : .leading)
+        }
+        .padding(.horizontal, 20).padding(.top, 70).padding(.bottom, 20)
+        .frame(maxWidth: .infinity, alignment: center ? .center : .leading)
+        .background(alignment: .bottom) {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                    .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.28)))
+                LinearGradient(colors: [.clear, Theme.bg.opacity(0.72), Theme.bg], startPoint: .top, endPoint: .bottom)
+            }
         }
     }
 
-    private var episodesList: some View {
-        LazyVStack(alignment: .leading, spacing: 14) {
-            Picker(app.t("season"), selection: $season) {
-                ForEach(seasons, id: \.self) { Text($0 == 0 ? app.t("specials") : "\(app.t("season")) \($0)").tag($0) }
-            }.pickerStyle(.menu).tint(.white).padding(.horizontal, 12).padding(.vertical, 2).background(.ultraThinMaterial, in: Capsule())
-            ForEach(shownVideos.filter { $0.season == season }.sorted { ($0.episode ?? 0) < ($1.episode ?? 0) }) { v in
-                let epTitle = "\(meta.name) S\(v.season ?? 0)E\(v.episode ?? 0)"
-                let extra = info?.episodeStills[v.season ?? 0]?[v.episode ?? 0]
-                let still = extra?.still ?? v.thumbnail
-                let text = (extra?.overview?.isEmpty == false ? extra?.overview : nil) ?? v.overview ?? ""
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 12) {
-                        AsyncImage(url: URL(string: still ?? "")) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }
-                            .frame(width: 134, height: 76).clipShape(RoundedRectangle(cornerRadius: 8))
-                            .overlay(Image(systemName: "play.circle").font(.title2).foregroundColor(.white.opacity(0.85)))
-                            .overlay(alignment: .bottom) {
-                                if let hi = app.current?.history.first(where: { $0.videoID == v.id }), !hi.completed, hi.progress > 0.01 {
-                                    GeometryReader { g in
-                                        ZStack(alignment: .leading) {
-                                            Rectangle().fill(Color.black.opacity(0.55))
-                                            Rectangle().fill(LinearGradient(colors: Theme.heritageBar, startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width * hi.progress)
-                                        }
-                                    }.frame(height: 4)
+    /// Two lines; THÊM (MORE) at the end of the second line opens the rest, ẨN (LESS) closes it.
+    private var descBlock: some View {
+        let long = overview.count > 90
+        return VStack(alignment: .trailing, spacing: 2) {
+            Text(overview).font(.system(size: 16)).foregroundColor(.white.opacity(0.78)).lineLimit(overviewOpen ? nil : 2)
+                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                .overlay(alignment: .bottomTrailing) {
+                    if long && !overviewOpen {
+                        Text(app.tr("THÊM", "MORE")).font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                            .padding(.leading, 28).background(LinearGradient(colors: [.clear, Theme.bg.opacity(0.9)], startPoint: .leading, endPoint: UnitPoint(x: 0.4, y: 0.5)))
+                    }
+                }
+            if long && overviewOpen { Text(app.tr("ẨN", "LESS")).font(.system(size: 14, weight: .bold)).foregroundColor(.white) }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if long { Haptic.select(); withAnimation(.spring(response: 0.4, dampingFraction: 0.88)) { overviewOpen.toggle() } } }
+    }
+
+    private var rateMenu: some View {
+        Menu {
+            Button { app.rate(meta, 1) } label: { Label(app.t("dislike"), systemImage: "hand.thumbsdown.fill") }
+            Button { app.rate(meta, 2) } label: { Label(app.t("like"), systemImage: "hand.thumbsup.fill") }
+            Button { app.rate(meta, 3) } label: { Label(app.t("love"), systemImage: "heart.fill") }
+        } label: {
+            Image(systemName: ratingIcon).font(.system(size: 14, weight: .semibold))
+                .foregroundColor(app.rating(meta) == 3 ? .pink : .white)
+                .frame(width: 38, height: 26).glassFill(Capsule())
+        }
+    }
+
+    private func seasonName(_ s: Int) -> String { s == 0 ? app.t("specials") : "\(app.t("season")) \(s)" }
+
+    private var episodesSection: some View {
+        let eps = shownVideos.filter { $0.season == season }.sorted { ($0.episode ?? 0) < ($1.episode ?? 0) }
+        return VStack(alignment: .leading, spacing: 12) {
+            Menu {
+                ForEach(seasons, id: \.self) { s in
+                    Button { Haptic.select(); season = s } label: { if s == season { Label(seasonName(s), systemImage: "checkmark") } else { Text(seasonName(s)) } }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(seasonName(season)).font(.system(size: 22, weight: .bold))
+                    if seasons.count > 1 { Image(systemName: "chevron.down").font(.system(size: 14, weight: .semibold)).foregroundColor(.white.opacity(0.6)) }
+                }.foregroundColor(.white)
+            }.disabled(seasons.count < 2).padding(.horizontal, 20)
+            // one glass card per episode, all the same size; the summary grows downwards with THÊM / ẨN
+            LazyVStack(spacing: 12) {
+                ForEach(eps) { v in episodeRow(v) }
+            }.padding(.horizontal, 16)
+        }
+    }
+
+    @ViewBuilder private func episodeMenu(_ v: Video, _ title: String) -> some View {
+        Button { startPick(v.id, title: title) } label: { Label(app.t("play"), systemImage: "play.fill") }
+        Button { startPick(v.id, title: title, manual: true) } label: { Label(app.t("streams"), systemImage: "list.bullet") }
+        Button { startPick(v.id, title: title, download: true) } label: { Label(app.t("download"), systemImage: "arrow.down.circle") }
+    }
+
+    private func episodeRow(_ v: Video) -> some View {
+        let epTitle = "\(meta.name) S\(v.season ?? 0)E\(v.episode ?? 0)"
+        let extra = info?.episodeStills[v.season ?? 0]?[v.episode ?? 0]
+        let still = extra?.still ?? v.thumbnail
+        let text = (extra?.overview?.isEmpty == false ? extra?.overview : nil) ?? v.overview ?? ""
+        let open = openEps.contains(v.id)
+        let hi = app.current?.history.first(where: { $0.videoID == v.id })
+        let done = app.current?.history.contains(where: { $0.videoID == v.id && $0.completed }) == true
+        let imgW: CGFloat = AppState.isPad ? 200 : 136
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                CachedImage(url: still, maxPixel: 480) { Theme.surface }
+                    .frame(width: imgW, height: imgW * 0.625).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(Image(systemName: "play.circle").font(.title2).foregroundColor(.white.opacity(0.85)))
+                    .overlay(alignment: .bottom) {
+                        if let hi, !hi.completed, hi.progress > 0.01 {
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Rectangle().fill(Color.white.opacity(0.25))
+                                    Rectangle().fill(Color.white).frame(width: g.size.width * hi.progress)
                                 }
-                            }
-                            .overlay(alignment: .topTrailing) {
-                                if app.current?.history.contains(where: { $0.videoID == v.id && $0.completed }) == true {
-                                    Image(systemName: "checkmark.circle.fill").font(.callout).foregroundColor(Theme.onAccent).background(Circle().fill(Theme.accent)).padding(5)
-                                }
-                            }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("\(v.episode ?? 0). \(v.title ?? "")").font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(2)
-                            if let r = extra?.runtime { Text("\(r) \(app.t("min"))").font(.caption).foregroundColor(Theme.text.opacity(0.55)) }
+                            }.frame(height: 4)
                         }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(app.tr("TẬP", "EPISODE")) \(v.episode ?? 0)").font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.6))
+                    Text(v.title ?? "").font(.system(size: 16, weight: .semibold)).foregroundColor(.white).lineLimit(2)
+                    HStack(spacing: 6) {
+                        Image(systemName: done ? "checkmark" : "play.fill").font(.system(size: 10))
+                        if let r = extra?.runtime { Text("\(r) \(app.t("min"))").font(.caption) }
                         Spacer(minLength: 0)
-                        DownloadRing(videoID: v.id, size: 26) { startPick(v.id, title: epTitle, download: true) }
-                    }
-                    if !text.isEmpty { Text(text).font(.footnote).foregroundColor(Theme.text.opacity(0.7)).lineLimit(4) }
+                        Menu { episodeMenu(v, epTitle) } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundColor(.white.opacity(0.9)).frame(width: 34, height: 28).contentShape(Rectangle()) }
+                    }.foregroundColor(.white.opacity(0.7))
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { startPick(v.id, title: epTitle) }
-                .onLongPressGesture(minimumDuration: 0.5) { startPick(v.id, title: epTitle, manual: true) }
+            }
+            if !text.isEmpty {
+                Text(text).font(.footnote).foregroundColor(.white.opacity(0.75)).lineLimit(open ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .bottomTrailing) {
+                        if text.count > 90 {
+                            Text(open ? app.tr("ẨN", "LESS") : app.tr("THÊM", "MORE")).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                                .padding(.leading, 22).background(open ? AnyShapeStyle(Color.clear) : AnyShapeStyle(LinearGradient(colors: [.clear, Color(white: 0.1)], startPoint: .leading, endPoint: UnitPoint(x: 0.45, y: 0.5))))
+                        }
+                    }
             }
         }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.07)))
+        .glassEdge(18)
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .onTapGesture { startPick(v.id, title: epTitle) }
+        .overlay(alignment: .bottomTrailing) {
+            if text.count > 90 {
+                Color.clear.frame(width: 64, height: 30).contentShape(Rectangle())
+                    .onTapGesture { Haptic.select(); withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) { if open { openEps.remove(v.id) } else { openEps.insert(v.id) } } }
+            }
+        }
+        .contextMenu { episodeMenu(v, epTitle) }
+    }
+
+    private func rowSection<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.system(size: 22, weight: .bold)).foregroundColor(.white).padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 12) { content() }.padding(.horizontal, 20) }
+        }
+    }
+
+    /// Official trailers first.
+    private func trailerOrder(_ l: [TmdbInfo.Trailer]) -> [TmdbInfo.Trailer] {
+        func score(_ t: TmdbInfo.Trailer) -> Int { t.name.lowercased().contains("official trailer") ? 0 : (t.name.lowercased().contains("trailer") ? 1 : 2) }
+        return l.enumerated().sorted { score($0.element) != score($1.element) ? score($0.element) < score($1.element) : $0.offset < $1.offset }.map { $0.element }
+    }
+
+    private func trailerCard(_ t: TmdbInfo.Trailer) -> some View {
+        Button {
+            if let u = URL(string: "https://www.youtube.com/watch?v=\(t.key)") { Haptic.tap(); trailer = TrailerURL(url: u) }
+        } label: {
+            ZStack(alignment: .bottomLeading) {
+                CachedImage(url: "https://i.ytimg.com/vi/\(t.key)/hq720.jpg", maxPixel: 700, fallback: "https://i.ytimg.com/vi/\(t.key)/mqdefault.jpg") { Theme.surface }
+                    .frame(width: 250, height: 172).clipped()
+                LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: UnitPoint(x: 0.5, y: 0.5), endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(t.name).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                    Image(systemName: "play.fill").font(.system(size: 11)).foregroundColor(.white.opacity(0.85))
+                }.padding(.horizontal, 14).padding(.bottom, 12)
+            }
+            .frame(width: 250, height: 172).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).glassEdge(16)
+        }.buttonStyle(.plain)
     }
 
     @ViewBuilder private var detailsTab: some View {
@@ -801,27 +862,5 @@ struct DownloadSubsSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(app.t("cancel")) { done(nil) } } }
         }
         .presentationDetents([.medium, .large])
-    }
-}
-
-
-/// Stops the enclosing scroll view from being pulled down past its top (the bottom keeps its bounce).
-struct NoTopBounce: UIViewRepresentable {
-    func makeUIView(context: Context) -> V { V() }
-    func updateUIView(_ v: V, context: Context) {}
-    final class V: UIView {
-        private var obs: NSKeyValueObservation?
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard window != nil else { obs = nil; return }
-            var v: UIView? = superview
-            while let s = v, !(s is UIScrollView) { v = s.superview }
-            guard let sv = v as? UIScrollView else { return }
-            sv.alwaysBounceVertical = false
-            obs = sv.observe(\.contentOffset, options: [.new]) { s, _ in
-                let top = -s.adjustedContentInset.top
-                if s.contentOffset.y < top { s.contentOffset.y = top }
-            }
-        }
     }
 }
