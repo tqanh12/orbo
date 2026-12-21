@@ -265,12 +265,12 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     addEventListener('scroll', para, { passive: true }); para();
   }
   // pulling down past the top (pull to refresh): the picture stretches with the finger, no black above it (like the Apple TV app)
-  const pics2 = hero.querySelector<HTMLElement>('.gpics')!;
+  const pics2 = hero.querySelector<HTMLElement>('.gpics')!, infosEl = hero.querySelector<HTMLElement>('.ginfos')!;
   const stretch = () => {
     if (!hero.isConnected) { removeEventListener('scroll', stretch); return; }
     const y = scrollY;
-    if (y < 0) { pics2.style.transformOrigin = 'top center'; pics2.style.translate = `0 ${y}px`; pics2.style.scale = String(1 + -y / hero.offsetHeight); }
-    else if (pics2.style.scale) { pics2.style.translate = ''; pics2.style.scale = ''; }
+    if (y < 0) { pics2.style.transformOrigin = 'top center'; pics2.style.translate = `0 ${y}px`; pics2.style.scale = String(1 + -y / hero.offsetHeight); infosEl.style.transform = `translate3d(0,${(-y * 0.35).toFixed(1)}px,0)`; }
+    else if (pics2.style.scale) { pics2.style.translate = ''; pics2.style.scale = ''; infosEl.style.transform = ''; }
   };
   addEventListener('scroll', stretch, { passive: true });
   rest(0); showInfo(0, false); dots.set(0, n > 1 ? dur() : 0); arm();
@@ -401,34 +401,3 @@ function syncNav() {
 }
 addEventListener('scroll', syncNav, { passive: true });
 addEventListener('hashchange', () => requestAnimationFrame(syncNav));
-
-// ---------------- elastic pull on Home (Apple TV style): the page follows the finger, the hero picture stretches to fill the gap, and on release
-// everything springs back with a small overshoot (a real damped spring; a harder pull = a bigger bounce) ----------------
-let sx = 0, sv = 0, raf = 0;
-function pullApply(x: number) {
-  const view = document.getElementById('view'), hero = document.querySelector<HTMLElement>('#view .ghero'), pics = hero?.querySelector<HTMLElement>('.gpics');
-  if (!view) return;
-  view.style.transform = Math.abs(x) < 0.05 ? '' : `translate3d(0,${x.toFixed(1)}px,0)`;
-  if (!hero || !pics) return;
-  const infos = hero.querySelector<HTMLElement>('.ginfos');
-  pics.style.transformOrigin = 'top center';
-  pics.style.translate = Math.abs(x) < 0.05 ? '' : `0 ${(-x).toFixed(1)}px`;
-  pics.style.scale = Math.abs(x) < 0.05 ? '' : String(1 + Math.abs(x) / hero.offsetHeight);
-  if (infos) infos.style.transform = Math.abs(x) < 0.05 ? '' : `translate3d(0,${(x * 0.35).toFixed(1)}px,0)`; // logo + text drop a little further than the page
-}
-addEventListener('orbo-pull', (e) => {
-  if (!isGlass()) return;
-  const d = (e as CustomEvent<{ px: number; vel: number; release: boolean }>).detail;
-  cancelAnimationFrame(raf);
-  if (!d.release) { sx = d.px; sv = 0; pullApply(sx); return; }
-  // release: damped spring towards 0, starting from where the finger let go
-  sx = d.px; sv = 0;
-  const k = 190, c = 13; let last = performance.now();
-  const step = (now: number) => {
-    const dt = Math.min(0.032, (now - last) / 1000); last = now;
-    sv += (-k * sx - c * sv) * dt; sx += sv * dt;
-    if (Math.abs(sx) < 0.3 && Math.abs(sv) < 4) { pullApply(0); return; }
-    pullApply(sx); raf = requestAnimationFrame(step);
-  };
-  raf = requestAnimationFrame(step);
-});
