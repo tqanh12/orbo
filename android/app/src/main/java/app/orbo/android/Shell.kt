@@ -35,6 +35,8 @@ fun MainShell() {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(tab) { focus.clearFocus(force = true) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { focus.clearFocus(force = true) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { ExtReturn.onResume() }
+    ExternalReturnAsk()
     NavHost {
         Box(Modifier.fillMaxSize()) {
             val seen = remember { mutableStateListOf(0) }

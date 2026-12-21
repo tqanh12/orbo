@@ -52,7 +52,7 @@ fun startPlay(req: PlayRequest) {
         val c = Net.ctx
         val i = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(req.url), "video/*").setPackage(pkg)
             .putExtra("title", req.title).putExtra("position", (req.start * 1000).toInt()).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { c.startActivity(i) }.isSuccess) return
+        if (runCatching { c.startActivity(i) }.isSuccess) { ExtReturn.begin(req); return }
     }
     Nav.push(Route.Play(req))
 }
@@ -247,7 +247,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                         Box(Modifier.size(136.dp, 85.dp).clip(RoundedCornerShape(12.dp)).background(Theme.surface)) {
                                             OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
                                             Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
-                                            if (h != null && !h.completed && h.progress > 0.01) Box(Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(h.progress.toFloat()).background(Color.White)) }
+                                            if (h != null && !h.completed && h.progress > 0.01) PurpleBar(h.progress, Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth())
                                             if (h?.completed == true) Icon(Icons.Filled.CheckCircle, null, tint = Theme.onAccent, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(Theme.accent, CircleShape))
                                         }
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
