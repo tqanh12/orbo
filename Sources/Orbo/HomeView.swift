@@ -33,162 +33,31 @@ struct ScrollObserver: UIViewRepresentable {
     }
 }
 
-/// Scroll position, header state and pull-to-refresh. Only the header/indicator observe it, so rows are not re-rendered per frame.
+/// Scroll position of the page (the top bar turns to glass as rows pass under it; the hero stretches). No pull-to-refresh (Cane 21/12): the page just bounces natively.
 @MainActor
 final class ScrollState: ObservableObject {
     @Published var y: CGFloat = 0
-    @Published var showPills = true
-    @Published var pull: CGFloat = 0
-    @Published var refreshing = false
-    var onRefresh: (() async -> Void)?
-    static let threshold: CGFloat = 80
-    private var lastY: CGFloat = 0
-    private var wasTracking = false
-    private var past = false
-
-    func update(_ ny: CGFloat, _ tracking: Bool) {
-        let delta = ny - lastY
-        lastY = ny
-        if ny <= 10 { if !showPills { showPills = true } }
-        else if delta > 6, showPills { showPills = false }
-        else if delta < -6, !showPills { showPills = true }
-        if abs(ny - y) > 0.5 { y = ny }
-        let over = max(0, -ny)
-        if abs(over - pull) > 0.5 { pull = over }
-        if tracking { wasTracking = true; past = over >= Self.threshold }
-        else if wasTracking {
-            wasTracking = false
-            if past && !refreshing { start() }
-            past = false
-        }
-    }
-
-    private func start() {
-        refreshing = true
-        Task { await onRefresh?(); refreshing = false }
-    }
-}
-
-/// A "↓" arrow that bends into the circular reload arrow as `t` goes 0 → 1. Every point is interpolated between a straight
-/// vertical line and a circular arc centred on the shape's own centre, so the final arrow is exactly concentric with its circle.
-struct MorphArrow: Shape {
-    var t: CGFloat
-    var animatableData: CGFloat { get { t } set { t = newValue } }
-    func path(in rect: CGRect) -> Path {
-        let t = min(1, max(0, t))
-        let n = 40
-        let r: CGFloat = 0.34, len: CGFloat = 0.78
-        let a0 = 40.0 * CGFloat.pi / 180, sweep = 280.0 * CGFloat.pi / 180
-        var pts: [CGPoint] = []
-        for i in 0...n {
-            let u = CGFloat(i) / CGFloat(n)
-            let line = CGPoint(x: 0, y: -len / 2 + u * len)
-            let ang = a0 + u * sweep
-            let arc = CGPoint(x: cos(ang) * r, y: sin(ang) * r)
-            pts.append(CGPoint(x: line.x * (1 - t) + arc.x * t, y: line.y * (1 - t) + arc.y * t))
-        }
-        let end = pts[n], prev = pts[n - 3]
-        let heading = atan2(end.y - prev.y, end.x - prev.x)
-        let head: CGFloat = 0.2
-        let h1 = CGPoint(x: end.x + cos(heading + 2.5) * head, y: end.y + sin(heading + 2.5) * head)
-        let h2 = CGPoint(x: end.x + cos(heading - 2.5) * head, y: end.y + sin(heading - 2.5) * head)
-        let k = min(rect.width, rect.height)
-        func map(_ q: CGPoint) -> CGPoint { CGPoint(x: rect.midX + q.x * k, y: rect.midY + q.y * k) }
-        var path = Path()
-        path.move(to: map(pts[0]))
-        for q in pts.dropFirst() { path.addLine(to: map(q)) }
-        path.move(to: map(h1)); path.addLine(to: map(end)); path.addLine(to: map(h2))
-        return path
-    }
-}
-
-struct PullIndicator: View {
-    @ObservedObject var scroll: ScrollState
-    let finalY: CGFloat     // resting y of the circle's top (screen coordinates)
-    @State private var spin = false
-    var body: some View {
-        let t = min(1, scroll.pull / ScrollState.threshold)
-        let ready = scroll.refreshing || t >= 1
-        let size: CGFloat = 44
-        // Comes in from above the screen, follows the drag downwards; at full pull the arrow turns into the reload glyph.
-        let y = scroll.refreshing ? finalY : -size - 10 + min(1, scroll.pull / ScrollState.threshold) * (finalY + size + 10)
-        // Safari-like: spokes light up one by one while pulling; only when all are lit (pull is enough) does it spin.
-        SpokeSpinner(progress: t, spinning: ready)
-            .frame(width: size, height: size)
-            .offset(y: y)
-            .opacity(scroll.refreshing ? 1 : min(1, scroll.pull / 40))
-            .onChange(of: t >= 1) { full in if full && !scroll.refreshing { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
-        .allowsHitTesting(false)
-    }
-}
-
-/// Ring of spokes like UIRefreshControl: `progress` lights them one at a time, `spinning` turns the ring.
-/// The tick only runs while spinning (it used to fire 12x a second for the whole session, even with Home idle).
-struct SpokeSpinner: View {
-    let progress: CGFloat
-    let spinning: Bool
-    private let n = 12
-    var body: some View {
-        if spinning {
-            TimelineView(.periodic(from: .now, by: 0.083)) { ctx in ring(step: Int(ctx.date.timeIntervalSinceReferenceDate / 0.083) % n) }
-        } else { ring(step: 0) }
-    }
-    private func ring(step: Int) -> some View {
-        let lit = spinning ? n : Int(progress * CGFloat(n))
-        return ZStack {
-            ForEach(0..<n, id: \.self) { i in
-                let on = i < lit
-                // while spinning: a bright head with a fading tail, moving one spoke per tick
-                let k = spinning ? ((i - step) % n + n) % n : 0
-                let alpha: Double = spinning ? max(0.2, 1 - Double(n - 1 - k) * 0.07) : (on ? 1 : 0.25)
-                Capsule().fill(Color.white.opacity(alpha))
-                    .frame(width: 2.6, height: 8)
-                    .offset(y: -11)
-                    .rotationEffect(.degrees(Double(i) * 360 / Double(n)))
-            }
-        }
-    }
-}
-
-/// Pushes the page down while it reloads, leaving room for the spinner (like Safari does).
-struct RefreshGap: View {
-    @ObservedObject var scroll: ScrollState
-    let height: CGFloat
-    var body: some View {
-        Color.clear.frame(height: scroll.refreshing ? height : 0).animation(.easeInOut(duration: 0.25), value: scroll.refreshing)
-    }
+    func update(_ ny: CGFloat, _ tracking: Bool) { if abs(ny - y) > 0.5 { y = ny } }
 }
 
 struct HomeTopBar: View {
     @EnvironmentObject var app: AppState
     @ObservedObject var scroll: ScrollState
-    @Binding var filter: String?
     let onDownloads: () -> Void
     let onNotifs: () -> Void
     @AppStorage("updateBuild") private var updateBuild = 0
 
-    private var barOpacity: Double { min(1, max(0, Double(scroll.y) / 120)) }
+    private var barOpacity: Double { min(1, max(0, Double(scroll.y - 200) / 120)) }
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 18) {
-                Text("ORBO").font(.system(size: UIDevice.current.userInterfaceIdiom == .pad ? 32 : 22, weight: .ultraLight)).tracking(UIDevice.current.userInterfaceIdiom == .pad ? 6 : 4).foregroundColor(Theme.text)
-                Spacer()
-                Button(action: onDownloads) { Image(systemName: "arrow.down.to.line") }
-                Button(action: onNotifs) { Image(systemName: updateBuild > 0 ? "bell.badge" : "bell").symbolRenderingMode(updateBuild > 0 ? .multicolor : .monochrome) }
-            }.foregroundColor(.white).padding(.horizontal)
-            if scroll.showPills {
-                HStack(spacing: 8) {
-                    pill(app.t("series"), "series")
-                    pill(app.t("films"), "movie")
-                    Spacer()
-                }.padding(.horizontal)
-                .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .topLeading)).combined(with: .move(edge: .top)))
-            }
+        HStack(spacing: 12) {
+            Text("ORBO").font(.custom("SFProDisplay-Ultralight", size: UIDevice.current.userInterfaceIdiom == .pad ? 32 : 22)).tracking(UIDevice.current.userInterfaceIdiom == .pad ? 6 : 4).foregroundColor(Theme.text)
+            Spacer()
+            Button(action: onDownloads) { Image(systemName: "arrow.down.to.line").font(.system(size: 17, weight: .semibold)).foregroundColor(.white).frame(width: 40, height: 40).contentShape(Circle()).glassFill(Circle()) }.buttonStyle(.plain)
+            Button(action: onNotifs) { Image(systemName: updateBuild > 0 ? "bell.badge" : "bell").symbolRenderingMode(updateBuild > 0 ? .multicolor : .monochrome).font(.system(size: 17, weight: .semibold)).foregroundColor(.white).frame(width: 40, height: 40).contentShape(Circle()).glassFill(Circle()) }.buttonStyle(.plain)
         }
-        .padding(.top, 6).padding(.bottom, 12)
-        .animation(.easeInOut(duration: 0.25), value: scroll.showPills)
-        // Transparent over the hero, turning into frosted glass as the content scrolls under it.
+        .padding(.horizontal).padding(.top, 6).padding(.bottom, 8)
+        // Transparent over the hero, turning into frosted glass once the rows scroll under it.
         .background(
             ZStack {
                 Rectangle().fill(.regularMaterial).opacity(barOpacity)
@@ -196,28 +65,16 @@ struct HomeTopBar: View {
             }.ignoresSafeArea(edges: .top)
         )
     }
-
-    private func pill(_ title: String, _ type: String) -> some View {
-        Button { filter = filter == type ? nil : type } label: {
-            Text(title).font(.footnote.weight(.medium)).foregroundColor(filter == type ? Theme.onAccent : .white)
-                .padding(.horizontal, 16).padding(.vertical, 7)
-                .background(filter == type ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.35)))
-        }
-    }
 }
 
 struct HomeView: View {
     @Namespace private var zoomNS
     @EnvironmentObject var app: AppState
     @StateObject private var scroll = ScrollState()
-    @State private var filter: String?
     @State private var heroes: [Meta] = []
     @State private var heroProfile: UUID?
     @State private var heroLang = ""
     @State private var heroSig = ""
-    @State private var pageIndex = 1   // 0 and heroes.count + 1 are loop clones of the last / first hero
-    private var heroIndex: Int { heroes.isEmpty ? 0 : (((pageIndex - 1) % heroes.count) + heroes.count) % heroes.count }
     @State private var showDownloads = false
     @State private var showNotifs = false
     @ObservedObject private var nav = Nav.shared
@@ -232,13 +89,12 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $nav.homePath) {
             GeometryReader { geo in
-                let heroH = (geo.size.width > geo.size.height ? geo.size.height * 0.8 : geo.size.height * 0.78)
+                let heroH = (geo.size.width > geo.size.height ? geo.size.height * 0.8 : geo.size.height * 0.78 - 57 + geo.safeAreaInsets.top)
                 ZStack(alignment: .top) {
                     Theme.bg.ignoresSafeArea()
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            RefreshGap(scroll: scroll, height: geo.safeAreaInsets.top + 126)
-                            heroPager(size: geo.size, height: heroH)
+                            GlassHeroPager(scroll: scroll, heroes: heroes, size: geo.size, height: heroH)
                             VStack(alignment: .leading, spacing: 0) {
                                 LazyVStack(alignment: .leading, spacing: 0) {   // rows below the fold load only when they come near the screen
                                     ForEach(rowKeys, id: \.self) { k in homeRow(k) }
@@ -250,11 +106,7 @@ struct HomeView: View {
                         .background(ScrollObserver { y, t in scroll.update(y, t) })
                     }
                     .ignoresSafeArea(edges: .top)
-                    HomeTopBar(scroll: scroll, filter: $filter, onDownloads: { showDownloads = true }, onNotifs: { showNotifs = true })
-                    PullIndicator(scroll: scroll, finalY: geo.safeAreaInsets.top + 74)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .ignoresSafeArea()
-                        .zIndex(10)
+                    HomeTopBar(scroll: scroll, onDownloads: { showDownloads = true }, onNotifs: { showNotifs = true })
                 }
             }
             .environment(\.zoomNS, zoomNS)
@@ -267,14 +119,13 @@ struct HomeView: View {
             .onAppear { if nav.openDownloads { nav.openDownloads = false; showDownloads = true } }
         }
         .task(id: (app.currentID?.uuidString ?? "") + (app.current?.heroKey(app.lang) ?? "")) {
-            scroll.onRefresh = { await ResponseCache.shared.clear(); app.reloadTick += 1; await loadHero() }
             app.syncCatalogRows()
             let sig = app.current?.heroKey(app.lang) ?? ""
             if heroProfile != app.currentID || heroLang != app.lang || heroSig != sig { heroes = []; heroProfile = app.currentID; heroLang = app.lang; heroSig = sig }
-            // show the hero of the last visit at once; the fresh pick is saved for next time (pull to refresh swaps it in)
+            // show the hero of the last visit at once; the fresh pick is saved for next time
             if heroes.isEmpty, let p = app.current, !p.kid {
                 let old = await Snap.load(p.heroKey(app.lang))
-                if !old.isEmpty { heroes = old; pageIndex = 1 }
+                if !old.isEmpty { heroes = old }
             }
             await loadHero(replace: heroes.isEmpty)
             // Home is up: quietly prepare the top of the detail pages (low priority, never delays Home)
@@ -286,38 +137,6 @@ struct HomeView: View {
             heroLang = app.lang; heroes = []
             Task { await loadHero() }
         }
-        .task(id: heroes.count) {   // auto-advance
-            guard heroes.count > 1 else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 7_000_000_000)
-                if Task.isCancelled { return }
-                withAnimation(.easeInOut(duration: 0.4)) { pageIndex += 1 }
-            }
-        }
-    }
-
-    private func heroPager(size: CGSize, height: CGFloat) -> some View {
-        ZStack(alignment: .bottom) {
-            if heroes.isEmpty { HeroView(meta: nil, size: size) }
-            else {
-                let ext: [Meta] = heroes.count > 1 ? [heroes[heroes.count - 1]] + heroes + [heroes[0]] : heroes
-                TabView(selection: $pageIndex) {
-                    ForEach(Array(ext.enumerated()), id: \.offset) { i, m in HeroView(meta: m, size: size).tag(heroes.count > 1 ? i : 1) }
-                }.tabViewStyle(.page(indexDisplayMode: .never))
-                .onChange(of: pageIndex) { p in   // endless loop: jump (without animation) from a clone to the real page
-                    guard heroes.count > 1 else { return }
-                    if p == 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pageIndex = heroes.count } } }
-                    else if p == heroes.count + 1 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pageIndex = 1 } } }
-                }
-                if heroes.count > 1 {
-                    HStack(spacing: 5) {
-                        ForEach(0..<heroes.count, id: \.self) { i in
-                            Capsule().fill(i == heroIndex ? Color.white : Color.white.opacity(0.3)).frame(width: i == heroIndex ? 26 : 12, height: 3)
-                        }
-                    }.padding(.bottom, 6).animation(.easeInOut(duration: 0.25), value: heroIndex).allowsHitTesting(false)
-                }
-            }
-        }.frame(width: size.width, height: height)
     }
 
     @ViewBuilder private func homeRow(_ key: String) -> some View {
@@ -328,28 +147,24 @@ struct HomeView: View {
         switch key {
         case "continue": ContinueRow()
         case "topMovies":
-            if filter != "series" {
-                if let kp = app.current, kp.kid {
+            if let kp = app.current, kp.kid {
                     Top10Row(title: app.tr("Top 10 phim cho bé", "Top 10 movies for kids"), shared: true, widgetSeries: false) { await SharedTop10.load(series: false, kidMaxAge: kp.kidMaxAge, onlyReleased: kp.onlyReleased, lang: lang, bearer: bearer) }
-                } else if !isKid {
+            } else if !isKid {
                     Top10Row(title: app.t("top10MoviesToday"), shared: true, widgetSeries: false) { await SharedTop10.load(series: false, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? false, lang: lang, bearer: bearer) }
-                }
             }
         case "topSeries":
-            if filter != "movie" {
-                if let kp = app.current, kp.kid {
+            if let kp = app.current, kp.kid {
                     Top10Row(title: app.tr("Top 10 series cho bé", "Top 10 series for kids"), shared: true, widgetSeries: true) { await SharedTop10.load(series: true, kidMaxAge: kp.kidMaxAge, onlyReleased: kp.onlyReleased, lang: lang, bearer: bearer) }
-                } else if !isKid {
+            } else if !isKid {
                     Top10Row(title: app.t("top10SeriesToday"), shared: true, widgetSeries: true) { await SharedTop10.load(series: true, kidMaxAge: nil, onlyReleased: app.current?.onlyReleased ?? false, lang: lang, bearer: bearer) }
-                }
             }
-        case "netflixMovies": if filter != "series", !isKid { Top10Row(series: false) }
-        case "netflixSeries": if filter != "movie", !isKid { Top10Row(series: true) }
+        case "netflixMovies": if !isKid { Top10Row(series: false) }
+        case "netflixSeries": if !isKid { Top10Row(series: true) }
         default:
             if key.hasPrefix("cat:"), let c = app.catalogRows.first(where: { $0.key == key }) {
                 let label = ((c.cat.name ?? "") + " " + c.cat.id).lowercased()
                 let isTop = ["top", "rank", "hạng", "netflix", "trending", "popular", "thịnh hành", "phổ biến"].contains { label.contains($0) }
-                if (filter == nil || filter == c.cat.type), !(isKid && isTop) { CatalogRow(addon: c.addon, cat: c.cat) }
+                if !(isKid && isTop) { CatalogRow(addon: c.addon, cat: c.cat) }
             } else if key.hasPrefix("prov:"), hasKey, !isKid, let id = Int(key.dropFirst(5)), let p = Tmdb.providers.first(where: { $0.id == id }) {
                 Top10Row(title: String(format: app.t("topOn"), p.name)) { await Tmdb.topOn(provider: id, lang: lang) }
             }
@@ -391,7 +206,7 @@ struct HomeView: View {
             return out.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
         await Snap.save(p.heroKey(app.lang), full)
-        if replace || heroes.isEmpty { heroes = full; pageIndex = 1 }
+        if replace || heroes.isEmpty { heroes = full }
     }
 }
 
@@ -403,50 +218,6 @@ struct IMDbBadge: View {
                 .padding(.horizontal, 4).padding(.vertical, 1.5).background(Color(hex: 0xF5C518), in: RoundedRectangle(cornerRadius: 3))
             Text(rating).font(.footnote.weight(.semibold)).foregroundColor(.white)
         }
-    }
-}
-
-struct HeroView: View {
-    @EnvironmentObject var app: AppState
-    let meta: Meta?
-    let size: CGSize
-
-    var body: some View {
-        let landscape = size.width > size.height
-        let h = landscape ? size.height * 0.8 : size.height * 0.78
-        ZStack(alignment: .bottomLeading) {
-            Theme.deep
-            if let m = meta {
-                FocusImage(url: URL(string: m.bgURL ?? ""), targetY: 0.38)
-                    .frame(width: size.width, height: h).clipped()
-            }
-            LinearGradient(colors: [.clear, Theme.bg.opacity(0.65), Theme.bg], startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom)
-            LinearGradient(stops: [.init(color: Theme.bg, location: 0), .init(color: Theme.bg.opacity(0.6), location: 0.1), .init(color: .clear, location: 0.32)], startPoint: .top, endPoint: .bottom)
-            if let m = meta {
-                MetaLink(m) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain)
-                VStack(alignment: .leading, spacing: 10) {
-                    LogoView(meta: m)
-                    HStack(spacing: 10) {
-                        if let y = m.yearText { Text(y).font(.footnote).foregroundColor(.white.opacity(0.9)) }
-                        if let r = m.runtime { Text(r).font(.footnote).foregroundColor(.white.opacity(0.9)) }
-                        if let r = m.imdbRating { IMDbBadge(rating: r) }
-                    }
-                    if let g = m.genres, !g.isEmpty { Text(g.prefix(3).joined(separator: " · ")).font(.footnote).foregroundColor(Theme.light) }
-                    if let d = m.description, !d.isEmpty {
-                        Text(d).font(.footnote).foregroundColor(.white.opacity(0.8)).lineLimit(3).frame(maxWidth: 520, alignment: .leading)
-                    }
-                    HStack(spacing: 10) {
-                        MetaLink(m) {
-                            Label(app.t("play"), systemImage: "play.fill").capsuleStyle(filled: true)
-                        }
-                        Button { app.toggleWatchlist(m) } label: {
-                            Label(app.t("myList"), systemImage: app.inWatchlist(m) ? "checkmark" : "plus").capsuleStyle()
-                        }
-                    }
-                }.padding(.horizontal, 16).padding(.bottom, 18)
-            }
-        }
-        .frame(width: size.width, height: h)
     }
 }
 
