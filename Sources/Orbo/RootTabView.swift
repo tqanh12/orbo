@@ -50,6 +50,7 @@ struct RootTabView: View {
     var body: some View {
         Group { if UIDevice.current.userInterfaceIdiom == .pad { padBody.tint(Theme.light) } else { phoneBody } }
             .overlay { ToastOverlay() }
+            .overlay { if let x = app.extPrompt { ExtPromptView(p: x).environmentObject(app) } }
             .modifier(DeepLinkHost(tab: $tab))
             .fullScreenCover(item: $app.playing) { PlayerScreen(request: $0).environmentObject(app) }
     }
