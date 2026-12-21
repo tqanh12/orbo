@@ -57,7 +57,7 @@ fun TvVlcPlayer(req: PlayRequest, onExit: () -> Unit) {
         mp.media = m; m.release()
         // the first external subtitle in a preferred language; embedded tracks stay selectable with ▼
         val prio = App.current?.subPriority?.filter { it != "unknown" } ?: emptyList()
-        req.extraSubs.firstOrNull { s -> s.url.startsWith("http") && prio.any { Langs.matches(s.lang, it) } }?.let { runCatching { mp.addSlave(Media.Slave.Type.Subtitle, Uri.parse(it.url), true) } }
+        req.extraSubs.firstOrNull { s -> s.url.startsWith("http") && prio.any { Langs.matches(s.lang, it) } }?.let { runCatching { mp.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, Uri.parse(it.url), true) } }
         mp.play()
         onDispose { save(); runCatching { mp.stop(); mp.detachViews(); mp.release(); lib.release() } }
     }
