@@ -31,7 +31,7 @@ export function askExternalResume() {
     <div class="extbtns"><button class="cbtn full" id="ext-no">${esc(tr('Chưa xong', 'Not finished'))}</button><button class="cbtn white full" id="ext-yes">${esc(tr('Đã xem xong', 'Finished'))}</button></div></div>`, done);
   (s.querySelector('.sheet') as HTMLElement).classList.add('extsheet');
   const box = s.querySelector('.extq') as HTMLElement;
-  (s.querySelector('#ext-yes') as HTMLElement).onclick = () => { haptic(); recordWatch(pend.m, pend.videoID, true); (s as any).close(); if (location.hash.startsWith('#/title/')) location.reload(); };
+  (s.querySelector('#ext-yes') as HTMLElement).onclick = () => { haptic(); recordWatch(pend.m, pend.videoID, true); (s as any).close(); window.dispatchEvent(new Event('orbo-hist')); };
   (s.querySelector('#ext-no') as HTMLElement).onclick = () => {
     haptic(); const total = pend.secs;
     box.innerHTML = `<small>${esc(tr('PLAYER NGOÀI', 'EXTERNAL PLAYER'))}</small><h3>${esc(pend.m.name)}</h3><p>${esc(tr('Kéo đến chỗ bạn dừng.', 'Drag to where you stopped.'))}</p>
@@ -47,7 +47,7 @@ export function askExternalResume() {
       edit((x) => {
         const h = { videoID: pend.videoID, imdb: pend.m.id.split(':')[0], type: pend.m.type, name: pend.m.name, poster: pend.m.poster ?? null, watchedAt: Date.now(), position: pos, duration: total, completed: false };
         x.history = [h, ...(x.history ?? []).filter((y) => y.videoID !== pend.videoID)].slice(0, 200);
-      }); persist(state.current!); (s as any).close(); if (location.hash.startsWith('#/title/')) location.reload();
+      }); persist(state.current!); (s as any).close(); window.dispatchEvent(new Event('orbo-hist'));
     };
   };
 }
