@@ -795,7 +795,7 @@ struct PlayerScreen: View {
         .onAppear { Orient.set(.landscape) }
         .task {
             if model.externalPending {
-                ExternalPlayer.open(request.url)
+                ExternalPlayer.open(request.url, start: request.start)
                 app.extPrompt = ExtPrompt(meta: request.meta, videoID: request.videoID, title: request.title, start: request.start)
                 dismiss()
             }
