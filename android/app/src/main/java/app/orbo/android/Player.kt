@@ -218,12 +218,16 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             val lp = act.window.attributes; lp.screenBrightness = origB; act.window.attributes = lp }
     }
 
-    val player = remember {
+    // TV: libVLC is the second engine (APP_SPEC 16.12): a media3 Player too, so everything below is shared. Picked in Settings > Playback > Player or switched to below.
+    var vlc by remember { mutableStateOf(Flavor.vlcFirst()) }
+    var swapped by remember { mutableStateOf(false) }
+    val player: Player = remember(vlc) {
         // decoder fallback: a 4K HDR / Dolby Vision track the first decoder refuses is tried on the next one (DV falls back to its HDR10/HEVC base layer)
-        ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv && App.prefs.getBoolean("tvCompat", false)) forceDisableMediaCodecAsynchronousQueueing() }).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl()).build().apply {
-            playWhenReady = true; trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() }
+        val p: Player = (if (vlc) Flavor.vlcPlayer(ctx) else null) ?: ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv && App.prefs.getBoolean("tvCompat", false)) forceDisableMediaCodecAsynchronousQueueing() }).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl()).build()
+        p.playWhenReady = true; p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        p
     }
-    DisposableEffect(Unit) { onDispose { player.release() } }
+    DisposableEffect(player) { onDispose { player.release() } }
     // TV: sound but a black picture (some Amlogic boxes, e.g. Xiaomi TV Box 3S, with the default SurfaceView): when no frame was drawn 5 s into playback,
     // draw on a TextureView instead and remember it (APP_SPEC 16.12)
     var compat by remember { mutableStateOf(Flavor.tv && App.prefs.getBoolean("tvCompat", false)) }
@@ -232,18 +236,11 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         val l = object : Player.Listener { override fun onRenderedFirstFrame() { firstFrame = true } }
         player.addListener(l); onDispose { player.removeListener(l) }
     }
-    if (Flavor.tv && !compat) LaunchedEffect(firstFrame) {
+    if (Flavor.tv && !compat && !vlc) LaunchedEffect(firstFrame) {
         if (firstFrame) return@LaunchedEffect
         var n = 0
         while (n < 5) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
         compat = true; App.prefs.edit().putBoolean("tvCompat", true).apply()
-    }
-    // still no picture in the compatibility mode: the TV build switches to libVLC (Settings > Playback > Player can pin Exo / VLC)
-    if (Flavor.tv && compat) LaunchedEffect(firstFrame) {
-        if (firstFrame) return@LaunchedEffect
-        var n = 0
-        while (n < 6) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
-        Flavor.noPicture(req, time)
     }
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
     // app in the background with the player open: pause (same as iOS). A player left running for hours keeps downloading and holding its buffer.
@@ -329,6 +326,15 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 } else { player.setMediaItem(MediaItem.fromUri(real), (seek * 1000).toLong()); player.prepare(); player.playWhenReady = true }
             }
         } else { player.setMediaItem(MediaItem.fromUri(url), (seek * 1000).toLong()); player.prepare(); player.playWhenReady = true }
+    }
+    // the engine was swapped (no picture): start the same video at the same position on the new player
+    LaunchedEffect(player) { if (swapped) { swapped = false; load(cur.url, time) } }
+    // still no picture in the compatibility mode: the TV build switches to libVLC (Settings > Playback > Player can pin Exo)
+    if (Flavor.tv && compat && !vlc && Flavor.vlcAllowed()) LaunchedEffect(firstFrame) {
+        if (firstFrame) return@LaunchedEffect
+        var n = 0
+        while (n < 6) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
+        swapped = true; vlc = true
     }
     var audioApplied by remember { mutableStateOf(false) }
     LaunchedEffect(ready) {
@@ -564,7 +570,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
 
     Box(Modifier.fillMaxSize().background(Color.Black).then(if (Flavor.tv) Modifier.onFocusChanged { tvFocused = it.hasFocus; tvRootFocused = it.isFocused }.focusRequester(rootFr).onPreviewKeyEvent { tvPreview(it) }.onKeyEvent { tvLeftover(it) }.focusable() else Modifier)) {
-        key(compat) { AndroidView({ c -> (if (compat) android.view.LayoutInflater.from(c).inflate(R.layout.player_texture, null) as PlayerView else PlayerView(c)).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
+        key(compat, vlc) { AndroidView({ c -> (if (compat && !vlc) android.view.LayoutInflater.from(c).inflate(R.layout.player_texture, null) as PlayerView else PlayerView(c)).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
             Modifier.fillMaxSize(), update = { it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT }) }
 
         // subtitles
