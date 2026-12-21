@@ -1,5 +1,6 @@
 package app.orbo.android
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.*
@@ -158,35 +159,43 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         val detailList = rememberLazyListState()
         // no pull-down past the top (spec 5.1): the stretch/glow overscroll is switched off on this page
-        CompositionLocalProvider(androidx.compose.foundation.LocalOverscrollConfiguration provides null) {
+        run {   // Glass: the page stretches elastically at the top (no pull-to-reload anywhere)
         LazyColumn(Modifier.fillMaxSize(), state = detailList) {
             item {
-                // art from the very top, as originally (Cane 18/12: the lowered art + strip above looked unnatural); overscroll stays off
-                Box(Modifier.fillMaxWidth().height(360.dp).background(Theme.deep).clipToBounds()) {
-                    OImage(meta.background ?: meta.poster, Modifier.fillMaxSize(), 700)
-                    OImage((meta.background ?: meta.poster)?.hiRes(), Modifier.fillMaxSize(), 1500)
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to Theme.bg)))
-                    Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp).padding(bottom = 8.dp)) { LogoView(meta, maxWidth = 240.dp, maxHeight = 80.dp) }
+                // Glass detail: big art (textless portrait on a phone) that scrolls slower than the page, a blurred lower part, and logo / facts / buttons over it
+                val artH = (cfg.screenHeightDp * 0.9f - 57f).dp.coerceAtLeast(420.dp).let { if (wide) minOf(it, 640.dp) else it }
+                var art by remember(base.id) { mutableStateOf(TmdbDetail.portraitMemo(base.imdbID)) }
+                var tried by remember(base.id) { mutableStateOf(art != null || wide) }
+                LaunchedEffect(base.id) { if (!tried) { art = withContext(Dispatchers.IO) { TmdbDetail.portraitArt(base.imdbID, base.isSeries) }; tried = true } }
+                val artUrl = if (wide) (meta.background ?: meta.poster) else (art ?: meta.poster ?: meta.background)
+                Box(Modifier.fillMaxWidth().height(artH).background(Color(0xFF202024)).clipToBounds()) {
+                    if (tried && artUrl != null) {
+                        Box(Modifier.fillMaxSize().graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
+                            OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = Alignment.TopCenter)
+                            OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = Alignment.TopCenter)
+                            Box(Modifier.fillMaxSize().fadeInDown(0.5f)) { OImage(artUrl, Modifier.fillMaxSize().blur(26.dp), 500, alignment = Alignment.TopCenter, fade = 0) }
+                        }
+                    }
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black)))
+                    Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LogoView(meta, maxWidth = 300.dp, maxHeight = 118.dp, alignment = Alignment.BottomCenter)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
+                            meta.runtime?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
+                            meta.imdbRating?.let { IMDbBadge(it) }
+                        }
+                        val gs = (if (meta.fromCinesense) meta.genres else null) ?: info?.genres?.ifEmpty { null } ?: meta.genres ?: emptyList()
+                        if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PlayPill(if (resolving) t("findingSources") else playLabel, wide = !wide, onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
+                            val inList = App.inWatchlist(meta)
+                            GlassCircle(50.dp, onClick = { App.toggleWatchlist(meta) }) { Icon(if (inList) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+                        }
+                    }
                 }
             }
             item {
-                Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        meta.yearText?.let { Text(it, color = Theme.text.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
-                        meta.runtime?.let { Text(it, color = Theme.text.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
-                        meta.imdbRating?.let { IMDbBadge(it) }
-                    }
-                    val gs = (if (meta.fromCinesense) meta.genres else null) ?: info?.genres?.ifEmpty { null } ?: meta.genres ?: emptyList()
-                    if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Theme.light, fontSize = 13.sp)
-                    // phone: Play on its own full-width row, Download under it (like iOS); tablet keeps them side by side (APP_SPEC 5.1)
-                    val sideBySide = LocalConfiguration.current.screenWidthDp > 700
-                    @Composable fun playBtn(m: Modifier) = Capsule(if (resolving) t("findingSources") else playLabel, Icons.Filled.PlayArrow, true, m, onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
-                    @Composable fun dlBtn(m: Modifier) = Capsule(t("download"), Icons.Filled.Download, false, m) { startPick(meta.id, meta.name, false, true) }
-                    if (sideBySide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        playBtn(Modifier.weight(1f)); if (!meta.isSeries) dlBtn(Modifier.weight(1f))
-                    } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        playBtn(Modifier.fillMaxWidth()); if (!meta.isSeries) dlBtn(Modifier.fillMaxWidth())
-                    }
+                Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val desc = if (meta.fromCinesense && !meta.description.isNullOrEmpty()) meta.description!! else (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
                     if (desc.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(desc, color = Theme.text.copy(alpha = 0.9f), fontSize = 13.5.sp, maxLines = if (descOpen) 100 else 2, overflow = TextOverflow.Ellipsis)
@@ -195,13 +204,12 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     val cast = (meta.cast ?: info?.cast?.map { it.name } ?: emptyList()).take(6)
                     if (cast.isNotEmpty()) Text(t("cast") + ": " + cast.joinToString(", "), color = Theme.text.copy(alpha = 0.6f), fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                        val inList = App.inWatchlist(meta)
-                        ActionIcon(if (inList) Icons.Filled.Check else Icons.Filled.Add, t("myList")) { App.toggleWatchlist(meta) }
                         val r = App.rating(meta)
                         Box {
                             ActionIcon(when (r) { 1 -> Icons.Filled.ThumbDown; 3 -> Icons.Filled.Favorite; 2 -> Icons.Filled.ThumbUp; else -> Icons.Outlined.ThumbUp }, t("rate"), if (r == 3) Color(0xFFFF2D93) else Color.White) { rate = true }
                             if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(meta, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(meta, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(meta, 3) }), { rate = false })
                         }
+                        if (!meta.isSeries) ActionIcon(Icons.Outlined.Download, t("download")) { startPick(meta.id, meta.name, false, true) }
                     }
                     val tabs = buildList { if (meta.isSeries) add(t("episodes")); add(t("detailsTab")); if (info?.trailers?.isNotEmpty() == true) add(t("trailers")); if (similar.isNotEmpty()) add(t("moreLikeThis")) }
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -213,29 +221,36 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     when (cur) {
                         t("episodes") -> {
                             var seasonMenu by remember { mutableStateOf(false) }
-                            Box { Row(Modifier.clip(CircleShape).background(Color(0xFF2C2C2E)).tap { seasonMenu = true }.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box { Row(Modifier.frost(CircleShape, 0.5f).tap { seasonMenu = true }.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (season == 0) t("specials") else t("season") + " " + season, color = Color.White, fontSize = 17.sp); Icon(Icons.Filled.UnfoldMore, null, tint = Color.White, modifier = Modifier.padding(start = 6.dp).size(18.dp)) }
                                 if (seasonMenu) HoldMenu(seasons.map { sn -> MenuItem(if (sn == 0) t("specials") else t("season") + " " + sn) { season = sn } }, { seasonMenu = false }) }
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { eps.filter { it.season == season }.sortedBy { it.episode }.forEach { v ->
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { eps.filter { it.season == season }.sortedBy { it.episode }.forEach { v ->
                                 val h = p?.history?.firstOrNull { it.videoID == v.id }
                                 val ex = info?.episodeStills?.get(v.season)?.get(v.episode)
                                 val txt = ex?.overview?.ifBlank { null } ?: v.overview ?: ""
                                 val ept = "${meta.name} S${v.season}E${v.episode}"
-                                Column(Modifier.fillMaxWidth().tapOrHold({ startPick(v.id, ept, true, false) }) { startPick(v.id, ept, false, false) }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                var open by remember(v.id) { mutableStateOf(false) }
+                                // every card is the same size (2 lines of summary); MORE opens it with a height animation, long press = pick the source
+                                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f)).glassRim(RoundedCornerShape(20.dp), 0.12f)
+                                    .tapOrHold({ startPick(v.id, ept, true, false) }) { startPick(v.id, ept, false, false) }.padding(10.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(134.dp, 76.dp).clip(RoundedCornerShape(8.dp)).background(Theme.surface)) {
+                                        Box(Modifier.size(136.dp, 85.dp).clip(RoundedCornerShape(12.dp)).background(Theme.surface)) {
                                             OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
                                             Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
-                                            if (h != null && !h.completed && h.progress > 0.01) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.55f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(h.progress.toFloat()).background(Brush.horizontalGradient(Theme.heritageBar))) }
+                                            if (h != null && !h.completed && h.progress > 0.01) Box(Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(h.progress.toFloat()).background(Color.White)) }
                                             if (h?.completed == true) Icon(Icons.Filled.CheckCircle, null, tint = Theme.onAccent, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(Theme.accent, CircleShape))
                                         }
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             ex?.runtime?.let { Text("$it ${t("min")}", color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp) }
                                         }
                                         Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { startPick(v.id, ept, false, true) })
                                     }
-                                    if (txt.isNotEmpty()) Text(txt, color = Theme.text.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                    if (txt.isNotEmpty()) Box {
+                                        Text(txt, color = Theme.text.copy(alpha = 0.75f), fontSize = 14.sp, lineHeight = 19.sp, minLines = 2, maxLines = if (open) 30 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+                                        if (txt.length > 90) Text(if (open) t("showLess").uppercase() else t("showMore").uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.align(Alignment.BottomEnd).background(Color(0xFF1B1B1E)).padding(start = 10.dp).tap { Haptic.select(); open = !open })
+                                    }
                                 }
                             } }
                         }
@@ -281,7 +296,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         // once the page has scrolled, content must not show through the status bar / back button area
         val scrolled by remember { derivedStateOf { detailList.firstVisibleItemIndex > 0 || detailList.firstVisibleItemScrollOffset > 200 } }
         if (scrolled) Box(Modifier.fillMaxWidth().height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 54.dp).background(Brush.verticalGradient(0f to Theme.bg, 0.8f to Theme.bg, 1f to Color.Transparent)))
-        Box(Modifier.statusBarsPadding().padding(start = 16.dp, top = 8.dp).size(36.dp).clip(CircleShape).background(Color(0xFF3A3A3C)).tap { back() }, Alignment.Center) { Icon(Icons.Filled.ChevronLeft, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
+        Box(Modifier.statusBarsPadding().padding(start = 16.dp, top = 8.dp).size(44.dp).frost(CircleShape, 0.45f).tap { back() }, Alignment.Center) { Icon(Icons.Filled.ChevronLeft, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
         if (!Flavor.tv) CastCorner(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 16.dp, top = 8.dp))   // Netflix-style, APP_SPEC 16.7
         if (resolving) Box(Modifier.align(Alignment.Center).glass(RoundedCornerShape(16.dp), 0.85f).padding(horizontal = 22.dp, vertical = 16.dp)) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(20.dp), Color.White, strokeWidth = 2.dp); Text(t("findingSources"), color = Color.White, fontSize = 14.sp) } }
     }
