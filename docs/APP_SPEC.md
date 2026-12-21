@@ -851,6 +851,8 @@ Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua i
 - **Chữ ORBO (mọi nền tảng, 21/12)**: web và Android nhúng SF Pro Display Ultralight chỉ với 4 glyph O R B O (web `orbo-thin.woff2`, Android `res/font/orbo_thin.otf`, `OrboThin`), nên wordmark giống iOS trên mọi máy. Cần mọi chỗ dùng wordmark ORBO ở nền tảng mới đều dùng font này.
 - **Banner launcher TV**: PNG 640x360 / 960x540 (`tv_banner.png`): chữ "ORBO" 4 chữ in hoa, mảnh (cùng kiểu chữ ở thanh kính mờ trên cùng app), đặt trên nền xanh đậm, không logo ngang.
 
+- **21/12 (TV):** (a) "Exo+compat" (TextureView) was saved for good after one auto switch, which removed HDR / Dolby Vision (washed-out colours): the auto switch now lasts for that playback only (waits 8 s), the old saved value is cleared once, and Exo always runs the sync MediaCodec queue on TV; Settings > Playback > compatibility still pins it by hand. (b) Back where nothing else handles it (home with the bar focused, profile picker...) asks "Thoát ứng dụng?" with Huỷ pre-selected. (c) Pages pushed on TvNav trap focus (no walking into the hidden page below, e.g. Search). (d) Detail: last row swallows ▼. (e) After the player closes, the remembered poster is re-focused until it really holds focus (`TvFocusMemo.held`).
+
 ## 17. Widget, lối tắt icon, Live Activity, tải thông minh, Cast (Cane 18/12, iOS + Android)
 Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/Shared/SharedStore.swift`, `AppLinks.swift`, `SmartDownloads.swift`, `Cast.swift`; Android `Extras.kt`, `Cast.kt`, `res/layout/widget_*.xml`.
 

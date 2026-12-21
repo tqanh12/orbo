@@ -223,13 +223,16 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var swapped by remember { mutableStateOf(false) }
     val player: Player = remember(vlc) {
         // decoder fallback: a 4K HDR / Dolby Vision track the first decoder refuses is tried on the next one (DV falls back to its HDR10/HEVC base layer)
-        val p: Player = (if (vlc) Flavor.vlcPlayer(ctx) else null) ?: ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv && App.prefs.getBoolean("tvCompat", false)) forceDisableMediaCodecAsynchronousQueueing() }).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl()).build()
+        val p: Player = (if (vlc) Flavor.vlcPlayer(ctx) else null) ?: ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing() }).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl()).build()
         p.playWhenReady = true; p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         p
     }
     DisposableEffect(player) { onDispose { player.release() } }
     // TV: sound but a black picture (some Amlogic boxes, e.g. Xiaomi TV Box 3S, with the default SurfaceView): when no frame was drawn 5 s into playback,
     // draw on a TextureView instead and remember it (APP_SPEC 16.12)
+    // 21/12: the auto switch used to be saved for good, which kept every later video on a TextureView (no HDR / Dolby Vision, washed-out colours).
+    // Now it only lasts for this playback; the old saved value is cleared once. Settings > Playback still pins it by hand.
+    remember { if (!App.prefs.getBoolean("tvCompatMig1221", false)) App.prefs.edit().remove("tvCompat").putBoolean("tvCompatMig1221", true).apply() }
     var compat by remember { mutableStateOf(Flavor.tv && App.prefs.getBoolean("tvCompat", false)) }
     var firstFrame by remember { mutableStateOf(false) }
     DisposableEffect(player) {
@@ -239,8 +242,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     if (Flavor.tv && !compat && !vlc) LaunchedEffect(firstFrame) {
         if (firstFrame) return@LaunchedEffect
         var n = 0
-        while (n < 5) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
-        compat = true; App.prefs.edit().putBoolean("tvCompat", true).apply()
+        while (n < 8) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
+        compat = true
     }
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
     // app in the background with the player open: pause (same as iOS). A player left running for hours keeps downloading and holding its buffer.
