@@ -71,7 +71,7 @@ fun HeroArt(meta: Meta?, wide: Boolean, modifier: Modifier = Modifier) {
                 Box(Modifier.fillMaxSize().fadeInDown(0.54f)) { OImage(u, Modifier.fillMaxSize().blur(22.dp), 500, alignment = Alignment.TopCenter, fade = 0) }
             }
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.46f to Color.Transparent, 0.7f to Color.Black.copy(alpha = 0.45f), 0.94f to Color.Black.copy(alpha = 0.92f), 1f to Color.Black)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.34f to Color.Transparent, 0.56f to Color.Black.copy(alpha = 0.6f), 0.8f to Color.Black.copy(alpha = 0.88f), 0.94f to Color.Black.copy(alpha = 0.96f), 1f to Color.Black)))
     }
 }
 

@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -187,8 +189,20 @@ fun SearchScreen() {
         out.withIndex().sortedWith(compareByDescending<IndexedValue<Meta>> { maxOf(Relevance.score(it.value.name, committed), it.value.originalName?.let { n -> Relevance.score(n, committed) } ?: 0) }.thenByDescending { it.value.imdbRating?.toDoubleOrNull() ?: 0.0 }.thenBy { it.index }).map { it.value }
     }
     var hiddenPage by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(t("search"), color = Theme.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
+    // the big title scrolls away with the results, the field stays at the top (web: only the field is sticky)
+    var titleCollapse by remember { mutableFloatStateOf(0f) }; val titleH = with(LocalDensity.current) { 52.dp.toPx() }
+    val titleConn = remember(titleH) { object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (available.y < 0f && titleCollapse < 1f) { val n = (titleCollapse - available.y / titleH).coerceAtMost(1f); val used = (titleCollapse - n) * titleH; titleCollapse = n; return Offset(0f, -used) }
+            return Offset.Zero
+        }
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (available.y > 0f && titleCollapse > 0f) { val n = (titleCollapse - available.y / titleH).coerceAtLeast(0f); titleCollapse = n }
+            return Offset.Zero
+        }
+    } }
+    Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding().nestedScroll(titleConn), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(t("search"), color = Theme.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp).layout { m, c -> val pl = m.measure(c); val h = (pl.height * (1f - titleCollapse)).toInt(); layout(pl.width, h) { pl.place(0, -(pl.height - h)) } }.graphicsLayer { alpha = 1f - titleCollapse })
         Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().frost(CircleShape, 0.5f).padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Search, null, tint = Color.White.copy(alpha = 0.7f))
             BasicTextField(q, { q = it }, Modifier.weight(1f).onFocusChanged { focused = it.isFocused }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 17.sp), cursorBrush = SolidColor(Color.White),
