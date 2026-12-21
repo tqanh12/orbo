@@ -242,7 +242,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     setTimeout(() => { rest(cur); busy = false; arm(); }, ms);
   };
   // the finger: horizontal moves page, vertical scrolls the page as usual
-  let sx = 0, sy = 0, st = 0, lock: '' | 'x' | 'y' = '', t = 0, dir = 1;
+  let sx = 0, sy = 0, st = 0, lock: '' | 'x' | 'y' = '', t = 0, dir = 1, swipedAt = 0;
   hero.addEventListener('touchstart', (e) => { if (busy || n < 2) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); lock = ''; t = 0; clearTimeout(gTimer); }, { passive: true });
   hero.addEventListener('touchmove', (e) => {
     if (busy || n < 2) return;
@@ -255,12 +255,13 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
   }, { passive: false });
   hero.addEventListener('touchend', (e) => {
     if (lock !== 'x') { if (!busy) arm(); return; }
+    swipedAt = Date.now();
     const dx = e.changedTouches[0].clientX - sx, fast = Math.abs(dx) / Math.max(1, Date.now() - st) > 0.45;
     if (t > 0.28 || (fast && Math.abs(dx) > 30)) { haptic(); go(cur + dir, dir, t); } else back(t);
     lock = '';
   }, { passive: true });
   hero.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('a,button') || busy) return;
+    if ((e.target as HTMLElement).closest('a,button') || busy || Date.now() - swipedAt < 500) return; // a swipe must never end as a tap on the poster
     const m = heads[cur]; if (m) location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
   });
   // picture layer scrolls up slower than the page (CSS scroll timeline where Safari has it, else a scroll listener)
