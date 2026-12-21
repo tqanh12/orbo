@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 object Flavor {
     const val tv = false
     fun onStop(a: android.app.Activity) {}
+    fun noPicture(@Suppress("UNUSED_PARAMETER") req: PlayRequest, @Suppress("UNUSED_PARAMETER") pos: Double) = false
     fun onStart(a: android.app.Activity) {}
 }
 
