@@ -281,7 +281,7 @@ struct ContinueCard: View {
     var body: some View {
         let m = Meta(id: h.imdb, type: h.type, name: h.name, poster: h.poster)
         let portrait = false   // Glass (21/12): Continue watching is always the wide card with a round ⋯ button
-        let w: CGFloat = min(320, UIScreen.main.bounds.width * 0.74)
+        let w: CGFloat = min(270, UIScreen.main.bounds.width * 0.62)   // smaller than the first Glass cut (Cane 21/12)
         VStack(spacing: 0) {
             Button { launch(m) } label: {
                 ZStack(alignment: .bottom) {
@@ -296,7 +296,7 @@ struct ContinueCard: View {
                             if let e = epLabel { Text(e).font(.system(size: 11, weight: .bold)).foregroundColor(.white.opacity(0.85)) }
                             Text(h.name).font(.system(size: 17, weight: .bold)).foregroundColor(.white).lineLimit(1)
                             if let t = epVideo?.title, isEpisode { Text(t).font(.system(size: 12, weight: .medium)).foregroundColor(.white.opacity(0.7)).lineLimit(1) }
-                            bar.frame(width: w * 0.28).padding(.top, 4)
+                            bar.frame(width: w - 24).padding(.top, 4)   // as long as the card's picture (padding 12 each side)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(12)
                         if let l = leftText {
