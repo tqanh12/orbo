@@ -178,6 +178,10 @@ private fun PlaybackSec() {
         // black picture on some boxes (Xiaomi TV Box 3S): the player draws on a TextureView and decodes in the safe mode (set automatically when no frame shows)
         item { var cp by remember { mutableStateOf(pr.getBoolean("tvCompat", false)) }
             TvToggleRow(tr("Chế độ tương thích video", "Video compatibility mode"), cp, tr("Bật nếu có tiếng mà màn hình đen. Có thể tự bật khi phát hiện không có hình.", "Turn on if you hear sound but the screen is black. May switch on by itself when no picture shows.")) { cp = it; pr.edit().putBoolean("tvCompat", it).apply() } }
+        item { var dbg by remember { mutableStateOf(pr.getBoolean("tvDebug", false)) }
+            TvToggleRow(tr("Hiện thông tin kỹ thuật khi phát", "Show playback info"), dbg, tr("Một dòng nhỏ ở góc: engine, codec, độ phân giải. Để báo lỗi hình / đơ.", "A small line in the corner: engine, codec, resolution. For reporting picture / freeze problems.")) { dbg = it; pr.edit().putBoolean("tvDebug", it).apply() } }
+        item { var sw by remember { mutableStateOf(pr.getBoolean("tvVlcSoft", false)) }
+            TvToggleRow(tr("VLC giải mã bằng phần mềm", "VLC software decoding"), sw, tr("Thử khi VLC chỉ có tiếng. Chậm hơn, phù hợp video 1080p.", "Try when VLC has sound only. Slower, fine for 1080p.")) { sw = it; pr.edit().putBoolean("tvVlcSoft", it).apply() } }
         item { TvToggleRow(t("autoNext"), autoNext) { autoNext = it; pr.edit().putBoolean("autoNext", it).apply() } }
         item { TvToggleRow(t("autoSkipIntro"), autoSkip) { autoSkip = it; pr.edit().putBoolean("autoSkipIntro", it).apply() } }
         item { Note(tr("Trong lúc xem: OK = dừng/tiếp, ◀ ▶ = lùi/tới 10 giây (giữ = tua nhanh), ▲ ▼ = hiện nút. Trên thanh tiến độ: ◀ ▶ = 10 giây, giữ = tua nhanh.", "While playing: OK = pause/play, ◀ ▶ = 10 s back/forward (hold = fast seek), ▲ ▼ = controls. On the progress bar: ◀ ▶ = 10 s, hold = fast seek.")) }
