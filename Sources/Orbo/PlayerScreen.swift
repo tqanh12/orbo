@@ -794,7 +794,11 @@ struct PlayerScreen: View {
         .persistentSystemOverlays(.hidden)
         .onAppear { Orient.set(.landscape) }
         .task {
-            if model.externalPending { ExternalPlayer.open(request.url); dismiss() }
+            if model.externalPending {
+                ExternalPlayer.open(request.url)
+                app.extPrompt = ExtPrompt(meta: request.meta, videoID: request.videoID, title: request.title, start: request.start)
+                dismiss()
+            }
         }
         .onDisappear { Orient.set(UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait) }
         .task {

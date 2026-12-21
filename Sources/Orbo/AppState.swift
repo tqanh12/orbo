@@ -19,6 +19,7 @@ final class AppState: ObservableObject {
     /// The open player, presented by the root view: a page or row that rebuilds (history sync on return, Continue Watching
     /// reordering) can never tear the player down and make it open the stream again (APP_SPEC 6.12).
     @Published var playing: PlayRequest?
+    @Published var extPrompt: ExtPrompt?   // asked after handing a stream to an external player
     /// Bumped once a language switch has saved the new language and dropped every cache: Home reloads its hero from scratch.
     @Published var langTick = 0
     @Published var toast: String?
