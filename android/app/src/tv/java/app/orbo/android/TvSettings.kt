@@ -89,8 +89,6 @@ private fun AccountSec() {
         item { TvRow(t("switchProfile"), App.current?.name) { App.currentID = null } }
         item { TvRow(tr("Đồng bộ lại từ tài khoản", "Sync from account now")) { scope.launch { App.refreshFromAccount(); App.pullTrackers(force = true); App.showToast("✓") } } }
         item { TvRow(t("signOut")) { scope.launch { App.signOut() } } }
-        item { TvRow(tr("Giao diện", "Layout"), TvUi.label(), tr("OK để đổi: Orbo Spotlight ↔ Orbo Cinema", "OK switches: Orbo Spotlight ↔ Orbo Cinema")) {
-            TvUi.set(if (TvUi.mode == "cine") "full" else "cine") } }
         item { val ctx = androidx.compose.ui.platform.LocalContext.current
             TvRow(tr("Bảo vệ màn hình Orbo", "Orbo screen saver"), null, tr("Ảnh nền + logo phim từ Top 10 và Danh sách. OK để mở cài đặt Android TV và chọn \"Orbo\".", "Backdrops + title logos from Top 10 and My List. OK opens Android TV settings: pick \"Orbo\".")) {
                 runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -147,6 +145,8 @@ private fun ProfileSec() {
     SecList(grab = back.takeIf { it > 0 }) {
         item { TvRow(tr("Sửa hồ sơ", "Edit profile"), p.name + if (p.kid) "  ·  " + t("kidProfile") else "", tr("Tên, ảnh đại diện, ngôn ngữ, mã PIN, trẻ em, xoá", "Name, avatar, language, PIN, kids, delete")) { val pid = p.id; TvNav.push { TvProfileEditor(pid, null) { TvNav.pop() } } } }
         item { TvRow(t("language"), name(p.language)) { langPick = "ui" } }
+        item { TvRow(tr("Giao diện ứng dụng", "App layout"), TvUi.label(), tr("OK để đổi: Orbo Spotlight ↔ Orbo Cinema", "OK switches: Orbo Spotlight ↔ Orbo Cinema")) {
+            TvUi.set(if (TvUi.mode == "cine") "full" else "cine") } }
         item { TvRow(t("hiddenTitles"), "${p.hidden.size}") { sub = "hidden" } }
         item { TvRow(tr("Lịch sử xem", "Watch history"), "${p.history.size}") { sub = "history" } }
         item { TvToggleRow(tr("Chỉ hiện phim đã ra", "Released titles only"), p.onlyReleased) { on -> App.mutate { it.onlyReleased = on }; p.cinesenseToken?.let { tk -> App.scope.launch(Dispatchers.IO) { Cine.saveFlags(tk, on) } }; App.reloadTick++ } }
@@ -171,6 +171,9 @@ private fun PlaybackSec() {
         item { var tr0 by remember { mutableStateOf(TvFeature.trailersOn) }
             TvToggleRow(tr("Phát trailer khi chọn poster", "Play trailers on focus"), tr0, tr("Tắt: poster đang chọn không mở rộng, không phát trailer (giao diện vẫn giữ nguyên)", "Off: the focused poster doesn't open wide and no trailer plays (the layout stays)")) {
                 tr0 = it; App.prefs.edit().putBoolean("tvTrailers", it).putBoolean("tvExpand", it).apply(); TvFeature.expandOn = it; if (!it) TvFeature.stop() } }
+        // black picture on some boxes (Xiaomi TV Box 3S): the player draws on a TextureView and decodes in the safe mode (set automatically when no frame shows)
+        item { var cp by remember { mutableStateOf(pr.getBoolean("tvCompat", false)) }
+            TvToggleRow(tr("Chế độ tương thích video", "Video compatibility mode"), cp, tr("Bật nếu có tiếng mà màn hình đen. Có thể tự bật khi phát hiện không có hình.", "Turn on if you hear sound but the screen is black. May switch on by itself when no picture shows.")) { cp = it; pr.edit().putBoolean("tvCompat", it).apply() } }
         item { TvToggleRow(t("autoNext"), autoNext) { autoNext = it; pr.edit().putBoolean("autoNext", it).apply() } }
         item { TvToggleRow(t("autoSkipIntro"), autoSkip) { autoSkip = it; pr.edit().putBoolean("autoSkipIntro", it).apply() } }
         item { Note(tr("Trong lúc xem: OK = dừng/tiếp, ◀ ▶ = lùi/tới 10 giây (giữ = tua nhanh), ▲ ▼ = hiện nút. Trên thanh tiến độ: ◀ ▶ = 10 giây, giữ = tua nhanh.", "While playing: OK = pause/play, ◀ ▶ = 10 s back/forward (hold = fast seek), ▲ ▼ = controls. On the progress bar: ◀ ▶ = 10 s, hold = fast seek.")) }
@@ -290,9 +293,11 @@ private fun DeviceCode(svc: String, name: String, onStatus: (String) -> Unit, on
     val p = App.current ?: return
     var pin by remember { mutableStateOf<Trackers.SimklPin?>(null) }
     var round by remember { mutableIntStateOf(0) }
+    var err by remember { mutableStateOf<String?>(null) }   // the code request failed: say so (never an endless spinner) and let OK retry
     LaunchedEffect(round) {
-        pin = null
-        val pn = runCatching { withContext(Dispatchers.IO) { if (svc == "wetrakr") Trackers.wetrakrStart(p) else Trackers.simklStart(p) } }.getOrElse { onStatus(it.message ?: "Error"); return@LaunchedEffect }
+        pin = null; err = null
+        val pn = runCatching { withTimeout(25_000) { withContext(Dispatchers.IO) { if (svc == "wetrakr") Trackers.wetrakrStart(p) else Trackers.simklStart(p) } } }
+            .getOrElse { err = (it as? TrackerError)?.message ?: tr("Không lấy được mã (mạng chậm?)", "Couldn't get a code (slow network?)"); return@LaunchedEffect }
         pin = pn
         val until = System.currentTimeMillis() + 10 * 60_000
         while (System.currentTimeMillis() < until) {
@@ -304,7 +309,11 @@ private fun DeviceCode(svc: String, name: String, onStatus: (String) -> Unit, on
         round++
     }
     val pn = pin
-    if (pn == null) TvSpinner() else Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
+    val e = err
+    if (pn == null && e != null) { val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(Unit) { delay(60); runCatching { fr.requestFocus() } }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { TvDim(e); TvRow(tr("Thử lại", "Try again"), null, null, Modifier.focusRequester(fr)) { round++ } } }
+    else if (pn == null) TvSpinner() else Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
         QrImage(pn.url, 240.dp)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TvDim(tr("1. Quét mã hoặc mở", "1. Scan or open"))
@@ -387,5 +396,7 @@ private fun DebridSec() {
 @Composable
 private fun AboutSec() = SecList {
     item { TvRow("Orbo", "${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_NUMBER})") {} }
+    item { val ctx = androidx.compose.ui.platform.LocalContext.current; val last = ctx.getSharedPreferences("orbo-crash", 0).getString("last", null)
+        if (last != null) TvRow(tr("Lỗi gần nhất (chụp màn hình gửi mình)", "Last crash (send a screenshot)"), null, last.lines().take(7).joinToString("\n").take(420)) { ctx.getSharedPreferences("orbo-crash", 0).edit().remove("last").apply() } }
     item { Note(tr("Bản cập nhật: github.com/tqanh12/orbo/releases (tag latest-androidtv).", "Updates: github.com/tqanh12/orbo/releases (tag latest-androidtv).")) }
 }
