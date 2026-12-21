@@ -106,6 +106,20 @@ object TmdbDetail {
         return Tmdb.resolve(realRoles(all).map { toItem(it) }, null, 30)
     }
 
+    private val portraits = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun portraitMemo(imdb: String): String? = portraits[imdb]?.ifEmpty { null }
+    /** Textless portrait poster (phone hero / detail art, like web portraitArt); null when TMDB has none. */
+    suspend fun portraitArt(imdb: String, series: Boolean): String? {
+        portraits[imdb]?.let { return it.ifEmpty { null } }
+        if (Tmdb.key.isEmpty()) return null
+        val (kind, tid) = find(imdb, series) ?: return null
+        val ps = Tmdb.getObj("/$kind/$tid/images", listOf("include_image_language=null"))?.optJSONArray("posters").objs() ?: return null
+        val best = ps.filter { it.isNull("iso_639_1") || !it.has("iso_639_1") }.sortedWith(compareByDescending<org.json.JSONObject> { it.optDouble("vote_average") }.thenByDescending { it.optInt("width") }).firstOrNull()?.str("file_path")
+        val u = best?.let { IMG + "w780" + it }
+        portraits[imdb] = u ?: ""
+        return u
+    }
+
     suspend fun logos(imdb: String, series: Boolean, lang: String): List<String> {
         if (Tmdb.key.isEmpty()) return emptyList()
         val (kind, tid) = find(imdb, series) ?: return emptyList()
