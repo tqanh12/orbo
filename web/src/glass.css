@@ -74,7 +74,7 @@ html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height
 .gdhead { position:relative; z-index:1; margin-top:calc(var(--vh, 100dvh) * -.5 + 20px); padding:70px 0 20px; }
 .gdhead .gblur { position:absolute; inset:0; -webkit-backdrop-filter:blur(26px) saturate(1.3); backdrop-filter:blur(26px) saturate(1.3);
   -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 46%); mask-image:linear-gradient(to bottom, transparent 0, #000 46%);
-  background:linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,.25) 40%, rgba(0,0,0,.55) 100%); }
+  background:linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,.25) 40%, rgba(0,0,0,.7) 75%, #000 100%); }
 .gdin { position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; gap:12px; padding:0 20px; }
 .gdesc2 { position:relative; align-self:stretch; text-align:left; font-size:16px; line-height:22px; color:rgba(255,255,255,.78); margin-top:4px; }
 .gdesc2:not(.open) span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; max-height:44px;
@@ -349,3 +349,19 @@ html.glass .xrate { display:contents; }
 /* the backdrop always fades to black at its bottom edge, whatever height the header (badges wrapping onto 2 lines) has */
 .gdart { -webkit-mask-image:linear-gradient(#000 calc(100% - 150px), transparent); mask-image:linear-gradient(#000 calc(100% - 150px), transparent); }
 .gsk .gdart.skel { -webkit-mask-image:none; mask-image:none; }
+
+/* external-player "did you finish?" sheet: pill buttons like iOS */
+.extq { padding:6px 4px 10px; text-align:left; }
+.extq small { letter-spacing:.14em; font-size:12px; font-weight:700; color:rgba(255,255,255,.55); }
+.extq h3 { margin:6px 0 6px; font-size:26px; font-weight:800; letter-spacing:-.02em; }
+.extq p { margin:0 0 16px; color:rgba(255,255,255,.7); font-size:16px; }
+.extbtns { display:flex; flex-direction:column; gap:10px; }
+.extbtns .cbtn { padding:15px 22px; font-size:17px; font-weight:700; }
+.extpos { display:flex; align-items:baseline; gap:6px; margin-bottom:6px; } .extpos b { font-size:34px; font-weight:800; font-variant-numeric:tabular-nums; } .extpos span { color:rgba(255,255,255,.55); font-size:16px; font-variant-numeric:tabular-nums; }
+.extrange { -webkit-appearance:none; appearance:none; width:100%; height:6px; border-radius:3px; margin:10px 0 20px; outline:none; background:linear-gradient(to right, #fff var(--p,0%), rgba(255,255,255,.25) var(--p,0%)); }
+.extrange::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; border-radius:50%; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.5); }
+.extrange::-moz-range-thumb { width:26px; height:26px; border:0; border-radius:50%; background:#fff; }
+
+/* the header itself ends in solid black so the backdrop can never show a seam above the body, however tall the header is */
+.gdhead::after { content:''; position:absolute; left:0; right:0; bottom:-1px; height:70px; background:linear-gradient(to bottom, rgba(0,0,0,0), #000); pointer-events:none; z-index:0; }
+.gdin { z-index:1; }
