@@ -287,6 +287,14 @@ object Backdrop {
         return ((sx / sw) / gw).toFloat().coerceIn(0.2f, 0.8f) to ((sy / sw) / gh).toFloat().coerceIn(0.2f, 0.7f)
     }
 
+    /** Decodes the saved picker pictures into the image cache while the intro plays, so the profile screen shows them at once (same sizes as [ProfileBackdrop]). */
+    suspend fun prewarm(wide: Boolean) = withContext(Dispatchers.IO) {
+        val prof = App.prefs.getString("lastProfileID", null)?.let { id -> App.profiles.firstOrNull { it.id.equals(id, true) } }
+        val sets = listOfNotNull(prof?.let { loadFor(it.id, it.language, wide)?.first }, load(App.lastLang, wide))
+        sets.flatten().pmap { s -> loadBitmap(s.url, 780); s.logo?.let { l -> loadBitmap(l, 500) } }
+        Unit
+    }
+
     suspend fun loadBitmap(url: String, px: Int): Bitmap? = withContext(Dispatchers.IO) {
         val r = Net.ctx.let { c -> imageLoader(c).execute(ImageRequest.Builder(c).data(url).size(px, px).allowHardware(false).build()) }
         ((r as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
