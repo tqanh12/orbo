@@ -62,7 +62,7 @@ fun TvApp() {
                 }
                 AnimatedVisibility(!show, enter = fadeIn(), exit = fadeOut(tween(600))) { IntroScreen { introDone = true } }
                 // the phone player, driven by the remote (PlayerScreen handles D-pad keys when Flavor.tv)
-                Nav.stack.lastOrNull()?.let { r -> if (r is Route.Play) key(r.key) { Box(Modifier.fillMaxSize().background(Color.Black)) { val vlcAt = TvVlc.startFor(r.req); if (vlcAt != null) TvVlcPlayer(r.req.copy(start = vlcAt)) { Nav.pop() } else PlayerScreen(r.req) { Nav.pop() } } } }
+                Nav.stack.lastOrNull()?.let { r -> if (r is Route.Play) key(r.key) { Box(Modifier.fillMaxSize().background(Color.Black)) { PlayerScreen(r.req) { Nav.pop() } } } }
                 if (App.switchingLanguage) LanguageOverlay()
                 Toast()
             }

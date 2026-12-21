@@ -7,7 +7,6 @@ struct LibraryView: View {
     @State private var typeFilter = "all"
     @State private var showDownloads = false
     @State private var showSources = false
-    @StateObject private var scroll = ScrollState()
     private var posterW: CGFloat { AppState.isPad ? 100 * app.posterScale : 105 }   // iPad: same poster size as Home
     private var cols: [GridItem] { [GridItem(.adaptive(minimum: posterW), spacing: 10)] }
 
@@ -39,21 +38,17 @@ struct LibraryView: View {
                         sortItem(app.t("sortAdded"), "added"); sortItem(app.t("sortOld"), "old")
                         sortItem("A → Z", "az"); sortItem("Z → A", "za")
                     } label: {
-                        Image(systemName: "arrow.up.arrow.down").foregroundColor(.white).padding(9).background(.ultraThinMaterial, in: Circle())
+                        Image(systemName: "arrow.up.arrow.down").foregroundColor(.white).padding(9).glassFill(Circle())
                     }
                 }.padding(.horizontal).padding(.vertical, 10)
                 if items.isEmpty {
                     Spacer(); Text(app.t("empty")).foregroundColor(Theme.text.opacity(0.6)); Spacer()
                 } else {
                     ScrollView {
-                        RefreshGap(scroll: scroll, height: 50)
                         LazyVGrid(columns: cols, spacing: 12) {
                             ForEach(items) { m in MetaLink(m) { PosterCard(meta: m, width: posterW) } }
                         }.padding(.horizontal).padding(.bottom, 100)
-                        .background(ScrollObserver { y, t in scroll.update(y, t) })
                     }
-                    .overlay(alignment: .top) { PullIndicator(scroll: scroll, finalY: 2).frame(maxWidth: .infinity, alignment: .top) }
-                    .task { scroll.onRefresh = { await app.refreshFromAccount() } }
                 }
             }
             .background(Theme.bg.ignoresSafeArea())
@@ -67,8 +62,7 @@ struct LibraryView: View {
 
     private func chip(_ t: String, _ v: String) -> some View {
         Button { typeFilter = v } label: {
-            Text(t).font(.footnote.weight(.medium)).foregroundColor(typeFilter == v ? Theme.onAccent : .white).padding(.horizontal, 16).padding(.vertical, 7)
-                .background(typeFilter == v ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+            glassChip(t, on: typeFilter == v)
         }
     }
     private func sortItem(_ t: String, _ v: String) -> some View {
@@ -133,8 +127,7 @@ struct SearchView: View {
     }
     private func filterChip(_ t: String, _ v: String) -> some View {
         Button { resultFilter = v } label: {
-            Text(t).font(.footnote.weight(.medium)).foregroundColor(resultFilter == v ? Theme.onAccent : .white).padding(.horizontal, 16).padding(.vertical, 7)
-                .background(resultFilter == v ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+            glassChip(t, on: resultFilter == v)
         }
     }
     private func commit() {
@@ -158,7 +151,7 @@ struct SearchView: View {
                         .onSubmit { commit() }
                     if !q.isEmpty { Button { q = ""; committed = ""; focused = true } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5)) } }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 12).background(.ultraThinMaterial, in: Capsule()).padding(.horizontal)
+                .padding(.horizontal, 14).padding(.vertical, 12).glassFill(Capsule()).padding(.horizontal)
                 if hasCommitted, !(focused && isQuery), !AppState.isPad {
                     HStack(spacing: 8) {
                         filterChip(app.t("all"), "all"); filterChip(app.t("films"), "movie"); filterChip(app.t("series"), "series")
