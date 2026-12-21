@@ -8,7 +8,7 @@ import { I, sheet } from './ui';
 import { pendingTrakt } from './tracking';
 import { pullTrackers } from './trackerpull';
 import { loginView, pickerView, preloadArt } from './auth-views';
-import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, setMenuAt, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
+import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, setMenuAt, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView, catalogView } from './views';
 
 const app = $('#app')!;
 
@@ -183,7 +183,7 @@ async function render() {
   } else pills.innerHTML = '';
   const map: Record<string, (el: HTMLElement, p: string[]) => unknown> = {
     home: (el) => homeView(el), search: (el) => searchView(el), library: (el) => libraryView(el), profile: (el, p) => profileView(el, p),
-    brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p),
+    brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p), catalog: (el, p) => catalogView(el, p),
   };
   view.innerHTML = '';
   await (map[r.name] ?? map.home)(view, r.params);

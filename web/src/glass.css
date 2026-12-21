@@ -26,7 +26,7 @@ html.glass .strip { gap:12px; padding:0 20px 8px; scroll-padding-left:20px; }
 html.glass .rows section { margin-bottom:26px; }
 
 /* ---------- Orbo Glass: home hero ---------- */
-html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height:470px; max-height:none; overflow:hidden; touch-action:auto; }
+html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height:470px; max-height:none; overflow:visible; clip-path:inset(-60vh 0 0 0); touch-action:auto; }
 .ghero::after { display:none; }
 .ghero .gpics { position:absolute; inset:0; overflow:hidden; will-change:transform; }
 .ghero .gart { position:absolute; inset:0; background-size:cover; background-position:center 30%; background-color:#111; overflow:hidden; will-change:transform,opacity; }
@@ -48,6 +48,8 @@ html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height
 .ginfo h2, .gdin h1 { margin:0; font-size:34px; line-height:1.05; font-weight:800; letter-spacing:-.02em; }
 .gmeta { font-size:16px; color:rgba(255,255,255,.92); display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; text-shadow:0 1px 8px rgba(0,0,0,.35); }
 .gbadge { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:700; line-height:1; border:1.2px solid rgba(255,255,255,.75); border-radius:4px; padding:2px 4px; color:#fff; }
+.gbadge.imdb { gap:4px; border:0; background:#F5C518; color:#000; border-radius:4px; padding:3px 5px; font-weight:700; }
+.gbadge.imdb b { font-weight:900; letter-spacing:-.02em; }
 .gdesc { font-size:15px; line-height:1.32; color:rgba(255,255,255,.8); max-width:520px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .gbtns { display:flex; gap:12px; align-items:center; margin-top:6px; }
 .gplay { display:inline-flex; align-items:center; justify-content:center; gap:9px; height:50px; min-width:min(210px,52vw); padding:0 28px; border-radius:999px; background:rgba(246,246,248,.97); color:#000; font-size:17px; font-weight:600; text-decoration:none; transition:transform .18s, background .18s; }
@@ -59,11 +61,6 @@ html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), inset 0 1px 0 rgba(255,255,255,.28); }
 .gplus svg { width:22px; height:22px; stroke-width:2.2; }
 .ghero .pdots { bottom:16px; z-index:5; }
-.gmute { position:absolute; z-index:6; right:16px; top:calc(var(--safe-t) + 60px); width:40px; height:40px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:19px;
-  background:rgba(60,40,30,.35); -webkit-backdrop-filter:blur(18px) saturate(1.6); backdrop-filter:blur(18px) saturate(1.6); box-shadow:inset 0 0 0 1px rgba(255,255,255,.16); }
-.gtrl { position:absolute; inset:0; overflow:hidden; opacity:0; transition:opacity .9s ease; pointer-events:none; background:#000; }
-.gtrl.on { opacity:1; }
-.gtrl iframe { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); border:0; pointer-events:none; }
 
 /* ---------- Orbo Glass: detail ---------- */
 .gd { position:relative; background:#000; min-height:100%; }
@@ -87,6 +84,7 @@ html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height
 .gmore { position:absolute; right:0; bottom:0; line-height:22px; font-size:15px; font-weight:700; letter-spacing:.03em; color:#fff; background:none !important; padding:0; border:0; border-radius:0; box-shadow:none !important; -webkit-appearance:none; appearance:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
 .gdesc2.open .gmore { position:static; display:inline; margin-left:6px; }
 .gfacts { align-self:stretch; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:15px; color:rgba(255,255,255,.7); }
+.gfacts .gbadge.imdb { padding:3px 5px; }
 .gfacts .rate { border:0; background:rgba(255,255,255,.14); padding:4px 7px; border-radius:6px; }
 .gfacts .rate svg { width:14px; height:14px; }
 .gdbody { position:relative; z-index:1; background:#000; padding-top:24px; }
@@ -222,22 +220,37 @@ html.glass .prof .me b, html.glass .sethead b { font-size:20px; font-weight:700;
 html.glass .prof .me small { font-size:13px; }
 html.glass .prof .me .swlink, html.glass .sethead .swlink { text-decoration:none; color:#4C8DFF; font-size:15px; margin-top:2px; }
 html.glass .sethead > div { display:flex; flex-direction:column; align-items:flex-start; }
-html.glass .sic { width:30px; height:30px; border-radius:8px; background:var(--ic, #636366); color:#fff; }
-html.glass .sic svg { width:17px; height:17px; }
-html.glass .srow { min-height:52px; }
-html.glass .srow + .srow::before { content:''; position:absolute; top:0; right:0; left:60px; height:1px; background:rgba(255,255,255,.08); }
+html.glass .sic { width:26px; height:26px; background:none; color:rgba(255,255,255,.88); border-radius:0; display:grid; place-items:center; }
+html.glass .sic svg { width:22px; height:22px; }
+html.glass .srow { min-height:56px; }
+html.glass .srow + .srow::before { content:''; position:absolute; top:0; right:18px; left:56px; height:1px; background:rgba(255,255,255,.08); }
 html.glass .srow .chev { color:rgba(235,235,245,.3); }
-html.glass .srow.dangerrow .sic { color:#fff; --ic:#ff453a; } html.glass .srow.dangerrow .stt { color:#ff6961; }
-html.glass .srow[href="#/settings"] .sic { --ic:#8e8e93; }
-html.glass .srow[href="#/addons"] .sic { --ic:#5e5ce6; }
-html.glass .srow[href="#/settings/tracking"] .sic { --ic:#0a84ff; }
-html.glass .srow[href="#/profile/history"] .sic { --ic:#ff9f0a; }
-html.glass .srow[href="#/profile/hidden"] .sic { --ic:#636366; }
-html.glass .srow[data-k="account"] .sic { --ic:#0a84ff; }
-html.glass .srow[data-k="profile"] .sic { --ic:#30b0c7; }
-html.glass .srow[data-k="content"] .sic { --ic:#34c759; }
-html.glass .srow[data-k="appearance"] .sic { --ic:#5e5ce6; }
-html.glass .srow[data-k="playback"] .sic { --ic:#ff9f0a; }
-html.glass .srow[data-k="tracking"] .sic { --ic:#0a84ff; }
-html.glass .srow[data-k="advanced"] .sic { --ic:#8e8e93; }
-html.glass .srow[data-k="about"] .sic { --ic:#636366; }
+html.glass .srow.dangerrow .sic, html.glass .srow.dangerrow .stt { color:#ff6961; }
+html.glass .prof .me, html.glass .sethead { align-content:center; align-items:center; row-gap:2px; }
+html.glass .prof .me img, html.glass .sethead img { align-self:center; justify-self:start; }
+html.glass .prof .me > *, html.glass .sethead > div { align-self:center; margin-top:0; margin-bottom:0; }
+
+/* titles under posters (Settings > Appearance): room under the row, small line of text */
+html.glass body.stitles .strip, html.glass body.stitles .grid { padding-bottom:34px; }
+html.glass body.stitles .card-p { overflow:visible; }
+html.glass body.stitles .card-p::after { top:calc(100% + 7px); font-size:13px; font-weight:500; color:rgba(255,255,255,.85); }
+html.glass .catpage .seeallbar { padding-top:calc(var(--safe-t, 0px) + 10px); }
+html.glass .catt { font-size:28px; font-weight:800; letter-spacing:-.02em; padding:0; margin:0; }
+html.glass .catt::after { content:none; }
+
+/* iPad / PC: hero text at the bottom left like the classic UI, backdrop picture */
+@media (min-width:700px) {
+  .ginfo { align-items:flex-start; text-align:left; padding:0 44px; bottom:50px; }
+  .ginfo .logo { max-width:380px; max-height:150px; object-position:left bottom; }
+  .gmeta { justify-content:flex-start; }
+  .gdesc { max-width:560px; }
+  .ghero .gart { background-position:center 25%; }
+  html.glass .prof, html.glass .page:has(> .sethead) { max-width:760px; margin-left:auto; margin-right:auto; }
+}
+@media (min-width:1100px) {
+  .ginfo { padding:0 72px; bottom:56px; gap:12px; }
+  .ginfo .logo { max-width:520px; max-height:200px; }
+  .ginfo h2 { font-size:46px; }
+  .gmeta { font-size:18px; } .gdesc { font-size:17px; max-width:640px; }
+  .gplay { height:56px; min-width:230px; font-size:18px; } .gplus { width:56px; height:56px; }
+}
