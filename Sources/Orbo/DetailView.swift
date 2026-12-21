@@ -351,6 +351,13 @@ struct DetailView: View {
                 CachedImage(url: still, maxPixel: 480) { Theme.surface }
                     .frame(width: imgW, height: imgW * 0.625).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(Image(systemName: "play.circle").font(.title2).foregroundColor(.white.opacity(0.85)))
+                    .overlay(alignment: .topTrailing) {
+                        if done {
+                            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundColor(.white)
+                                .frame(width: 22, height: 22).background(Circle().fill(LinearGradient(colors: Theme.heritageBar, startPoint: .leading, endPoint: .trailing)))
+                                .overlay(Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: 1.5)).padding(6)
+                        }
+                    }
                     .overlay(alignment: .bottom) {
                         if let hi, !hi.completed, hi.progress > 0.01 {
                             GeometryReader { g in
@@ -366,7 +373,7 @@ struct DetailView: View {
                     Text("\(app.tr("TẬP", "EPISODE")) \(v.episode ?? 0)").font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.6))
                     Text(v.title ?? "").font(.system(size: 16, weight: .semibold)).foregroundColor(.white).lineLimit(2)
                     HStack(spacing: 6) {
-                        Image(systemName: done ? "checkmark" : "play.fill").font(.system(size: 10))
+                        Image(systemName: "play.fill").font(.system(size: 10))
                         if let r = extra?.runtime { Text("\(r) \(app.t("min"))").font(.caption) }
                         Spacer(minLength: 0)
                         Menu { episodeMenu(v, epTitle) } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundColor(.white.opacity(0.9)).frame(width: 34, height: 28).contentShape(Rectangle()) }
