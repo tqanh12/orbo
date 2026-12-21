@@ -402,18 +402,33 @@ function syncNav() {
 addEventListener('scroll', syncNav, { passive: true });
 addEventListener('hashchange', () => requestAnimationFrame(syncNav));
 
-// ---------------- pull to refresh on Home (Apple TV style): the page follows the finger and the hero picture stretches to fill the gap ----------------
-addEventListener('orbo-pull', (e) => {
-  if (!isGlass()) return;
-  const px = (e as CustomEvent<number>).detail || 0;
+// ---------------- elastic pull on Home (Apple TV style): the page follows the finger, the hero picture stretches to fill the gap, and on release
+// everything springs back with a small overshoot (a real damped spring; a harder pull = a bigger bounce) ----------------
+let sx = 0, sv = 0, raf = 0;
+function pullApply(x: number) {
   const view = document.getElementById('view'), hero = document.querySelector<HTMLElement>('#view .ghero'), pics = hero?.querySelector<HTMLElement>('.gpics');
   if (!view) return;
-  const rel = px === 0;
-  if (!hero || !pics) { view.style.transition = ''; view.style.transform = ''; return; }
-  view.style.transition = rel ? 'transform .35s cubic-bezier(.32,.72,0,1)' : 'none';
-  pics.style.transition = rel ? 'transform .35s cubic-bezier(.32,.72,0,1), translate .35s cubic-bezier(.32,.72,0,1), scale .35s cubic-bezier(.32,.72,0,1)' : 'none';
-  view.style.transform = rel ? '' : `translate3d(0,${px.toFixed(1)}px,0)`;
+  view.style.transform = Math.abs(x) < 0.05 ? '' : `translate3d(0,${x.toFixed(1)}px,0)`;
+  if (!hero || !pics) return;
+  const infos = hero.querySelector<HTMLElement>('.ginfos');
   pics.style.transformOrigin = 'top center';
-  pics.style.translate = rel ? '' : `0 ${(-px).toFixed(1)}px`;
-  pics.style.scale = rel ? '' : String(1 + px / hero.offsetHeight);
+  pics.style.translate = Math.abs(x) < 0.05 ? '' : `0 ${(-x).toFixed(1)}px`;
+  pics.style.scale = Math.abs(x) < 0.05 ? '' : String(1 + Math.abs(x) / hero.offsetHeight);
+  if (infos) infos.style.transform = Math.abs(x) < 0.05 ? '' : `translate3d(0,${(x * 0.35).toFixed(1)}px,0)`; // logo + text drop a little further than the page
+}
+addEventListener('orbo-pull', (e) => {
+  if (!isGlass()) return;
+  const d = (e as CustomEvent<{ px: number; vel: number; release: boolean }>).detail;
+  cancelAnimationFrame(raf);
+  if (!d.release) { sx = d.px; sv = 0; pullApply(sx); return; }
+  // release: damped spring towards 0, starting from where the finger let go
+  sx = d.px; sv = 0;
+  const k = 190, c = 13; let last = performance.now();
+  const step = (now: number) => {
+    const dt = Math.min(0.032, (now - last) / 1000); last = now;
+    sv += (-k * sx - c * sv) * dt; sx += sv * dt;
+    if (Math.abs(sx) < 0.3 && Math.abs(sv) < 4) { pullApply(0); return; }
+    pullApply(sx); raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
 });
