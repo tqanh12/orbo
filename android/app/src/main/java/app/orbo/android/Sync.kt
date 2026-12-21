@@ -75,8 +75,8 @@ object Sync {
     }
 }
 
-/** Settings sync (Cane 19/12, APP_SPEC 9.11): every setting follows the profile to every device and platform, EXCEPT the
- *  language, which each device keeps (`devLang.<profileId>`). Screens keep using their usual `App.prefs` keys; this copies
+/** Settings sync (Cane 19/12, APP_SPEC 9.11): every setting follows the profile to every device and platform, language
+ *  included (Cane 21/12: one language per profile on every device). Screens keep using their usual `App.prefs` keys; this copies
  *  them into the profile's `prefs` object (uploaded with the normal 4 s profile save, no extra request) and writes the
  *  profile's values back when a profile is picked or the account is pulled. Same keys as iOS UserDefaults and web.
  *  Not synced: external player, notifications, downloads/storage, TV-only layout switches. */
@@ -87,7 +87,6 @@ object SettingsSync {
     val ints = setOf("sub_syncTol")
     val strs = setOf("audioLang", "sub_font", "sub_color", "sub_bg", "sub2_color", "sub2_pos")
     val all = bools + floats + ints + strs
-    fun langKey(id: String) = "devLang.${id.uppercase()}"
 
     /** Synced keys this device has a value for, as JSON values (numbers as Double, like iOS). */
     private fun local(): Map<String, Any> {

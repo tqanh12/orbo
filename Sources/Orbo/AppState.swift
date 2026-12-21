@@ -134,25 +134,25 @@ final class AppState: ObservableObject {
     }
     private var lastPull = Date.distantPast
 
+    /// The open profile's language was changed on another device: switch this one live (texts, Cinesense language, every language-dependent cache).
+    private func applyAccountLanguage(_ code: String) {
+        guard let id = currentID else { return }
+        lastLang = code; AddonClient.cineLang = code
+        d.set(code, forKey: "dataLang.\(id.uuidString)")
+        Task {
+            await ResponseCache.shared.clear()
+            URLCache.shared.removeAllCachedResponses()
+            await refreshAddons(); syncCatalogRows()
+            reloadTick += 1; langTick += 1
+        }
+    }
+
     private func pull(ifIdle: Bool = false) async {
         guard backend.isRemote, let loaded = try? await backend.loadProfiles() else { return }
         if ifIdle && (!saveTasks.isEmpty || savesInFlight > 0) { return }   // edited while the read was on the wire: keep the edit
         lastPull = Date()
         let old = profiles
         var remote = loaded.byCreation()
-        // the language is the one setting each DEVICE keeps (Cane 19/12): same profile can be English here and Vietnamese elsewhere
-        for i in remote.indices {
-            let id = remote[i].id, key = SettingsSync.langKey(id)
-            let mine = d.string(forKey: key) ?? old.first(where: { $0.id == id })?.language ?? remote[i].language
-            if d.string(forKey: key) != mine { d.set(mine, forKey: key) }
-            guard remote[i].language != mine else { continue }
-            remote[i].language = mine
-            // keep this device's Cinesense add-on (catalog names in this device's language), at the account's position and on/off state
-            if let la = old.first(where: { $0.id == id })?.addons.first(where: { $0.base.hasPrefix(Cinesense.base) }),
-               let j = remote[i].addons.firstIndex(where: { $0.base == la.base }) {
-                var a = la; a.disabled = remote[i].addons[j].disabled; remote[i].addons[j] = a
-            }
-        }
         // watch history is merged, not replaced (APP_SPEC 9.12): what only this device has goes back up to the account
         var push: [UUID] = []
         for i in remote.indices {
@@ -161,7 +161,10 @@ final class AppState: ObservableObject {
             let h = HistSync.merge(local: mine.history, remote: remote[i].history, deleted: del)
             if h != remote[i].history || del != remote[i].histDel { remote[i].history = h; remote[i].histDel = del; push.append(remote[i].id) }
         }
+        // the language belongs to the PROFILE and comes from the account (Cane 21/12): changed on another device → follow it here
+        let langChanged = currentID.flatMap { id in old.first(where: { $0.id == id })?.language != remote.first(where: { $0.id == id })?.language && old.contains(where: { $0.id == id }) } ?? false
         profiles = remote
+        if langChanged, let c = current { applyAccountLanguage(c.language) }
         if let c = current { SettingsSync.apply(c.prefs) }
         persistLocal()
         for id in push { scheduleSave(id) }
@@ -283,7 +286,6 @@ final class AppState: ObservableObject {
     func createProfile(name: String, language: String, kid: Bool = false, kidMaxAge: Int = 12, avatar: Int? = nil, pin: String? = nil, subs: [String]? = nil, copyAddons: Bool = false) async {
         guard profiles.count < Self.maxProfiles else { return }
         var p = Profile(name: name, language: language)
-        d.set(language, forKey: SettingsSync.langKey(p.id))
         // "Copy add-ons from <first profile>": same list, order and on/off state; Cinesense is personal, so the new profile gets its own link (below)
         if copyAddons, let first = profiles.first {
             let copied = first.addons.filter { !$0.base.hasPrefix(Cinesense.base) }
@@ -324,7 +326,6 @@ final class AppState: ObservableObject {
     }
 
     func setLanguage(_ code: String) {
-        if let id = currentID { d.set(code, forKey: SettingsSync.langKey(id)) }
         mutateCurrent { $0.language = code }
         lastLang = code
         if let t = current?.cinesenseToken { Task { await Cinesense.saveLang(token: t, lang: code) } }
@@ -332,7 +333,6 @@ final class AppState: ObservableObject {
 
     /// Switching a profile's language: shows a loading screen while Cinesense is updated, every cache is dropped and Home reloads.
     func changeLanguage(_ id: UUID, to code: String) {
-        d.set(code, forKey: SettingsSync.langKey(id))   // per device, never taken from the account (APP_SPEC 9.11)
         edit(id) { $0.language = code }
         if id == currentID { lastLang = code; AddonClient.cineLang = code }
         d.set(code, forKey: "dataLang.\(id.uuidString)")
