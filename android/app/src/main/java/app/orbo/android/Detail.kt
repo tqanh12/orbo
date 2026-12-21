@@ -85,6 +85,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     var downloadMode by remember { mutableStateOf(false) }
     var rate by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(memo != null || MetaPrefetch.get(base.id, App.lang) != null) }   // false = grey loading page (bars where logo / buttons / text come)
+    var extraRatings by remember(base.id) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    LaunchedEffect(base.id) { extraRatings = withContext(Dispatchers.IO) { DetailRatings.load(base.imdbID, base.isSeries) } }
     var trailerKey by remember { mutableStateOf<String?>(null) }
     val cfg = LocalConfiguration.current
     val wide = cfg.screenWidthDp > 700
@@ -188,7 +190,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
                             meta.runtime?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
-                            meta.imdbRating?.let { IMDbBadge(it) }
+                            if (App.prefs.getBoolean("rate_imdb", true)) meta.imdbRating?.let { IMDbBadge(it) }
+                            extraRatings.forEach { (n, v) -> Row(Modifier.align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(4.dp)) { Text(n, color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.Bold); Text(v, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) } }
                             Box(Modifier.align(Alignment.CenterVertically)) {
                                 val r = App.rating(meta)
                                 Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.14f)).tap { Haptic.tap(); rate = true }.padding(horizontal = 7.dp, vertical = 4.dp)) {
@@ -412,5 +415,24 @@ fun TrailerFullscreen(key: String, onClose: () -> Unit) {
             if (!started) CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp), Color.White, strokeWidth = 2.dp)
             Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).size(44.dp).frost(CircleShape, 0.5f).tap { onClose() }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
         }
+    }
+}
+
+/** Extra ratings from MDBList (the toggles under Settings > Appearance; needs the user's key): same sources, labels and formats as iOS loadRatings. */
+object DetailRatings {
+    private val names = linkedMapOf("letterboxd" to "LB", "metacritic" to "MC", "tmdb" to "TMDB", "tomatoes" to "🍅 RT", "tomatoesaudience" to "🍿", "trakt" to "Trakt")
+    suspend fun load(imdb: String, series: Boolean): List<Pair<String, String>> {
+        val wanted = names.keys.filter { App.prefs.getBoolean("rate_$it", false) }
+        val key = App.prefs.getString("mdblistKey", "") ?: ""
+        if (wanted.isEmpty() || key.isEmpty() || !imdb.startsWith("tt")) return emptyList()
+        val arr = Net.getJson("https://api.mdblist.com/imdb/${if (series) "show" else "movie"}/$imdb?apikey=$key")?.optJSONArray("ratings") ?: return emptyList()
+        val out = mutableListOf<Pair<String, String>>()
+        for ((k, n) in names) {
+            if (k !in wanted) continue
+            val r = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.optString("source") == k } ?: continue
+            val v = r.optDouble("value", 0.0); if (v <= 0) continue
+            out += n to (if (k == "letterboxd" || k == "tmdb") "%.1f".format(java.util.Locale.US, v) else Math.round(v).toInt().toString() + "%")
+        }
+        return out
     }
 }
