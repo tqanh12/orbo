@@ -52,7 +52,7 @@ fun startPlay(req: PlayRequest) {
         val c = Net.ctx
         val i = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(req.url), "video/*").setPackage(pkg)
             .putExtra("title", req.title).putExtra("position", (req.start * 1000).toInt()).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { c.startActivity(i) }.isSuccess) return
+        if (runCatching { c.startActivity(i) }.isSuccess) { ExtReturn.begin(req); return }
     }
     Nav.push(Route.Play(req))
 }
