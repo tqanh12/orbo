@@ -890,3 +890,5 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 - Intro wordmark uses SF Pro Display Ultralight glyphs (res/font/orbo_thin.otf).
 
 **Web: điểm đánh giá giống app (21/12)**: Cài đặt > Giao diện có công tắc IMDb (`rate_imdb`, mặc định bật), ô MDBList API key (`mdblistKey`, kiểm sau 700 ms bằng `GET /imdb/movie/tt0111161`, ✓/✗) và 6 công tắc RT critics/audience, Metacritic, Trakt, Letterboxd, TMDB (`rate_<id>`, mờ khi chưa có key hợp lệ). Trang chi tiết Glass hiện badge IMDb (nếu bật) rồi các badge MDBList đã bật trên cùng hàng với nút đánh giá, cache 24 h.
+
+**Web: key MDBList đọc từ tài khoản (21/12)**: web lấy key theo thứ tự link MDBList của trình duyệt → `trackerSecrets.mdblist.token` của hồ sơ (do app đồng bộ, mục trên) → pref `mdblistKey`; nhập key ở Cài đặt web thì ghi lại vào `trackerSecrets.mdblist.token` để app nhận. Thanh tiến độ thẻ Xem tiếp nằm trong thẻ, cắt theo góc bo 14.
