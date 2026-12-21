@@ -8,25 +8,30 @@ import type { Meta } from './addons';
 const toneCache = new Map<string, Promise<{ ok: boolean; dark: boolean }>>();
 /** loads a logo; dark = fewer than 20% of the visible pixels are bright or clearly coloured. dark=false when the pixels cannot be read (no CORS). */
 export function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
-  if (!toneCache.has(url)) toneCache.set(url, new Promise((res) => {
-    const im = new Image(); im.crossOrigin = 'anonymous';
-    im.onload = () => {
-      try {
-        const n = 32, c = document.createElement('canvas'); c.width = c.height = n;
-        const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(im, 0, 0, n, n);
-        const px = x.getImageData(0, 0, n, n).data; let vis = 0, w = 0;
-        for (let i = 0; i < px.length; i += 4) {
-          const a = px[i + 3] / 255; if (a <= 0.4) continue;
-          const r = px[i] / 255 / a, g = px[i + 1] / 255 / a, b = px[i + 2] / 255 / a; w++;
-          const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx > 0 ? (mx - mn) / mx : 0;
-          if (mx > 0.5 || 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 || (sat > 0.35 && mx > 0.15)) vis++;
-        }
-        res({ ok: true, dark: w > 0 && vis / w < 0.2 });
-      } catch { res({ ok: true, dark: false }); }
-    };
-    im.onerror = () => { const i2 = new Image(); i2.onload = () => res({ ok: true, dark: false }); i2.onerror = () => res({ ok: false, dark: false }); i2.src = url; };
-    im.src = url;
-  }));
+  const measure = (im: HTMLImageElement): { ok: boolean; dark: boolean } | null => {
+    try {
+      const n = 32, c = document.createElement('canvas'); c.width = c.height = n;
+      const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(im, 0, 0, n, n);
+      const px = x.getImageData(0, 0, n, n).data; let vis = 0, w = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        const a = px[i + 3] / 255; if (a <= 0.4) continue;
+        const r = px[i] / 255 / a, g = px[i + 1] / 255 / a, b = px[i + 2] / 255 / a; w++;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx > 0 ? (mx - mn) / mx : 0;
+        if (mx > 0.5 || 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 || (sat > 0.35 && mx > 0.15)) vis++;
+      }
+      return { ok: true, dark: w > 0 && vis / w < 0.2 };
+    } catch { return null; } // tainted canvas: no CORS on this host
+  };
+  const load = (src: string, cors: boolean) => new Promise<HTMLImageElement | null>((res) => { const im = new Image(); if (cors) im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  if (!toneCache.has(url)) toneCache.set(url, (async () => {
+    const im = await load(url, true);
+    const m = im && measure(im); if (m) return m;
+    // host without CORS: read the pixels through an image proxy that sends CORS headers (so a black logo is still detected and drawn white)
+    const px = await load(`https://wsrv.nl/?url=${encodeURIComponent(url)}&w=96&output=png`, true);
+    const m2 = px && measure(px); if (m2) return m2;
+    const plain = im ?? await load(url, false);
+    return plain ? { ok: true, dark: false } : { ok: false, dark: false };
+  })());
   return toneCache.get(url)!;
 }
 
