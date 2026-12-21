@@ -136,6 +136,11 @@ struct GlassHeroPager: View {
     private var n: Int { heroes.count }
     private var center: Bool { GlassArt.portraitDevice && size.height > size.width }
 
+    private func open(_ m: Meta) {
+        Haptic.select()
+        if AppState.isPad { app.padDetail = m } else { Nav.shared.homePath.append(m) }
+    }
+
     private func hero(_ i: Int) -> Meta { heroes[((i % n) + n) % n] }
 
     var body: some View {
@@ -152,12 +157,13 @@ struct GlassHeroPager: View {
                             .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)))
                             .frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
                         LinearGradient(stops: [
-                            .init(color: .black.opacity(0.42), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.46),
-                            .init(color: .black.opacity(0.45), location: 0.7), .init(color: .black.opacity(0.92), location: 0.94), .init(color: .black, location: 1),
+                            .init(color: .black.opacity(0.42), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.36),
+                            .init(color: .black.opacity(0.6), location: 0.58), .init(color: .black.opacity(0.86), location: 0.78), .init(color: .black, location: 1),
                         ], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
                     }
                     .frame(width: size.width, height: height)
-                    .overlay { MetaLink(hero(cur)) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain) }
+                    .contentShape(Rectangle())
+                    .onTapGesture { open(hero(cur)) }   // a plain tap only: a swipe (even a short one) never opens the page
                 }
                 .modifier(HeroStretch(scroll: scroll, height: height))
                 info(hero(infoIdx)).id(hero(infoIdx).id).opacity(infoAlpha)
@@ -188,11 +194,11 @@ struct GlassHeroPager: View {
                 if let r = m.imdbRating { IMDbBadge(rating: r) }
             }
             if let d = m.description, !d.isEmpty {
-                Text(d).font(.system(size: 15)).foregroundColor(.white.opacity(0.8)).lineLimit(2).multilineTextAlignment(center ? .center : .leading)
+                Text(d).font(.system(size: 15)).foregroundColor(.white.opacity(0.9)).shadow(color: .black.opacity(0.7), radius: 3, y: 1).lineLimit(2).multilineTextAlignment(center ? .center : .leading)
                     .frame(maxWidth: 520, alignment: center ? .center : .leading)
             }
             HStack(spacing: 12) {
-                MetaLink(m) { GlassPlayPill(title: app.t("play")) }
+                Button { open(m) } label: { GlassPlayPill(title: app.t("play")) }.buttonStyle(.plain)
                 GlassCircleButton(icon: app.inWatchlist(m) ? "checkmark" : "plus") { app.toggleWatchlist(m) }
             }.padding(.top, 2)
         }

@@ -75,6 +75,7 @@ enum SearchFolder: String, Hashable { case movies, series, hidden, top }
 /// Search like Nuvio / Stremio: type "folders" (Movies, Series) that open the results in the addon's own order;
 /// streams-only addons (Google Drive …) sit behind a small underlined link.
 struct SearchView: View {
+    @State private var searchY: CGFloat = 0
     @Namespace private var zoomNS
     @EnvironmentObject var app: AppState
     @State private var q = ""
@@ -143,7 +144,9 @@ struct SearchView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
+                // the big title scrolls away with the results; only the field stays on top (like the web)
                 Text(app.t("search")).font(.largeTitle.bold()).foregroundColor(Theme.text).padding(.horizontal).padding(.top, 8)
+                    .frame(height: max(0, 56 - max(0, searchY)), alignment: .top).opacity(max(0, 1 - Double(max(0, searchY)) / 40)).clipped()
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundColor(.white.opacity(0.6))
                     TextField("", text: $q, prompt: Text(app.t("searchPlaceholder")).foregroundColor(.white.opacity(0.5)))
@@ -254,6 +257,7 @@ struct SearchView: View {
                             
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.bottom, 100)
+                    .background(ScrollObserver { y, _ in searchY = y })
                 }.scrollDismissesKeyboard(.immediately)
                 .background(Color.black.opacity(0.001).onTapGesture { if focused && q.isEmpty { focused = false } })   // tap on empty space leaves the history view
                 }

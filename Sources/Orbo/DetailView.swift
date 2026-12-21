@@ -251,17 +251,9 @@ struct DetailView: View {
                     .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
                     .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
                 GlassCircleButton(icon: app.inWatchlist(meta) ? "checkmark" : "plus") { app.toggleWatchlist(meta) }
-            }
-            if !meta.isSeries {
-                HStack(spacing: 6) {
-                    DownloadRing(videoID: meta.id, size: 20, pad: 0) { startPick(meta.id, title: meta.name, download: true) }
-                        .allowsHitTesting(false)
-                    Text(app.t("download"))
-                }.capsuleStyle()
-                .contentShape(Capsule())
-                .onTapGesture {
-                    if let it = DownloadManager.shared.item(videoID: meta.id) { if !it.done { DownloadManager.shared.toggle(it.id) } }
-                    else { startPick(meta.id, title: meta.name, download: true) }
+                if !meta.isSeries {   // one download icon next to +, same size and glass
+                    DownloadRing(videoID: meta.id, size: 22, pad: 14) { startPick(meta.id, title: meta.name, download: true) }
+                        .glassFill(Circle())
                 }
             }
             if !overview.isEmpty { descBlock }
@@ -313,7 +305,7 @@ struct DetailView: View {
         } label: {
             Image(systemName: ratingIcon).font(.system(size: 14, weight: .semibold))
                 .foregroundColor(app.rating(meta) == 3 ? .pink : .white)
-                .frame(width: 38, height: 26).glassFill(Capsule())
+                .frame(width: 38, height: 24).glassFill(Capsule())
         }
     }
 
@@ -792,18 +784,27 @@ struct MetaFlow: Layout {
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let r = arrange(bounds.width, subviews)
-        for (i, p) in r.points.enumerated() { subviews[i].place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y), proposal: .unspecified) }
+        for (i, p) in r.points.enumerated() {
+            let h = subviews[i].sizeThatFits(.unspecified).height
+            subviews[i].place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y + (r.rowHeights[i] - h) / 2), proposal: .unspecified)   // centred in its line
+        }
     }
-    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> (size: CGSize, points: [CGPoint]) {
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> (size: CGSize, points: [CGPoint], rowHeights: [CGFloat]) {
         var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, maxW: CGFloat = 0
         var pts: [CGPoint] = []
-        for v in subviews {
+        var rowStart = 0
+        var heights = [CGFloat](repeating: 0, count: subviews.count)
+        for (i, v) in subviews.enumerated() {
             let s = v.sizeThatFits(.unspecified)
-            if x > 0, x + s.width > width { x = 0; y += rowH + lineSpacing; rowH = 0 }
+            if x > 0, x + s.width > width {
+                for j in rowStart..<i { heights[j] = rowH }
+                rowStart = i; x = 0; y += rowH + lineSpacing; rowH = 0
+            }
             pts.append(CGPoint(x: x, y: y))
             x += s.width + spacing; rowH = max(rowH, s.height); maxW = max(maxW, x - spacing)
         }
-        return (CGSize(width: maxW, height: y + rowH), pts)
+        for j in rowStart..<subviews.count { heights[j] = rowH }
+        return (CGSize(width: maxW, height: y + rowH), pts, heights)
     }
 }
 
