@@ -15,7 +15,7 @@ import { CINESENSE, TMDB_KEY } from './config';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
 import { withLogo } from './logo';
-import { isGlass, glassSkeleton, applyUi, glassHero, makeDots, glassDetail, maybeChooseUi, uiSettingsHTML, bindUiSettings, stopDetailTrailer } from './glass';
+import { isGlass, glassSkeleton, applyUi, glassHero, makeDots, glassDetail, maybeChooseUi, gIcon, uiSettingsHTML, bindUiSettings } from './glass';
 const kidAge = (p: any): number | null => (p?.kid ? (p.kidMaxAge ?? 12) : null);
 
 type Params = string[];
@@ -203,7 +203,7 @@ export async function homeView(el: HTMLElement) {
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
-  const rkey = (title: string) => `row7:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
+  const rkey = (title: string) => `row8:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
   const hk = `hero3${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
   let heroShown = false;
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
@@ -230,7 +230,7 @@ export async function homeView(el: HTMLElement) {
       const x = catMap.get(k); if (!x || (filter && x.c.type !== filter)) continue;
       const { a, c } = x;
       if (p.kid && (kidTopLike(catTitle(a, c)) || kidTopLike(c.id))) continue; // kid profiles: no ranking / trending rows
-      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); let cl = await A.catalog(a, c); if (p.kid) cl = await kidFilter(cl, p.kidMaxAge ?? 12); const cl2 = cl.filter((m) => !hid.has(m.id)); const metas = a.base.startsWith(CINESENSE) ? cl2 : await filterReleased(cl2); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)) : ''; }); shown++;
+      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); let cl = await A.catalog(a, c); if (p.kid) cl = await kidFilter(cl, p.kidMaxAge ?? 12); const cl2 = cl.filter((m) => !hid.has(m.id)); const metas = a.base.startsWith(CINESENSE) ? cl2 : await filterReleased(cl2); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)).replace('<section>', `<section data-cat="${esc(k)}">`) : ''; }); shown++;
     }
   }
   if (!shown) rows.insertAdjacentHTML('beforeend', `<div class="empty">${esc(t('empty'))}</div>`);
@@ -249,6 +249,7 @@ export async function homeView(el: HTMLElement) {
     if (pool.length) void drawHero(pool.slice(0, 8));
   })();
   lazyRows(el, jobs);
+  el.addEventListener('click', (e) => { const h = (e.target as HTMLElement).closest('section[data-cat] > .rowtitle') as HTMLElement | null; if (h) location.hash = '#/catalog/' + encodeURIComponent((h.parentElement as HTMLElement).dataset.cat!); });
   maybeChooseUi(() => dispatchEvent(new HashChangeEvent('hashchange')));
   // the first catalog loads immediately for the hero
   if (jobs[0]) { const first = jobs[0]; const html = await first.run(); if (html) first.el.outerHTML = html; else first.el.remove(); jobs.shift(); }
@@ -755,7 +756,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       document.querySelector('.ratepop')?.remove();
       const rc = btn.getBoundingClientRect();
       const pop = document.createElement('div'); pop.className = 'ratepop';
-      pop.innerHTML = `<div class="rpscrim"></div><div class="rpmenu">${[[1, I.thumbDown, t('dislike')], [2, I.thumbUp, t('like')], [3, I.heart, t('love')]].map(([n, ic, l]) => `<button data-r="${n}"><span class="rpi">${ic}</span><span>${esc(String(l))}</span></button>`).join('')}</div>`;
+      pop.innerHTML = `<div class="rpscrim"></div><div class="rpmenu">${[[1, gIcon('down'), t('dislike')], [2, gIcon('up'), t('like')], [3, gIcon('heart'), t('love')]].map(([n, ic, l]) => `<button data-r="${n}"><span class="rpi">${ic}</span><span>${esc(String(l))}</span></button>`).join('')}</div>`;
       document.body.appendChild(pop);
       const menu = pop.querySelector('.rpmenu') as HTMLElement, mh = menu.offsetHeight, mw = menu.offsetWidth;
       const above = rc.top - mh - 8 >= 70;
@@ -771,7 +772,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     rt: (v) => eprt.get(`${v.season}:${v.episode}`) ?? showRt,
     still: (v) => epStill.get(`${v.season}:${v.episode}`), overview: (v) => v.overview || epOv.get(`${v.season}:${v.episode}`),
     progress: (v) => { const hi = (p.history ?? []).find((h) => h.videoID === v.id); return hi && !hi.completed && hi.duration > 0 ? Math.min(1, hi.position / hi.duration) : 0; },
-    onBack: () => { stopDetailTrailer(); if (history.length > 1) history.back(); else location.hash = '#/home'; },
+    onBack: () => { if (history.length > 1) history.back(); else location.hash = '#/home'; },
     onPlay: () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id),
     onEp: (vid) => openStreams(m, vid, vid), onEpMenu: (vid) => epMenu(vid),
     onSeason: (sn) => { season = sn; void loadRt(sn); draw(); }, onMore: () => { more = !more; draw(); },
@@ -790,7 +791,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
         ${m.cast?.length ? `<div class="castline">${esc(t('cast'))}: ${esc(m.cast.slice(0, 6).join(', '))}</div>` : ''}
         <div class="vact">
           <button id="wl" class="${inList(p.watchlist, m.id) ? 'on' : ''}">${inList(p.watchlist, m.id) ? I.check : I.plus}<span>${esc(t('myList'))}</span></button>
-          <button id="rate" class="${r === 3 ? 'love' : ''}">${r === 3 ? I.heart : r === 2 ? I.thumbUp : r === 1 ? I.thumbDown : I.thumbUp}<span>${esc(t('rate'))}</span></button>
+          <button id="rate" class="${r === 3 ? 'love' : ''}">${r === 3 ? gIcon('heart') : r === 2 ? gIcon('up') : r === 1 ? gIcon('down') : gIcon('up')}<span>${esc(t('rate'))}</span></button>
           ${isSeries ? '' : `<button id="seen" class="${doneIds.has(m.id) ? 'on' : ''}">${I.eye}<span>${esc(t('markWatched'))}</span></button>`}
         </div>
         <div class="dtabs">${tabsList().map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${esc(l)}<i></i></button>`).join('')}</div>
@@ -1015,7 +1016,7 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     ['x', ic('<circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/>'), t('removeRow')],
     ['h', ic('<path d="M3 12s3.6-6.5 9-6.5S21 12 21 12s-3.6 6.5-9 6.5S3 12 3 12zM4 4l16 16"/>'), t('hideTitle')],
   ];
-  const rates: [string, string, string][] = [['1', I.thumbDown, t('dislike')], ['2', I.thumbUp, t('like')], ['3', I.heart, t('love')]];
+  const rates: [string, string, string][] = [['1', gIcon('down'), t('dislike')], ['2', gIcon('up'), t('like')], ['3', gIcon('heart'), t('love')]];
   const body = (rows: [string, string, string][]) => rows.map(([k, i, l]) => `<button class="item cmrow${k === 'h' ? ' danger' : ''}" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('');
   const s = sheet(`<div id="cmb">${body(main)}</div>`);
   s.classList.add('cmscrim');
@@ -1032,4 +1033,35 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     else { rate(m as any, Number(k)); refresh(); }
   }));
   wire();
+}
+
+/** Tap a catalog row's title on Home: the whole catalog as a poster grid (more pages load while scrolling). */
+export async function catalogView(el: HTMLElement, params: string[]) {
+  const p = state.current!, key = decodeURIComponent(params[0] ?? '');
+  const x = catalogRows().find((r) => r.key === key);
+  if (!x) { location.hash = '#/home'; return; }
+  const { a, c } = x, hid = hiddenIds();
+  el.innerHTML = `<div class="page catpage"><div class="seeallbar"><button class="back2" id="cb" aria-label="back">${I.back}</button><h1 class="rowtitle catt">${esc(catTitle(a, c))}</h1></div><div class="grid sgrid" id="cg"></div><div class="spin" id="cs"></div></div>`;
+  $('#cb', el)!.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/home'; };
+  const grid = $('#cg', el)!, spin = $('#cs', el)!;
+  const seen = new Set<string>(); let skip = 0, done = false, busy = false, pages = 0;
+  const more = async () => {
+    if (done || busy || !el.isConnected) return; busy = true;
+    try {
+      let l = await A.catalog(a, c, { skip });
+      if (p.kid) l = await kidFilter(l, p.kidMaxAge ?? 12);
+      const raw = l.length; l = l.filter((m) => !hid.has(m.id) && !seen.has(m.id));
+      if (!a.base.startsWith(CINESENSE)) l = await filterReleased(l);
+      l.forEach((m) => seen.add(m.id));
+      grid.insertAdjacentHTML('beforeend', l.map((m) => posterCard(m)).join(''));
+      skip += raw; pages++;
+      if (!raw || !l.length && pages > 1 || pages >= 12) done = true;
+    } catch { done = true; }
+    busy = false;
+    if (done) spin.remove();
+  };
+  await more();
+  const io = new IntersectionObserver((en) => { if (en[0].isIntersecting) void more().then(() => { if (!done && spin.getBoundingClientRect().top < innerHeight + 400) void more(); }); }, { rootMargin: '600px' });
+  io.observe(spin);
+  if (!grid.children.length) { spin.remove(); grid.insertAdjacentHTML('afterend', `<div class="empty">${esc(t('empty'))}</div>`); }
 }

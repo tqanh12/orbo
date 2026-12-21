@@ -10,9 +10,16 @@ import type * as A from './addons';
 
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export const isGlass = () => pref<string>('webUi', 'orbo') === 'glass';
-/** Test switch: play the (landscape) trailer cropped to portrait inside the big poster. */
-export const glassTrailer = () => pref('glassTrailer', false);
 export function applyUi() { document.documentElement.classList.toggle('glass', !!state.current && isGlass()); requestAnimationFrame(syncTabBlob); }
+
+// ---------------- rating icons (filled, rounded, SF-Symbols-like; the classic UI keeps its line icons) ----------------
+const UP = '<path d="M2.5 10.2h3.6v10.6H2.5z"/><path d="M7.6 10.6 11.2 3.4c.3-.6.9-.9 1.5-.8 1.3.2 2 1.4 1.8 2.6L13.9 9h5.2c1.5 0 2.6 1.4 2.3 2.8l-1.4 7c-.2 1-1.1 1.7-2.1 1.7H7.6z"/>';
+const G_ICON = {
+  up: `<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width=".8" stroke-linejoin="round">${UP}</svg>`,
+  down: `<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width=".8" stroke-linejoin="round"><g transform="translate(0 24) scale(1 -1)">${UP}</g></svg>`,
+  heart: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width=".8" stroke-linejoin="round"><path d="M12 20.8c-.3 0-.6-.1-.8-.3C6.400 16.700 3 13.700 3 9.900 3 7.400 4.900 5.500 7.300 5.500c1.800 0 3.500 1 4.700 2.700 1.200-1.700 2.900-2.700 4.700-2.700 2.400 0 4.300 1.900 4.300 4.400 0 3.800-3.400 6.800-8.200 10.600-.2.200-.5.300-.8.300z"/></svg>',
+};
+export const gIcon = (k: 'up' | 'down' | 'heart') => (isGlass() ? G_ICON[k] : k === 'up' ? I.thumbUp : k === 'down' ? I.thumbDown : I.heart);
 
 // ---------------- liquid-glass tab bar: one glass blob that slides to the current tab ----------------
 function syncTabBlob() {
@@ -77,21 +84,23 @@ export function glassSkeleton(id: string, back: string): string {
     <div class="gbtns"><i class="skel" style="flex:1;height:50px;border-radius:999px"></i><i class="skel" style="width:50px;height:50px;border-radius:50%"></i></div>
     <i class="skel" style="width:100%;height:12px"></i><i class="skel" style="width:86%;height:12px"></i></div></div></div>`;
 }
-const veil = () => { const v = document.createElement('div'); v.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;pointer-events:none;'; document.body.appendChild(v); return v; };
+/** The opening animation: a black page grows out of the poster while the poster picture fades away at once (it never gets big, so no blurry
+ *  enlarged picture is ever seen). What the eye lands on is the detail page's loading state. Compositor-only (transform / opacity). */
 addEventListener('hashchange', () => {
   const z = zoomFrom; if (!z || Date.now() - z.t > 1500 || !location.hash.startsWith('#/title/') || !z.el.isConnected || !z.src) return;
   const r = z.el.getBoundingClientRect();
-  const g = ghost(z.src, r), v = veil();
-  z.el.style.visibility = 'hidden';
-  // poster grows towards the art spot and fades out WHILE it grows (gone by the end), black behind it covers the page swap and then
-  // lifts to show the detail page (its loading state or the real page). All four animations start now and run on the compositor,
-  // so a busy main thread (page being built) can't make the zoomed poster hang on screen.
   const D = 380;
-  g.animate([{ transform: 'none', borderRadius: '14px' }, { transform: artT(r), borderRadius: '0px' }], { duration: D, easing: EASE, fill: 'forwards' });
-  g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: D - 200, easing: 'ease-in', fill: 'forwards' });
-  v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out', fill: 'forwards' });
-  v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: D - 60, easing: 'ease-out', fill: 'forwards', composite: 'replace' });
-  setTimeout(() => { z.el.style.visibility = ''; g.remove(); v.remove(); }, D + 260);
+  const page = document.createElement('div');
+  page.style.cssText = `position:fixed;z-index:199;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:14px;background:#000;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;`;
+  document.body.appendChild(page);
+  const g = ghost(z.src, r);
+  z.el.style.visibility = 'hidden';
+  const sx = innerWidth / r.width, sy = innerHeight / r.height;
+  page.animate([{ transform: 'none' }, { transform: `translate(${-r.left}px,${-r.top}px) scale(${sx.toFixed(4)},${sy.toFixed(4)})` }], { duration: D, easing: EASE, fill: 'forwards' });
+  page.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: D - 40, easing: 'ease-out', fill: 'forwards' });
+  g.style.zIndex = '200';
+  g.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1.06)', opacity: 0 }], { duration: 170, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => { z.el.style.visibility = ''; g.remove(); page.remove(); }, D + 260);
 });
 /** Back button: the page darkens into the poster picture, which shrinks back into its own spot on the page below. */
 function zoomBack(done: () => void) {
@@ -150,42 +159,15 @@ async function tmdbId(imdb: string, type: string): Promise<{ id: number; kind: s
 }
 /** Portrait key art WITHOUT text (the logo is drawn on top), best voted; else the normal poster. Cached a day. */
 export async function portraitArt(imdb: string, type: string): Promise<string | null> {
+  if (innerWidth >= 700) return null; // iPad / PC: the wide backdrop is sharper than a stretched portrait poster
   const t = await tmdbId(imdb, type); if (!t) return null;
   const im: any = await getJSON(`https://api.themoviedb.org/3/${t.kind}/${t.id}/images?include_image_language=null${tmdbKey()}`, 24 * 3600_000, tmdbHdr()).catch(() => null);
   const p = ((im?.posters ?? []) as any[]).filter((x) => !x.iso_639_1).sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0) || (b.width ?? 0) - (a.width ?? 0))[0];
   return p?.file_path ? 'https://image.tmdb.org/t/p/w780' + p.file_path : null;
 }
-/** First YouTube trailer (profile language, then English). */
-export async function trailerKey(imdb: string, type: string): Promise<string | null> {
-  const t = await tmdbId(imdb, type); if (!t) return null;
-  const v: any = await getJSON(`https://api.themoviedb.org/3/${t.kind}/${t.id}/videos?include_video_language=${lang()},en,null${tmdbKey()}`, 24 * 3600_000, tmdbHdr()).catch(() => null);
-  const all = ((v?.results ?? []) as any[]).filter((x) => x.site === 'YouTube');
-  return (all.find((x) => x.type === 'Trailer' && x.official) ?? all.find((x) => x.type === 'Trailer') ?? all.find((x) => x.type === 'Teaser'))?.key ?? null;
-}
-
-/** A muted YouTube trailer cropped to fill a portrait box (test). Returns a stop function. */
-export function playCropped(box: HTMLElement, key: string, onState?: (playing: boolean) => void): () => void {
-  const wrap = document.createElement('div'); wrap.className = 'gtrl';
-  const src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1&mute=1&controls=0&playsinline=1&loop=1&playlist=${encodeURIComponent(key)}&modestbranding=1&rel=0&iv_load_policy=3&disablekb=1&fs=0&enablejsapi=1&vq=hd1080`;
-  wrap.innerHTML = `<iframe src="${src}" allow="autoplay; encrypted-media" title="trailer" tabindex="-1"></iframe>`;
-  box.appendChild(wrap);
-  const fr = wrap.querySelector('iframe')!;
-  const fit = () => { const h = box.clientHeight, w = box.clientWidth; const fh = Math.max(h, (w * 9) / 16), fw = (fh * 16) / 9; fr.style.width = fw + 'px'; fr.style.height = fh + 'px'; };
-  fit(); const ro = new ResizeObserver(fit); ro.observe(box);
-  // YouTube shows its title bar / spinner for a moment: reveal only after it had time to start
-  const tm = window.setTimeout(() => { wrap.classList.add('on'); onState?.(true); }, 2600);
-  return () => { clearTimeout(tm); ro.disconnect(); wrap.classList.remove('on'); onState?.(false); setTimeout(() => wrap.remove(), 450); };
-}
-export function ytCommand(box: HTMLElement, func: string) {
-  box.querySelectorAll('iframe').forEach((f) => f.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*'));
-}
-const muteIcon = (muted: boolean) => muted
-  ? '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="none"/><path d="M17 9l4 6M21 9l-4 6"/></svg>'
-  : '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="none"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
-
 // ---------------- Home hero ----------------
 let gTimer: number | undefined;
-const SLIDE_MS = 8000, SLIDE_TRAILER_MS = 30000, NUDGE = 46; // the next picture waits under the current one, NUDGE px to the side
+const SLIDE_MS = 8000, NUDGE = 46; // the next picture waits under the current one, NUDGE px to the side
 /** Stacked pages (not side by side): the next picture lies under the current one, shifted a little to the side. Swiping moves the current
  *  picture away and fades it out while the next one slides to the centre and fades in; logo, text and buttons don't move, they fade out
  *  in place and the new ones fade in once the change is done. The picture layer scrolls up slower than the page (parallax). */
@@ -198,14 +180,12 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
   hero.innerHTML = `<div class="gpics">${heads.map((m, k) => `<div class="gart" data-k="${k}" style="background-image:url(${esc(imgUrl(m.background || m.poster))})"></div>`).join('')}</div>
     <div class="gblur"></div><div class="gshade"></div>
     <div class="ginfos">${heads.map((m, k) => `<div class="ginfo" data-k="${k}">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
-      <div class="gmeta">${meta(m)}${m.imdbRating ? ` <span class="gbadge">IMDb ${esc(String(m.imdbRating))}</span>` : ''}</div>
+      <div class="gmeta">${meta(m)}${m.imdbRating ? ` <span class="gbadge imdb"><b>IMDb</b> ${esc(String(m.imdbRating))}</span>` : ''}</div>
       ${m.description ? `<div class="gdesc">${esc(m.description)}</div>` : ''}
-      <div class="gbtns"><a class="gplay" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}<span>${esc(tr('Phát', 'Play'))}</span></a><button class="gplus" data-l="${k}" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div></div>`).join('')}</div>
-    <button class="gmute hidden" aria-label="sound">${muteIcon(true)}</button>`;
+      <div class="gbtns"><a class="gplay" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}<span>${esc(tr('Phát', 'Play'))}</span></a><button class="gplus" data-l="${k}" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div></div>`).join('')}</div>`;
   const arts = [...hero.querySelectorAll<HTMLElement>('.gart')], infos = [...hero.querySelectorAll<HTMLElement>('.ginfo')];
   const dots = makeDots(n, 'gdots'); if (n > 1) hero.appendChild(dots.el);
-  const mute = hero.querySelector<HTMLElement>('.gmute')!;
-  let muted = true, cur = 0, busy = false;
+  let cur = 0, busy = false;
   heads.forEach((m, k) => void portraitArt(m.id, m.type).then((u) => {
     if (!u) return; const im = new Image(); im.src = u;
     im.decode().then(() => { artMemo.set(m.id, u); arts[k].style.backgroundImage = `url(${u})`; arts[k].classList.add('portrait'); }).catch(() => undefined);
@@ -227,17 +207,8 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     });
     infos.forEach((f, i) => { f.style.transition = 'none'; f.style.opacity = i === cur ? String(Math.max(0, 1 - t * 8)) : '0'; }); // old logo/text gone as soon as the swipe starts
   };
-  let stop: (() => void) | null = null, trailerTm: number | undefined;
-  const dur = () => (glassTrailer() ? SLIDE_TRAILER_MS : SLIDE_MS);
+  const dur = () => SLIDE_MS;
   const arm = () => { clearTimeout(gTimer); if (n > 1) gTimer = window.setTimeout(() => { if (hero.isConnected) go(cur + 1, 1); }, dur()); };
-  const startTrailer = (k: number) => {
-    stop?.(); stop = null; clearTimeout(trailerTm); mute.classList.add('hidden'); hero.classList.remove('playing');
-    if (!glassTrailer()) return;
-    trailerTm = window.setTimeout(async () => {
-      const m = heads[k]; const key = await trailerKey(m.id, m.type); if (!key || cur !== k || !hero.isConnected) return;
-      stop = playCropped(arts[k], key, (on) => { mute.classList.toggle('hidden', !on); hero.classList.toggle('playing', on); if (on && !muted) setTimeout(() => ytCommand(arts[k], 'unMute'), 300); });
-    }, 3000);
-  };
   /** Finish a change to page k (from wherever the swipe left it): the dot switches right away, the pictures glide, the new text fades in. */
   const go = (k: number, dir: number, from = 0) => {
     if (n < 2 || busy) return;
@@ -252,7 +223,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     arts[nk].style.opacity = '1'; arts[nk].style.transform = 'translate3d(0,0,0)';
     // text: old out at once, new in right away (on release / at the auto change), not after the pictures settle
     infos.forEach((f, i) => { f.style.transition = i === nk ? 'opacity .22s ease-out' : 'opacity .1s linear'; f.style.opacity = i === nk ? '1' : '0'; f.style.pointerEvents = i === nk ? 'auto' : 'none'; });
-    setTimeout(() => { cur = nk; rest(cur); busy = false; arm(); startTrailer(cur); }, ms);
+    setTimeout(() => { cur = nk; rest(cur); busy = false; arm(); }, ms);
   };
   const back = (from: number) => { // swipe not far enough: everything returns
     const ms = 320; busy = true;
@@ -283,14 +254,22 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     if ((e.target as HTMLElement).closest('a,button') || busy) return;
     const m = heads[cur]; if (m) location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
   });
-  mute.onclick = (e) => { e.stopPropagation(); muted = !muted; mute.innerHTML = muteIcon(muted); ytCommand(arts[cur], muted ? 'mute' : 'unMute'); };
   // picture layer scrolls up slower than the page (CSS scroll timeline where Safari has it, else a scroll listener)
   if (!CSS.supports?.('animation-timeline: scroll()')) {
     const pics = hero.querySelector<HTMLElement>('.gpics')!;
     const para = () => { if (!hero.isConnected) { removeEventListener('scroll', para); return; } const y = Math.max(0, scrollY); if (y < hero.offsetHeight + 50) pics.style.transform = `translate3d(0,${(y * 0.45).toFixed(1)}px,0)`; };
     addEventListener('scroll', para, { passive: true }); para();
   }
-  rest(0); showInfo(0, false); dots.set(0, n > 1 ? dur() : 0); arm(); startTrailer(0);
+  // pulling down past the top (pull to refresh): the picture stretches with the finger, no black above it (like the Apple TV app)
+  const pics2 = hero.querySelector<HTMLElement>('.gpics')!;
+  const stretch = () => {
+    if (!hero.isConnected) { removeEventListener('scroll', stretch); return; }
+    const y = scrollY;
+    if (y < 0) { pics2.style.transformOrigin = 'top center'; pics2.style.translate = `0 ${y}px`; pics2.style.scale = String(1 + -y / hero.offsetHeight); }
+    else if (pics2.style.scale) { pics2.style.translate = ''; pics2.style.scale = ''; }
+  };
+  addEventListener('scroll', stretch, { passive: true });
+  rest(0); showInfo(0, false); dots.set(0, n > 1 ? dur() : 0); arm();
 }
 
 // ---------------- detail page ----------------
@@ -300,7 +279,6 @@ export type GlassCtx = {
   rt: (v: A.Video) => number; still: (v: A.Video) => string | undefined; overview: (v: A.Video) => string | undefined; progress: (v: A.Video) => number; more: boolean;
   onBack: () => void; onPlay: () => void; onEp: (vid: string) => void; onEpMenu: (vid: string) => void; onSeason: (s: number) => void; onMore: () => void; onList: () => void; onRate: (btn: HTMLElement) => void;
 };
-let detailStop: (() => void) | null = null;
 const fmtMin = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}${tr('g', 'h')} ${min % 60 ? (min % 60) + tr('p', 'm') : ''}`.trim() : `${min}${tr('p', 'm')}`);
 export function glassDetail(el: HTMLElement, c: GlassCtx) {
   const { m, isSeries, info } = c, p = state.current!, seed = seedArt(m.id);
@@ -328,7 +306,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       <div class="gmeta">${line}</div>
       <div class="gbtns"><button class="gplay wide" id="play">${I.play}<span>${esc(playLbl)}</span></button><button class="gplus" id="wl" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div>
       ${m.description ? (m.description.length < 80 ? `<div class="gdesc2 open short"><span>${esc(m.description)}</span></div>` : `<div class="gdesc2 ${c.more ? 'open' : ''}" id="more"><span>${esc(m.description)}</span><button class="gmore">${esc(c.more ? tr('ẨN', 'LESS') : tr('THÊM', 'MORE'))}</button></div>`) : ''}
-      <div class="gfacts">${facts}${m.imdbRating ? ` <span class="gbadge">IMDb ${esc(String(m.imdbRating))}</span>` : ''}<button class="gbadge rate" id="rate">${rated === 3 ? I.heart : rated === 1 ? I.thumbDown : I.thumbUp}</button></div>
+      <div class="gfacts">${facts}${m.imdbRating ? ` <span class="gbadge imdb"><b>IMDb</b> ${esc(String(m.imdbRating))}</span>` : ''}<button class="gbadge rate" id="rate">${rated === 3 ? gIcon('heart') : rated === 1 ? gIcon('down') : gIcon('up')}</button></div>
     </div></div>
     <div class="gdbody">
       ${isSeries && c.seasons.length ? `<section class="gsec"><h3 class="gseason">${esc(c.season === 0 ? tr('Đặc biệt', 'Specials') : `${tr('Mùa', 'Season')} ${c.season}`)}${c.seasons.length > 1 ? `<span class="chev down">⌄</span><select id="seasel">${c.seasons.map((s) => `<option value="${s}" ${s === c.season ? 'selected' : ''}>${s === 0 ? esc(tr('Đặc biệt', 'Specials')) : `${esc(tr('Mùa', 'Season'))} ${s}`}</option>`).join('')}</select>` : ''}</h3>
@@ -375,20 +353,12 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     const im = new Image(); im.src = src;
     im.decode().then(() => { if (u) artMemo.set(m.id, u); showArt(src, !!u); }).catch(() => showArt(src, !!u));
   });
-  detailStop?.(); detailStop = null;
-  if (glassTrailer() && !(el as any)._gtrl) {
-    (el as any)._gtrl = true;
-    const k = info?.trailers?.[0]?.key;
-    const start = async () => { const key = k ?? await trailerKey(m.id, m.type); const a = el.querySelector<HTMLElement>('#gart'); if (!key || !a || !a.isConnected) return; detailStop = playCropped(a, key); };
-    window.setTimeout(start, 2500);
-  }
 }
 /** Official trailers first (TMDB lists them in upload order), then other trailers. */
 function trailerOrder(l: any[]): any[] {
   const score = (x: any) => (/official trailer/i.test(x.name) ? 0 : x.official ? 1 : /trailer/i.test(x.name) ? 2 : 3);
   return [...l].sort((a, b) => score(a) - score(b));
 }
-export function stopDetailTrailer() { detailStop?.(); detailStop = null; }
 function $q(el: HTMLElement, s: string) { return el.querySelector<HTMLElement>(s)!; }
 
 /** Trailer card tapped: plays inside the page (16:9, sound on). */
@@ -409,12 +379,10 @@ export function maybeChooseUi(onPick: () => void) {
   s.querySelectorAll<HTMLElement>('[data-ui]').forEach((b) => (b.onclick = () => { setPref('webUi', b.dataset.ui); applyUi(); (s as any).close(); onPick(); }));
 }
 export function uiSettingsHTML(): string {
-  return `<h3 class="sec">${esc(tr('Kiểu giao diện', 'Look'))}</h3>${choiceHTML(isGlass() ? 'glass' : 'orbo')}
-    ${isGlass() ? `<div class="list" style="margin-top:12px"><button class="item" id="gtr"><span>${esc(tr('Thử trailer dọc', 'Try portrait trailers'))}<small>${esc(tr('Phát trailer ngang cắt thành dọc trong poster lớn (hơi mờ vì phóng to). Chỉ để thử.', 'Plays the landscape trailer cropped to portrait inside the big poster (softer, it is zoomed). Test only.'))}</small></span><span class="sw ${glassTrailer() ? 'on' : ''}"></span></button></div>` : ''}`;
+  return `<h3 class="sec">${esc(tr('Kiểu giao diện', 'Look'))}</h3>${choiceHTML(isGlass() ? 'glass' : 'orbo')}`;
 }
 export function bindUiSettings(el: HTMLElement, redraw: () => void) {
   el.querySelectorAll<HTMLElement>('.uich [data-ui]').forEach((b) => (b.onclick = () => { setPref('webUi', b.dataset.ui); applyUi(); haptic(); redraw(); }));
-  const g = el.querySelector<HTMLElement>('#gtr'); if (g) g.onclick = () => { setPref('glassTrailer', !glassTrailer()); redraw(); };
 }
 
 // ---------------- large title -> small title in a glass bar when scrolled (Library, Settings…) ----------------
