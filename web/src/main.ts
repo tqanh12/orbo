@@ -1,3 +1,4 @@
+import { askExternalResume } from './extresume';
 import './style.css';
 try { localStorage.removeItem('orbo.accent'); } catch { /* app colour option removed 18/12 */ }
 import * as sb from './supabase';
@@ -234,6 +235,8 @@ start();
 
 /** Trakt / Simkl -> Continue watching (throttled 15 min per service); Home redraws only when history changed. */
 async function syncTrackers() { if (state.current && state.current.id !== 'DEMO' && (await pullTrackers()) && location.hash.startsWith('#/home')) dispatchEvent(new HashChangeEvent('hashchange')); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(askExternalResume, 400); });
+setTimeout(askExternalResume, 2500);
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
   // changes made on another device (add-on order, settings…) show without a reload (APP_SPEC 9.11)
