@@ -22,9 +22,14 @@ object ExtReturn {
     var pending by mutableStateOf<ExtPending?>(null)
     var ask by mutableStateOf<ExtPending?>(null)
 
+    /** TMDB episode runtimes of the title being viewed (set by Detail), checked first for the slider length (APP_SPEC 6.1b). */
+    var tmdb: Pair<String, TmdbInfo?>? = null
+
     fun begin(req: PlayRequest) {
         val h = App.current?.history?.firstOrNull { it.videoID == req.videoID }?.duration?.takeIf { it > 0 }
-        val dur = h ?: runtimeSeconds(req.meta.runtime) ?: if (req.meta.isSeries) 45 * 60.0 else 110 * 60.0
+        val ep = req.meta.videos?.firstOrNull { it.id == req.videoID }
+        val t = tmdb?.takeIf { it.first == req.meta.id }?.second?.episodeStills?.get(ep?.season)?.get(ep?.episode)?.runtime?.takeIf { it > 0 }?.let { it * 60.0 }
+        val dur = t ?: h ?: runtimeSeconds(req.meta.runtime) ?: if (req.meta.isSeries) 45 * 60.0 else 110 * 60.0
         pending = ExtPending(req.meta, req.videoID, req.title, req.start, System.currentTimeMillis(), dur)
     }
     /** "165 min", "2h 45m", "1h" -> seconds. */

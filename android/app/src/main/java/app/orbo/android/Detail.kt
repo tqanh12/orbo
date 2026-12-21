@@ -73,6 +73,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     val memo = remember { DetailMemo.get(base.id, App.lang) }   // reopened in-session: show everything instantly, refresh quietly
     var meta by remember { mutableStateOf(memo?.first ?: MetaPrefetch.get(base.id, App.lang)?.let { base.merged(it) } ?: base) }
     var info by remember { mutableStateOf<TmdbInfo?>(memo?.second) }
+    SideEffect { ExtReturn.tmdb = meta.id to info }
     var similar by remember { mutableStateOf<List<Meta>>(memo?.third ?: emptyList()) }
     var tab by remember { mutableIntStateOf(0) }
     var season by remember { mutableIntStateOf(1) }
@@ -157,7 +158,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     val playVideo: String = if (meta.isSeries) (hist?.videoID ?: firstEpisode()?.id ?: meta.id) else meta.id
     val playTitle: String = if (meta.isSeries) eps.firstOrNull { it.id == playVideo }?.let { "${meta.name} · S${it.season}E${it.episode}" } ?: meta.name else meta.name
     val playLabel = if (hist != null && hist.position > 30 && hist.progress < 0.95) {
-        if (meta.isSeries) { val v = eps.firstOrNull { it.id == hist.videoID }; if (v != null) tr("Tiếp tục S${v.season} E${v.episode} · ${fmtTime(hist.position)}", "Continue S${v.season} E${v.episode} · ${fmtTime(hist.position)}") else tr("Tiếp tục từ ${fmtTime(hist.position)}", "Continue from ${fmtTime(hist.position)}") } else tr("Tiếp tục từ ${fmtTime(hist.position)}", "Continue from ${fmtTime(hist.position)}")
+        val mins = (hist.position / 60).toInt().coerceAtLeast(1)
+        if (meta.isSeries) { val v = eps.firstOrNull { it.id == hist.videoID }; if (v != null) tr("Tiếp tục S${v.season}, T${v.episode} · ${mins}p", "Continue S${v.season} E${v.episode} · ${mins}m") else tr("Tiếp tục · ${mins}p", "Continue · ${mins}m") } else tr("Tiếp tục · ${mins}p", "Continue · ${mins}m")
     } else t("play")
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
