@@ -1,5 +1,4 @@
-@font-face { font-family:'SFUltra'; src:url(/sf-ultralight-orbo.woff2) format('woff2'); font-weight:100; font-display:block; }
-@font-face { font-family:'OrboThin'; src:url(/inter-thin.woff2) format('woff2'); font-weight:100; font-display:block; }
+@font-face { font-family:'OrboThin'; src:url(/orbo-thin.woff2) format('woff2'); font-weight:100; font-display:block; }   /* SF Pro Display Ultralight, glyphs O R B O only (3 KB): the wordmark is identical on every platform */
 @font-face { font-family: 'Cine'; src: url('/cinesence.otf'); font-display: swap; }
 :root { --bg:#000000; --deep:#0e0e10; --surface:#1c1c20; --accent:#f2f2f2; --light:#d9d9d9; --text:#f5f5f5; --dim:#8f8f96; --on-accent:#000; --orbmid:#1a1a1a; --ambient:#2a2a2e;
   --bg-rgb:0,0,0; --deep-rgb:14,14,16; --surface-rgb:28,28,32; --accent-rgb:242,242,242; --light-rgb:217,217,217; --text-rgb:245,245,245; --glow-rgb:255,255,255; --rim-rgb:255,255,255; --second-rgb:154,154,154;
@@ -31,7 +30,7 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 #intro .rim { position:absolute; width:138px; height:138px; border-radius:50%; border:2px solid rgba(var(--rim-rgb),.6); box-sizing:border-box; }
 #intro .wordrow { position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); display:flex; align-items:baseline; justify-content:center; gap:8px; }
 #intro .slot { display:inline-block; width:72px; height:72px; position:relative; top:2.5px; }
-#intro .lt { font-family:'SF Pro Display',-apple-system,system-ui,'Helvetica Neue',Arial,sans-serif; font-size:96px; font-weight:100; color:var(--text); line-height:1.19; text-rendering:geometricPrecision; }
+#intro .lt { font-family:'OrboThin','SF Pro Display',-apple-system,system-ui,'Helvetica Neue',Arial,sans-serif; font-size:96px; font-weight:100; color:var(--text); line-height:1.19; text-rendering:geometricPrecision; }
 .word { display:none; }
 @keyframes fadeUp { from { opacity:0; transform:translateY(10px);} to { opacity:1; transform:none;} }
 
@@ -79,7 +78,7 @@ svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; str
 .pills { overflow:hidden; max-height:48px; opacity:1; transform:none; transition:max-height .28s ease, opacity .2s ease, transform .28s ease, margin .28s ease; }
 .bar.pillsHidden .pills { max-height:0; opacity:0; transform:translateY(-8px); margin-top:-6px; pointer-events:none; }
 .bar .row1 { display:flex; align-items:center; justify-content:space-between; }
-.brand { font-weight:200; letter-spacing:.3em; font-size:22px; }
+.brand { font-family:'OrboThin',-apple-system,sans-serif; font-weight:100; letter-spacing:.3em; font-size:22px; }
 .bar .acts { display:flex; gap:18px; font-size:22px; }
 .pills { display:flex; gap:8px; } .pill { padding:7px 16px; border-radius:999px; font-size:13px; font-weight:500; border:1px solid rgba(255,255,255,.35); background:rgba(0,0,0,.25); } .pill.on { background:#fff; color:#000; border-color:#fff; }
 .desknav { display:none; gap:22px; margin-left:28px; font-size:15px; } .desknav a { color:var(--text); text-decoration:none; opacity:.75; } .desknav a.on { opacity:1; font-weight:600; }
@@ -317,6 +316,8 @@ select, select option { color:var(--text); background:var(--deep); }
 #res h3.sec { font-size:17px; text-transform:none; letter-spacing:0; color:var(--text); font-weight:600; margin:10px 0 8px; }
 .rechead b { font-size:17px; font-weight:600; color:var(--text); }
 /* pull-to-refresh spinner (SpokeSpinner: 12 spokes 2.6x8) */
+#ptr { position:fixed; left:50%; top:0; width:44px; height:44px; margin-left:-22px; z-index:90; pointer-events:none; opacity:0; transform:translateY(-54px); }
+#ptr i { position:absolute; left:50%; top:50%; width:2.6px; height:8px; margin:-4px 0 0 -1.3px; border-radius:2px; background:#fff; opacity:.25; }
 .bar .acts button { background:none; color:#fff; padding:0; display:flex; } .bar .acts svg { width:22px; height:22px; }
 .seg3 { display:flex; margin:0 16px; background:rgba(255,255,255,.1); border-radius:9px; padding:2px; } .seg3 button { flex:1; padding:7px 0; border-radius:7px; background:none; color:#fff; font-size:14px; } .seg3 button.on { background:rgba(255,255,255,.25); font-weight:600; }
 .note { margin:8px 16px; font-size:12px; color:rgba(var(--text-rgb),.55); }
@@ -371,9 +372,9 @@ select, select option { background:#1c1c1e; }
 /* Continue watching: <a> inside a block parent ignored aspect-ratio (inline) -> poster stretched; same size as other rows */
 .cw .card-p { display:block; }
 /* ORBO wordmark: own top layer above the frosted ::before, solid colour, no opacity/filter/shadow */
-.bar .brand { position:relative; z-index:2; color:#fff; font-weight:300; opacity:1; filter:none; text-shadow:none; -webkit-font-smoothing:antialiased; }
+.bar .brand { position:relative; z-index:2; color:#fff; font-weight:100; opacity:1; filter:none; text-shadow:none; -webkit-font-smoothing:antialiased; }
 /* intro letters: iOS system font at ultraLight (SwiftUI .ultraLight = 100), no synthesised weight */
-#intro .lt { font-family:'SFUltra',-apple-system,'SF Pro Display','OrboThin',system-ui,'Helvetica Neue',Arial,sans-serif; font-weight:100; font-synthesis:none; -webkit-font-smoothing:antialiased; }
+#intro .lt { font-family:'OrboThin',-apple-system,'SF Pro Display',system-ui,'Helvetica Neue',Arial,sans-serif; font-weight:100; font-synthesis:none; -webkit-font-smoothing:antialiased; }
 
 /* continue-watching options sheet: app layout (title + round X, icon rows), neutral gray */
 .cmscrim .sheet { background:#14172a; border:0; border-radius:28px 28px 0 0; padding:14px 8px calc(var(--safe-b) + 28px); width:min(640px,100%); }
@@ -454,7 +455,7 @@ select, select option { background:#1c1c1e; }
 .addadd .field { border-radius:18px; }
 /* no backdrop-filter at all while the page is at the top: even blur(0px) keeps the bar in a filter layer and the ORBO text looked soft on iOS */
 .bar:not(.glassOn) { -webkit-backdrop-filter:none; backdrop-filter:none; background:none; }
-.brandfix { position:fixed; z-index:31; pointer-events:none; color:#fff; font-weight:300; font-size:22px; letter-spacing:4px; line-height:normal; transition:transform .28s; }
+.brandfix { position:fixed; z-index:31; pointer-events:none; color:#fff; font-family:'OrboThin',-apple-system,sans-serif; font-weight:100; font-size:22px; letter-spacing:4px; line-height:normal; transition:transform .28s; }
 @media (min-width:900px) { .brandfix { font-size:32px; letter-spacing:6px; } }
 /* iOS home-screen mode softens everything drawn in roughly the top 85pt (status-bar blur zone): confirmed on device, fixed and absolute text alike, sharp from ~100pt down. Push the header content below it. */
 @media (display-mode: standalone) { .bar { padding-top:calc(var(--safe-t) + 20px); } }
