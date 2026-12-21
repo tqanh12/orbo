@@ -223,7 +223,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var swapped by remember { mutableStateOf(false) }
     val player: Player = remember(vlc) {
         // decoder fallback: a 4K HDR / Dolby Vision track the first decoder refuses is tried on the next one (DV falls back to its HDR10/HEVC base layer)
-        val p: Player = (if (vlc) Flavor.vlcPlayer(ctx) else null) ?: ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing() }).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl()).build()
+        val p: Player = (if (vlc) Flavor.vlcPlayer(ctx) else null) ?: ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing()
+            // TV, Settings > Playback "Dolby Vision as HDR10": no device DV decoder, so media3 falls back to the HEVC decoder (HDR10 base layer of profile 8 files)
+            if (Flavor.tv && App.prefs.getBoolean("tvNoDV", false)) setMediaCodecSelector { mime, secure, tunnel -> if (mime == MimeTypes.VIDEO_DOLBY_VISION) emptyList() else androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel) } }).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl()).build()
         p.playWhenReady = true; p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         p
     }
