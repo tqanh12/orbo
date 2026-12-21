@@ -304,7 +304,7 @@ fun LiteMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusRequ
 @Composable
 fun LitePoster(m: Meta, w: Dp, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") expand: Boolean = false, progress: Double? = null, badge: String? = null, onClick: (() -> Unit)? = null) {
     val fb = if (m.id.startsWith("tt")) "https://images.metahub.space/poster/medium/${m.imdbID}/img" else null
-    Box(modifier.memoFocus().width(w).height(w * 1.5f)
+    Box(modifier.memoFocus(m.id).width(w).height(w * 1.5f)
         .tvClick(RoundedCornerShape(8.dp), 1.1f, onFocus = { LiteFeature.focus(m) }) { onClick?.invoke() ?: TvNav.open(m) }.background(Theme.surface)) {
         Text(m.name, color = Theme.text, fontSize = 12.sp, modifier = Modifier.padding(6.dp))
         if (!m.poster.isNullOrEmpty() || fb != null) OImage(m.poster?.takeIf { it.isNotEmpty() }?.hiRes() ?: fb, Modifier.fillMaxSize(), maxPx = 420, fallback = fb)

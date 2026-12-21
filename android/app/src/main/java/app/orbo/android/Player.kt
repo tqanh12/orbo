@@ -220,10 +220,24 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
 
     val player = remember {
         // decoder fallback: a 4K HDR / Dolby Vision track the first decoder refuses is tried on the next one (DV falls back to its HDR10/HEVC base layer)
-        ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl()).build().apply {
+        ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv && App.prefs.getBoolean("tvCompat", false)) forceDisableMediaCodecAsynchronousQueueing() }).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl()).build().apply {
             playWhenReady = true; trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() }
     }
     DisposableEffect(Unit) { onDispose { player.release() } }
+    // TV: sound but a black picture (some Amlogic boxes, e.g. Xiaomi TV Box 3S, with the default SurfaceView): when no frame was drawn 5 s into playback,
+    // draw on a TextureView instead and remember it (APP_SPEC 16.12)
+    var compat by remember { mutableStateOf(Flavor.tv && App.prefs.getBoolean("tvCompat", false)) }
+    var firstFrame by remember { mutableStateOf(false) }
+    DisposableEffect(player) {
+        val l = object : Player.Listener { override fun onRenderedFirstFrame() { firstFrame = true } }
+        player.addListener(l); onDispose { player.removeListener(l) }
+    }
+    if (Flavor.tv && !compat) LaunchedEffect(firstFrame) {
+        if (firstFrame) return@LaunchedEffect
+        var n = 0
+        while (n < 5) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
+        compat = true; App.prefs.edit().putBoolean("tvCompat", true).apply()
+    }
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
     // app in the background with the player open: pause (same as iOS). A player left running for hours keeps downloading and holding its buffer.
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -543,8 +557,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
 
     Box(Modifier.fillMaxSize().background(Color.Black).then(if (Flavor.tv) Modifier.onFocusChanged { tvFocused = it.hasFocus; tvRootFocused = it.isFocused }.focusRequester(rootFr).onPreviewKeyEvent { tvPreview(it) }.onKeyEvent { tvLeftover(it) }.focusable() else Modifier)) {
-        AndroidView({ c -> PlayerView(c).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
-            Modifier.fillMaxSize(), update = { it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT })
+        key(compat) { AndroidView({ c -> (if (compat) android.view.LayoutInflater.from(c).inflate(R.layout.player_texture, null) as PlayerView else PlayerView(c)).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
+            Modifier.fillMaxSize(), update = { it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT }) }
 
         // subtitles
         val bottomPad = 12.dp + with(dens) { (subPos * (minOf(screenW, screenH) / dens.density - 120f)).dp }   // fixed: never jumps up with the controls (APP_SPEC 6.3)
