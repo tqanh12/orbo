@@ -192,8 +192,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         }
                         val gs = (if (meta.fromCinesense) meta.genres else null) ?: info?.genres?.ifEmpty { null } ?: meta.genres ?: emptyList()
                         if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PlayPill(if (resolving) t("findingSources") else playLabel, wide = false, onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {   // Play stretches so the buttons span the full width (web / iOS)
+                            PlayPill(if (resolving) t("findingSources") else playLabel, Modifier.weight(1f), wide = false, onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
                             val inList = App.inWatchlist(meta)
                             GlassCircle(50.dp, onClick = { App.toggleWatchlist(meta) }) { Icon(if (inList) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                             if (!meta.isSeries) GlassCircle(50.dp, onClick = { startPick(meta.id, meta.name, false, true) }) { Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
