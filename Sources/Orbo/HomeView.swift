@@ -280,8 +280,8 @@ struct ContinueCard: View {
 
     var body: some View {
         let m = Meta(id: h.imdb, type: h.type, name: h.name, poster: h.poster)
-        let portrait = app.current?.continuePortrait ?? true
-        let w: CGFloat = portrait ? 100 * app.posterScale : 270
+        let portrait = false   // Glass (21/12): Continue watching is always the wide card with a round ⋯ button
+        let w: CGFloat = min(320, UIScreen.main.bounds.width * 0.74)
         VStack(spacing: 0) {
             Button { launch(m) } label: {
                 ZStack(alignment: .bottom) {
@@ -315,17 +315,11 @@ struct ContinueCard: View {
                 }
                 .frame(width: w, height: portrait ? w * 1.5 : w * 9 / 16).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
             }.buttonStyle(.plain)
-            .contextMenu {
-                Button { if AppState.isPad { app.padDetail = m } else { goDetail = true } } label: { Label(app.t("details"), systemImage: "info.circle") }
-                Button { app.toggleWatchlist(m) } label: { Label(app.inWatchlist(m) ? app.t("removeFromList") : app.t("addToList"), systemImage: app.inWatchlist(m) ? "checkmark" : "plus") }
-                Button { app.markWatched(m) } label: { Label(app.t("markWatched"), systemImage: "eye") }
-                Menu {
-                    Button { app.rate(m, 1) } label: { Label(app.t("dislike"), systemImage: "hand.thumbsdown") }
-                    Button { app.rate(m, 2) } label: { Label(app.t("like"), systemImage: "hand.thumbsup") }
-                    Button { app.rate(m, 3) } label: { Label(app.t("love"), systemImage: "heart") }
-                } label: { Label(app.t("rate"), systemImage: "star") }
-                Button { app.removeFromContinue(h.imdb) } label: { Label(app.t("removeRow"), systemImage: "xmark.circle") }
-                Button(role: .destructive) { app.hide(m) } label: { Label(app.t("hideTitle"), systemImage: "eye.slash") }
+            .contextMenu { actionItems(m) }
+            .overlay(alignment: .topTrailing) {
+                Menu { actionItems(m) } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundColor(.white).frame(width: 32, height: 32).contentShape(Circle()).glassFill(Circle())
+                }.padding(8)
             }
             if portrait {
                 bar.frame(width: w)
@@ -351,6 +345,19 @@ struct ContinueCard: View {
         guard let full = await AddonClient.meta(app.addons, type: "series", id: m.imdbID), let v = full.videos?.first(where: { $0.id == h.videoID }) else { return }
         if Self.epCache.count > 200 { Self.epCache.removeAll() }
         Self.epCache[h.videoID] = v; epVideo = v
+    }
+
+    @ViewBuilder private func actionItems(_ m: Meta) -> some View {
+                Button { if AppState.isPad { app.padDetail = m } else { goDetail = true } } label: { Label(app.t("details"), systemImage: "info.circle") }
+                Button { app.toggleWatchlist(m) } label: { Label(app.inWatchlist(m) ? app.t("removeFromList") : app.t("addToList"), systemImage: app.inWatchlist(m) ? "checkmark" : "plus") }
+                Button { app.markWatched(m) } label: { Label(app.t("markWatched"), systemImage: "eye") }
+        Menu {
+                    Button { app.rate(m, 1) } label: { Label(app.t("dislike"), systemImage: "hand.thumbsdown") }
+                    Button { app.rate(m, 2) } label: { Label(app.t("like"), systemImage: "hand.thumbsup") }
+                    Button { app.rate(m, 3) } label: { Label(app.t("love"), systemImage: "heart") }
+                } label: { Label(app.t("rate"), systemImage: "star") }
+                Button { app.removeFromContinue(h.imdb) } label: { Label(app.t("removeRow"), systemImage: "xmark.circle") }
+                Button(role: .destructive) { app.hide(m) } label: { Label(app.t("hideTitle"), systemImage: "eye.slash") }
     }
 
     private func optionsSheet(_ m: Meta) -> some View {

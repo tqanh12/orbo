@@ -87,7 +87,7 @@ struct PortraitArt: View {
     init(meta: Meta, size: CGSize) { self.meta = meta; self.size = size; _url = State(initialValue: GlassArt.cached(meta)) }
     var body: some View {
         ZStack {
-            Theme.deep
+            Shimmer()   // grey with a light band while the picture loads (never a black screen)
             if GlassArt.portraitDevice, let u = url {
                 CachedImage(url: u, maxPixel: 1400) { Color.clear }.frame(width: size.width, height: size.height).clipped()
             } else {
@@ -311,4 +311,13 @@ struct SafariView: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
     func updateUIViewController(_ v: SFSafariViewController, context: Context) {}
+}
+
+/// Filter chip: the chosen one white with black text, the others glass.
+@ViewBuilder func glassChip(_ title: String, on: Bool) -> some View {
+    if on {
+        Text(title).font(.footnote.weight(.semibold)).foregroundColor(.black).padding(.horizontal, 16).padding(.vertical, 7).background(Color.white, in: Capsule())
+    } else {
+        Text(title).font(.footnote.weight(.medium)).foregroundColor(.white).padding(.horizontal, 16).padding(.vertical, 7).glassFill(Capsule())
+    }
 }
