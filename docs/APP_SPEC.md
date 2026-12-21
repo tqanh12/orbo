@@ -809,7 +809,7 @@ Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua i
 - **Máy yếu** (RAM <= 2,5 GB, cờ low-RAM hoặc heap class <= 192): trailer + thẻ nở ngang mặc định TẮT (`TvFeature.weakBox`); người dùng vẫn bật được ở Cài đặt > Phát.
 - **APK TV**: chỉ arm64-v8a + armeabi-v7a, R8 + shrinkResources (`proguard-rules.pro`).
 - **Lỗi treo/crash**: stack trace lần crash gần nhất được lưu (`orbo-crash`) và hiện ở Cài đặt > Giới thiệu.
-- **Banner launcher TV**: PNG 640x360 / 960x540 (`tv_banner.png`), tràn khung, không còn ô vuông.
+- **Banner launcher TV**: PNG 640x360 / 960x540 (`tv_banner.png`): chữ "ORBO" 4 chữ in hoa, mảnh (cùng kiểu chữ ở thanh kính mờ trên cùng app), đặt trên nền xanh đậm, không logo ngang.
 
 ## 17. Widget, lối tắt icon, Live Activity, tải thông minh, Cast (Cane 18/12, iOS + Android)
 Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/Shared/SharedStore.swift`, `AppLinks.swift`, `SmartDownloads.swift`, `Cast.swift`; Android `Extras.kt`, `Cast.kt`, `res/layout/widget_*.xml`.
