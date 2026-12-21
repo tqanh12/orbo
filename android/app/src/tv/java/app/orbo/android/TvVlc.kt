@@ -40,6 +40,9 @@ private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper())
     private val audioIds = HashMap<TrackGroup, Int>()
     private val textIds = HashMap<TrackGroup, Int>()
     private var view: SurfaceView? = null
+    private var lastPos = 0L
+    /** Position that never touches libVLC after release (the screen reads it while it closes / swaps engines). */
+    private fun pos(): Long = if (released) lastPos else runCatching { mp.time.coerceAtLeast(0).also { lastPos = it } }.getOrDefault(lastPos)
 
     init {
         mp.setEventListener { e -> h.post { if (!released) onEvent(e.type) } }
@@ -47,10 +50,10 @@ private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper())
 
     private fun onEvent(type: Int) {
         when (type) {
-            MediaPlayer.Event.Playing -> { st = Player.STATE_READY; error = null; lenMs = mp.length.coerceAtLeast(0); refreshTracks() }
+            MediaPlayer.Event.Playing -> { st = Player.STATE_READY; error = null; lenMs = runCatching { mp.length.coerceAtLeast(0) }.getOrDefault(lenMs); refreshTracks() }
             MediaPlayer.Event.Buffering -> if (st != Player.STATE_IDLE && st != Player.STATE_ENDED) { /* the percentage is not needed: Playing / Paused set READY */ }
             MediaPlayer.Event.Paused -> if (st == Player.STATE_BUFFERING) st = Player.STATE_READY
-            MediaPlayer.Event.LengthChanged -> lenMs = mp.length.coerceAtLeast(0)
+            MediaPlayer.Event.LengthChanged -> lenMs = runCatching { mp.length.coerceAtLeast(0) }.getOrDefault(lenMs)
             MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESSelected -> refreshTracks()
             MediaPlayer.Event.EndReached -> st = Player.STATE_ENDED
             MediaPlayer.Event.EncounteredError -> error = PlaybackException("libVLC error", null, PlaybackException.ERROR_CODE_UNSPECIFIED)
@@ -60,6 +63,11 @@ private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper())
     }
 
     private fun refreshTracks() {
+        if (released) return
+        runCatching { buildTracks() }
+    }
+
+    private fun buildTracks() {
         audioIds.clear(); textIds.clear()
         val groups = ArrayList<Tracks.Group>()
         if (mp.videoTracksCount > 0) { val vt = runCatching { mp.currentVideoTrack }.getOrNull()
@@ -87,17 +95,19 @@ private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper())
             b.setPlaylist(listOf(MediaItemData.Builder("vlc").setMediaItem(mi).setTracks(tracks).setIsSeekable(true)
                 .setDurationUs(if (lenMs > 0) lenMs * 1000 else C.TIME_UNSET).build()))
             b.setCurrentMediaItemIndex(0)
-            b.setContentPositionMs(PositionSupplier { if (st == Player.STATE_IDLE) startMs else mp.time.coerceAtLeast(0) })
+            b.setContentPositionMs(PositionSupplier { if (st == Player.STATE_IDLE) startMs else pos() })
         }
         return b.build()
     }
 
     override fun handleSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
+        if (released) return Futures.immediateVoidFuture()
         item = mediaItems.firstOrNull(); startMs = if (startPositionMs == C.TIME_UNSET) 0 else startPositionMs; lenMs = 0; tracks = Tracks.EMPTY; error = null
         return Futures.immediateVoidFuture()
     }
 
     override fun handlePrepare(): ListenableFuture<*> {
+        if (released) return Futures.immediateVoidFuture()
         val mi = item ?: return Futures.immediateVoidFuture()
         st = Player.STATE_BUFFERING; error = null
         val m = Media(lib, Uri.parse(mi.localConfiguration?.uri?.toString() ?: ""))
@@ -110,29 +120,33 @@ private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper())
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        if (released) return Futures.immediateVoidFuture()
         pwr = playWhenReady
         if (st != Player.STATE_IDLE) { if (pwr) mp.play() else mp.pause() }
         return Futures.immediateVoidFuture()
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        if (released) return Futures.immediateVoidFuture()
         if (st == Player.STATE_IDLE) startMs = positionMs else { mp.time = positionMs.coerceAtLeast(0); if (st == Player.STATE_ENDED) { st = Player.STATE_READY; if (pwr) mp.play() } }
         return Futures.immediateVoidFuture()
     }
 
-    override fun handleStop(): ListenableFuture<*> { mp.stop(); st = Player.STATE_IDLE; return Futures.immediateVoidFuture() }
+    override fun handleStop(): ListenableFuture<*> { if (!released) runCatching { mp.stop() }; st = Player.STATE_IDLE; return Futures.immediateVoidFuture() }
 
     override fun handleRelease(): ListenableFuture<*> {
-        released = true
+        pos(); released = true
         runCatching { mp.setEventListener(null); mp.stop(); mp.vlcVout.detachViews(); mp.release(); lib.release() }
         return Futures.immediateVoidFuture()
     }
 
     override fun handleSetPlaybackParameters(playbackParameters: PlaybackParameters): ListenableFuture<*> {
+        if (released) return Futures.immediateVoidFuture()
         speed = playbackParameters.speed; mp.rate = speed; return Futures.immediateVoidFuture()
     }
 
     override fun handleSetTrackSelectionParameters(trackSelectionParameters: TrackSelectionParameters): ListenableFuture<*> {
+        if (released) return Futures.immediateVoidFuture()
         params = trackSelectionParameters
         val ov = trackSelectionParameters.overrides
         ov.keys.firstOrNull { it in audioIds }?.let { mp.audioTrack = audioIds[it]!! }
@@ -144,19 +158,20 @@ private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper())
     }
 
     override fun handleSetVideoOutput(videoOutput: Any): ListenableFuture<*> {
+        if (released) return Futures.immediateVoidFuture()
         val sv = videoOutput as? SurfaceView ?: return Futures.immediateVoidFuture()
         view = sv
         val vout = mp.vlcVout
         if (vout.areViewsAttached()) vout.detachViews()
         vout.setVideoView(sv); vout.attachViews()
         if (sv.width > 0) vout.setWindowSize(sv.width, sv.height)
-        sv.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> if (!released && v.width > 0) mp.vlcVout.setWindowSize(v.width, v.height) }
+        sv.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> if (!released && v.width > 0) runCatching { mp.vlcVout.setWindowSize(v.width, v.height) } }
         mp.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
         return Futures.immediateVoidFuture()
     }
 
     override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> {
-        runCatching { if (mp.vlcVout.areViewsAttached()) mp.vlcVout.detachViews() }; view = null
+        if (!released) runCatching { if (mp.vlcVout.areViewsAttached()) mp.vlcVout.detachViews() }; view = null
         return Futures.immediateVoidFuture()
     }
 }
