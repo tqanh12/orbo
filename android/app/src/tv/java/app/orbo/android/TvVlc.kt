@@ -51,7 +51,7 @@ private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper())
             MediaPlayer.Event.Buffering -> if (st != Player.STATE_IDLE && st != Player.STATE_ENDED) { /* the percentage is not needed: Playing / Paused set READY */ }
             MediaPlayer.Event.Paused -> if (st == Player.STATE_BUFFERING) st = Player.STATE_READY
             MediaPlayer.Event.LengthChanged -> lenMs = mp.length.coerceAtLeast(0)
-            MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESUpdated, MediaPlayer.Event.ESSelected -> refreshTracks()
+            MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESSelected -> refreshTracks()
             MediaPlayer.Event.EndReached -> st = Player.STATE_ENDED
             MediaPlayer.Event.EncounteredError -> error = PlaybackException("libVLC error", null, PlaybackException.ERROR_CODE_UNSPECIFIED)
             else -> return
