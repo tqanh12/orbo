@@ -408,8 +408,12 @@ function $q(el: HTMLElement, s: string) { return el.querySelector<HTMLElement>(s
 
 /** Trailer card tapped: plays inside the page (16:9, sound on). */
 export function openTrailer(key: string) {
-  const s = sheet(`<div class="gtrlplay"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1&playsinline=1&rel=0&modestbranding=1" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="trailer"></iframe></div>`);
-  s.classList.add('gtrlscrim');
+  const f = document.createElement('div'); f.className = 'gtrlfull';
+  f.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen title="trailer"></iframe>
+    <button class="gcirc gtrlx" aria-label="close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+  document.body.appendChild(f);
+  f.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+  f.querySelector<HTMLElement>('.gtrlx')!.onclick = () => { haptic(); const a = f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }); a.onfinish = () => f.remove(); };
 }
 
 // ---------------- choosing the UI ----------------
