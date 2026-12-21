@@ -365,3 +365,8 @@ html.glass .xrate { display:contents; }
 /* the header itself ends in solid black so the backdrop can never show a seam above the body, however tall the header is */
 .gdhead::after { content:''; position:absolute; left:0; right:0; bottom:-1px; height:70px; background:linear-gradient(to bottom, rgba(0,0,0,0), #000); pointer-events:none; z-index:0; }
 .gdin { z-index:1; }
+
+/* watched tick on the episode picture: white check in a round purple badge, top-right corner (same as the classic UI) */
+.gepimg { position:relative; }
+.gepck { position:absolute; top:6px; right:6px; width:24px; height:24px; border-radius:50%; background:var(--heritage-bar); color:#fff; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 6px rgba(0,0,0,.45); pointer-events:none; }
+.gepck svg { width:14px; height:14px; stroke-width:3; }
