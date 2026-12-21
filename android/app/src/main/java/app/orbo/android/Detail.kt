@@ -193,9 +193,10 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         val gs = (if (meta.fromCinesense) meta.genres else null) ?: info?.genres?.ifEmpty { null } ?: meta.genres ?: emptyList()
                         if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PlayPill(if (resolving) t("findingSources") else playLabel, wide = !wide, onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
+                            PlayPill(if (resolving) t("findingSources") else playLabel, wide = false, onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
                             val inList = App.inWatchlist(meta)
                             GlassCircle(50.dp, onClick = { App.toggleWatchlist(meta) }) { Icon(if (inList) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+                            if (!meta.isSeries) GlassCircle(50.dp, onClick = { startPick(meta.id, meta.name, false, true) }) { Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                         }
                     }
                 }
@@ -209,13 +210,10 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     }
                     val cast = (meta.cast ?: info?.cast?.map { it.name } ?: emptyList()).take(6)
                     if (cast.isNotEmpty()) Text(t("cast") + ": " + cast.joinToString(", "), color = Theme.text.copy(alpha = 0.6f), fontSize = 13.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    Box {
                         val r = App.rating(meta)
-                        Box {
-                            ActionIcon(when (r) { 1 -> Icons.Filled.ThumbDown; 3 -> Icons.Filled.Favorite; 2 -> Icons.Filled.ThumbUp; else -> Icons.Outlined.ThumbUp }, t("rate"), if (r == 3) Color(0xFFFF2D93) else Color.White) { rate = true }
-                            if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(meta, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(meta, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(meta, 3) }), { rate = false })
-                        }
-                        if (!meta.isSeries) ActionIcon(Icons.Outlined.Download, t("download")) { startPick(meta.id, meta.name, false, true) }
+                        GlassCircle(44.dp, onClick = { rate = true }) { Icon(when (r) { 1 -> Icons.Filled.ThumbDown; 3 -> Icons.Filled.Favorite; 2 -> Icons.Filled.ThumbUp; else -> Icons.Outlined.ThumbUp }, null, tint = if (r == 3) Color(0xFFFF2D93) else Color.White, modifier = Modifier.size(22.dp)) }
+                        if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(meta, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(meta, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(meta, 3) }), { rate = false })
                     }
                     val tabs = buildList { if (meta.isSeries) add(t("episodes")); add(t("detailsTab")); if (info?.trailers?.isNotEmpty() == true) add(t("trailers")); if (similar.isNotEmpty()) add(t("moreLikeThis")) }
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {

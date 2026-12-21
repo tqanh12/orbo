@@ -313,6 +313,8 @@ object Trackers {
             if (st == 401 || st == 403) {
                 if (svc == "trakt" && attempt == 0) { val cid = clientID("trakt", p); val n = cid?.let { refreshTrakt(p.id, it) }; if (n != null) { tok = n; continue } }
                 if (svc == "wetrakr" && attempt == 0) { val cid = clientID("wetrakr", p); val n = cid?.let { refreshWetrakr(p.id, it) }; if (n != null) { tok = n; continue } }
+                // Simkl also answers 401/403 to a single odd request while the sign-in is fine: only a failing account check means "expired"
+                if (svc == "simkl") { val cid = clientID("simkl", p); val ok = cid != null && (runCatching { Net.send("POST", "https://api.simkl.com/users/settings?${simklQS(cid)}", "", simklUA + mapOf("Authorization" to "Bearer $tok", "simkl-api-key" to cid)).first }.getOrNull() == 200); if (ok) return }
                 prefs.edit().putBoolean(k(svc, p.id, "reauth"), true).apply(); return
             }
             return
