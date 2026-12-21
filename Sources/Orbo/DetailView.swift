@@ -690,9 +690,16 @@ struct PersonView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .bottom, spacing: 16) {
-                        AsyncImage(url: photoURL) { $0.resizable().scaledToFill() } placeholder: {
-                            ZStack { Theme.surface; Image(systemName: ref.company ? "building.2" : "person.fill").foregroundColor(Theme.light) }
-                        }.frame(width: 118, height: 160).clipShape(RoundedRectangle(cornerRadius: 14))
+                        if ref.company {
+                            // company logos are wide: show them whole (fit) on a light card, never cropped to a poster
+                            AsyncImage(url: photoURL) { $0.resizable().scaledToFit().padding(14) } placeholder: {
+                                Image(systemName: "building.2").foregroundColor(.black.opacity(0.4))
+                            }.frame(width: 150, height: 96).background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 14))
+                        } else {
+                            AsyncImage(url: photoURL) { $0.resizable().scaledToFill() } placeholder: {
+                                ZStack { Theme.surface; Image(systemName: "person.fill").foregroundColor(Theme.light) }
+                            }.frame(width: 118, height: 160).clipShape(RoundedRectangle(cornerRadius: 14))
+                        }
                         VStack(alignment: .leading, spacing: 6) {
                             Text(ref.name).font(.largeTitle.bold()).foregroundColor(Theme.text).minimumScaleFactor(0.6).lineLimit(2)
                             if !info.department.isEmpty { Text(info.department).foregroundColor(Theme.text.opacity(0.7)) }

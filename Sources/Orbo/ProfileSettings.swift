@@ -201,11 +201,6 @@ struct ProfileSettingsView: View {
                 Text("S").tag(1.05); Text("M").tag(1.2); Text("L").tag(1.4)
             }.pickerStyle(.segmented)
         }
-        Section(app.t("continueStyle")) {
-            Picker(app.t("continueStyle"), selection: Binding(get: { p?.continuePortrait ?? true }, set: { v in app.edit(profileID) { $0.continuePortrait = v } })) {
-                Text(app.t("portraitCard")).tag(true); Text(app.t("landscapeCard")).tag(false)
-            }.pickerStyle(.segmented)
-        }
         Section {
             Toggle(app.t("showTitles"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "showTitles") }, set: { UserDefaults.standard.set($0, forKey: "showTitles") }))
             Toggle(app.t("showType"), isOn: Binding(get: { p?.showTypeSuffix ?? false }, set: { v in app.edit(profileID) { $0.showTypeSuffix = v } }))
