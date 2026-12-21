@@ -345,3 +345,7 @@ html.glass .cw.land .cwbar i { position:absolute; left:0; bottom:0; height:3px; 
 }
 html.glass .gbadge.xr b { font-weight:800; margin-right:2px; }
 html.glass .xrate { display:contents; }
+
+/* the backdrop always fades to black at its bottom edge, whatever height the header (badges wrapping onto 2 lines) has */
+.gdart { -webkit-mask-image:linear-gradient(#000 calc(100% - 150px), transparent); mask-image:linear-gradient(#000 calc(100% - 150px), transparent); }
+.gsk .gdart.skel { -webkit-mask-image:none; mask-image:none; }
