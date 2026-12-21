@@ -71,7 +71,7 @@ internal fun Sect(header: String? = null, footer: String? = null, card: Boolean 
     if (sc.items.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         if (header != null) Text(header, color = Theme.text.copy(alpha = 0.55f), fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp))
-        val shape = if (sc.items.size == 1 && !card) CircleShape else RoundedCornerShape(20.dp)   // 1-row cards are pills, multi-row cards rounder (matches iOS)
+        val shape = if (sc.items.size == 1 && !card) CircleShape else GlassCardShape   // 1-row cards are pills, multi-row cards rounder (matches iOS)
         Column(Modifier.fillMaxWidth().clip(shape).background(CardBg)) {
             sc.items.forEachIndexed { i, r -> if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color.White.copy(alpha = 0.09f)); r() }
         }
@@ -146,12 +146,15 @@ fun ProfileTab() {
     var confirmOut by remember { mutableStateOf(false) }
     val linked = Trackers.linkedCount(p.id)
     Column(Modifier.fillMaxSize().background(Theme.bg).statusBarsPadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 34.dp, bottom = 110.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                MascotView(p.avatar, 100.dp)
-                Text(p.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                App.email?.takeIf { it.isNotBlank() }?.let { Text(it, color = Theme.text.copy(alpha = 0.6f), fontSize = 15.sp) }
-                Text(t("switchProfile"), color = Color.White, fontSize = 16.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, modifier = Modifier.tap { App.currentID = null })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 110.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            Text(t("profile"), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.fillMaxWidth().padding(start = 4.dp))
+            Row(Modifier.fillMaxWidth().clip(GlassCardShape).background(GlassC.card.copy(alpha = 0.92f)).glassRim(GlassCardShape, 0.08f).padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                MascotView(p.avatar, 64.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(p.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    App.email?.takeIf { it.isNotBlank() }?.let { Text(it, color = Theme.text.copy(alpha = 0.6f), fontSize = 13.sp) }
+                    Text(t("switchProfile"), color = GlassC.blue, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp).tap { App.currentID = null })
+                }
             }
             Sect {
                 hub(Icons.Filled.Settings, t("settings"), tr("Hồ sơ, giao diện, phát video, theo dõi", "Profile, appearance, playback, tracking")) { Nav.page("sset") { b -> SettingsHubPage(b) } }

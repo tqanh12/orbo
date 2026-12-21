@@ -21,6 +21,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.StrokeJoin
 import org.json.JSONObject
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -51,30 +53,62 @@ fun IMDbBadge(rating: String) {
     }
 }
 
+/** One Glass hero page: textless portrait art on a phone, backdrop on a tablet; the lower part blurs into black (web .ghero). */
 @Composable
-fun HeroView(meta: Meta?, height: Dp) {
-    BoxWithConstraints(Modifier.fillMaxWidth().height(height).background(Theme.deep)) {
-        if (meta != null) FocusImage(meta.bgURL, Modifier.fillMaxSize(), 0.38f)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 0.75f to Theme.bg.copy(alpha = 0.65f), 1f to Theme.bg)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Theme.bg, 0.1f to Theme.bg.copy(alpha = 0.6f), 0.32f to Color.Transparent)))
-        if (meta != null) {
-            Box(Modifier.fillMaxSize().tap { Nav.open(meta) })
-            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LogoView(meta)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp) }
-                    meta.runtime?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp) }
-                    meta.imdbRating?.let { IMDbBadge(it) }
-                }
-                meta.genres?.takeIf { it.isNotEmpty() }?.let { Text(it.take(3).joinToString(" · "), color = Theme.light, fontSize = 13.sp) }
-                meta.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 520.dp)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Capsule(t("play"), Icons.Filled.PlayArrow) { Nav.open(meta) }
-                    val inList = App.inWatchlist(meta)
-                    Capsule(t("myList"), if (inList) Icons.Filled.Check else Icons.Filled.Add, filled = false) { App.toggleWatchlist(meta) }
-                }
+fun HeroArt(meta: Meta?, wide: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier.background(Color(0xFF202024))) {
+        if (meta == null) return@Box
+        if (wide) {
+            FocusImage(meta.bgURL, Modifier.fillMaxSize(), 0.38f)
+            Box(Modifier.fillMaxSize().fadeInDown(0.54f)) { FocusImage(meta.bgURL, Modifier.fillMaxSize().blur(22.dp), 0.38f, 600) }
+        } else {
+            var art by remember(meta.id) { mutableStateOf(TmdbDetail.portraitMemo(meta.imdbID)) }
+            var tried by remember(meta.id) { mutableStateOf(art != null) }
+            LaunchedEffect(meta.id) { if (!tried) { art = withContext(Dispatchers.IO) { TmdbDetail.portraitArt(meta.imdbID, meta.isSeries) }; tried = true } }
+            val u = art ?: meta.poster?.hiRes()
+            if (tried && u != null) {
+                OImage(u, Modifier.fillMaxSize(), 1200, alignment = Alignment.TopCenter)
+                Box(Modifier.fillMaxSize().fadeInDown(0.54f)) { OImage(u, Modifier.fillMaxSize().blur(22.dp), 500, alignment = Alignment.TopCenter, fade = 0) }
             }
         }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.2f to Color.Transparent, 0.46f to Color.Transparent, 0.7f to Color.Black.copy(alpha = 0.45f), 0.94f to Color.Black.copy(alpha = 0.92f), 1f to Color.Black)))
+    }
+}
+
+/** Logo, meta line, two lines of text and the Play + (+) buttons: centred on a phone, bottom left on a tablet. */
+@Composable
+fun HeroInfo(meta: Meta, wide: Boolean, modifier: Modifier = Modifier) {
+    val al = if (wide) Alignment.Start else Alignment.CenterHorizontally
+    Column(modifier.padding(horizontal = 22.dp), horizontalAlignment = al, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LogoView(meta, maxWidth = if (wide) 320.dp else 300.dp, maxHeight = 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val kind = tr(if (meta.isSeries) "Phim bộ" else "Phim", if (meta.isSeries) "TV Show" else "Movie")
+            Text(listOf(kind) .plus((meta.genres ?: emptyList()).take(2)).joinToString(" · "), color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            meta.imdbRating?.let { IMDbBadge(it) }
+        }
+        meta.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (wide) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 560.dp)) }
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PlayPill(t("play")) { Nav.open(meta) }
+            val inList = App.inWatchlist(meta)
+            GlassCircle(50.dp, onClick = { App.toggleWatchlist(meta) }) { Icon(if (inList) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+        }
+    }
+}
+
+@Composable
+fun HeroView(meta: Meta?, height: Dp) {
+    val wide = LocalConfiguration.current.screenWidthDp > 700
+    Box(Modifier.fillMaxWidth().height(height)) {
+        if (meta == null) {   // loading: grey page with a sweeping light band, not black
+            Box(Modifier.fillMaxSize().shimmer(Color(0xFF202024)))
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 60.dp).padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(180.dp, 44.dp).clip(RoundedCornerShape(8.dp)).shimmer()); Box(Modifier.size(140.dp, 14.dp).clip(RoundedCornerShape(7.dp)).shimmer())
+                Box(Modifier.size(210.dp, 50.dp).clip(CircleShape).shimmer())
+            }
+            return@Box
+        }
+        HeroArt(meta, wide, Modifier.fillMaxSize().tap { Nav.open(meta) })
+        HeroInfo(meta, wide, Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomCenter).padding(bottom = 46.dp))
     }
 }
 
@@ -95,7 +129,6 @@ fun HomeScreen() {
     var showDownloads by remember { mutableStateOf(false) }; var showNotifs by remember { mutableStateOf(false) }
     LaunchedEffect(AppLinks.openDownloads) { if (AppLinks.openDownloads) { AppLinks.openDownloads = false; showDownloads = true } }   // app shortcut / download notification
     val p = App.current ?: return
-    val threshold = with(dens) { 80.dp.toPx() }
 
     suspend fun loadHero(replace: Boolean = true) {
         val cur = App.current ?: return
@@ -142,45 +175,15 @@ fun HomeScreen() {
             last = y
         }
     }
-    val conn = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (ps.pull > 0 && available.y < 0 && !ps.refreshing) { val c = maxOf(available.y, -ps.pull); ps.pull += c; return Offset(0f, c) }
-                return Offset.Zero
-            }
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y > 0 && source == NestedScrollSource.UserInput && !ps.refreshing) {
-                    val before = ps.pull; ps.pull += available.y * 0.55f
-                    if (before < threshold && ps.pull >= threshold) Haptic.tap()
-                    return Offset(0f, available.y)
-                }
-                return Offset.Zero
-            }
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (ps.pull >= threshold && !ps.refreshing) {
-                    ps.refreshing = true
-                    scope.launch { withContext(Dispatchers.IO) { Net.clearAll() }; App.reloadTick++; withContext(Dispatchers.IO) { loadHero(true) }; ps.refreshing = false; ps.pull = 0f }
-                } else if (!ps.refreshing) ps.pull = 0f
-                return Velocity.Zero
-            }
-        }
-    }
     val rowKeys = remember(App.rev, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
-    val gap by animateDpAsState(if (ps.refreshing) 126.dp else 0.dp, tween(250), label = "gap")
-    val pullDp = with(dens) { (if (ps.refreshing) 0f else ps.pull).toDp() }
 
-    Box(Modifier.fillMaxSize().background(Theme.bg).nestedScroll(conn)) {
+    Box(Modifier.fillMaxSize().background(Theme.bg)) {
         LazyColumn(Modifier.fillMaxSize().haze(topHaze), list, contentPadding = PaddingValues(bottom = 110.dp)) {
-            item { Spacer(Modifier.height(gap + pullDp.coerceAtMost(60.dp))) }
             item { HeroPager(heroes, heroH) }
             item { Spacer(Modifier.height(8.dp)) }
             items(rowKeys, key = { it }) { k -> HomeRow(k, filter) }
         }
         HomeTopBar(topHaze, ps, filter, { filter = if (filter == it) null else it }, { showDownloads = true }, { showNotifs = true })
-        val t = (ps.pull / threshold).coerceIn(0f, 1f); val ready = ps.refreshing || t >= 1f
-        val finalY = 74.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val y = if (ps.refreshing) finalY else (-54).dp + (finalY + 54.dp) * t
-        Box(Modifier.align(Alignment.TopCenter).offset(y = y).alpha(if (ps.refreshing) 1f else minOf(1f, ps.pull / with(dens) { 40.dp.toPx() }))) { SpokeSpinner(t, ready, Modifier.size(44.dp)) }
     }
     if (showDownloads) Sheet({ showDownloads = false }, full = false) { DownloadsContent() }
     if (showNotifs) Sheet({ showNotifs = false }, full = false) { NotificationsContent() }
@@ -189,17 +192,33 @@ fun HomeScreen() {
 @Composable
 private fun HeroPager(heroes: List<Meta>, height: Dp) {
     if (heroes.isEmpty()) { HeroView(null, height); return }
-    val n = heroes.size
+    val wide = LocalConfiguration.current.screenWidthDp > 700
+    val n = heroes.size; val dens = LocalDensity.current
     val pager = rememberPagerState(initialPage = if (n > 1) 5000 - 5000 % n else 0) { if (n > 1) 10000 else 1 }
-    LaunchedEffect(n) { if (n > 1) while (true) { delay(7000); if (MenuState.open > 0) continue; pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(400)) } }
+    val prog = remember { Animatable(0f) }
+    // the running fill of the current dot is the timer: it fills in 8 s, then the next page comes
+    LaunchedEffect(n, pager.settledPage) {
+        if (n <= 1) return@LaunchedEffect
+        prog.snapTo(0f); prog.animateTo(1f, tween(8000, easing = LinearEasing))
+        while (MenuState.open > 0) delay(500)
+        pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(450))
+    }
+    val nudge = with(dens) { 46.dp.toPx() }
     Box(Modifier.fillMaxWidth().height(height)) {
-        HorizontalPager(pager, Modifier.fillMaxSize().clipToBounds(), pageSpacing = 0.dp, beyondViewportPageCount = 1) { i -> HeroView(heroes[i % n], height) }
-        if (n > 1) {
-            val cur = pager.currentPage % n
-            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                for (i in 0 until n) { val w by animateDpAsState(if (i == cur) 26.dp else 12.dp, tween(250), label = "dot"); Box(Modifier.size(w, 3.dp).clip(CircleShape).background(if (i == cur) Color.White else Color.White.copy(alpha = 0.3f))) }
-            }
+        // pictures are stacked: the next one waits under the current one, a little to the side; the current one slides away and fades
+        HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 0.dp, beyondViewportPageCount = 1) { i ->
+            val o = (pager.currentPage - i) + pager.currentPageOffsetFraction
+            HeroArt(heroes[i % n], wide, Modifier.fillMaxSize().zIndex(1f - kotlin.math.abs(o)).graphicsLayer {
+                if (o > 0f) { alpha = (1f - o).coerceIn(0f, 1f) } else if (o < 0f) { translationX = o * size.width - o * nudge }
+            }.tap { Nav.open(heroes[i % n]) })
         }
+        // logo, text and buttons stay in place: they fade out while swiping and the next ones fade in
+        val f = pager.currentPageOffsetFraction
+        val idx = if (kotlin.math.abs(f) < 0.5f) pager.currentPage else pager.currentPage + (if (f > 0) 1 else -1)
+        val a = (kotlin.math.abs(kotlin.math.abs(f) * 2f - 1f)).coerceIn(0f, 1f)
+        if (n > 1) key(idx) { HeroInfo(heroes[((idx % n) + n) % n], wide, Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomCenter).padding(bottom = 46.dp).graphicsLayer { alpha = a }) }
+        else HeroInfo(heroes[0], wide, Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomCenter).padding(bottom = 46.dp))
+        if (n > 1) PageDots(n, pager.currentPage % n, { prog.value }, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
     }
 }
 
@@ -219,14 +238,6 @@ private fun HomeTopBar(haze: HazeState, ps: PullState, filter: String?, onFilter
             Text("ORBO", color = Theme.text, fontSize = if (wide) 32.sp else 22.sp, fontFamily = OrboThin, fontWeight = FontWeight.Thin, letterSpacing = if (wide) 6.sp else 4.sp, modifier = Modifier.weight(1f))
             Icon(Icons.Outlined.FileDownload, null, tint = Color.White, modifier = Modifier.size(24.dp).tap { Haptic.tap(); onDownloads() })
             Icon(if (updateBuild > 0) Icons.Filled.NotificationsActive else Icons.Outlined.Notifications, null, tint = if (updateBuild > 0) Color(0xFFFFC857) else Color.White, modifier = Modifier.size(24.dp).tap { Haptic.tap(); onNotifs() })
-        }
-        AnimatedVisibility(ps.showPills, enter = fadeIn(tween(250)) + scaleIn(tween(250), 0.85f, TransformOrigin(0f, 0f)) + expandVertically(tween(250), Alignment.Top), exit = fadeOut(tween(250)) + scaleOut(tween(250), 0.85f, TransformOrigin(0f, 0f)) + shrinkVertically(tween(250), Alignment.Top)) {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((label, type) in listOf(t("series") to "series", t("films") to "movie")) {
-                    Box(Modifier.clip(CircleShape).background(if (filter == type) Theme.accent else Color.White.copy(alpha = 0.1f)).border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape).tap { Haptic.select(); onFilter(type) }.padding(horizontal = 16.dp, vertical = 7.dp)) {
-                        Text(label, color = if (filter == type) Theme.onAccent else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-                }
-            }
         }
     }
     }
@@ -258,7 +269,7 @@ fun HomeRow(key: String, filter: String?) {
 }
 
 @Composable
-fun RowTitle(s: String) = Text(s, color = Theme.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
+fun RowTitle(s: String) = Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { Text(s, color = Theme.text, fontSize = 21.sp, fontWeight = FontWeight.Bold); Text(" ›", color = Color.White.copy(alpha = 0.5f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold) }
 
 @Composable
 fun CatalogRow(addon: Addon, cat: CatalogDef) {
@@ -298,9 +309,9 @@ fun CatalogRow(addon: Addon, cat: CatalogDef) {
     }
     if (items.size >= 5 || !loaded || (items.isEmpty() && RowMemo.knownCount(memoKey) >= 5)) Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         RowTitle(App.catalogLabel(cat, p.showTypeSuffix))
-        if (items.isEmpty()) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(3) { SkeletonCard() } }
+        if (items.isEmpty()) Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(3) { SkeletonCard() } }
         val st = rememberLazyListState()
-        LazyRow(state = st, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(state = st, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(items, key = { it.id }) { m -> PosterCard(m) { Nav.open(it) }; if (m.id == items.lastOrNull()?.id) LaunchedEffect(m.id) { loadMore() } }
         }
     }
@@ -333,7 +344,7 @@ fun Top10Row(title: String, id: String, shared: Boolean = false, load: suspend (
         RowTitle(title)
         if (items.isEmpty()) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(3) { SkeletonCard(w) } }
         App.rev; val showTitles = App.prefs.getBoolean("showTitles", false)
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(w * 0.1f), verticalAlignment = Alignment.Bottom) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(w * 0.1f), verticalAlignment = Alignment.Bottom) {
             itemsIndexed(items, key = { _, m -> m.id }) { i, m ->
                 val size = w.value * 1.45f
                 Row(verticalAlignment = Alignment.Top) {
@@ -399,7 +410,7 @@ fun ContinueRow() {
     if (items.isEmpty()) return
     Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         RowTitle(t("history"))
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(items, key = { it.videoID }) { ContinueCard(it) } }
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(items, key = { it.videoID }) { ContinueCard(it) } }
     }
 }
 
@@ -411,7 +422,7 @@ fun ProgressBar(progress: Double, modifier: Modifier = Modifier, h: Dp = 3.dp) {
 @Composable
 fun ContinueCard(h: HistItem) {
     val m = Meta(h.imdb, h.type, h.name, h.poster)
-    val portrait = App.current?.continuePortrait ?: true
+    val portrait = false   // Glass: Continue watching is always landscape (web .cw.land)
     val w = if (portrait) (100 * App.posterScale).dp else 270.dp
     var resolving by remember { mutableStateOf(false) }; var menu by remember { mutableStateOf(false) }; var rate by remember { mutableStateOf(false) }; var sheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); App.rev; val showTitles = App.prefs.getBoolean("showTitles", false)
@@ -420,7 +431,7 @@ fun ContinueCard(h: HistItem) {
     var epVideo by remember { mutableStateOf<Video?>(null) }
     LaunchedEffect(h.videoID) { if (isEp && !portrait) epVideo = AddonClient.meta(App.addons, "series", m.imdbID)?.videos?.firstOrNull { it.id == h.videoID } }
     Column(Modifier.width(w)) {
-        Box(Modifier.width(w).height(if (portrait) w * 1.5f else w * 9 / 16).clip(RoundedCornerShape(8.dp)).background(Theme.surface).tapOrHold({ menu = true }) { if (!resolving) { resolving = true; scope.launch { launchContinue(h, m); resolving = false } } }) {
+        Box(Modifier.width(w).height(if (portrait) w * 1.5f else w * 9 / 16).clip(RoundedCornerShape(14.dp)).background(Theme.surface).tapOrHold({ menu = true }) { if (!resolving) { resolving = true; scope.launch { launchContinue(h, m); resolving = false } } }) {
             if (portrait) { if (m.poster != null) OImage(m.poster.hiRes(), Modifier.fillMaxSize(), maxPx = (w.value * 3).toInt()) }
             else {
                 FocusImage(epVideo?.thumbnail ?: m.bgURL, Modifier.fillMaxSize(), 0.4f, 800)
@@ -432,10 +443,12 @@ fun ContinueCard(h: HistItem) {
                     ProgressBar(h.progress, Modifier.width(w * 0.28f).padding(top = 4.dp))
                 }
                 if (!isEp && h.duration > 0) { val s = maxOf(0, (h.duration - h.position).toInt()); val hr = s / 3600; val mn = (s % 3600) / 60
-                    Text((if (hr > 0) "${hr}h ${mn}m " else "${maxOf(mn, 1)}m ") + tr("còn lại", "left"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 4.dp)) }
+                    Text((if (hr > 0) "${hr}h ${mn}m " else "${maxOf(mn, 1)}m ") + tr("còn lại", "left"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 4.dp)) }
             }
             if (portrait || resolving) Box(Modifier.align(Alignment.Center).size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).border(1.5.dp, Color.White, CircleShape), Alignment.Center) {
                 if (resolving) CircularProgressIndicator(Modifier.size(22.dp), Color.White, strokeWidth = 2.dp) else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(30.dp).frost(CircleShape, 0.45f).tap { Haptic.tap(); sheet = true }, Alignment.Center) { Icon(Icons.Filled.MoreHoriz, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            Box(Modifier.matchParentSize().glassRim(RoundedCornerShape(14.dp)))
             if (menu) HoldMenu(listOf(MenuItem(t("details")) { Nav.open(m) }, MenuItem(t(if (App.inWatchlist(m)) "removeFromList" else "addToList")) { App.toggleWatchlist(m) }, MenuItem(t("markWatched")) { App.markWatched(m) },
                 MenuItem(t("rate") + " ▸") { rate = true }, MenuItem(t("removeRow")) { App.removeFromContinue(h.imdb) }, MenuItem(t("hideTitle"), true) { App.hide(m) })) { menu = false }
             if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(m, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(m, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(m, 3) })) { rate = false }
