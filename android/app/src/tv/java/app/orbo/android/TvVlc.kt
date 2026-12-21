@@ -1,103 +1,161 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 package app.orbo.android
 
+import android.content.Context
 import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.delay
+import android.os.Handler
+import android.os.Looper
+import android.view.SurfaceView
+import androidx.media3.common.*
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
-import org.videolan.libvlc.util.VLCVideoLayout
 
 /**
- * libVLC as the second TV player (APP_SPEC 16.12), like Stremio's "VLC": used when ExoPlayer shows no picture (some boxes, e.g. Xiaomi TV Box 3S)
- * or when Settings > Playback > Player is "VLC". Basic on purpose: play / pause, seek, audio + subtitle track, progress saved to the history.
+ * libVLC as the second TV engine (APP_SPEC 16.12), like Stremio's "VLC". It is a media3 [Player], so the player screen (controls, subtitle /
+ * audio panels, next episode, skip intro, progress) is exactly the one ExoPlayer uses; only the decoding differs.
+ * Used when ExoPlayer shows no picture (some boxes, e.g. Xiaomi TV Box 3S) or when Settings > Playback > Player is "VLC".
  */
 object TvVlc {
-    /** Players that fell back to VLC: identity of the PlayRequest -> position (s) to resume at. */
-    private val fallback = mutableStateMapOf<Int, Double>()
     fun mode() = App.prefs.getString("tvPlayer", "auto") ?: "auto"
-    fun take(req: PlayRequest, pos: Double) { fallback[System.identityHashCode(req)] = pos }
-    /** Start position when this request plays in VLC, else null (ExoPlayer). */
-    fun startFor(req: PlayRequest): Double? = fallback[System.identityHashCode(req)] ?: if (mode() == "vlc") req.start else null
+    fun create(ctx: Context): Player = VlcPlayer(ctx)
 }
 
-@Composable
-fun TvVlcPlayer(req: PlayRequest, onExit: () -> Unit) {
-    val ctx = LocalContext.current
-    val lib = remember { LibVLC(ctx, arrayListOf("--network-caching=4000", "--no-drop-late-frames", "--no-skip-frames", "--audio-time-stretch")) }
-    val mp = remember { MediaPlayer(lib) }
-    val layout = remember { VLCVideoLayout(ctx) }
-    var playing by remember { mutableStateOf(true) }
-    var pos by remember { mutableLongStateOf(0L) }
-    var len by remember { mutableLongStateOf(0L) }
-    var hud by remember { mutableStateOf<String?>(null) }
-    var showBar by remember { mutableStateOf(false) }
-    val fr = remember { FocusRequester() }
-    fun save() { if (len > 0) App.record(req.meta, req.videoID, pos / 1000.0, len / 1000.0) }
-    DisposableEffect(Unit) {
-        mp.attachViews(layout, null, true, false)
-        val m = Media(lib, Uri.parse(req.url))
+private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper()) {
+    private val lib = LibVLC(ctx, arrayListOf("--network-caching=4000", "--no-drop-late-frames", "--no-skip-frames", "--audio-time-stretch"))
+    private val mp = MediaPlayer(lib)
+    private val h = Handler(Looper.getMainLooper())
+    private var item: MediaItem? = null
+    private var startMs = 0L
+    private var pwr = false
+    private var st = Player.STATE_IDLE
+    private var lenMs = 0L
+    private var speed = 1f
+    private var tracks = Tracks.EMPTY
+    private var params = TrackSelectionParameters.DEFAULT_WITHOUT_CONTEXT
+    private var error: PlaybackException? = null
+    private var released = false
+    private val audioIds = HashMap<TrackGroup, Int>()
+    private val textIds = HashMap<TrackGroup, Int>()
+    private var view: SurfaceView? = null
+
+    init {
+        mp.setEventListener { e -> h.post { if (!released) onEvent(e.type) } }
+    }
+
+    private fun onEvent(type: Int) {
+        when (type) {
+            MediaPlayer.Event.Playing -> { st = Player.STATE_READY; error = null; lenMs = mp.length.coerceAtLeast(0); refreshTracks() }
+            MediaPlayer.Event.Buffering -> if (st != Player.STATE_IDLE && st != Player.STATE_ENDED) { /* the percentage is not needed: Playing / Paused set READY */ }
+            MediaPlayer.Event.Paused -> if (st == Player.STATE_BUFFERING) st = Player.STATE_READY
+            MediaPlayer.Event.LengthChanged -> lenMs = mp.length.coerceAtLeast(0)
+            MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESUpdated, MediaPlayer.Event.ESSelected -> refreshTracks()
+            MediaPlayer.Event.EndReached -> st = Player.STATE_ENDED
+            MediaPlayer.Event.EncounteredError -> error = PlaybackException("libVLC error", null, PlaybackException.ERROR_CODE_UNSPECIFIED)
+            else -> return
+        }
+        invalidateState()
+    }
+
+    private fun refreshTracks() {
+        audioIds.clear(); textIds.clear()
+        val groups = ArrayList<Tracks.Group>()
+        if (mp.videoTracksCount > 0) groups += Tracks.Group(TrackGroup("v", Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).build()), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+        mp.audioTracks?.filter { it.id >= 0 }?.forEach { t ->
+            val g = TrackGroup("a${t.id}", Format.Builder().setId("a${t.id}").setSampleMimeType(MimeTypes.AUDIO_AC3).setLabel(t.name).build())
+            audioIds[g] = t.id; groups += Tracks.Group(g, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(t.id == mp.audioTrack))
+        }
+        mp.spuTracks?.filter { it.id >= 0 }?.forEach { t ->
+            val g = TrackGroup("t${t.id}", Format.Builder().setId("t${t.id}").setSampleMimeType(MimeTypes.APPLICATION_SUBRIP).setLabel(t.name).build())
+            textIds[g] = t.id; groups += Tracks.Group(g, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(t.id == mp.spuTrack))
+        }
+        tracks = Tracks(groups)
+    }
+
+    override fun getState(): State {
+        val cmds = Player.Commands.Builder().addAll(
+            Player.COMMAND_PLAY_PAUSE, Player.COMMAND_PREPARE, Player.COMMAND_STOP, Player.COMMAND_RELEASE, Player.COMMAND_SET_MEDIA_ITEM,
+            Player.COMMAND_CHANGE_MEDIA_ITEMS, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE,
+            Player.COMMAND_GET_TRACKS, Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS, Player.COMMAND_SET_VIDEO_SURFACE, Player.COMMAND_SET_SPEED_AND_PITCH).build()
+        val b = State.Builder().setAvailableCommands(cmds).setPlayWhenReady(pwr, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlaybackState(st).setPlaybackParameters(PlaybackParameters(speed)).setTrackSelectionParameters(params)
+        error?.let { b.setPlayerError(it) }
+        item?.let { mi ->
+            b.setPlaylist(listOf(MediaItemData.Builder("vlc").setMediaItem(mi).setTracks(tracks).setIsSeekable(true)
+                .setDurationUs(if (lenMs > 0) lenMs * 1000 else C.TIME_UNSET).build()))
+            b.setCurrentMediaItemIndex(0)
+            b.setContentPositionMs(PositionSupplier { if (st == Player.STATE_IDLE) startMs else mp.time.coerceAtLeast(0) })
+        }
+        return b.build()
+    }
+
+    override fun handleSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
+        item = mediaItems.firstOrNull(); startMs = if (startPositionMs == C.TIME_UNSET) 0 else startPositionMs; lenMs = 0; tracks = Tracks.EMPTY; error = null
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handlePrepare(): ListenableFuture<*> {
+        val mi = item ?: return Futures.immediateVoidFuture()
+        st = Player.STATE_BUFFERING; error = null
+        val m = Media(lib, Uri.parse(mi.localConfiguration?.uri?.toString() ?: ""))
         m.addOption(":http-user-agent=Orbo/1.0"); m.addOption(":network-caching=4000")
-        if (req.start > 5) m.addOption(":start-time=${req.start.toLong()}")
+        if (startMs > 5000) m.addOption(":start-time=${startMs / 1000}")
         mp.media = m; m.release()
-        // the first external subtitle in a preferred language; embedded tracks stay selectable with ▼
-        val prio = App.current?.subPriority?.filter { it != "unknown" } ?: emptyList()
-        req.extraSubs.firstOrNull { s -> s.url.startsWith("http") && prio.any { Langs.matches(s.lang, it) } }?.let { runCatching { mp.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, Uri.parse(it.url), true) } }
-        mp.play()
-        onDispose { save(); runCatching { mp.stop(); mp.detachViews(); mp.release(); lib.release() } }
+        mp.rate = speed
+        if (pwr) mp.play()
+        return Futures.immediateVoidFuture()
     }
-    LaunchedEffect(Unit) { delay(80); runCatching { fr.requestFocus() }; var n = 0
-        while (true) { delay(500); pos = mp.time.coerceAtLeast(0); len = mp.length.coerceAtLeast(0); playing = mp.isPlaying; if (++n % 40 == 0) save() } }
-    LaunchedEffect(hud) { if (hud != null) { delay(2200); hud = null } }
-    LaunchedEffect(showBar, pos) { if (showBar) { delay(3500); showBar = false } }
-    BackHandler { onExit() }
-    fun seek(ms: Long) { mp.time = (mp.time + ms).coerceAtLeast(0); showBar = true }
-    fun cycleAudio() { val t = mp.audioTracks?.filter { it.id >= 0 } ?: return; if (t.size < 2) { hud = tr("Chỉ có một âm thanh", "Only one audio track"); return }
-        val n = t[(t.indexOfFirst { it.id == mp.audioTrack } + 1) % t.size]; mp.audioTrack = n.id; hud = n.name }
-    fun cycleSub() { val t = mp.spuTracks ?: return; if (t.isEmpty()) { hud = tr("Không có phụ đề", "No subtitles"); return }
-        val i = t.indexOfFirst { it.id == mp.spuTrack }; val n = if (i + 1 >= t.size) null else t[i + 1]
-        mp.spuTrack = n?.id ?: -1; hud = n?.name ?: tr("Tắt phụ đề", "Subtitles off") }
-    Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(fr).focusable().onPreviewKeyEvent { e ->
-        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-        when (e.key) {
-            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar -> { if (mp.isPlaying) mp.pause() else mp.play(); showBar = true; true }
-            Key.MediaPlay -> { mp.play(); true }
-            Key.MediaPause -> { mp.pause(); showBar = true; true }
-            Key.DirectionLeft, Key.MediaRewind -> { seek(-10_000); true }
-            Key.DirectionRight, Key.MediaFastForward -> { seek(10_000); true }
-            Key.DirectionUp -> { cycleAudio(); true }
-            Key.DirectionDown -> { cycleSub(); true }
-            else -> false
-        }
-    }) {
-        AndroidView({ layout }, Modifier.fillMaxSize())
-        hud?.let { Text2(it, Modifier.align(Alignment.TopCenter).padding(top = 40.dp)) }
-        if (showBar || !playing) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 60.dp, vertical = 18.dp)) {
-            Text2(req.title)
-            Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(4.dp).background(Color.White.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth(if (len > 0) (pos.toFloat() / len).coerceIn(0f, 1f) else 0f).fillMaxHeight().background(Color.White))
-            }
-            Text2("${fmt(pos)} / ${fmt(len)}   ·   ▲ ${tr("âm thanh", "audio")}   ▼ ${tr("phụ đề", "subtitles")}   ◀ ▶ 10s", Modifier.alpha(0.7f))
-        }
+
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        pwr = playWhenReady
+        if (st != Player.STATE_IDLE) { if (pwr) mp.play() else mp.pause() }
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        if (st == Player.STATE_IDLE) startMs = positionMs else { mp.time = positionMs.coerceAtLeast(0); if (st == Player.STATE_ENDED) { st = Player.STATE_READY; if (pwr) mp.play() } }
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleStop(): ListenableFuture<*> { mp.stop(); st = Player.STATE_IDLE; return Futures.immediateVoidFuture() }
+
+    override fun handleRelease(): ListenableFuture<*> {
+        released = true
+        runCatching { mp.setEventListener(null); mp.stop(); mp.vlcVout.detachViews(); mp.release(); lib.release() }
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetPlaybackParameters(playbackParameters: PlaybackParameters): ListenableFuture<*> {
+        speed = playbackParameters.speed; mp.rate = speed; return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetTrackSelectionParameters(trackSelectionParameters: TrackSelectionParameters): ListenableFuture<*> {
+        params = trackSelectionParameters
+        val ov = trackSelectionParameters.overrides
+        ov.keys.firstOrNull { it in audioIds }?.let { mp.audioTrack = audioIds[it]!! }
+        val tg = ov.keys.firstOrNull { it in textIds }
+        if (tg != null && !trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) mp.spuTrack = textIds[tg]!!
+        else if (trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) mp.spuTrack = -1
+        h.postDelayed({ if (!released) { refreshTracks(); invalidateState() } }, 300)
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetVideoOutput(videoOutput: Any): ListenableFuture<*> {
+        val sv = videoOutput as? SurfaceView ?: return Futures.immediateVoidFuture()
+        view = sv
+        val vout = mp.vlcVout
+        if (vout.areViewsAttached()) vout.detachViews()
+        vout.setVideoView(sv); vout.attachViews()
+        if (sv.width > 0) vout.setWindowSize(sv.width, sv.height)
+        sv.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> if (!released && v.width > 0) mp.vlcVout.setWindowSize(v.width, v.height) }
+        mp.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> {
+        runCatching { if (mp.vlcVout.areViewsAttached()) mp.vlcVout.detachViews() }; view = null
+        return Futures.immediateVoidFuture()
     }
 }
-
-private fun fmt(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
-
-@Composable
-private fun Text2(s: String, modifier: Modifier = Modifier) = androidx.compose.material3.Text(s, color = Color.White, fontSize = 18.sp, modifier = modifier.background(Color.Transparent))
