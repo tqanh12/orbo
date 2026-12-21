@@ -180,6 +180,8 @@ private fun PlaybackSec() {
             TvToggleRow(tr("Chế độ tương thích video", "Video compatibility mode"), cp, tr("Bật nếu có tiếng mà màn hình đen. Có thể tự bật khi phát hiện không có hình.", "Turn on if you hear sound but the screen is black. May switch on by itself when no picture shows.")) { cp = it; pr.edit().putBoolean("tvCompat", it).apply() } }
         item { var dbg by remember { mutableStateOf(pr.getBoolean("tvDebug", false)) }
             TvToggleRow(tr("Hiện thông tin kỹ thuật khi phát", "Show playback info"), dbg, tr("Một dòng nhỏ ở góc: engine, codec, độ phân giải. Để báo lỗi hình / đơ.", "A small line in the corner: engine, codec, resolution. For reporting picture / freeze problems.")) { dbg = it; pr.edit().putBoolean("tvDebug", it).apply() } }
+        item { var nd by remember { mutableStateOf(pr.getBoolean("tvNoDV", false)) }
+            TvToggleRow(tr("Dolby Vision dùng lõi HDR10", "Dolby Vision as HDR10"), nd, tr("Bỏ bộ giải mã Dolby Vision của máy, dùng lõi HDR10 của file. Thử khi Exo đen hình với file Dolby Vision.", "Skips the device's Dolby Vision decoder and plays the file's HDR10 base layer. Try when Exo goes black on Dolby Vision files.")) { nd = it; pr.edit().putBoolean("tvNoDV", it).apply() } }
         item { var sw by remember { mutableStateOf(pr.getBoolean("tvVlcSoft", false)) }
             TvToggleRow(tr("VLC giải mã bằng phần mềm", "VLC software decoding"), sw, tr("Thử khi VLC chỉ có tiếng. Chậm hơn, phù hợp video 1080p.", "Try when VLC has sound only. Slower, fine for 1080p.")) { sw = it; pr.edit().putBoolean("tvVlcSoft", it).apply() } }
         item { TvToggleRow(t("autoNext"), autoNext) { autoNext = it; pr.edit().putBoolean("autoNext", it).apply() } }
