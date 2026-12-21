@@ -119,17 +119,6 @@ object App {
         lastPull = System.currentTimeMillis()
         val old = profiles
         val fresh = remote.map { Prof(it) }.sortedBy { it.createdKey }
-        // the language is the one setting each DEVICE keeps (Cane 19/12): the same profile can be English here and Vietnamese elsewhere
-        for (p in fresh) {
-            val key = SettingsSync.langKey(p.id)
-            val was = old.firstOrNull { it.id.equals(p.id, true) }
-            val mine = prefs.getString(key, null) ?: was?.language ?: p.language
-            if (prefs.getString(key, null) != mine) prefs.edit().putString(key, mine).apply()
-            if (p.language == mine) continue
-            p.language = mine
-            // keep this device's Cinesense add-on (catalog names in this device's language), at the account's position and on/off state
-            was?.addons?.firstOrNull { it.isCinesense }?.let { la -> val l = p.addons; val i = l.indexOfFirst { it.base == la.base }; if (i >= 0) p.addons = l.toMutableList().also { it[i] = la.copy(disabled = l[i].disabled) } }
-        }
         // watch history is merged, not replaced (APP_SPEC 9.12): what only this device has goes back up to the account
         val push = mutableListOf<String>()
         for (p in fresh) {
@@ -139,7 +128,11 @@ object App {
             val h = HistSync.merge(was.history, remoteH, del)
             if (h != remoteH || del != remoteD) { p.history = h; p.histDel = del; push += p.id }
         }
+        // the language belongs to the PROFILE and comes from the account (Cane 21/12): changed on another device → follow it here
+        val cid = currentID
+        val langChanged = cid != null && old.firstOrNull { it.id.equals(cid, true) }?.let { o -> fresh.firstOrNull { it.id.equals(cid, true) }?.let { it.language != o.language } } == true
         profiles = fresh
+        if (langChanged) current?.let { applyAccountLanguage(it.language) }
         current?.let { SettingsSync.apply(it) }
         persistLocal()
         push.forEach { scheduleSave(it) }
@@ -150,6 +143,14 @@ object App {
         bump()
         scope.launch(Dispatchers.IO) { Devices.hello() }
         return true
+    }
+
+    /** The open profile's language was changed on another device: switch this one live (texts, Cinesense language, language-dependent caches). */
+    private fun applyAccountLanguage(code: String) {
+        val id = currentID ?: return
+        lastLang = code; AddonClient.cineLang = code; I18n.set(code)
+        prefs.edit().putString("dataLang.$id", code).apply(); langEpoch++
+        scope.launch(Dispatchers.IO) { Net.clearAll(); refreshAddons(); syncCatalogRows(); reloadTick++ }
     }
 
     // ---- profiles
@@ -200,7 +201,6 @@ object App {
     suspend fun createProfile(name: String, language: String, kid: Boolean = false, kidMaxAge: Int = 12, avatar: Int? = null, pin: String? = null, subs: List<String>? = null, copyAddons: Boolean = false) {
         if (profiles.size >= maxProfiles) return
         val p = Prof.create(name, language)
-        prefs.edit().putString(SettingsSync.langKey(p.id), language).apply()
         // "Copy add-ons from <first profile>": same list, order and on/off state; Cinesense is personal, link() adds the new profile's own
         if (copyAddons) profiles.firstOrNull()?.addons?.filter { !it.isCinesense }?.takeIf { it.isNotEmpty() }?.let { p.addons = it }
         p.kid = kid; p.kidMaxAge = kidMaxAge
@@ -226,7 +226,6 @@ object App {
     suspend fun retryLink() { val p = current ?: return; link(p); update(p) }
 
     fun changeLanguage(id: String, code: String) {
-        prefs.edit().putString(SettingsSync.langKey(id), code).apply()   // per device, never taken from the account (APP_SPEC 9.11)
         edit(id) { it.language = code }
         prefs.edit().putString("dataLang.$id", code).apply(); langEpoch++
         if (id == currentID) { lastLang = code; AddonClient.cineLang = code; I18n.set(code) }
