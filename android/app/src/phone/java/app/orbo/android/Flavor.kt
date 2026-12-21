@@ -6,7 +6,9 @@ import androidx.compose.runtime.Composable
 object Flavor {
     const val tv = false
     fun onStop(a: android.app.Activity) {}
-    fun noPicture(@Suppress("UNUSED_PARAMETER") req: PlayRequest, @Suppress("UNUSED_PARAMETER") pos: Double) = false
+    fun vlcAllowed() = false
+    fun vlcFirst() = false
+    fun vlcPlayer(@Suppress("UNUSED_PARAMETER") ctx: android.content.Context): androidx.media3.common.Player? = null
     fun onStart(a: android.app.Activity) {}
 }
 
