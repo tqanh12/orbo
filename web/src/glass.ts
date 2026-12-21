@@ -265,12 +265,12 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     addEventListener('scroll', para, { passive: true }); para();
   }
   // pulling down past the top (pull to refresh): the picture stretches with the finger, no black above it (like the Apple TV app)
-  const pics2 = hero.querySelector<HTMLElement>('.gpics')!, infosEl = hero.querySelector<HTMLElement>('.ginfos')!;
+  const pics2 = hero.querySelector<HTMLElement>('.gpics')!, infosEl = hero.querySelector<HTMLElement>('.ginfos')!, dotsEl = (hero.querySelector<HTMLElement>('.pdots') ?? document.createElement('i')) as HTMLElement;
   const stretch = () => {
     if (!hero.isConnected) { removeEventListener('scroll', stretch); return; }
     const y = scrollY;
-    if (y < 0) { pics2.style.transformOrigin = 'top center'; pics2.style.translate = `0 ${y}px`; pics2.style.scale = String(1 + -y / hero.offsetHeight); infosEl.style.transform = `translate3d(0,${(-y * 0.35).toFixed(1)}px,0)`; }
-    else if (pics2.style.scale) { pics2.style.translate = ''; pics2.style.scale = ''; infosEl.style.transform = ''; }
+    if (y < 0) { pics2.style.transformOrigin = 'top center'; pics2.style.translate = `0 ${y}px`; pics2.style.scale = String(1 + -y / hero.offsetHeight); infosEl.style.transform = dotsEl.style.transform = `translate3d(0,${(-y * 0.35).toFixed(1)}px,0)`; }
+    else if (pics2.style.scale) { pics2.style.translate = ''; pics2.style.scale = ''; infosEl.style.transform = dotsEl.style.transform = ''; }
   };
   addEventListener('scroll', stretch, { passive: true });
   rest(0); showInfo(0, false); dots.set(0, n > 1 ? dur() : 0); arm();

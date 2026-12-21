@@ -106,6 +106,7 @@ let curY = 0; // scroll position of the page on screen (saved when leaving it)
 /** The ORBO wordmark is drawn by its own fixed element outside the header (the in-header copy is only a placeholder): on a home-screen iOS app text inside the header rendered soft, a standalone fixed element renders crisp. */
 function syncBrand() {
   const bar = $('#bar'), ph = bar?.querySelector<HTMLElement>('.brand'), bf = $('#bf'); if (!bar || !ph || !bf) return;
+  if (scrollY < 0) return; // rubber band at the top: keep the wordmark where it was, the bounce must not drag it along
   if (!bar.style.transform) { const r = ph.getBoundingClientRect(); bf.style.left = r.left + 'px'; bf.style.top = r.top + 'px'; }
   bf.style.transform = bar.style.transform;
 }
