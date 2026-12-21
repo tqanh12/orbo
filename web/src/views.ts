@@ -6,6 +6,7 @@ import { t, lang, LANGS } from './i18n';
 import { isLinked } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
+import { rememberExternal, runtimeSecs } from './extresume';
 import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
 import * as A from './addons';
 import * as cine from './cinesense';
@@ -877,6 +878,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       if (keys.length > 100) delete all[keys.reduce((a, b) => (all[a].at <= all[b].at ? a : b))];
       p.seriesPicks = all;
     });
+    if (getPlayer() !== 'browser') rememberExternal(m, videoID, runtimeSecs(m.runtime, m.type === 'series'));
     const url = playerURL(getPlayer(), st.url!, sub);
     if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url;
   };
