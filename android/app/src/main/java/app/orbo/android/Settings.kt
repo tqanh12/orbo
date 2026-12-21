@@ -360,7 +360,6 @@ private fun AppearancePage(back: () -> Unit) {
     }
     Page(tr("Giao diện", "Appearance"), back) {
         Sect(t("posterSize")) { row { Segmented(listOf("1.05" to "S", "1.2" to "M", "1.4" to "L"), p.posterScale.toString()) { v -> App.edit(p.id) { it.posterScale = v.toDouble() } } } }
-        Sect(t("continueStyle")) { row { Segmented(listOf("p" to t("portraitCard"), "l" to t("landscapeCard")), if (p.continuePortrait) "p" else "l") { v -> App.edit(p.id) { it.continuePortrait = v == "p" } } } }
         Sect {
             row { Toggle(t("showTitles"), null, pref("showTitles", false)) { setPref("showTitles", it) } }
             row { Toggle(t("showType"), null, p.showTypeSuffix) { v -> App.edit(p.id) { it.showTypeSuffix = v }; App.reloadTick++ } }

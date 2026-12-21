@@ -74,7 +74,8 @@ fun PageDots(n: Int, cur: Int, progress: () -> Float, modifier: Modifier = Modif
 /** Fades [content] in from nothing at the top to full at the bottom (used to blend a blurred copy of the picture into the sharp one). */
 fun Modifier.fadeInDown(from: Float = 0.54f): Modifier = this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
-    drawRect(Brush.verticalGradient(0f to Color.Transparent, from to Color.Transparent, 1f to Color.Black), blendMode = BlendMode.DstIn)
+    // web .gblur: the bottom 46 % blurs, fully blurred from 60 % of that band down
+    drawRect(Brush.verticalGradient(0f to Color.Transparent, from to Color.Transparent, from + (1f - from) * 0.6f to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
 }
 
 /** Grey placeholder with a light band sweeping across (web .skel). */
