@@ -369,3 +369,7 @@ html.glass .xrate { display:contents; }
 .gepimg { position:relative; }
 .gepck { position:absolute; top:6px; right:6px; width:24px; height:24px; border-radius:50%; background:var(--heritage-bar); color:#fff; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 6px rgba(0,0,0,.45); pointer-events:none; }
 .gepck svg { width:14px; height:14px; stroke-width:3; }
+
+/* Library / search grids use the same poster size as Home (Settings > poster size), on phones too */
+html.glass .libgrid, html.glass .sgrid { grid-template-columns:repeat(auto-fill, var(--poster)); justify-content:space-between; gap:14px 10px; }
+html.glass .libgrid .card-p, html.glass .sgrid .card-p { width:var(--poster); }
