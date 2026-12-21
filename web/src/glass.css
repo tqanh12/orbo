@@ -289,3 +289,12 @@ html.glass, html.glass body { overscroll-behavior-y:auto; }
 .gelist .geptx { align-self:center; }
 .gelist .gepov { grid-column:1 / -1; margin:0; font-size:14px; line-height:1.38; color:rgba(255,255,255,.75); display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
 @media (min-width:700px) { .gelist .gep { grid-template-columns:200px 1fr; } .gelist .gepov { font-size:15px; } }
+
+/* every episode card is the same size: summary = 2 lines, MORE opens it with a height animation */
+.gelist .gepw { grid-column:1 / -1; position:relative; }
+.gelist .gepov { grid-column:auto; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:calc(2 * 1.38em); }
+.gelist .gepov.open { display:block; -webkit-line-clamp:unset; }
+.gepexp { position:absolute; right:0; bottom:0; padding:0 0 0 34px; font-size:13px; font-weight:700; letter-spacing:.03em; color:#fff; line-height:1.38; border:0; -webkit-appearance:none; appearance:none;
+  background:linear-gradient(to right, rgba(21,21,24,0), #151518 34px); }
+.gepexp[hidden] { display:none; }
+.gepexp.on { position:static; display:block; margin:2px 0 0 auto; padding:0; background:none; }

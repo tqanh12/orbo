@@ -300,7 +300,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     const pic = c.still(v) ?? (v.thumbnail ? imgUrl(v.thumbnail) : '');
     return `<div class="gep ${done ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="gepimg">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}${pr > 0.01 ? `<i class="gepbar"><i style="width:${pr * 100}%"></i></i>` : ''}</div>
       <div class="geptx"><small>${esc(tr('TẬP', 'EPISODE'))} ${v.episode}</small><b>${esc(v.title || `${tr('Tập', 'Episode')} ${v.episode}`)}</b>
-      <div class="gepft"><span>${done ? I.check : I.play}${rt ? esc(fmtMin(rt)) : ''}</span><button class="gepmore" data-em="${esc(v.id)}" aria-label="more">•••</button></div></div>${ov ? `<p class="gepov">${esc(ov)}</p>` : ''}</div>`;
+      <div class="gepft"><span>${done ? I.check : I.play}${rt ? esc(fmtMin(rt)) : ''}</span><button class="gepmore" data-em="${esc(v.id)}" aria-label="more">•••</button></div></div><div class="gepw"><p class="gepov">${esc(ov ?? '')}</p><button class="gepexp" hidden>${esc(tr('THÊM', 'MORE'))}</button></div></div>`;
   };
   const row = (title: string, key: string, body: string, cls = '') => body ? `<section class="gsec"><h3>${esc(title)}<span class="chev">›</span></h3><div class="gstrip ${cls}" data-row="${key}">${body}</div></section>` : '';
   el.innerHTML = `<div class="gd"><button class="gcirc gback" id="bk" aria-label="back">${I.back}</button>
@@ -324,13 +324,33 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   scroller.scrollTop = keepY;
   el.querySelectorAll<HTMLElement>('[data-row]').forEach((r) => { const x = keepX.get(r.dataset.row!); if (x != null) r.scrollLeft = x; });
   if (isSeries && nx && !keepX.has(`eps${c.season}`)) { const card = el.querySelector<HTMLElement>(`.gep[data-v="${CSS.escape(nx.id)}"]`); const strip = card?.parentElement; if (card && strip) strip.scrollLeft = card.offsetLeft - strip.offsetLeft - 16; }
+  // episode summaries: two lines + "…"; MORE opens the card downwards (animated), LESS closes it
+  requestAnimationFrame(() => el.querySelectorAll<HTMLElement>('.gepw').forEach((w) => {
+    const p = w.querySelector<HTMLElement>('.gepov')!, b = w.querySelector<HTMLButtonElement>('.gepexp')!;
+    if (p.scrollHeight <= p.clientHeight + 1) return;
+    b.hidden = false;
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const open = p.classList.contains('open'), lh = parseFloat(getComputedStyle(p).lineHeight) || 19;
+      p.style.overflow = 'hidden'; p.style.transition = 'none';
+      const from = p.offsetHeight;
+      if (!open) p.classList.add('open');
+      const to = open ? lh * 2 : p.scrollHeight;
+      p.style.height = from + 'px'; void p.offsetHeight;
+      p.style.transition = 'height .38s cubic-bezier(.32,.72,0,1)'; p.style.height = to + 'px';
+      b.textContent = open ? tr('THÊM', 'MORE') : tr('ẨN', 'LESS');
+      b.classList.toggle('on', !open);
+      window.setTimeout(() => { if (open) p.classList.remove('open'); p.style.height = ''; p.style.transition = ''; p.style.overflow = ''; }, 400);
+      haptic();
+    };
+  }));
   $q(el, '#bk').onclick = () => zoomBack(c.onBack);
   $q(el, '#play').onclick = c.onPlay;
   $q(el, '#wl').onclick = c.onList;
   $q(el, '#rate').onclick = (e) => c.onRate(e.currentTarget as HTMLElement);
   const mo = el.querySelector<HTMLElement>('#more'); if (mo) mo.onclick = c.onMore;
   const ss = el.querySelector<HTMLSelectElement>('#seasel'); if (ss) ss.onchange = () => c.onSeason(+ss.value);
-  el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-em]')) return; c.onEp(b.dataset.v!); }));
+  el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-em],.gepexp')) return; c.onEp(b.dataset.v!); }));
   el.querySelectorAll<HTMLElement>('[data-em]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); c.onEpMenu(b.dataset.em!); }));
   el.querySelectorAll<HTMLElement>('[data-yt]').forEach((b) => (b.onclick = () => openTrailer(b.dataset.yt!)));
 
