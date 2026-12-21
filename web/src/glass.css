@@ -311,3 +311,5 @@ html.glass, html.glass body { overflow-x:clip; }
 
 /* Glass: no Series / Films pills over the hero (and so no collapse animation for them) */
 html.glass #pills { display:none; }
+
+.gelist .gep { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }

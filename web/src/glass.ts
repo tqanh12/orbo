@@ -363,6 +363,16 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     menu.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => (b.onclick = () => { haptic(); (menu as any).close(); if (+b.dataset.s! !== c.season) c.onSeason(+b.dataset.s!); }));
   };
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-em],.gepexp')) return; c.onEp(b.dataset.v!); }));
+  // press and hold anywhere on an episode card = its options (same menu as the ⋯ button)
+  el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => {
+    let tm = 0, x0 = 0, y0 = 0, fired = false;
+    const stop = () => clearTimeout(tm);
+    b.addEventListener('touchstart', (e) => { fired = false; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; tm = window.setTimeout(() => { fired = true; haptic(); c.onEpMenu(b.dataset.v!); }, 450); }, { passive: true });
+    b.addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - x0) > 8 || Math.abs(e.touches[0].clientY - y0) > 8) stop(); }, { passive: true });
+    b.addEventListener('touchend', stop, { passive: true }); b.addEventListener('touchcancel', stop, { passive: true });
+    b.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
+    b.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!fired) c.onEpMenu(b.dataset.v!); });
+  });
   el.querySelectorAll<HTMLElement>('[data-em]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); c.onEpMenu(b.dataset.em!); }));
   el.querySelectorAll<HTMLElement>('[data-yt]').forEach((b) => (b.onclick = () => openTrailer(b.dataset.yt!)));
 
