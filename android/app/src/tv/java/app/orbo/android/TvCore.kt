@@ -84,6 +84,7 @@ object TvNav {
     fun open(m: Meta) = push { TvDetail(m) }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TvStackHost() {
     TvNav.stack.forEachIndexed { i, c ->
