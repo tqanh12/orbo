@@ -81,6 +81,10 @@ class MainActivity : ComponentActivity() {
 fun OrboRoot() {
     var introDone by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { App.boot() }
+    // profile screen pictures are decoded while the intro plays (before and right after the account loads)
+    val wideScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 700
+    LaunchedEffect(Unit) { Backdrop.prewarm(wideScreen) }
+    LaunchedEffect(App.booting) { if (!App.booting && App.current == null) Backdrop.prewarm(wideScreen) }
     LaunchedEffect(App.currentID, App.lang, App.booting) { if (!App.booting) { WidgetFeed.update(); AppShortcuts.install() } }
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         val show = introDone && !App.booting
