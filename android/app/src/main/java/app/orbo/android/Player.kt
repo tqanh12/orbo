@@ -778,6 +778,14 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             }
         }
         if (switching || (!ready && failed == null)) LoadingView(cur.meta, if (switching) t("findingSources") else t("buildingPlayer"), onExit)
+        // TV: technical line for finding picture problems (Settings > Playback > "Show playback info")
+        if (Flavor.tv && App.prefs.getBoolean("tvDebug", false)) {
+            var info by remember { mutableStateOf("") }
+            LaunchedEffect(player) { while (true) { delay(1000)
+                val f = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }?.getTrackFormat(0)
+                info = "${if (vlc) "VLC" else "Exo"}${if (compat && !vlc) "+compat" else ""} · ${f?.sampleMimeType ?: "no video track"} ${f?.codecs ?: ""} ${f?.width ?: 0}x${f?.height ?: 0}${if (f?.colorInfo != null) " HDR/${f.colorInfo?.colorTransfer}" else ""} · frame=$firstFrame state=${player.playbackState} playing=${player.isPlaying} pos=${player.currentPosition / 1000}s" } }
+            androidx.compose.material3.Text(info, color = Color.Yellow, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp))
+        }
         failed?.let { f -> Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(12.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("playerFailed"), color = Color.White, fontWeight = FontWeight.Bold); Text(errors.takeLast(3).joinToString("\n").ifEmpty { f }, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
             Text(t("back"), color = Theme.light, modifier = Modifier.tap { onExit() }) } }
