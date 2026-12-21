@@ -99,7 +99,7 @@ fun LibraryScreen() {
         }
         if (items.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text(t("empty"), color = Theme.text.copy(alpha = 0.6f)) }
         else Box(Modifier.fillMaxSize()) {
-            val pw = if (LocalConfiguration.current.screenWidthDp > 700) (100 * App.posterScale).dp else 105.dp
+            val pw = (100 * App.posterScale).dp   // same poster size setting as Home
             LazyVerticalGrid(GridCells.Adaptive(pw), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 gitems(items, key = { it.id }) { m -> PosterCard(m, pw) { Nav.open(it) } }
             }
