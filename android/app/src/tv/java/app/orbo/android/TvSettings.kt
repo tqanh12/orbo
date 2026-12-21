@@ -171,6 +171,10 @@ private fun PlaybackSec() {
         item { var tr0 by remember { mutableStateOf(TvFeature.trailersOn) }
             TvToggleRow(tr("Phát trailer khi chọn poster", "Play trailers on focus"), tr0, tr("Tắt: poster đang chọn không mở rộng, không phát trailer (giao diện vẫn giữ nguyên)", "Off: the focused poster doesn't open wide and no trailer plays (the layout stays)")) {
                 tr0 = it; App.prefs.edit().putBoolean("tvTrailers", it).putBoolean("tvExpand", it).apply(); TvFeature.expandOn = it; if (!it) TvFeature.stop() } }
+        // Player: Auto = ExoPlayer, libVLC when no picture shows (Cane 21/12)
+        item { var pm by remember { mutableStateOf(TvVlc.mode()) }
+            TvRow(tr("Trình phát", "Player"), when (pm) { "exo" -> "Exo"; "vlc" -> "VLC"; else -> tr("Tự động", "Auto") }, tr("OK để đổi: Tự động (Exo, không có hình thì VLC) → Exo → VLC", "OK cycles: Auto (Exo, VLC if no picture) → Exo → VLC")) {
+                pm = when (pm) { "auto" -> "exo"; "exo" -> "vlc"; else -> "auto" }; pr.edit().putString("tvPlayer", pm).apply() } }
         // black picture on some boxes (Xiaomi TV Box 3S): the player draws on a TextureView and decodes in the safe mode (set automatically when no frame shows)
         item { var cp by remember { mutableStateOf(pr.getBoolean("tvCompat", false)) }
             TvToggleRow(tr("Chế độ tương thích video", "Video compatibility mode"), cp, tr("Bật nếu có tiếng mà màn hình đen. Có thể tự bật khi phát hiện không có hình.", "Turn on if you hear sound but the screen is black. May switch on by itself when no picture shows.")) { cp = it; pr.edit().putBoolean("tvCompat", it).apply() } }
