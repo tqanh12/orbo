@@ -21,10 +21,11 @@ import org.videolan.libvlc.MediaPlayer
 object TvVlc {
     fun mode() = App.prefs.getString("tvPlayer", "auto") ?: "auto"
     fun create(ctx: Context): Player = VlcPlayer(ctx)
+    fun info(p: Player): String? = (p as? VlcPlayer)?.info()
 }
 
-private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper()) {
-    private val lib = LibVLC(ctx, arrayListOf("--network-caching=4000", "--no-drop-late-frames", "--no-skip-frames", "--audio-time-stretch").apply { if (App.prefs.getBoolean("tvVlcSoft", false)) add("--avcodec-hw=none") })
+internal class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper()) {
+    private val lib = LibVLC(ctx, arrayListOf("--network-caching=4000", "--audio-time-stretch").apply { if (App.prefs.getBoolean("tvVlcSoft", false)) add("--avcodec-hw=none") })
     private val mp = MediaPlayer(lib)
     private val h = Handler(Looper.getMainLooper())
     private var item: MediaItem? = null
@@ -41,16 +42,20 @@ private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper())
     private val textIds = HashMap<TrackGroup, Int>()
     private var view: SurfaceView? = null
     private var lastPos = 0L
+    private var vouts = -1
+    private var lastEv = 0
+    /** One line for the yellow debug text: tells whether libVLC created a video output and which audio track it plays. */
+    fun info(): String = if (released) "released" else runCatching { "vout=$vouts views=${mp.vlcVout.areViewsAttached()} v=${mp.videoTracksCount} a=${mp.audioTracksCount} aSel=${mp.audioTrack} vol=${mp.volume} ev=$lastEv" }.getOrDefault("?")
     /** Position that never touches libVLC after release (the screen reads it while it closes / swaps engines). */
     private fun pos(): Long = if (released) lastPos else runCatching { mp.time.coerceAtLeast(0).also { lastPos = it } }.getOrDefault(lastPos)
 
     init {
-        mp.setEventListener { e -> h.post { if (!released) onEvent(e.type) } }
+        mp.setEventListener { e -> val vc = e.voutCount; h.post { if (!released) { if (e.type == MediaPlayer.Event.Vout) vouts = vc; lastEv = e.type; onEvent(e.type) } } }
     }
 
     private fun onEvent(type: Int) {
         when (type) {
-            MediaPlayer.Event.Playing -> { st = Player.STATE_READY; error = null; lenMs = runCatching { mp.length.coerceAtLeast(0) }.getOrDefault(lenMs); refreshTracks() }
+            MediaPlayer.Event.Playing -> { st = Player.STATE_READY; error = null; runCatching { mp.volume = 100; if (mp.audioTrack < 0) mp.audioTracks?.firstOrNull { it.id >= 0 }?.let { mp.audioTrack = it.id } }; lenMs = runCatching { mp.length.coerceAtLeast(0) }.getOrDefault(lenMs); refreshTracks() }
             MediaPlayer.Event.Buffering -> if (st != Player.STATE_IDLE && st != Player.STATE_ENDED) { /* the percentage is not needed: Playing / Paused set READY */ }
             MediaPlayer.Event.Paused -> if (st == Player.STATE_BUFFERING) st = Player.STATE_READY
             MediaPlayer.Event.LengthChanged -> lenMs = runCatching { mp.length.coerceAtLeast(0) }.getOrDefault(lenMs)
