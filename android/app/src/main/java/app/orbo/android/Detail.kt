@@ -250,7 +250,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                             OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
                                             Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
                                             if (h != null && !h.completed && h.progress > 0.01) PurpleBar(h.progress, Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth())
-                                            if (h?.completed == true) Icon(Icons.Filled.CheckCircle, null, tint = Theme.onAccent, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(Theme.accent, CircleShape))
+                                            if (h?.completed == true) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Color(0xFF6D5DFC), CircleShape).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
                                         }
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
