@@ -71,7 +71,8 @@ struct ProfileBackdrop: View {
                                 let l = local < 0 ? local + cycle : local
                                 // newer slide fades in on top of the older one, which stays fully opaque underneath: no dark frame
                                 let firstRound = t < cycle && i == 0
-                                let visible = l < period + fade || (n == 1)
+                                let notYet = t < cycle && t < Double(i) * period   // first round: a later slide has not started yet (it used to show as the 'old' slide at t = 0)
+                                let visible = (l < period + fade || (n == 1)) && !notYet
                                 if visible {
                                     let z = 1 + maxZoom * min(1, (firstRound ? t : l) / (period + fade))
                                     let art = FocusLayout(image: s.image, focal: s.focal, targetY: ty)
@@ -108,7 +109,7 @@ struct ProfileBackdrop: View {
                                     // one title at a time: the old one is gone in the first half of the picture cross-fade, the new one comes in during the second half (never two titles on top of each other)
                                     let h = fade / 2
                                     let a: Double = n == 1 ? 1 : (l < fade ? (firstRound ? 1 : max(0, (l - h) / h)) : (l < period ? 1 : (l < period + h ? 1 - (l - period) / h : 0)))
-                                    if a > 0 { titleBlock(s, height: g.size.height).opacity(a) }
+                                    if a > 0, !(t < cycle && t < Double(i) * period) { titleBlock(s, height: g.size.height).opacity(a) }
                                 }
                             }
                         }

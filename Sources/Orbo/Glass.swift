@@ -152,13 +152,14 @@ struct GlassHeroPager: View {
                     ZStack {
                         Color.black
                         ForEach(layers, id: \.self) { i in artLayer(i) }
-                        // frosted lower part + shade to black
-                        Rectangle().fill(.ultraThinMaterial).frame(height: height * 0.46)
-                            .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)))
-                            .frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
+                        // same as the web: a real 22 pt blur of the picture itself that grows over the lower 54 %, then the shade to black
+                        ZStack { ForEach(layers, id: \.self) { i in artLayer(i) } }
+                            .frame(width: size.width, height: height).blur(radius: 22).saturation(1.25)
+                            .mask(LinearGradient(stops: [.init(color: .clear, location: 0.46), .init(color: .black, location: 0.78)], startPoint: .top, endPoint: .bottom))
+                            .allowsHitTesting(false)
                         LinearGradient(stops: [
-                            .init(color: .black.opacity(0.42), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.36),
-                            .init(color: .black.opacity(0.6), location: 0.58), .init(color: .black.opacity(0.86), location: 0.78), .init(color: .black, location: 1),
+                            .init(color: .black.opacity(0.42), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.38),
+                            .init(color: .black.opacity(0.6), location: 0.6), .init(color: .black.opacity(0.86), location: 0.8), .init(color: .black, location: 1),
                         ], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
                     }
                     .frame(width: size.width, height: height)
@@ -194,7 +195,7 @@ struct GlassHeroPager: View {
                 if let r = m.imdbRating { IMDbBadge(rating: r) }
             }
             if let d = m.description, !d.isEmpty {
-                Text(d).font(.system(size: 15)).foregroundColor(.white.opacity(0.9)).shadow(color: .black.opacity(0.7), radius: 3, y: 1).lineLimit(2).multilineTextAlignment(center ? .center : .leading)
+                Text(d).font(.system(size: 15)).foregroundColor(.white.opacity(0.94)).shadow(color: .black.opacity(0.75), radius: 5, y: 1).shadow(color: .black.opacity(0.5), radius: 1).lineLimit(2).multilineTextAlignment(center ? .center : .leading)
                     .frame(maxWidth: 520, alignment: center ? .center : .leading)
             }
             HStack(spacing: 12) {
