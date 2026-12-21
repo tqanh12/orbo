@@ -36,23 +36,11 @@ export function createdKey(p: Profile): number {
   const t = (p.history ?? []).map((h) => h.watchedAt).filter((x) => x > 0);
   return t.length ? Math.min(...t) : LEGACY_CREATED;
 }
-/** Language is the one setting each DEVICE keeps (Cane 19/12, APP_SPEC 9.11): same profile can be English here, Vietnamese elsewhere. */
-const langKey = (id: string) => 'orbo.devLang:' + id;
 let lastPull = 0, savesInFlight = 0;
 export async function pull(got?: Profile[]) {
   const list: Profile[] = got ?? await sb.loadProfiles();
   lastPull = Date.now();
   const old = state.profiles;
-  for (const p of list) {
-    const was = old.find((x) => x.id === p.id);
-    const mine = localStorage.getItem(langKey(p.id)) ?? was?.language ?? p.language;
-    localStorage.setItem(langKey(p.id), mine);
-    if (p.language === mine) continue;
-    p.language = mine;
-    // keep this browser's Cinesense add-on (catalog names in this language), at the account's position and on/off state
-    const la = was?.addons?.find((a) => a.base.startsWith(CINESENSE)), i = la ? (p.addons ?? []).findIndex((a) => a.base === la.base) : -1;
-    if (la && i >= 0) p.addons[i] = { ...la, disabled: p.addons[i].disabled };
-  }
   // watch history is merged, not replaced (APP_SPEC 9.12): what only this browser has goes back up to the account
   const push: Profile[] = [];
   for (const p of list) {
@@ -65,6 +53,15 @@ export async function pull(got?: Profile[]) {
   // older profiles get their creation time written once, so every device and platform agrees on the order
   for (const p of state.profiles) if (!(p.createdAt && p.createdAt > 0)) { p.createdAt = createdKey(p); persist(p); }
   for (const p of push) persist(p);
+  // the language belongs to the PROFILE and comes from the account (Cane 21/12): changed on another device → follow it here
+  const cur = state.current, was = cur && old.find((x) => x.id === cur.id);
+  if (cur && was && was.language !== cur.language) {
+    await setLang(cur.language); setCineLang(cur.language);
+    localStorage.setItem('orbo.dataLang:' + cur.id, cur.language);
+    clearCache();
+    const i = (cur.addons ?? []).findIndex((a) => a.base.startsWith(CINESENSE));   // catalog names follow ?lang=
+    if (i >= 0) { try { cur.addons[i] = await loadAddon(cur.addons[i].base, true); persist(cur); } catch { /* keep old */ } }
+  }
 }
 /** Watch history sync (APP_SPEC 9.12, same rule as iOS HistSync / Android HistSync). The profile is still uploaded whole, so a
  *  device with an older copy could wipe what another device just watched. Per videoID the newer watchedAt wins (same time: the
@@ -160,7 +157,6 @@ export async function createProfile(name: string, language: string, opts: { avat
   await ensureLink(p);
   if (p.kid && p.cinesenseToken) fetch(`${CINESENSE}/api/${p.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: p.kidMaxAge }) }).catch(() => {});
   state.profiles.push(p);
-  localStorage.setItem(langKey(p.id), language);
   await sb.saveProfile(p);
   return p;
 }
@@ -176,7 +172,6 @@ export async function changeLanguage(code: string, onReady?: () => void) {
   const p = state.current; if (!p) return;
   p.language = code; await setLang(code); setCineLang(code);
   localStorage.setItem('orbo.dataLang:' + p.id, code);
-  localStorage.setItem(langKey(p.id), code);   // per device, never taken from the account
   onReady?.(); // redraw with the new texts right away; the network refresh below must not delay it
   if (p.cinesenseToken) await cine.saveLang(p.cinesenseToken, code);
   // the Cinesense manifest follows ?lang=: refresh its catalog names

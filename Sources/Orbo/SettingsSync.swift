@@ -1,7 +1,7 @@
 import Foundation
 
 /// Settings sync (Cane 19/12, APP_SPEC 9.11): every setting follows the profile through the account to every device and
-/// platform, EXCEPT the language, which each device keeps for itself (`devLang.<profileId>`).
+/// platform, the language included (Cane 21/12: one language per profile on every device).
 /// The screens keep reading/writing their usual UserDefaults keys; this copies those keys into `Profile.prefs`
 /// (upload rides on the normal 4 s profile save, no extra request) and writes the profile's values back when a
 /// profile is picked or the account is pulled. Same key names on Android (SharedPreferences) and web.
@@ -42,7 +42,4 @@ enum SettingsSync {
         let merged = prefs.merging(local()) { _, new in new }
         return merged == prefs ? nil : merged
     }
-
-    // MARK: language per device
-    static func langKey(_ id: UUID) -> String { "devLang.\(id.uuidString)" }
 }
