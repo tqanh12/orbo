@@ -340,3 +340,5 @@ html.glass .cw.land .cwbar { left:0; right:0; top:calc(var(--cwl) * 9 / 16 - 3px
   html.glass .page.prof > .gbigt, html.glass .page:has(> .sethead) > .gbigt { padding-left:0; padding-right:0; }
   html.glass .prof .me, html.glass .sethead { padding:14px 16px; }
 }
+html.glass .gbadge.xr b { font-weight:800; margin-right:2px; }
+html.glass .xrate { display:contents; }
