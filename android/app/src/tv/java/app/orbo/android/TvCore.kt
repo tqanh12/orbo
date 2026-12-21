@@ -21,6 +21,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusGroup
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -37,7 +41,8 @@ fun TvApp() {
     MaterialTheme(colorScheme = darkColorScheme(primary = Theme.accent, background = Theme.bg, surface = Theme.deep, onBackground = Theme.text, onSurface = Theme.text)) {
         Surface(Modifier.fillMaxSize(), color = Theme.bg) {
             // Back never closes the app (Cane 18/12): the lowest-priority handler swallows it; leave with Home or avatar > Exit
-            BackHandler { }
+            // Back at the end of the line (home with the bar focused, profile picker...) asks "Exit the app?" with Cancel pre-selected (Cane 21/12)
+            BackHandler { TvExit.show = true }
             var introDone by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { App.boot() }
             LaunchedEffect(App.profiles.size, App.email) { TvPrefetch.run() }
@@ -63,6 +68,7 @@ fun TvApp() {
                 AnimatedVisibility(!show, enter = fadeIn(), exit = fadeOut(tween(600))) { IntroScreen { introDone = true } }
                 // the phone player, driven by the remote (PlayerScreen handles D-pad keys when Flavor.tv)
                 Nav.stack.lastOrNull()?.let { r -> if (r is Route.Play) key(r.key) { Box(Modifier.fillMaxSize().background(Color.Black)) { PlayerScreen(r.req) { Nav.pop() } } } }
+                if (TvExit.show) TvExitDialog()
                 if (App.switchingLanguage) LanguageOverlay()
                 Toast()
             }
@@ -78,12 +84,14 @@ object TvNav {
     fun open(m: Meta) = push { TvDetail(m) }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TvStackHost() {
     TvNav.stack.forEachIndexed { i, c ->
         key(i) {
             if (i == TvNav.stack.lastIndex) BackHandler { TvNav.pop() }
-            Box(Modifier.fillMaxSize().background(Theme.bg)) { c() }
+            // the page under this one (Search keyboard/grid, Home rows...) is still composed: focus must never walk down into it (focus frame "disappeared", Cane 21/12)
+            Box(Modifier.fillMaxSize().background(Theme.bg).focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) { c() }
         }
     }
 }
@@ -271,3 +279,25 @@ private fun CineSketch() = Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.
     }
 }
 
+
+object TvExit { var show by mutableStateOf(false) }
+
+@Composable
+fun TvExitDialog() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cancelFr = remember { FocusRequester() }
+    BackHandler { TvExit.show = false }
+    LaunchedEffect(Unit) { delay(60); runCatching { cancelFr.requestFocus() } }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).focusGroup(), contentAlignment = Alignment.Center) {
+        Column(Modifier.width(520.dp).background(Color(0xFF262833), RoundedCornerShape(20.dp)).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            Text(tr("Thoát ứng dụng?", "Exit the app?"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                TvButton(tr("Huỷ", "Cancel"), modifier = Modifier.focusRequester(cancelFr)) { TvExit.show = false }
+                TvButton(tr("Thoát", "Exit")) {
+                    TvExit.show = false; TvFeature.stop(); TvFocusMemo.last = null
+                    var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; (c as? android.app.Activity)?.finish()
+                }
+            }
+        }
+    }
+}
