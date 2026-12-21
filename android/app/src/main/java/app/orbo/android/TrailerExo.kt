@@ -170,7 +170,7 @@ object TrailerStreams {
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> Unit, onEnded: () -> Unit, onAspect: (Float) -> Unit, onFail: () -> Unit) {
+fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> Unit, onEnded: () -> Unit, onAspect: (Float) -> Unit, fit: Boolean = false, onFail: () -> Unit) {
     val ctx = LocalContext.current
     var pick by remember(key) { mutableStateOf<TrailerStreams.Pick?>(null) }
     var aspect by remember(key) { mutableFloatStateOf(16f / 9f) }
@@ -250,7 +250,7 @@ fun TrailerExo(key: String, zoomBars: Boolean, live: Boolean, onPlaying: () -> U
         val bw = maxWidth.value; val bh = maxHeight.value
         val va = vid?.let { it.width.toFloat() * it.pixelWidthHeightRatio / it.height } ?: (p.w.toFloat() / p.h)
         // width of the whole video frame: cover the box with the picture (zoomBars) or with the frame
-        val wv = if (zoomBars) maxOf(bw, bh * maxOf(aspectA, va), bh * va) else maxOf(bw, bh * va)
+        val wv = if (fit) minOf(bw, bh * va) else if (zoomBars) maxOf(bw, bh * maxOf(aspectA, va), bh * va) else maxOf(bw, bh * va)
         AndroidView({ c -> TextureView(c).also { tv = it; player.setVideoTextureView(it) } }, Modifier.requiredSize(wv.dp, (wv / va).dp))
         if (TrailerDebug.on) { tick
             fun clk(ms: Long) = if (ms < 0) "--" else "%d:%02d".format(ms / 60000, ms / 1000 % 60)
