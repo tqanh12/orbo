@@ -1,7 +1,7 @@
 import './style.css';
 try { localStorage.removeItem('orbo.accent'); } catch { /* app colour option removed 18/12 */ }
 import * as sb from './supabase';
-import { $, esc, clearCache, haptic } from './util';
+import { $, esc, haptic } from './util';
 import { boot, state, pull, select, refreshOnForeground } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
@@ -262,42 +262,18 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
 
-// ---- pull to refresh (HomeView ScrollState / PullIndicator): spokes light up one by one, spin when the pull is enough ----
+// ---- elastic pull at the top of Home (Orbo Glass; the hero picture stretches with the finger and springs back). No reload. ----
 (() => {
-  const N = 12, THRESH = 80;
-  const el = document.createElement('div'); el.id = 'ptr';
-  el.innerHTML = Array.from({ length: N }, (_, i) => `<i style="transform:rotate(${i * 30}deg) translateY(-11px)"></i>`).join('');
-  document.body.appendChild(el);
-  let sy = 0, active = false, pull = 0, busy = false, step = 0, timer = 0;
-  const paint = (lit: number, spinning: boolean) => {
-    el.querySelectorAll('i').forEach((sp, i) => {
-      const k = spinning ? ((i - step) % N + N) % N : 0;
-      (sp as HTMLElement).style.opacity = String(spinning ? Math.max(0.2, 1 - (N - 1 - k) * 0.07) : i < lit ? 1 : 0.25);
-    });
-  };
+  let sy = 0, active = false;
   const emit = (px: number) => dispatchEvent(new CustomEvent('orbo-pull', { detail: px }));
-  const place = (t: number, show: boolean) => { el.style.opacity = show ? String(Math.min(1, pull / 40)) : '0'; el.style.transform = `translateY(${-54 + t * (74 + 54)}px)`; };
-  addEventListener('touchstart', (e) => { const top = (document.scrollingElement?.scrollTop ?? 0) <= 0 && !document.querySelector('.scrim') && !document.querySelector('#dview.on') && !!document.querySelector('.shell') && !document.querySelector('.picker') && /^#\/(home|library)?(\/|$)/.test(location.hash || '#/home'); active = top && !busy; sy = e.touches[0].clientY; pull = 0; }, { passive: true });
+  addEventListener('touchstart', (e) => { active = (document.scrollingElement?.scrollTop ?? 0) <= 0 && !document.querySelector('.scrim') && !document.querySelector('#dview.on') && !document.querySelector('.picker') && /^#\/(home)?(\/|$)/.test(location.hash || '#/home'); sy = e.touches[0].clientY; }, { passive: true });
   addEventListener('touchmove', (e) => {
     if (!active) return;
-    const dy = e.touches[0].clientY - sy; if (dy <= 0) { pull = 0; place(0, false); emit(0); return; }
-    if ((document.scrollingElement?.scrollTop ?? 0) > 0) { active = false; return; }
-    pull = dy * 0.5; const t = Math.min(1, pull / THRESH);
-    place(t, true); emit(pull); paint(Math.floor(t * N), t >= 1);
-    if (t >= 1 && !el.dataset.full) { el.dataset.full = '1'; haptic(); } else if (t < 1) delete el.dataset.full;
+    const dy = e.touches[0].clientY - sy;
+    if (dy <= 0 || (document.scrollingElement?.scrollTop ?? 0) > 0) { emit(0); if (dy <= 0) return; active = false; return; }
+    emit((dy * 0.55) / (1 + dy / 520)); // rubber band: the further you pull, the harder it gets
   }, { passive: true });
-  const end = async () => {
-    if (!active) return; active = false; delete el.dataset.full;
-    if (pull >= THRESH && !busy) {
-      busy = true; place(1, true); el.style.opacity = '1'; emit(0);
-      timer = window.setInterval(() => { step = (step + 1) % N; paint(N, true); }, 83);
-      clearCache(); await new Promise((r) => setTimeout(r, 250));
-      kept.clear(); dispatchEvent(new HashChangeEvent('hashchange'));
-      await new Promise((r) => setTimeout(r, 700));
-      clearInterval(timer); busy = false;
-    }
-    pull = 0; place(0, false); emit(0);
-  };
+  const end = () => { if (active) emit(0); active = false; };
   addEventListener('touchend', end, { passive: true }); addEventListener('touchcancel', end, { passive: true });
 })();
 
