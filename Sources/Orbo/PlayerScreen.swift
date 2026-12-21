@@ -138,7 +138,9 @@ final class PlayerModel: ObservableObject {
     private var tried: Set<URL> = []
     private var startWatch: Task<Void, Never>?
     private var pendingSeek = 0.0
-    @Published private(set) var ready = false
+    @Published private(set) var ready = false { didSet { if ready { everReady = true } } }
+    /// played at least once: a reload after the background never brings back the loading screen
+    private(set) var everReady = false
     var fallback: Bool
     var onProgress: ((Double, Double) -> Void)?
     /// Stream that is playing now (the list entry, before a debrid link is resolved): remembered per series.
@@ -269,34 +271,39 @@ final class PlayerModel: ObservableObject {
     /// App goes to the background with the player open: pause (AirPlay keeps going). A player left running for hours in the background
     /// keeps downloading and holding its buffers, which is how other players end up using GBs of memory.
     func pauseForBackground() {
-        if useMPV { mpv.setPaused(true) } else if !player.isExternalPlaybackActive { player.pause() }
+        if useMPV { mpv.setPaused(true); mpv.videoOff() } else if !player.isExternalPlaybackActive { player.pause() }
         onProgress?(time, duration)
-        bgAt = Date(); fgAt = nil; reopenTried = false; reopenPending = false
+        bgAt = Date(); fgAt = nil; reopenCount = 0; reopenPending = false
     }
 
     // The stream's connection often dies while the app sits in the background. Coming back, that failure must not show the loading
     // screen or jump to another source: the same link is reopened where it was, paused, behind the last picture (APP_SPEC 6.12).
+    /// The link the engine actually opened (after debrid resolving).
+    private var playingURL: URL?
     private var bgAt: Date?
     private var fgAt: Date?
-    private var reopenTried = false
+    private var reopenCount = 0
     private var reopenPending = false
     private var failedAfterBackground: Bool {
         guard bgAt != nil else { return false }
         guard let f = fgAt else { return true }
-        return Date().timeIntervalSince(f) < 15
+        return Date().timeIntervalSince(f) < 30
     }
 
     func backToForeground() {
         guard bgAt != nil else { return }
         fgAt = Date()
+        if useMPV { mpv.videoOn() }
         if reopenPending { reopenPending = false; reopenSame() }
     }
 
+    /// Quiet reopen: same link, same position, paused, the player screen kept. 1st try the same engine; AVPlayer failing again goes to mpv.
     private func reopenSame() {
-        mark("reopen after background")
-        let at = time
-        if useMPV { mpv.load(currentURL, start: at, headers: headers(for: currentURL), paused: true) }
-        else { loadAV(currentURL, seek: at, keepUI: true) }
+        mark("reopen after background #\(reopenCount)")
+        let at = time, u = playingURL ?? currentURL   // the real link (a debrid entry's currentURL is only its orbo-debrid:// id)
+        if useMPV { mpv.load(u, start: at, headers: headers(for: u), paused: true) }
+        else if reopenCount == 1 { loadAV(u, seek: at, keepUI: true) }
+        else { loadMPV(u, seek: at, keepUI: true) }
     }
 
     func togglePause() {
@@ -309,13 +316,14 @@ final class PlayerModel: ObservableObject {
         time = s
     }
 
-    private func loadMPV(_ url: URL, seek: Double) {
+    private func loadMPV(_ url: URL, seek: Double, keepUI: Bool = false) {
         mpvTried.insert(url)
         mark("mpv: opening")
         statusSub = nil
         player.pause(); player.replaceCurrentItem(with: nil)
-        useMPV = true; ready = false; failed = false
-        mpv.load(url, start: seek, headers: headers(for: url))
+        useMPV = true; failed = false; if !keepUI { ready = false }
+        playingURL = url
+        mpv.load(url, start: seek, headers: headers(for: url), paused: keepUI)
         startWatch?.cancel()
         startWatch = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 20_000_000_000)
@@ -352,7 +360,7 @@ final class PlayerModel: ObservableObject {
     private func loadAV(_ url: URL, seek: Double, keepUI: Bool = false) {
         mark("AVPlayer: opening")
         if useMPV { mpv.setPaused(true); useMPV = false }
-        currentURL = url
+        currentURL = url; playingURL = url
         failed = false; if !keepUI { ready = false }
         pendingSeek = seek
         let asset: AVURLAsset
@@ -391,8 +399,8 @@ final class PlayerModel: ObservableObject {
 
     private func handleFailure(onlyIfNotReady: Bool = false) {
         if onlyIfNotReady && ready { return }
-        if ready && failedAfterBackground && !reopenTried {
-            reopenTried = true
+        if everReady && failedAfterBackground && reopenCount < 3 {
+            reopenCount += 1
             if fgAt == nil { reopenPending = true } else { reopenSame() }
             return
         }
@@ -688,7 +696,7 @@ struct PlayerScreen: View {
     @Environment(\.dismiss) private var dismiss
     let request: PlayRequest
     @StateObject private var model: PlayerModel
-    @State private var showControls = true
+    @State private var showControls = false   // the film starts bare: picture + parents guide only (APP_SPEC 6.3)
     @State private var showMirrorHint = false
     @ObservedObject private var cast = CastBridge.shared
     @ObservedObject private var lan = OrboLan.shared
