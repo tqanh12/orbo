@@ -888,3 +888,5 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 - Phone: tapping a poster zooms the detail page out of it (a grey page grows from the poster rect while the poster picture fades at once, the page layout fades in on top; back runs it in reverse). The page shows a grey loading state (shimmer bars where logo / buttons / text come) until the data is in. Trailers (detail > Trailers) play full screen inside the app (landscape, black, app player `TrailerExo(fit)`; YouTube page only if the app player fails).
 - No pull-to-refresh anywhere (Home, Library); lists stretch elastically at the top (platform overscroll).
 - Intro wordmark uses SF Pro Display Ultralight glyphs (res/font/orbo_thin.otf).
+
+**Web: điểm đánh giá giống app (21/12)**: Cài đặt > Giao diện có công tắc IMDb (`rate_imdb`, mặc định bật), ô MDBList API key (`mdblistKey`, kiểm sau 700 ms bằng `GET /imdb/movie/tt0111161`, ✓/✗) và 6 công tắc RT critics/audience, Metacritic, Trakt, Letterboxd, TMDB (`rate_<id>`, mờ khi chưa có key hợp lệ). Trang chi tiết Glass hiện badge IMDb (nếu bật) rồi các badge MDBList đã bật trên cùng hàng với nút đánh giá, cache 24 h.
