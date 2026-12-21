@@ -15,6 +15,7 @@ import { CINESENSE, TMDB_KEY } from './config';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
 import { withLogo } from './logo';
+import { isGlass, glassSkeleton, applyUi, glassHero, makeDots, glassDetail, maybeChooseUi, gIcon, uiSettingsHTML, bindUiSettings } from './glass';
 const kidAge = (p: any): number | null => (p?.kid ? (p.kidMaxAge ?? 12) : null);
 
 type Params = string[];
@@ -197,12 +198,12 @@ export async function homeView(el: HTMLElement) {
   applyPosterScale();
   clearInterval(heroTimer);
   const p = state.current!;
-  el.innerHTML = `<div class="hero" id="hero"></div><div class="rows" id="rows"></div>`;
+  el.innerHTML = `${isGlass() ? `<div class="hero ghero gload" id="hero"><div class="gsk"><div class="gld"><i class="skel" style="width:56%;height:46px"></i><i class="skel" style="width:42%;height:12px"></i><i class="skel" style="width:90%;height:12px"></i><i class="skel" style="width:70%;height:12px"></i><i class="skel" style="width:60%;height:50px;border-radius:999px;margin-top:6px"></i></div></div></div>` : '<div class="hero" id="hero"></div>'}<div class="rows" id="rows"></div>`;
   const rows = $('#rows', el)!;
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
-  const rkey = (title: string) => `row7:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
+  const rkey = (title: string) => `row8:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
   const hk = `hero3${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
   let heroShown = false;
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
@@ -211,7 +212,7 @@ export async function homeView(el: HTMLElement) {
 
   // same rule as the app: genuinely in-progress titles only (2%..95% watched), newest per title, max 15
   const cont = (() => { const seen = new Set<string>(), hidC = hiddenIds(); return (p.history ?? []).filter((h) => { const pr = h.duration > 0 ? Math.min(1, h.position / h.duration) : 0; return !h.completed && pr > 0.02 && pr < 0.95 && !hidC.has(h.imdb) && !seen.has(h.imdb) && seen.add(h.imdb); }).slice(0, 15); })();
-  const addCont = () => { if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => `<div class="cw ${p.continuePortrait === false ? 'land' : ''}">${p.continuePortrait === false ? `<a class="card-p lcard" href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" data-id="${esc(h.imdb)}" data-type="${esc(h.type)}" data-name="${esc(h.name)}" data-poster="${esc(h.poster ?? '')}"><img loading="lazy" src="https://images.metahub.space/background/medium/${esc(h.imdb.split(':')[0])}/img" alt="" onerror="this.src='${esc(thumb(h.poster))}'" onload="this.classList.add('ld')"><div class="cwtxt"><small class="cwse"></small><b>${esc(h.name)}</b><span class="cwep"></span></div>${h.type === 'movie' && h.duration > 0 ? `<span class="cwleft">${(() => { const m = Math.max(1, Math.round((h.duration - h.position) / 60)); return `${m >= 60 ? Math.floor(m / 60) + tr('g ', 'h ') : ''}${m % 60}${tr('p còn lại', 'm left')}`; })()}</span>` : ''}</a>` : posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })}<i class="cwplay">${I.play}</i><div class="cwbar"><i style="width:${Math.round((h.position / h.duration) * 100)}%"></i></div><div class="cwact"><a href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" aria-label="info"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg></a><b></b><button data-more aria-label="more"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>`).join('')}</div></section>`); };
+  const addCont = () => { const land = p.continuePortrait === false || isGlass(); if (cont.length && !filter) rows.insertAdjacentHTML('beforeend', `<section><h2 class="rowtitle">${esc(t('history'))}</h2><div class="strip">${cont.map((h) => `<div class="cw ${land ? 'land' : ''}">${land ? `<a class="card-p lcard" href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" data-id="${esc(h.imdb)}" data-type="${esc(h.type)}" data-name="${esc(h.name)}" data-poster="${esc(h.poster ?? '')}"><img loading="lazy" src="https://images.metahub.space/background/medium/${esc(h.imdb.split(':')[0])}/img" alt="" onerror="this.src='${esc(thumb(h.poster))}'" onload="this.classList.add('ld')"><div class="cwtxt"><small class="cwse"></small><b>${esc(h.name)}</b><span class="cwep"></span></div>${h.type === 'movie' && h.duration > 0 ? `<span class="cwleft">${(() => { const m = Math.max(1, Math.round((h.duration - h.position) / 60)); return `${m >= 60 ? Math.floor(m / 60) + tr('g ', 'h ') : ''}${m % 60}${tr('p còn lại', 'm left')}`; })()}</span>` : ''}</a>` : posterCard({ id: h.imdb, type: h.type, name: h.name, poster: h.poster })}<button class="cwdots" data-more aria-label="more"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button><i class="cwplay">${I.play}</i><div class="cwbar"><i style="width:${Math.round((h.position / h.duration) * 100)}%"></i></div><div class="cwact"><a href="#/title/${h.type}/${encodeURIComponent(h.imdb)}" aria-label="info"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.6v.2" stroke-linecap="round"/></svg></a><b></b><button data-more aria-label="more"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>`).join('')}</div></section>`); };
   const allRows = syncRows(p);
   const catMap = new Map(catalogRows().map((x) => [x.key, x]));
   const keys = arrangedKeys(p, allRows.filter((r) => r.on).map((r) => r.key));
@@ -229,7 +230,7 @@ export async function homeView(el: HTMLElement) {
       const x = catMap.get(k); if (!x || (filter && x.c.type !== filter)) continue;
       const { a, c } = x;
       if (p.kid && (kidTopLike(catTitle(a, c)) || kidTopLike(c.id))) continue; // kid profiles: no ranking / trending rows
-      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); let cl = await A.catalog(a, c); if (p.kid) cl = await kidFilter(cl, p.kidMaxAge ?? 12); const cl2 = cl.filter((m) => !hid.has(m.id)); const metas = a.base.startsWith(CINESENSE) ? cl2 : await filterReleased(cl2); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)) : ''; }); shown++;
+      addRow(catTitle(a, c), async () => { const hid = hiddenIds(); let cl = await A.catalog(a, c); if (p.kid) cl = await kidFilter(cl, p.kidMaxAge ?? 12); const cl2 = cl.filter((m) => !hid.has(m.id)); const metas = a.base.startsWith(CINESENSE) ? cl2 : await filterReleased(cl2); return metas.length >= 5 ? rowHTML(catTitle(a, c), metas.slice(0, 30)).replace('<section>', `<section data-cat="${esc(k)}">`) : ''; }); shown++;
     }
   }
   if (!shown) rows.insertAdjacentHTML('beforeend', `<div class="empty">${esc(t('empty'))}</div>`);
@@ -248,6 +249,8 @@ export async function homeView(el: HTMLElement) {
     if (pool.length) void drawHero(pool.slice(0, 8));
   })();
   lazyRows(el, jobs);
+  el.addEventListener('click', (e) => { const h = (e.target as HTMLElement).closest('section[data-cat] > .rowtitle') as HTMLElement | null; if (h) location.hash = '#/catalog/' + encodeURIComponent((h.parentElement as HTMLElement).dataset.cat!); });
+  maybeChooseUi(() => dispatchEvent(new HashChangeEvent('hashchange')));
   // the first catalog loads immediately for the hero
   if (jobs[0]) { const first = jobs[0]; const html = await first.run(); if (html) first.el.outerHTML = html; else first.el.remove(); jobs.shift(); }
 
@@ -265,6 +268,7 @@ export async function homeView(el: HTMLElement) {
   }
   async function renderHero(heads: A.Meta[]) {
     const hero = $('#hero', el); if (!hero || !heads.length) return;
+    if (isGlass()) { glassHero(hero, heads); return; }
     let i = 0;
     // backdrop + logo of a slide are fetched and decoded together; a slide is shown only when both are ready (or after a short timeout)
     const ready = new Map<number, Promise<void>>();
@@ -295,6 +299,11 @@ export async function homeView(el: HTMLElement) {
     heads.forEach((_, k) => void load(k));
     await load(0);
     hero.innerHTML = heads.map((h, n) => `<div class="bg ${n === 0 ? 'on' : ''}" style="background-image:url(${esc(imgUrl(h.background || h.poster))})"></div>`).join('') + '<div class="infoBox"></div>';
+    // page dots: the current one is a pill that fills up until the next slide (same clock as the auto-advance)
+    const HERO_MS = 7000, dots = makeDots(heads.length);
+    if (heads.length > 1) hero.appendChild(dots.el);
+    const go = async (n: number) => { const k = (n + heads.length) % heads.length; await load(k); i = k; draw(i); };
+    const arm = () => { clearTimeout(heroTimer); heroTimer = window.setTimeout(() => { if (hero.isConnected) void go(i + 1); }, HERO_MS); };
     heads.forEach((_, k) => apply(k));
     const box = $('.infoBox', hero)!;
     const draw = (k: number) => {
@@ -303,7 +312,8 @@ export async function homeView(el: HTMLElement) {
       box.innerHTML = `<div class="info fresh">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
         <div class="meta">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>${(m.genres ?? []).length ? `<div class="genres">${esc((m.genres ?? []).slice(0, 3).join(' · '))}</div>` : ''}
         <div class="desc">${esc(m.description ?? '')}</div>
-        <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>${heads.length > 1 ? `<div class="dots">${heads.map((_, n) => `<i class="${n === k ? 'on' : ''}"></i>`).join('')}</div>` : ''}`;
+        <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>`;
+      if (heads.length > 1) { dots.set(k, HERO_MS); arm(); }
       box.querySelector('.info')?.addEventListener('animationend', (e) => (e.currentTarget as HTMLElement).classList.remove('fresh'), { once: true });
       $('#hl', hero)!.onclick = () => { toggleList('watchlist', m as any); draw(k); haptic(); };
     };
@@ -315,9 +325,6 @@ export async function homeView(el: HTMLElement) {
       const m = heads[i]; if (m) location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
     });
     if (heads.length > 1) {
-      const go = async (n: number) => { const k = (n + heads.length) % heads.length; await load(k); i = k; draw(i); };
-      const arm = () => { clearInterval(heroTimer); heroTimer = window.setInterval(() => go(i + 1), 7000); };
-      arm();
       // desktop (mouse): arrows on both sides of the hero
       hero.insertAdjacentHTML('beforeend', '<button class="harrow l" aria-label="Previous"><svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6 5 24l12 18"/></svg></button><button class="harrow r" aria-label="Next"><svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l12 18L7 42"/></svg></button>');
       hero.querySelector<HTMLElement>('.harrow.l')!.onclick = () => { void go(i - 1); arm(); };
@@ -492,7 +499,7 @@ export function profileView(el: HTMLElement, params: string[] = []) {
   }
   const nLinked = (['trakt', 'simkl', 'mdblist'] as const).filter((s) => isLinked(s)).length;
   const row = (ico: string, title: string, sub: string, attrs: string, cls = '') => `<a class="srow ${cls}" ${attrs}><span class="sic">${ico}</span><span class="stx"><span class="stt">${esc(title)}</span><span class="sst">${esc(sub)}</span></span><svg class="chev" viewBox="0 0 8 14" width="8" height="14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`;
-  el.innerHTML = `<div class="page prof"><div class="me"><img src="${avatarUrl(p.avatar)}" alt=""><b>${esc(p.name)}</b><small>${esc(sb.email())}</small><a class="swlink" id="sw" href="#/">${esc(t('switchProfile'))}</a></div>
+  el.innerHTML = `<div class="page prof">${isGlass() ? `<h1 class="big gbigt">${esc(t('profile'))}</h1>` : ''}<div class="me"><img src="${avatarUrl(p.avatar)}" alt=""><b>${esc(p.name)}</b><small>${esc(sb.email())}</small><a class="swlink" id="sw" href="#/">${esc(t('switchProfile'))}</a></div>
     <div class="sgroup">${row(IC.gear, t('settings'), tr('Hồ sơ, giao diện, phát video, theo dõi', 'Profile, appearance, playback, tracking'), 'href="#/settings"')}
       ${row(IC.puzzle, t('addons'), tr(`${state.addons.length - 1} addon · nguồn phim, phụ đề, danh mục`, `${state.addons.length - 1} addon${state.addons.length - 1 === 1 ? "" : "s"} · sources, subtitles, catalogs`), 'href="#/addons"')}
       ${row(IC.sync, tr('Theo dõi và đồng bộ', 'Tracking and sync'), tr(`Đã kết nối ${nLinked}/3 · Trakt, Simkl, MDBList`, `${nLinked}/3 connected · Trakt, Simkl, MDBList`), 'href="#/settings/tracking"')}</div>
@@ -511,7 +518,7 @@ export const PLAYERS: [string, string][] = ANDROID
   : [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
 export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
 
-export function applyPosterScale() { document.body.classList.toggle('stitles', pref('showTitles', false)); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2 * (document.documentElement.classList.contains('desk') ? 1.25 : 1))}px` : `${Math.round(100 * sc)}px`); }
+export function applyPosterScale() { applyUi(); document.body.classList.toggle('stitles', pref('showTitles', false)); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2 * (document.documentElement.classList.contains('desk') ? 1.25 : 1))}px` : `${Math.round(100 * sc)}px`); }
 const subPrio = (): string[] => { const p = state.current!; const l = p.preferredSubs?.length ? p.preferredSubs : [p.primarySub, p.secondarySub].filter(Boolean) as string[]; return [...new Set(l)].filter((c) => c && c !== 'unknown'); };
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export function settingsView(el: HTMLElement, params: string[] = []) {
@@ -526,7 +533,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       [['tracking', IC.sync, tr('Theo dõi và đồng bộ', 'Tracking and sync'), t('trackingSub')]],
       [['advanced', IC.down, tr('Bộ nhớ', 'Storage'), tr('Xoá bộ nhớ đệm, đặt lại trang chủ', 'Clear cache, reset home')], ['about', IC.info, t('about'), '']],
     ];
-    el.innerHTML = `<div class="page"><div class="sethead"><img src="${avatarUrl(p.avatar)}" alt=""><div><b>${esc(p.name)}</b><a class="swlink" id="swl" href="#/">${esc(t('switchProfile'))}</a>${p.kid ? `<small>${esc(t('kidProfile'))}</small>` : ''}</div></div>
+    el.innerHTML = `<div class="page">${isGlass() ? `<h1 class="big gbigt">${esc(t('settings'))}</h1>` : ''}<div class="sethead"><img src="${avatarUrl(p.avatar)}" alt=""><div><b>${esc(p.name)}</b><a class="swlink" id="swl" href="#/">${esc(t('switchProfile'))}</a>${p.kid ? `<small>${esc(t('kidProfile'))}</small>` : ''}</div></div>
       ${groups.map((g) => `<div class="sgroup">${g.map(([k, i, n, d]) => `<a class="srow" href="#/settings/${k}" data-k="${k}"><span class="sic">${i}</span><span class="stx"><span class="stt">${esc(n)}</span>${d ? `<span class="sst">${esc(d)}</span>` : ''}</span><svg class="chev" viewBox="0 0 8 14" width="8" height="14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`).join('')}</div>`).join('')}</div>`;
     $('#swl', el)!.onclick = (e) => { e.preventDefault(); sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
     return;
@@ -559,6 +566,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="list" style="margin-top:12px"><button class="item" id="devs"><span>${esc(tr('Thiết bị đã đăng nhập', 'Signed-in devices'))}</span><span class="v">›</span></button><button class="item" id="pwc"><span>${esc(tr('Đổi mật khẩu', 'Change password'))}</span><span class="v">›</span></button></div>
       <div class="list" style="margin-top:12px"><button class="item danger" id="so"><span>${esc(t('signOut'))}</span></button></div>
       </div><div data-g="appearance" ${show('appearance')}>
+
       <h3 class="sec">${esc(t('posterSize'))}</h3><div class="seg3" id="psz">${[[1.05, 'S'], [1.2, 'M'], [1.4, 'L']].map(([v, n]) => `<button data-v="${v}" class="${(p.posterScale ?? 1.2) === v ? 'on' : ''}">${n}</button>`).join('')}</div>
       <h3 class="sec">${esc(t('continueStyle'))}</h3><div class="seg3" id="cst">${[[1, t('portraitCard')], [0, t('landscapeCard')]].map(([v, n]) => `<button data-v="${v}" class="${(p.continuePortrait !== false ? 1 : 0) === v ? 'on' : ''}">${esc(String(n))}</button>`).join('')}</div>
       <div class="list" style="margin-top:14px">
@@ -588,6 +596,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     const sre = $('#sre', el) as HTMLInputElement | null; if (sre) sre.onchange = () => edit((x) => { x.stream = { ...(x.stream ?? {}), regex: sre.value }; });
     const ssc = $('#sscope', el) as HTMLSelectElement | null; if (ssc) ssc.onchange = () => edit((x) => { x.stream = { ...(x.stream ?? {}), scope: ssc.value }; });
 
+    bindUiSettings(el, draw);
     const ps = $('#psz', el); if (ps) ps.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.posterScale = +b.dataset.v!; }); applyPosterScale(); draw(); }));
     const cs = $('#cst', el); if (cs) cs.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.continuePortrait = b.dataset.v === '1'; }); void clearRowCache(); draw(); }));
     const stt = $('#stt', el); if (stt) stt.onclick = () => { setPref('showTitles', !pref('showTitles', false)); applyPosterScale(); draw(); };
@@ -661,14 +670,20 @@ export function addonsView(el: HTMLElement) {
 }
 
 // ---------------- Detail ----------------
+/** Detail pages already opened this session (meta with logo + TMDB info); also kept in IndexedDB ('d:' key) across reloads. */
+const detailMem = new Map<string, { m: any; info: any }>();
 export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const id = decodeURIComponent(rawId), p = state.current!;
   el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="dhero skel" style="border-radius:0;background-color:rgba(120,130,200,.16)"></div><div class="dbody" style="margin-top:14px"><div class="skel" style="height:30px;width:55%"></div><div class="skel" style="height:14px;width:35%;margin-top:14px"></div><div class="skel" style="height:46px;border-radius:999px;margin-top:18px"></div><div class="skel" style="height:12px;margin-top:20px"></div><div class="skel" style="height:12px;width:92%;margin-top:9px"></div><div class="skel" style="height:12px;width:70%;margin-top:9px"></div></div>`;
+  if (isGlass()) el.innerHTML = glassSkeleton(id, I.back);
   $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
-  let m = await A.meta(state.addons, type, id);
+  // pages opened before draw at once from the detail cache (meta + logo + TMDB info), then refresh quietly in the background
+  const ck = `${type}:${id}:${lang()}:${p.kid ? 'k' : ''}`;
+  const hit = p.kid ? null : (detailMem.get(ck) ?? (await idbGet<{ m: any; info: any }>('d:' + ck))?.v ?? null);
+  let m = (hit?.m as Awaited<ReturnType<typeof A.meta>> | undefined) ?? await A.meta(state.addons, type, id);
   if (!m) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('empty'))}</div>`; $('#bk', el)!.onclick = () => history.back(); return; }
   if (p.kid) { const a = await minAge(m.id, m.type); if (a === null || a > (p.kidMaxAge ?? 12)) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('blockedKid'))}</div>`; $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home')); return; } }
-  m = await withLogo(m);
+  if (!hit) m = await withLogo(m);
   const isSeries = m.type === 'series';
   const vids = (m.videos ?? []).filter((v) => v.season != null && v.episode != null).sort((a, b) => a.season! - b.season! || a.episode! - b.episode!);
   const seasons = [...new Set(vids.map((v) => v.season!))].filter((s) => s > 0).concat(vids.some((v) => v.season === 0) ? [0] : []);
@@ -677,7 +692,8 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   let season = nextUnwatched?.season ?? seasons[0] ?? 1;
   let more = false;
   let tab = isSeries && seasons.length ? 'episodes' : 'details';
-  let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[] } | null = null;
+  let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[] } | null = hit?.info ?? null;
+  const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d:' + ck, v); };
   const tabsList = (): [string, string][] => {
     const o: [string, string][] = [];
     if (isSeries && seasons.length) o.push(['episodes', t('episodes')]);
@@ -687,14 +703,14 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     return o;
   };
   // TMDB details (cast, crew, trailers, similar), same fields the app shows
-  const loadInfo = async () => {
-    if (!TMDB_KEY) { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; draw(); return; }
+  const loadInfo = async (quiet = false) => {
+    if (!TMDB_KEY) { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; save(); if (!quiet) draw(); return; }
     const hdr = TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = TMDB_KEY.startsWith('eyJ') ? '' : '&api_key=' + TMDB_KEY;
     const g = (path: string, q = '') => getJSON(`https://api.themoviedb.org/3${path}?language=${lang()}${q}${key}`, 12 * 3600_000, hdr) as Promise<any>;
     try {
       const f: any = await getJSON(`https://api.themoviedb.org/3/find/${m.id.split(':')[0]}?external_source=imdb_id${key}`, 24 * 3600_000, hdr);
       const hit = isSeries ? f?.tv_results?.[0] : f?.movie_results?.[0]; const kind = isSeries ? 'tv' : 'movie';
-      if (!hit) { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; draw(); return; }
+      if (!hit) { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; save(); if (!quiet) draw(); return; }
       const [d, rec] = await Promise.all([g(`/${kind}/${hit.id}`, `&append_to_response=credits,videos&include_video_language=${lang()},en,null`), g(`/${kind}/${hit.id}/recommendations`)]);
       const img = (x: string | null) => (x ? 'https://image.tmdb.org/t/p/w185' + x : '');
       const sim = await Promise.all(((rec?.results ?? []) as any[]).slice(0, 18).map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${key.slice(1)}`, 7 * 24 * 3600_000, hdr); return e?.imdb_id && x.poster_path ? { id: e.imdb_id, type: isSeries ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path } : null; }));
@@ -702,15 +718,16 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
         tagline: d?.tagline ?? '', genres: (d?.genres ?? []).map((x: any) => x.name),
         cast: (d?.credits?.cast ?? []).slice(0, 15).map((c: any) => ({ name: c.name, role: c.character ?? '', photo: img(c.profile_path) })),
         crew: (d?.credits?.crew ?? []).filter((c: any) => ['Director', 'Writer', 'Screenplay', 'Creator'].includes(c.job)).slice(0, 8).map((c: any) => ({ name: c.name, role: c.job, photo: img(c.profile_path) })),
-        trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 6).map((v: any) => ({ key: v.key, name: v.name })),
+        trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 6).map((v: any) => ({ key: v.key, name: v.name, official: !!v.official })),
         similar: (p.kid ? await kidFilter(sim.filter(Boolean) as any, p.kidMaxAge ?? 12) : sim.filter(Boolean)).filter((x: any) => !isHidden(hiddenIds(), x.id)),
       };
     } catch { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; }
     if (!tabsList().some(([k]) => k === tab)) tab = tabsList()[0][0];
-    draw();
+    save(); if (!quiet) draw();
   };
   // episode runtimes: TMDB season data when a key is set, else the show's typical runtime
   const eprt = new Map<string, number>(); const loadedSeasons = new Set<number>();
+  const epStill = new Map<string, string>(), epOv = new Map<string, string>(); // TMDB season data: sharper stills + summaries Cinemeta lacks (Orbo Glass)
   const showRt = parseInt(m.runtime ?? '', 10) || 0;
   const loadRt = async (sn: number) => {
     if (!TMDB_KEY || !isSeries || loadedSeasons.has(sn)) return; loadedSeasons.add(sn);
@@ -718,12 +735,52 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     const f: any = await getJSON(`https://api.themoviedb.org/3/find/${m.id.split(':')[0]}?external_source=imdb_id${key}`, 24 * 3600_000, hdr);
     const tid = f?.tv_results?.[0]?.id; if (!tid) return;
     const d: any = await getJSON(`https://api.themoviedb.org/3/tv/${tid}/season/${sn}?language=${lang()}${key}`, 24 * 3600_000, hdr);
-    ((d?.episodes ?? []) as any[]).forEach((e) => { if (e.runtime) eprt.set(`${sn}:${e.episode_number}`, e.runtime); });
-    if (eprt.size) draw();
+    ((d?.episodes ?? []) as any[]).forEach((e) => { const k = `${sn}:${e.episode_number}`; if (e.runtime) eprt.set(k, e.runtime); if (e.still_path) epStill.set(k, 'https://image.tmdb.org/t/p/w780' + e.still_path); if (e.overview) epOv.set(k, e.overview); });
+    if (eprt.size || epStill.size) draw();
   };
 
+  const toggleEp = (v: string) => { recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); };
+    // long-press an episode: options sheet (mark watched / unwatched, see sources)
+    const epMenu = (vid: string) => {
+      const v = vids.find((x) => x.id === vid); if (!v) return;
+      const done = doneIds.has(vid);
+      const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+      const rows: [string, string, string][] = [['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), done ? tr('Bỏ đánh dấu đã xem', 'Mark as unwatched') : t('markWatched')], ['s', ic('<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor"/>'), tr('Xem nguồn phát', 'See sources')]];
+      const sh = sheet(`<div class="cmhead"><h3>${esc(`S${v.season}E${v.episode}${v.title ? ' · ' + v.title : ''}`)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
+      sh.classList.add('cmscrim'); placeMenu(sh);
+      sh.querySelector<HTMLElement>('.cmx')!.onclick = () => (sh as any).close();
+      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid); }));
+    };
+    const openRate = (btn: HTMLElement) => {
+      // small floating menu right at the Rate button (like the app's Menu): Not for me / I like this / Love this!
+      document.querySelector('.ratepop')?.remove();
+      const rc = btn.getBoundingClientRect();
+      const pop = document.createElement('div'); pop.className = 'ratepop';
+      pop.innerHTML = `<div class="rpscrim"></div><div class="rpmenu">${[[1, gIcon('down'), t('dislike')], [2, gIcon('up'), t('like')], [3, gIcon('heart'), t('love')]].map(([n, ic, l]) => `<button data-r="${n}"><span class="rpi">${ic}</span><span>${esc(String(l))}</span></button>`).join('')}</div>`;
+      document.body.appendChild(pop);
+      const menu = pop.querySelector('.rpmenu') as HTMLElement, mh = menu.offsetHeight, mw = menu.offsetWidth;
+      const above = rc.top - mh - 8 >= 70;
+      menu.style.left = `${Math.max(12, Math.min(innerWidth - mw - 12, rc.left))}px`;
+      menu.style.top = `${above ? rc.top - mh - 8 : rc.bottom + 8}px`;
+      menu.style.transformOrigin = above ? 'bottom left' : 'top left';
+      const close = () => pop.remove();
+      pop.querySelector('.rpscrim')!.addEventListener('click', close);
+      pop.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { close(); { const n = +b.dataset.r!, cur = p.ratings?.[m.id] ?? 0, v = cur === n ? 0 : n; rate(m, v); if (v > 0 && !isSeries) doneIds.add(m.id); haptic(); draw(); } }));
+    };
+  const drawGlass = () => glassDetail(el, {
+    m, isSeries, vids, seasons, season, doneIds, next: nextUnwatched, info, more,
+    rt: (v) => eprt.get(`${v.season}:${v.episode}`) ?? showRt,
+    still: (v) => epStill.get(`${v.season}:${v.episode}`), overview: (v) => v.overview || epOv.get(`${v.season}:${v.episode}`),
+    progress: (v) => { const hi = (p.history ?? []).find((h) => h.videoID === v.id); return hi && !hi.completed && hi.duration > 0 ? Math.min(1, hi.position / hi.duration) : 0; },
+    onBack: () => { if (history.length > 1) history.back(); else location.hash = '#/home'; },
+    onPlay: () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id),
+    onEp: (vid) => openStreams(m, vid, vid), onEpMenu: (vid) => epMenu(vid),
+    onSeason: (sn) => { season = sn; void loadRt(sn); draw(); }, onMore: () => { more = !more; draw(); },
+    onList: () => { toggleList('watchlist', m as any); haptic(); draw(); }, onRate: (b) => openRate(b),
+  });
   const draw = () => {
     const r = p.ratings?.[m.id] ?? 0;
+    if (isGlass()) { drawGlass(); void loadRt(season); return; }
     el.innerHTML = `<button class="back" id="bk">${I.back}</button>
       <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}</div>
       <div class="dbody">
@@ -734,7 +791,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
         ${m.cast?.length ? `<div class="castline">${esc(t('cast'))}: ${esc(m.cast.slice(0, 6).join(', '))}</div>` : ''}
         <div class="vact">
           <button id="wl" class="${inList(p.watchlist, m.id) ? 'on' : ''}">${inList(p.watchlist, m.id) ? I.check : I.plus}<span>${esc(t('myList'))}</span></button>
-          <button id="rate" class="${r === 3 ? 'love' : ''}">${r === 3 ? I.heart : r === 2 ? I.thumbUp : r === 1 ? I.thumbDown : I.thumbUp}<span>${esc(t('rate'))}</span></button>
+          <button id="rate" class="${r === 3 ? 'love' : ''}">${r === 3 ? gIcon('heart') : r === 2 ? gIcon('up') : r === 1 ? gIcon('down') : gIcon('up')}<span>${esc(t('rate'))}</span></button>
           ${isSeries ? '' : `<button id="seen" class="${doneIds.has(m.id) ? 'on' : ''}">${I.eye}<span>${esc(t('markWatched'))}</span></button>`}
         </div>
         <div class="dtabs">${tabsList().map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${esc(l)}<i></i></button>`).join('')}</div>
@@ -748,42 +805,15 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
     $('#wl', el)!.onclick = () => { toggleList('watchlist', m as any); haptic(); draw(); };
     const setRate = (n: number) => () => { const v = r === n ? 0 : n; rate(m, v); if (v > 0 && !isSeries) doneIds.add(m.id); haptic(); draw(); };
-    $('#rate', el)!.onclick = (ev) => {
-      // small floating menu right at the Rate button (like the app's Menu): Not for me / I like this / Love this!
-      document.querySelector('.ratepop')?.remove();
-      const btn = ev.currentTarget as HTMLElement, rc = btn.getBoundingClientRect();
-      const pop = document.createElement('div'); pop.className = 'ratepop';
-      pop.innerHTML = `<div class="rpscrim"></div><div class="rpmenu">${[[1, I.thumbDown, t('dislike')], [2, I.thumbUp, t('like')], [3, I.heart, t('love')]].map(([n, ic, l]) => `<button data-r="${n}"><span class="rpi">${ic}</span><span>${esc(String(l))}</span></button>`).join('')}</div>`;
-      document.body.appendChild(pop);
-      const menu = pop.querySelector('.rpmenu') as HTMLElement, mh = menu.offsetHeight, mw = menu.offsetWidth;
-      const above = rc.top - mh - 8 >= 70;
-      menu.style.left = `${Math.max(12, Math.min(innerWidth - mw - 12, rc.left))}px`;
-      menu.style.top = `${above ? rc.top - mh - 8 : rc.bottom + 8}px`;
-      menu.style.transformOrigin = above ? 'bottom left' : 'top left';
-      const close = () => pop.remove();
-      pop.querySelector('.rpscrim')!.addEventListener('click', close);
-      pop.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { close(); setRate(+b.dataset.r!)(); }));
-    };
+    $('#rate', el)!.onclick = (ev) => openRate(ev.currentTarget as HTMLElement);
     const seen = $('#seen', el); if (seen) seen.onclick = () => { recordWatch(m, m.id, !doneIds.has(m.id)); if (doneIds.has(m.id)) doneIds.delete(m.id); else doneIds.add(m.id); draw(); };
     const mo = $('#more', el); if (mo) mo.onclick = () => { more = !more; draw(); };
     $('#play', el)!.onclick = () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id);
     el.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab!; draw(); }));
     const ss = $('#seasel', el) as HTMLSelectElement | null; if (ss) ss.onchange = () => { season = +ss.value; draw(); };
     el.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-w]')) return; openStreams(m, b.dataset.v!, b.dataset.v!); }));
-    const toggleEp = (v: string) => { recordWatch(m, v, !doneIds.has(v)); if (doneIds.has(v)) doneIds.delete(v); else doneIds.add(v); haptic(); draw(); };
     void loadRt(season);
     el.querySelectorAll<HTMLElement>('[data-w]').forEach((b) => (b.onclick = () => toggleEp(b.dataset.w!)));
-    // long-press an episode: options sheet (mark watched / unwatched, see sources)
-    const epMenu = (vid: string) => {
-      const v = vids.find((x) => x.id === vid); if (!v) return;
-      const done = doneIds.has(vid);
-      const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-      const rows: [string, string, string][] = [['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), done ? tr('Bỏ đánh dấu đã xem', 'Mark as unwatched') : t('markWatched')], ['s', ic('<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor"/>'), tr('Xem nguồn phát', 'See sources')]];
-      const sh = sheet(`<div class="cmhead"><h3>${esc(`S${v.season}E${v.episode}${v.title ? ' · ' + v.title : ''}`)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
-      sh.classList.add('cmscrim'); placeMenu(sh);
-      sh.querySelector<HTMLElement>('.cmx')!.onclick = () => (sh as any).close();
-      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid); }));
-    };
     el.querySelectorAll<HTMLElement>('.ep[data-v]').forEach((row) => {
       let tm: number | undefined, fired = false;
       row.addEventListener('touchstart', () => { fired = false; tm = window.setTimeout(() => { fired = true; haptic(); epMenu(row.dataset.v!); }, 500); }, { passive: true });
@@ -793,7 +823,13 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     });
   };
   draw();
-  void loadInfo();
+  if (!hit) { save(); void loadInfo(); return; }
+  // cached: refresh meta + info for next time without redrawing what is on screen (no jump)
+  void (async () => {
+    const fm = await A.meta(state.addons, type, id);
+    await loadInfo(!!hit.info); // fresh TMDB info into the cache; redraw only if the cache had none yet
+    if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d:' + ck, v); } // fresh meta for next open
+  })();
 }
 
 /** Saves the subtitle under its original name (browser download), so it can be picked from Files inside the player. */
@@ -980,10 +1016,11 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     ['x', ic('<circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/>'), t('removeRow')],
     ['h', ic('<path d="M3 12s3.6-6.5 9-6.5S21 12 21 12s-3.6 6.5-9 6.5S3 12 3 12zM4 4l16 16"/>'), t('hideTitle')],
   ];
-  const rates: [string, string, string][] = [['1', I.thumbDown, t('dislike')], ['2', I.thumbUp, t('like')], ['3', I.heart, t('love')]];
+  const rates: [string, string, string][] = [['1', gIcon('down'), t('dislike')], ['2', gIcon('up'), t('like')], ['3', gIcon('heart'), t('love')]];
   const body = (rows: [string, string, string][]) => rows.map(([k, i, l]) => `<button class="item cmrow${k === 'h' ? ' danger' : ''}" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('');
   const s = sheet(`<div id="cmb">${body(main)}</div>`);
   s.classList.add('cmscrim');
+  if (isGlass()) placeMenu(s); // Orbo Glass: a frosted pop-up at the ⋯ button / finger, not a bottom sheet
   const wire = () => s.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.a!;
     if (k === 'r') { s.querySelector('#cmb')!.innerHTML = body(rates); wire(); return; }
@@ -996,4 +1033,35 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     else { rate(m as any, Number(k)); refresh(); }
   }));
   wire();
+}
+
+/** Tap a catalog row's title on Home: the whole catalog as a poster grid (more pages load while scrolling). */
+export async function catalogView(el: HTMLElement, params: string[]) {
+  const p = state.current!, key = decodeURIComponent(params[0] ?? '');
+  const x = catalogRows().find((r) => r.key === key);
+  if (!x) { location.hash = '#/home'; return; }
+  const { a, c } = x, hid = hiddenIds();
+  el.innerHTML = `<div class="page catpage"><div class="seeallbar"><button class="back2" id="cb" aria-label="back">${I.back}</button><h1 class="rowtitle catt">${esc(catTitle(a, c))}</h1></div><div class="grid sgrid" id="cg"></div><div class="spin" id="cs"></div></div>`;
+  $('#cb', el)!.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/home'; };
+  const grid = $('#cg', el)!, spin = $('#cs', el)!;
+  const seen = new Set<string>(); let skip = 0, done = false, busy = false, pages = 0;
+  const more = async () => {
+    if (done || busy || !el.isConnected) return; busy = true;
+    try {
+      let l = await A.catalog(a, c, { skip });
+      if (p.kid) l = await kidFilter(l, p.kidMaxAge ?? 12);
+      const raw = l.length; l = l.filter((m) => !hid.has(m.id) && !seen.has(m.id));
+      if (!a.base.startsWith(CINESENSE)) l = await filterReleased(l);
+      l.forEach((m) => seen.add(m.id));
+      grid.insertAdjacentHTML('beforeend', l.map((m) => posterCard(m)).join(''));
+      skip += raw; pages++;
+      if (!raw || !l.length && pages > 1 || pages >= 12) done = true;
+    } catch { done = true; }
+    busy = false;
+    if (done) spin.remove();
+  };
+  await more();
+  const io = new IntersectionObserver((en) => { if (en[0].isIntersecting) void more().then(() => { if (!done && spin.getBoundingClientRect().top < innerHeight + 400) void more(); }); }, { rootMargin: '600px' });
+  io.observe(spin);
+  if (!grid.children.length) { spin.remove(); grid.insertAdjacentHTML('afterend', `<div class="empty">${esc(t('empty'))}</div>`); }
 }

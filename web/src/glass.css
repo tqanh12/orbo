@@ -1,0 +1,323 @@
+/* ---------- page dots with running fill (BOTH UIs, 20/12) ---------- */
+.pdots { position:absolute; left:0; right:0; bottom:8px; z-index:3; display:flex; justify-content:center; align-items:center; gap:8px; pointer-events:none; }
+.pdots i { position:relative; display:block; flex:none; width:7px; height:7px; border-radius:4px; background:rgba(255,255,255,.36); overflow:hidden;
+  transition:width .5s cubic-bezier(.32,.72,0,1), height .4s cubic-bezier(.32,.72,0,1), margin .5s cubic-bezier(.32,.72,0,1), opacity .4s; }
+.pdots i.sm { width:5px; height:5px; }
+.pdots i.xs { width:3px; height:3px; }
+.pdots i.gone { width:0; height:0; margin:0 -4px; opacity:0; }
+.pdots i.on { width:28px; height:7px; }
+.pdots i b { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:4px; background:#fff; }
+.pdots i.on b { min-width:7px; }
+@keyframes pfill { from { width:0; } to { width:100%; } }
+.hero > .pdots { bottom:6px; }
+
+/* ---------- Orbo Glass: shared glass rim (thin light edge, brighter top-left / bottom-right) ---------- */
+html.glass .card-p, .gep, .gtrlcard, .gperson .ph { position:relative; }
+html.glass .card-p::before, .gep::before, .gtrlcard::before, .gperson .ph::before {
+  content:''; position:absolute; inset:0; z-index:4; border-radius:inherit; pointer-events:none; border:1px solid rgba(255,255,255,.2);
+}
+html.glass .card-p { border-radius:14px; box-shadow:0 8px 22px rgba(0,0,0,.45); }
+html.glass body.stitles .card-p > img, html.glass .card-p > img { border-radius:14px; }
+/* soft inner sheen at the top edge, like light on a glass pane */
+html.glass .card-p > img { -webkit-mask-image:linear-gradient(#000,#000); }
+html.glass .rowtitle { font-size:21px; font-weight:700; letter-spacing:-.01em; padding:0 20px; margin:0 0 12px; }
+html.glass .rowtitle::after { content:'›'; color:rgba(255,255,255,.5); font-weight:600; margin-left:2px; }
+html.glass .strip { gap:12px; padding:0 20px 8px; scroll-padding-left:20px; }
+html.glass .rows section { margin-bottom:4px; }
+html.glass .strip:has(.tk) { padding-bottom:8px; margin-bottom:0; }
+
+/* ---------- Orbo Glass: home hero ---------- */
+html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height:470px; max-height:none; overflow:visible; clip-path:inset(-60vh 0 0 0); touch-action:pan-y; }
+.ghero::after { display:none; }
+.ghero .gpics { position:absolute; inset:0; overflow:hidden; will-change:transform; }
+.ghero .gart { position:absolute; inset:0; background-size:cover; background-position:center 30%; background-color:#111; overflow:hidden; will-change:transform,opacity; }
+.ghero .gart.portrait { background-position:center top; }
+.ghero > .gblur { position:absolute; left:0; right:0; bottom:0; height:46%; z-index:3; pointer-events:none; -webkit-backdrop-filter:blur(22px) saturate(1.25); backdrop-filter:blur(22px) saturate(1.25);
+  -webkit-mask-image:linear-gradient(to bottom, transparent, #000 60%); mask-image:linear-gradient(to bottom, transparent, #000 60%); }
+.ghero > .gshade { position:absolute; inset:0; z-index:3; pointer-events:none; background:linear-gradient(to bottom, rgba(0,0,0,.42) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 46%, rgba(0,0,0,.45) 70%, rgba(0,0,0,.92) 94%, #000 100%); }
+.ghero.playing > .gshade { background:linear-gradient(to bottom, rgba(0,0,0,.42) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 52%, rgba(0,0,0,.5) 74%, #000 100%); }
+.ghero::before { content:''; position:absolute; left:0; right:0; top:-60vh; height:60vh; z-index:3; background:rgba(0,0,0,.42); pointer-events:none; }
+.ghero .ginfos { position:absolute; inset:0; z-index:4; pointer-events:none; }
+.ghero { touch-action:pan-y; }
+@supports (animation-timeline: scroll()) {
+  .ghero .gpics { animation:gpara linear both; animation-timeline:scroll(root block); animation-range:0px 100vh; }
+  .gdart { animation:gdpara linear both; animation-timeline:scroll(nearest block); animation-range:0px 100vh; }
+}
+@keyframes gpara { from { transform:translate3d(0,0,0); } to { transform:translate3d(0,45vh,0); } }
+@keyframes gdpara { from { transform:translate3d(0,0,0); } to { transform:translate3d(0,50vh,0); } }
+.ginfo { position:absolute; z-index:2; left:0; right:0; bottom:46px; opacity:0; padding:0 22px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px; }
+.ginfo .logo, .gdin .logo { max-width:min(300px,74vw); max-height:118px; object-fit:contain; filter:drop-shadow(0 2px 14px rgba(0,0,0,.45)); }
+.ginfo h2, .gdin h1 { margin:0; font-size:34px; line-height:1.05; font-weight:800; letter-spacing:-.02em; }
+.gmeta { font-size:16px; color:rgba(255,255,255,.92); display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; text-shadow:0 1px 8px rgba(0,0,0,.35); }
+.gbadge { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:700; line-height:1; border:1.2px solid rgba(255,255,255,.75); border-radius:4px; padding:2px 4px; color:#fff; }
+.gbadge.imdb { gap:4px; border:0; background:#F5C518; color:#000; border-radius:4px; padding:3px 5px; font-weight:700; }
+.gbadge.imdb b { font-weight:900; letter-spacing:-.02em; }
+.gdesc { font-size:15px; line-height:1.32; color:rgba(255,255,255,.8); max-width:520px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.gbtns { display:flex; gap:12px; align-items:center; margin-top:6px; }
+.gplay { display:inline-flex; align-items:center; justify-content:center; gap:9px; height:50px; min-width:min(210px,52vw); padding:0 28px; border-radius:999px; background:rgba(246,246,248,.97); color:#000; font-size:17px; font-weight:600; text-decoration:none; transition:transform .18s, background .18s; }
+.gplay svg { width:17px; height:17px; }
+.gplay:active, .gplus:active { transform:scale(.96); }
+.gplay.wide { min-width:min(300px,64vw); }
+.gplus { position:relative; width:50px; height:50px; flex:none; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:22px; transition:transform .18s;
+  background:rgba(118,118,128,.3); -webkit-backdrop-filter:blur(20px) saturate(1.7); backdrop-filter:blur(20px) saturate(1.7);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), inset 0 1px 0 rgba(255,255,255,.28); }
+.gplus svg { width:22px; height:22px; stroke-width:2.2; }
+.ghero .pdots { bottom:16px; z-index:5; }
+
+/* ---------- Orbo Glass: detail ---------- */
+.gd { position:relative; background:#000; min-height:100%; }
+.gcirc { position:fixed; z-index:10; top:calc(var(--safe-t) + 10px); left:16px; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:22px;
+  background:rgba(40,40,44,.3); -webkit-backdrop-filter:blur(18px) saturate(1.6); backdrop-filter:blur(18px) saturate(1.6); box-shadow:inset 0 0 0 1px rgba(255,255,255,.18), inset 0 1px 0 rgba(255,255,255,.3); }
+.gcirc svg { width:22px; height:22px; stroke-width:2.4; }
+.gdart { position:relative; z-index:0; will-change:transform; height:calc(var(--vh, 100dvh) * .9 - 57px); background-size:cover; background-position:center 25%; background-color:#111; transform-origin:top center; overflow:hidden; }
+.gdart.portrait { background-position:center top; }
+.gdhead { position:relative; z-index:1; margin-top:calc(var(--vh, 100dvh) * -.5 + 20px); padding:70px 0 20px; }
+.gdhead .gblur { position:absolute; inset:0; -webkit-backdrop-filter:blur(26px) saturate(1.3); backdrop-filter:blur(26px) saturate(1.3);
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 46%); mask-image:linear-gradient(to bottom, transparent 0, #000 46%);
+  background:linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,.25) 40%, rgba(0,0,0,.55) 100%); }
+.gdin { position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; gap:12px; padding:0 20px; }
+.gdesc2 { position:relative; align-self:stretch; text-align:left; font-size:16px; line-height:22px; color:rgba(255,255,255,.78); margin-top:4px; }
+.gdesc2:not(.open) span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; max-height:44px;
+  -webkit-mask-image:linear-gradient(#000,#000), linear-gradient(to right, #000 calc(100% - 110px), transparent calc(100% - 58px));
+  -webkit-mask-size:100% 22px, 100% 22px; -webkit-mask-position:0 0, 0 22px; -webkit-mask-repeat:no-repeat;
+  mask-image:linear-gradient(#000,#000), linear-gradient(to right, #000 calc(100% - 110px), transparent calc(100% - 58px));
+  mask-size:100% 22px, 100% 22px; mask-position:0 0, 0 22px; mask-repeat:no-repeat; }
+.gdesc2.short span { -webkit-mask-image:none; mask-image:none; }
+.gmore { position:absolute; right:0; bottom:0; line-height:22px; font-size:15px; font-weight:700; letter-spacing:.03em; color:#fff; background:none !important; padding:0; border:0; border-radius:0; box-shadow:none !important; -webkit-appearance:none; appearance:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+.gdesc2.open .gmore { position:static; display:inline; margin-left:6px; }
+.gfacts { align-self:stretch; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:15px; color:rgba(255,255,255,.7); }
+.gfacts .gbadge.imdb { padding:3px 5px; }
+.gfacts .rate { border:0; background:rgba(255,255,255,.14); padding:4px 7px; border-radius:6px; }
+.gfacts .rate svg { width:14px; height:14px; }
+.gdbody { position:relative; z-index:1; background:#000; padding-top:24px; }
+.gsec { margin:0 0 30px; }
+.gsec h3 { position:relative; display:flex; align-items:center; gap:6px; margin:0 20px 12px; font-size:22px; font-weight:700; letter-spacing:-.01em; }
+.gsec .chev { color:rgba(255,255,255,.5); font-weight:600; }
+.gsec .chev.down { font-size:18px; transform:translateY(-3px); }
+.gseason { width:fit-content; padding-right:14px; cursor:pointer; -webkit-tap-highlight-color:transparent; align-self:flex-start; }
+.gstrip { display:flex; gap:12px; overflow-x:auto; padding:0 20px 6px; scroll-padding-left:20px; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }
+.gstrip::-webkit-scrollbar { display:none; }
+.gstrip > * { flex:none; scroll-snap-align:start; }
+.gep { width:min(68vw,300px); aspect-ratio:1/1.02; border-radius:16px; overflow:hidden; background:#1c1c20; cursor:pointer; text-align:left; }
+.gepimg { position:absolute; inset:0; }
+.gepimg img { width:100%; height:100%; object-fit:cover; object-position:center top; }
+.gepblur { position:absolute; z-index:1; left:0; right:0; bottom:0; height:58%; overflow:hidden; -webkit-mask-image:linear-gradient(to bottom, transparent, #000 30%); mask-image:linear-gradient(to bottom, transparent, #000 30%); }
+.gepblur img { position:absolute; left:0; right:0; bottom:0; width:100%; height:calc(100% / .58); object-fit:cover; object-position:center top; filter:blur(16px) saturate(1.2); transform:scale(1.15); transform-origin:bottom; }
+.gepblur::after { content:''; position:absolute; inset:0; background:linear-gradient(to bottom, rgba(28,28,32,.15), rgba(28,28,32,.55) 45%, rgba(24,24,28,.72)); }
+.geptx { position:absolute; z-index:2; transform:translateZ(0); left:0; right:0; bottom:0; padding:0 16px 13px; display:flex; flex-direction:column; gap:4px; }
+.geptx small { font-size:13px; font-weight:600; letter-spacing:.05em; color:rgba(255,255,255,.72); }
+.geptx b { font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.geptx p { margin:0; font-size:14px; line-height:1.36; color:rgba(255,255,255,.75); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; min-height:4.14em; }
+.gepft { display:flex; align-items:center; gap:10px; margin-top:6px; font-size:15px; color:rgba(255,255,255,.82); }
+.gepft > span { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.gepft svg { width:13px; height:13px; }
+.gepbar { flex:1; height:4px; border-radius:2px; background:rgba(255,255,255,.25); overflow:hidden; }
+.gepbar i { display:block; height:100%; background:#fff; }
+.gepmore { margin-left:auto; padding:4px 2px; font-size:13px; letter-spacing:2px; color:rgba(255,255,255,.85); }
+.gep.done .geptx small::after { content:' · ✓'; }
+.gtrlcard { width:min(64vw,250px); aspect-ratio:16/11; border-radius:16px; overflow:hidden; background:#1c1c20; text-align:left; }
+.gtrlcard img { width:100%; height:100%; object-fit:cover; }
+.gtrlcard .gtt { position:absolute; left:0; right:0; bottom:0; padding:30px 16px 12px; display:flex; flex-direction:column; gap:4px; background:linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,.7)); }
+.gtrlcard b { font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.gtrlcard small svg { width:12px; height:12px; }
+.gperson { width:92px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.gperson .ph { width:84px; height:84px; border-radius:50%; overflow:hidden; background:#1c1c20; }
+.gperson .ph img { width:100%; height:100%; object-fit:cover; }
+.gperson b { font-size:13px; font-weight:600; line-height:1.2; }
+.gperson small { font-size:12px; color:rgba(255,255,255,.55); line-height:1.2; }
+.gtrlscrim .sheet { padding:12px; }
+.gtrlplay iframe { display:block; width:100%; aspect-ratio:16/9; border:0; border-radius:12px; }
+html.glass #dview { overscroll-behavior-y:auto; overflow-x:hidden; }
+.gd { overflow-x:clip; }
+html.glass #dcard { overscroll-behavior-y:auto; }
+@media (min-width:700px) {
+  html.glass #dcard .gdart { height:min(70dvh,640px); }
+  html.glass #dcard .gdhead { margin-top:min(-30dvh,-280px); }
+  html.glass #dcard .gcirc { position:absolute; }
+}
+
+/* ---------- UI chooser (first launch + Settings) ---------- */
+.uich { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.uich button { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 10px 14px; border-radius:16px; background:rgba(255,255,255,.06); box-shadow:inset 0 0 0 1px rgba(255,255,255,.1); text-align:center; }
+.uich button.on { box-shadow:inset 0 0 0 2px #fff; }
+.uich b { font-size:15px; } .uich small { font-size:12px; color:var(--dim); line-height:1.3; }
+.uimk { position:relative; width:100%; aspect-ratio:3/4; border-radius:10px; overflow:hidden; background:#111; display:block; }
+.uimk.classic { background:linear-gradient(to bottom, #3b3b44 0 46%, #000 46%); }
+.uimk.classic i { position:absolute; top:56%; width:22%; aspect-ratio:2/3; border-radius:3px; background:#2a2a30; }
+.uimk.glassmk { background:linear-gradient(to bottom, #6b4a3a 0%, #3a2a24 55%, #000 72%); }
+.uimk.glassmk i { position:absolute; top:78%; width:26%; aspect-ratio:2/3; border-radius:5px; background:#26262c; box-shadow:inset 0 0 0 1px rgba(255,255,255,.55); }
+.uimk.glassmk::before { content:''; position:absolute; left:28%; right:28%; top:58%; height:7%; border-radius:99px; background:#f4f4f6; }
+.uimk.glassmk::after { content:''; position:absolute; left:42%; right:42%; top:69%; height:2.4%; border-radius:99px; background:linear-gradient(90deg,#fff 50%,rgba(255,255,255,.4) 50%); }
+.uimk i:nth-child(1) { left:6%; } .uimk i:nth-child(2) { left:39%; } .uimk i:nth-child(3) { left:72%; }
+.uimk.glassmk i:nth-child(2) { left:37%; } .uimk.glassmk i:nth-child(3) { left:68%; }
+
+/* ---------- hero slides: picture moves + blurs while changing page ---------- */
+
+/* ---------- tab bar like the iOS 26 one: dark frosted capsule, hairline rim, darker glass blob under the current tab, filled icons ---------- */
+html.glass .tabs { background:rgba(30,30,32,.5); -webkit-backdrop-filter:blur(26px) saturate(1.9); backdrop-filter:blur(26px) saturate(1.9); border:0; padding:4px;
+  box-shadow:inset 0 0 0 .6px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.1), 0 10px 30px rgba(0,0,0,.45); }
+html.glass .tab { position:relative; z-index:1; padding:7px 0 6px; gap:3px; opacity:1; color:#fff; font-size:10.5px; font-weight:600; letter-spacing:.01em; transition:color .3s, transform .25s; }
+html.glass .tab svg { font-size:23px; fill:currentColor; stroke:currentColor; stroke-width:1.2; }
+html.glass .tab[data-k="search"] svg { fill:none; stroke-width:2.4; }
+html.glass .tab.on { background:none; color:#4C8DFF; }
+html.glass .tab:active { transform:scale(.92); }
+.tabblob { position:absolute; z-index:0; top:4px; bottom:4px; left:0; width:60px; border-radius:999px; pointer-events:none;
+  background:rgba(0,0,0,.28); box-shadow:inset 0 0 0 .6px rgba(255,255,255,.1), inset 0 -1px 0 rgba(255,255,255,.06);
+  transition:transform .5s cubic-bezier(.34,1.3,.5,1), width .4s cubic-bezier(.32,.72,0,1); }
+html:not(.glass) .tabblob { display:none; }
+
+/* ---------- Continue watching (always landscape here) + ⋯ glass button ---------- */
+html.glass .cw.land { --cwl:min(74vw,320px); }
+html.glass .cw.land .lcard { border-radius:14px; }
+html.glass .cwdots { position:absolute; z-index:5; top:8px; right:8px; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; color:#fff;
+  background:rgba(60,60,66,.38); -webkit-backdrop-filter:blur(14px) saturate(1.6); backdrop-filter:blur(14px) saturate(1.6); box-shadow:inset 0 0 0 .6px rgba(255,255,255,.22); }
+html.glass .cwdots svg { width:16px; height:16px; }
+html:not(.glass) .cwdots { display:none; }
+html.glass .cw.land .cwleft { right:46px; }
+/* option menus: Apple-style frosted panel instead of the dark blue sheet */
+html.glass .cmscrim .sheet, html.glass .scrim.cmpop .sheet { background:rgba(58,58,64,.42); -webkit-backdrop-filter:blur(34px) saturate(1.9); backdrop-filter:blur(34px) saturate(1.9);
+  border:0; box-shadow:inset 0 0 0 .6px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.14), 0 20px 50px rgba(0,0,0,.5); }
+html.glass .scrim.cmpop .sheet { border-radius:26px; padding:6px; }
+html.glass .scrim.cmpop { background:rgba(0,0,0,.12); }
+html.glass .cmrow + .cmrow::before { background:rgba(255,255,255,.1); }
+/* Glass detail loading state (same art as the zoom lands on, grey bars where the text comes) */
+.gsk .gdin { display:flex; flex-direction:column; align-items:center; gap:12px; }
+.gsk .skel { display:block; position:relative; overflow:hidden; background:#26262b; border-radius:8px; animation:none; }
+.gsk .skel::after { content:''; position:absolute; inset:0; background:linear-gradient(100deg, transparent 20%, rgba(255,255,255,.1) 50%, transparent 80%); transform:translateX(-100%); animation:gshine 1.3s ease-in-out infinite; }
+@keyframes gshine { to { transform:translateX(100%); } }
+.gsk .gdart.skel { border-radius:0; background:#202024; }
+.gsk .gbtns { width:100%; display:flex; gap:10px; }
+
+/* ---------- Orbo Glass: Search / Library / Profile (round 6) ---------- */
+/* search field sticks under the status bar as glass while the page scrolls under it */
+html.glass .page:has(.searchbox) > .searchbox { position:sticky; top:calc(var(--safe-t, 0px) + 8px); z-index:30; margin:0 16px 20px; }
+html.glass .searchbox input { background:rgba(118,118,128,.24); -webkit-backdrop-filter:blur(22px) saturate(180%); backdrop-filter:blur(22px) saturate(180%); border:1px solid rgba(255,255,255,.12); box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 6px 24px rgba(0,0,0,.25); padding:14px 44px 14px 46px; font-size:17px; }
+html.glass .searchbox input::placeholder { color:rgba(235,235,245,.55); }
+html.glass .searchbox svg { left:16px; opacity:.75; }
+html.glass .page:has(.searchbox)::before { content:''; position:fixed; z-index:29; left:0; right:0; top:0; height:calc(var(--safe-t, 0px) + 34px); background:linear-gradient(#000 45%, rgba(0,0,0,0)); pointer-events:none; }
+html.glass .sbig, html.glass .lib .big { font-size:34px; font-weight:800; letter-spacing:-.02em; margin-top:6px; }
+/* glass pills / sort button / settings groups */
+html.glass .pill { background:rgba(118,118,128,.24); border:1px solid rgba(255,255,255,.1); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
+html.glass .pill.on { background:#fff; color:#000; border-color:#fff; }
+html.glass .sortb { background:rgba(118,118,128,.24); border:1px solid rgba(255,255,255,.12); }
+html.glass .sgroup { border-radius:24px; background:rgba(28,28,30,.92); border:1px solid rgba(255,255,255,.06); }
+html.glass .rec .recrow, html.glass .rec { border-radius:18px; }
+/* small title in a glass bar once the large title has scrolled away */
+.gnavbar { position:fixed; z-index:40; left:0; right:0; top:0; padding-top:var(--safe-t, 0px); height:44px; display:flex; align-items:center; justify-content:center; background:rgba(12,12,14,.55); -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); border-bottom:1px solid rgba(255,255,255,.08); opacity:0; pointer-events:none; transition:opacity .2s ease; }
+.gnavbar b { font-size:17px; font-weight:600; }
+.gnavbar.on { opacity:1; }
+
+/* ---------- round 7: frosted-glass buttons on Search, Apple-style Profile / Settings ---------- */
+html.glass .gbigt { font-size:34px; font-weight:800; letter-spacing:-.02em; margin:6px 0 14px; padding:0 16px; }
+/* search: every button is frosted glass */
+html.glass .recitem .rplay { width:40px; height:40px; border-radius:50%; align-items:center; justify-content:center; font-size:0; color:#fff; background:rgba(118,118,128,.26); -webkit-backdrop-filter:blur(18px) saturate(180%); backdrop-filter:blur(18px) saturate(180%); border:1px solid rgba(255,255,255,.14); box-shadow:inset 0 1px 0 rgba(255,255,255,.1); flex:none; }
+html.glass .recitem .rplay svg { width:16px; height:16px; margin-left:2px; }
+html.glass .recitem img { box-shadow:0 0 0 1px rgba(255,255,255,.18); }
+html.glass .rechead .v, html.glass .hlink { background:rgba(118,118,128,.26); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); border:1px solid rgba(255,255,255,.14); border-radius:999px; padding:6px 14px; color:#fff; font-size:14px; font-weight:600; }
+html.glass .hlink { display:block; margin:18px auto; }
+html.glass .qclr { width:26px; height:26px; border-radius:50%; background:rgba(255,255,255,.22); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border:0; color:#fff; font-size:12px; display:grid; place-items:center; }
+html.glass .qclr[hidden] { display:none; }
+html.glass #res > .recrow#all { margin:10px 16px; width:calc(100% - 32px); border-radius:999px; background:rgba(118,118,128,.26); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); border:1px solid rgba(255,255,255,.14); justify-content:center; }
+/* profile + settings: account card, inset groups, coloured icon tiles like iOS Settings */
+html.glass .prof .me, html.glass .sethead { display:grid; grid-template-columns:64px 1fr; column-gap:14px; align-items:center; justify-items:start; text-align:left; margin:0 16px 22px; padding:14px 16px; background:rgba(28,28,30,.92); border:1px solid rgba(255,255,255,.06); border-radius:24px; }
+html.glass .prof .me img, html.glass .sethead img { grid-row:1 / span 3; width:64px; height:64px; border:0; }
+html.glass .prof .me b, html.glass .sethead b { font-size:20px; font-weight:700; }
+html.glass .prof .me small { font-size:13px; }
+html.glass .prof .me .swlink, html.glass .sethead .swlink { text-decoration:none; color:#4C8DFF; font-size:15px; margin-top:2px; }
+html.glass .sethead > div { display:flex; flex-direction:column; align-items:flex-start; }
+html.glass .sic { width:26px; height:26px; background:none; color:rgba(255,255,255,.88); border-radius:0; display:grid; place-items:center; }
+html.glass .sic svg { width:22px; height:22px; }
+html.glass .srow { min-height:56px; }
+html.glass .srow + .srow::before { content:''; position:absolute; top:0; right:18px; left:56px; height:1px; background:rgba(255,255,255,.08); }
+html.glass .srow .chev { color:rgba(235,235,245,.3); }
+html.glass .srow.dangerrow .sic, html.glass .srow.dangerrow .stt { color:#ff6961; }
+html.glass .prof .me, html.glass .sethead { align-content:center; align-items:center; row-gap:2px; }
+html.glass .prof .me img, html.glass .sethead img { align-self:center; justify-self:start; }
+html.glass .prof .me > *, html.glass .sethead > div { align-self:center; margin-top:0; margin-bottom:0; }
+
+/* titles under posters (Settings > Appearance): room under the row, small line of text */
+html.glass body.stitles .strip, html.glass body.stitles .grid { padding-bottom:34px; }
+html.glass body.stitles .card-p { overflow:visible; }
+html.glass body.stitles .card-p::after { top:calc(100% + 7px); font-size:13px; font-weight:500; color:rgba(255,255,255,.85); }
+html.glass .catpage .seeallbar { padding-top:calc(var(--safe-t, 0px) + 10px); }
+html.glass .catt { font-size:28px; font-weight:800; letter-spacing:-.02em; padding:0; margin:0; }
+html.glass .catt::after { content:none; }
+
+/* iPad / PC: hero text at the bottom left like the classic UI, backdrop picture */
+@media (min-width:700px) {
+  .ginfo { align-items:flex-start; text-align:left; padding:0 22px; bottom:50px; }
+  .ginfo .logo { max-width:290px; max-height:108px; object-position:left bottom; }
+  .ginfo .gbtns { margin-left:16px; }
+  .gmeta { justify-content:flex-start; }
+  .gdesc { max-width:560px; }
+  .ghero .gart { background-position:center 25%; }
+  html.glass .prof, html.glass .page:has(> .sethead) { max-width:760px; margin-left:auto; margin-right:auto; }
+}
+@media (min-width:1100px) {
+  .ginfo { padding:0 36px; bottom:56px; gap:12px; }
+  .ginfo .logo { max-width:400px; max-height:150px; }
+  .ginfo h2 { font-size:46px; }
+  .gmeta { font-size:18px; } .gdesc { font-size:17px; max-width:640px; }
+  .gplay { height:56px; min-width:230px; font-size:18px; } .gplus { width:56px; height:56px; }
+}
+
+/* Home hero while it loads (also after pull-to-refresh): grey shimmering page, not black */
+.ghero.gload { background:#202024; }
+.ghero.gload .gsk { position:absolute; inset:0; }
+.ghero.gload .gld { position:absolute; left:0; right:0; bottom:60px; padding:0 22px; display:flex; flex-direction:column; align-items:center; gap:12px; }
+@media (min-width:700px) { .ghero.gload .gld { align-items:flex-start; padding:0 22px; } }
+
+/* native rubber band at the top of Home (scrolling up from the catalogs bounces; the hero picture stretches with it, see glassHero) */
+html.glass, html.glass body { overscroll-behavior-y:auto; }
+
+/* episodes: a vertical list, one glass card per episode (picture left, name + summary right) */
+.gelist { display:flex; flex-direction:column; gap:12px; padding:0 16px; }
+.gelist .gep { width:auto; aspect-ratio:auto; display:flex; align-items:flex-start; gap:12px; padding:10px; border-radius:20px; background:rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(20px) saturate(1.5); backdrop-filter:blur(20px) saturate(1.5); box-shadow:inset 0 1px 0 rgba(255,255,255,.08); }
+.gelist .gepimg { position:relative; inset:auto; flex:none; width:136px; aspect-ratio:16/10; border-radius:12px; overflow:hidden; background:#26262b; }
+.gelist .gepimg img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; }
+.gelist .gepbar { position:absolute; left:8px; right:8px; bottom:7px; }
+.gelist .geptx { position:static; transform:none; flex:1; min-width:0; padding:0; gap:3px; }
+.gelist .geptx small { font-size:12px; }
+.gelist .geptx b { font-size:16px; }
+.gelist .geptx p { font-size:13.5px; line-height:1.34; min-height:0; -webkit-line-clamp:3; }
+.gelist .gepft { margin-top:4px; font-size:13.5px; }
+@media (min-width:700px) { .gelist { max-width:820px; } .gelist .gepimg { width:200px; } .gelist .geptx p { -webkit-line-clamp:4; font-size:15px; } }
+
+/* episode card, 2nd layout: picture + name side by side, the summary under the picture across the full card width */
+.gelist .gep { display:grid; grid-template-columns:136px 1fr; align-items:center; column-gap:12px; row-gap:10px; }
+.gelist .geptx { align-self:center; }
+.gelist .gepov { grid-column:1 / -1; margin:0; font-size:14px; line-height:1.38; color:rgba(255,255,255,.75); display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+@media (min-width:700px) { .gelist .gep { grid-template-columns:200px 1fr; } .gelist .gepov { font-size:15px; } }
+
+/* every episode card is the same size: summary = 2 lines, MORE opens it with a height animation */
+.gelist .gepw { grid-column:1 / -1; position:relative; }
+.gelist .gepov { grid-column:auto; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:calc(2 * 1.38em); }
+.gelist .gepov.open { display:block; -webkit-line-clamp:unset; }
+.gepexp { position:absolute; right:0; bottom:0; padding:0 0 0 34px; font-size:13px; font-weight:700; letter-spacing:.03em; color:#fff; line-height:1.38; border:0; -webkit-appearance:none; appearance:none;
+  background:linear-gradient(to right, rgba(21,21,24,0), #151518 34px); }
+.gepexp[hidden] { display:none; }
+.gepexp.on { position:static; display:block; margin:2px 0 0 auto; padding:0; background:none; }
+
+html.glass, html.glass body { overflow-x:clip; }
+.ghero, .ghero * { touch-action:pan-y; }
+
+/* season menu: Apple-style frosted pop-up under the title */
+.gseamenu .sheet { position:fixed; min-width:190px; width:auto; max-width:80vw; padding:6px; border-radius:20px; }
+.gsm { display:flex; align-items:center; justify-content:space-between; gap:26px; width:100%; padding:13px 14px; font-size:17px; color:#fff; background:none; border:0; text-align:left; border-radius:14px; }
+.gsm + .gsm { position:relative; }
+.gsm + .gsm::before { content:''; position:absolute; top:0; left:14px; right:14px; height:.5px; background:rgba(255,255,255,.12); }
+.gsm:active { background:rgba(255,255,255,.1); }
+
+/* Glass: no Series / Films pills over the hero (and so no collapse animation for them) */
+html.glass #pills { display:none; }
+
+.gelist .gep { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+
+/* dark (black) title logos turn white, like the classic UI does */
+.ginfo .logo.dark, .gdin .logo.dark { filter:brightness(0) invert(1) drop-shadow(0 2px 14px rgba(0,0,0,.45)); }
+
+/* trailer: full screen */
+.gtrlfull { position:fixed; inset:0; z-index:300; background:#000; }
+.gtrlfull iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+.gtrlfull .gtrlx { position:absolute; z-index:2; }

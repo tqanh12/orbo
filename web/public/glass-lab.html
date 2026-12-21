@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Orbo Glass – viền kính</title>
+<style>
+  body { margin:0; background:#000; color:#f5f5f5; font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Roboto,sans-serif; -webkit-font-smoothing:antialiased; padding:calc(env(safe-area-inset-top) + 18px) 0 40px; }
+  h1 { font-size:22px; margin:0 20px 4px; } p.n { margin:0 20px 22px; color:#8f8f96; font-size:14px; }
+  section { margin:0 0 30px; }
+  h2 { font-size:17px; margin:0 20px 10px; display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; } h2 small { flex-basis:100%; } h2 b { display:inline-grid; place-items:center; width:26px; height:26px; border-radius:50%; background:#fff; color:#000; font-size:14px; } h2 small { color:#8f8f96; font-weight:400; font-size:13px; }
+  .row { display:flex; gap:14px; overflow-x:auto; padding:6px 20px 14px; scrollbar-width:none; } .row::-webkit-scrollbar { display:none; }
+  .c { position:relative; flex:none; width:128px; aspect-ratio:2/3; border-radius:14px; background:#1c1c20 center/cover no-repeat; }
+  .c::before, .c::after { content:''; position:absolute; pointer-events:none; border-radius:inherit; }
+  .ring::before { inset:0; padding:var(--w,1.1px); -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; }
+
+  /* 1 – hiện tại */
+  .v1 { box-shadow:0 8px 22px rgba(0,0,0,.45); }
+  .v1::before { background:linear-gradient(155deg, rgba(255,255,255,.78) 0%, rgba(255,255,255,.22) 18%, rgba(255,255,255,.07) 45%, rgba(255,255,255,.1) 70%, rgba(255,255,255,.42) 100%); }
+  /* 2 – hairline đều */
+  .v2 { box-shadow:inset 0 0 0 1px rgba(255,255,255,.2), 0 8px 22px rgba(0,0,0,.45); }
+  /* 3 – sáng mép trên */
+  .v3 { --w:1px; box-shadow:0 8px 22px rgba(0,0,0,.45); }
+  .v3::before { background:linear-gradient(to bottom, rgba(255,255,255,.7), rgba(255,255,255,.16) 30%, rgba(255,255,255,.06) 70%, rgba(255,255,255,.1)); }
+  /* 4 – nổi khối (sáng ngoài + tối trong) */
+  .v4 { box-shadow:inset 0 0 0 1px rgba(255,255,255,.28), inset 0 0 0 2px rgba(0,0,0,.45), inset 0 1.5px 0 1px rgba(255,255,255,.35), 0 8px 22px rgba(0,0,0,.5); }
+  /* 5 – viền kính mờ dày (thấy poster nhoè ở mép) */
+  .v5 { box-shadow:0 8px 22px rgba(0,0,0,.45); }
+  .v5::before { inset:0; padding:5px; -webkit-backdrop-filter:blur(10px) saturate(1.6) brightness(1.25); backdrop-filter:blur(10px) saturate(1.6) brightness(1.25); background:rgba(255,255,255,.08); -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; }
+  .v5::after { inset:0; box-shadow:inset 0 0 0 1px rgba(255,255,255,.45), inset 0 0 0 5px rgba(255,255,255,.05), inset 0 0 0 6px rgba(255,255,255,.22); }
+  /* 6 – phát sáng bên trong */
+  .v6 { box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), inset 0 1px 0 rgba(255,255,255,.45), inset 0 0 22px rgba(255,255,255,.12), 0 8px 22px rgba(0,0,0,.45); }
+  /* 7 – ánh sáng xoay (2 góc sáng mạnh) */
+  .v7 { --w:1.4px; box-shadow:0 8px 22px rgba(0,0,0,.45); }
+  .v7::before { background:conic-gradient(from 200deg, rgba(255,255,255,.95), rgba(255,255,255,.08) 12%, rgba(255,255,255,.04) 38%, rgba(255,255,255,.85) 50%, rgba(255,255,255,.08) 62%, rgba(255,255,255,.04) 88%, rgba(255,255,255,.95)); }
+  /* 8 – khung kính quanh poster (poster nằm trong tấm kính) */
+  .v8 { background:linear-gradient(rgba(255,255,255,.12), rgba(255,255,255,.04)); border-radius:18px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.5); -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px); }
+  .v8 > i { position:absolute; inset:5px; border-radius:13px; background:center/cover no-repeat; }
+  /* 9 – viền + vệt bóng chéo phía trên */
+  .v9 { box-shadow:0 8px 22px rgba(0,0,0,.45); }
+  .v9::before { background:linear-gradient(155deg, rgba(255,255,255,.7) 0%, rgba(255,255,255,.18) 20%, rgba(255,255,255,.06) 55%, rgba(255,255,255,.3) 100%); }
+  .v9::after { inset:0; background:linear-gradient(160deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.05) 28%, rgba(255,255,255,0) 42%); }
+  /* 10 – không viền (để so) */
+  .v10 { box-shadow:0 8px 22px rgba(0,0,0,.45); }
+</style></head><body>
+<h1>Chọn viền kính</h1><p class="n">Poster tối để dễ thấy viền. Lướt ngang từng hàng, chọn số t thích (có thể ghép 2 kiểu).</p>
+<div id="list"></div>
+<script>
+  const imgs = ['/lab/d1.jpg', '/lab/d2.jpg', '/lab/d3.jpg', '/lab/d1.jpg'];
+  const V = [
+    [1, 'Hiện tại', 'viền gradient, sáng góc trên trái + dưới phải'],
+    [2, 'Hairline đều', 'viền trắng mảnh 20% đều 4 cạnh'],
+    [3, 'Sáng mép trên', 'như ánh đèn chiếu từ trên xuống'],
+    [4, 'Nổi khối', 'viền sáng ngoài + viền tối trong, như mép kính dày'],
+    [5, 'Kính mờ dày', 'mép 5px là kính mờ nhìn xuyên poster'],
+    [6, 'Phát sáng trong', 'ánh trắng mờ toả từ mép vào'],
+    [7, 'Ánh sáng xoay', 'hai góc đối nhau sáng mạnh như kính bắt sáng'],
+    [8, 'Khung kính', 'poster nằm trong một tấm kính mờ'],
+    [9, 'Viền + vệt bóng', 'thêm vệt bóng chéo nhẹ trên mặt poster'],
+    [10, 'Không viền', 'để so sánh'],
+  ];
+  document.getElementById('list').innerHTML = V.map(([n, t, d]) => `<section><h2><b>${n}</b>${t}<small>${d}</small></h2><div class="row ${n === 8 ? 'v8row' : ''}">${imgs.map((u) => n === 8
+    ? `<div class="c v8"><i style="background-image:url(${u})"></i></div>`
+    : `<div class="c ring v${n}" style="background-image:url(${u})"></div>`).join('')}</div></section>`).join('');
+</script>
+</body></html>

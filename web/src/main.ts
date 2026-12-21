@@ -1,14 +1,14 @@
 import './style.css';
 try { localStorage.removeItem('orbo.accent'); } catch { /* app colour option removed 18/12 */ }
 import * as sb from './supabase';
-import { $, esc, clearCache, haptic } from './util';
+import { $, esc, haptic } from './util';
 import { boot, state, pull, select, refreshOnForeground } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { pendingTrakt } from './tracking';
 import { pullTrackers } from './trackerpull';
 import { loginView, pickerView, preloadArt } from './auth-views';
-import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, setMenuAt, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView } from './views';
+import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, setMenuAt, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView, catalogView } from './views';
 
 const app = $('#app')!;
 
@@ -106,6 +106,7 @@ let curY = 0; // scroll position of the page on screen (saved when leaving it)
 /** The ORBO wordmark is drawn by its own fixed element outside the header (the in-header copy is only a placeholder): on a home-screen iOS app text inside the header rendered soft, a standalone fixed element renders crisp. */
 function syncBrand() {
   const bar = $('#bar'), ph = bar?.querySelector<HTMLElement>('.brand'), bf = $('#bf'); if (!bar || !ph || !bf) return;
+  if (scrollY < 0) return; // rubber band at the top: keep the wordmark where it was, the bounce must not drag it along
   if (!bar.style.transform) { const r = ph.getBoundingClientRect(); bf.style.left = r.left + 'px'; bf.style.top = r.top + 'px'; }
   bf.style.transform = bar.style.transform;
 }
@@ -183,7 +184,7 @@ async function render() {
   } else pills.innerHTML = '';
   const map: Record<string, (el: HTMLElement, p: string[]) => unknown> = {
     home: (el) => homeView(el), search: (el) => searchView(el), library: (el) => libraryView(el), profile: (el, p) => profileView(el, p),
-    brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p),
+    brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p), catalog: (el, p) => catalogView(el, p),
   };
   view.innerHTML = '';
   await (map[r.name] ?? map.home)(view, r.params);
@@ -257,48 +258,10 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   addEventListener('touchmove', (e) => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) clearTimeout(timer); }, { passive: true });
   addEventListener('touchend', () => clearTimeout(timer), { passive: true });
   addEventListener('touchcancel', () => clearTimeout(timer), { passive: true });
-  addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest?.('.cwact [data-more]'); if (!b) return; e.preventDefault(); contMenu(b.closest('.cw') as HTMLElement, refresh); });
+  addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest?.('.cwact [data-more], .cwdots[data-more]') as HTMLElement | null; if (!b) return; e.preventDefault(); e.stopPropagation(); if (b.matches('.cwdots')) { const r = b.getBoundingClientRect(); setMenuAt(r.right - 250, r.bottom + 6); } contMenu(b.closest('.cw') as HTMLElement, refresh); });
   addEventListener('contextmenu', (e) => { const c = card(e); if (!c) return; e.preventDefault(); if (!fired) { setMenuAt((e as MouseEvent).clientX, (e as MouseEvent).clientY); if (c.closest('.cw')) contMenu(c, refresh); else posterMenu(c, refresh); } fired = false; });
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
-
-// ---- pull to refresh (HomeView ScrollState / PullIndicator): spokes light up one by one, spin when the pull is enough ----
-(() => {
-  const N = 12, THRESH = 80;
-  const el = document.createElement('div'); el.id = 'ptr';
-  el.innerHTML = Array.from({ length: N }, (_, i) => `<i style="transform:rotate(${i * 30}deg) translateY(-11px)"></i>`).join('');
-  document.body.appendChild(el);
-  let sy = 0, active = false, pull = 0, busy = false, step = 0, timer = 0;
-  const paint = (lit: number, spinning: boolean) => {
-    el.querySelectorAll('i').forEach((sp, i) => {
-      const k = spinning ? ((i - step) % N + N) % N : 0;
-      (sp as HTMLElement).style.opacity = String(spinning ? Math.max(0.2, 1 - (N - 1 - k) * 0.07) : i < lit ? 1 : 0.25);
-    });
-  };
-  const place = (t: number, show: boolean) => { el.style.opacity = show ? String(Math.min(1, pull / 40)) : '0'; el.style.transform = `translateY(${-54 + t * (74 + 54)}px)`; };
-  addEventListener('touchstart', (e) => { const top = (document.scrollingElement?.scrollTop ?? 0) <= 0 && !document.querySelector('.scrim') && !document.querySelector('#dview.on') && !!document.querySelector('.shell') && !document.querySelector('.picker') && /^#\/(home|library)?(\/|$)/.test(location.hash || '#/home'); active = top && !busy; sy = e.touches[0].clientY; pull = 0; }, { passive: true });
-  addEventListener('touchmove', (e) => {
-    if (!active) return;
-    const dy = e.touches[0].clientY - sy; if (dy <= 0) { pull = 0; place(0, false); return; }
-    if ((document.scrollingElement?.scrollTop ?? 0) > 0) { active = false; return; }
-    pull = dy * 0.5; const t = Math.min(1, pull / THRESH);
-    place(t, true); paint(Math.floor(t * N), t >= 1);
-    if (t >= 1 && !el.dataset.full) { el.dataset.full = '1'; haptic(); } else if (t < 1) delete el.dataset.full;
-  }, { passive: true });
-  const end = async () => {
-    if (!active) return; active = false; delete el.dataset.full;
-    if (pull >= THRESH && !busy) {
-      busy = true; place(1, true); el.style.opacity = '1';
-      timer = window.setInterval(() => { step = (step + 1) % N; paint(N, true); }, 83);
-      clearCache(); await new Promise((r) => setTimeout(r, 250));
-      kept.clear(); dispatchEvent(new HashChangeEvent('hashchange'));
-      await new Promise((r) => setTimeout(r, 700));
-      clearInterval(timer); busy = false;
-    }
-    pull = 0; place(0, false);
-  };
-  addEventListener('touchend', end, { passive: true }); addEventListener('touchcancel', end, { passive: true });
-})();
 
 // Native <select> pickers render as a huge blurred oval on iPad (home-screen mode). Replace them with our own sheet everywhere.
 {
