@@ -317,7 +317,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       <div class="gfacts">${facts}${m.imdbRating ? ` <span class="gbadge imdb"><b>IMDb</b> ${esc(String(m.imdbRating))}</span>` : ''}<button class="gbadge rate" id="rate">${rated === 3 ? gIcon('heart') : rated === 1 ? gIcon('down') : gIcon('up')}</button></div>
     </div></div>
     <div class="gdbody">
-      ${isSeries && c.seasons.length ? `<section class="gsec"><h3 class="gseason">${esc(c.season === 0 ? tr('Đặc biệt', 'Specials') : `${tr('Mùa', 'Season')} ${c.season}`)}${c.seasons.length > 1 ? `<span class="chev down">⌄</span><select id="seasel">${c.seasons.map((s) => `<option value="${s}" ${s === c.season ? 'selected' : ''}>${s === 0 ? esc(tr('Đặc biệt', 'Specials')) : `${esc(tr('Mùa', 'Season'))} ${s}`}</option>`).join('')}</select>` : ''}</h3>
+      ${isSeries && c.seasons.length ? `<section class="gsec"><h3 class="gseason" id="seabtn" role="button">${esc(c.season === 0 ? tr('Đặc biệt', 'Specials') : `${tr('Mùa', 'Season')} ${c.season}`)}${c.seasons.length > 1 ? `<span class="chev down">⌄</span>` : ''}</h3>
         <div class="gelist" data-row="eps${c.season}">${c.vids.filter((v) => v.season === c.season).map(epCard).join('')}</div></section>` : ''}
       ${row(tr('Trailer', 'Trailers'), 'trl', trailerOrder(info?.trailers ?? []).map((x: any) => `<button class="gtrlcard" data-yt="${esc(x.key)}"><img loading="lazy" src="https://i.ytimg.com/vi/${esc(x.key)}/hq720.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(x.key)}/mqdefault.jpg'" alt=""><span class="gtt"><b>${esc(x.name)}</b><small>${I.play}</small></span></button>`).join(''), 'wide')}
       ${row(tr('Liên quan', 'Related'), 'sim', (info?.similar ?? []).map((x: any) => posterCard(x)).join(''))}
@@ -353,7 +353,15 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   $q(el, '#wl').onclick = c.onList;
   $q(el, '#rate').onclick = (e) => c.onRate(e.currentTarget as HTMLElement);
   const mo = el.querySelector<HTMLElement>('#more'); if (mo) mo.onclick = c.onMore;
-  const ss = el.querySelector<HTMLSelectElement>('#seasel'); if (ss) ss.onchange = () => c.onSeason(+ss.value);
+  const sb = el.querySelector<HTMLElement>('#seabtn');
+  if (sb && c.seasons.length > 1) sb.onclick = () => {
+    const r = sb.getBoundingClientRect(), name = (s: number) => (s === 0 ? tr('Đặc biệt', 'Specials') : `${tr('Mùa', 'Season')} ${s}`);
+    const menu = sheet(c.seasons.map((s) => `<button class="gsm" data-s="${s}"><span>${esc(name(s))}</span>${s === c.season ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' : ''}</button>`).join(''));
+    menu.classList.add('cmpop', 'gseamenu');
+    const sh = menu.querySelector<HTMLElement>('.sheet')!;
+    sh.style.left = Math.max(10, Math.min(r.left, innerWidth - sh.offsetWidth - 10)) + 'px'; sh.style.top = Math.min(r.bottom + 6, innerHeight - sh.offsetHeight - 10) + 'px';
+    menu.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => (b.onclick = () => { haptic(); (menu as any).close(); if (+b.dataset.s! !== c.season) c.onSeason(+b.dataset.s!); }));
+  };
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-em],.gepexp')) return; c.onEp(b.dataset.v!); }));
   el.querySelectorAll<HTMLElement>('[data-em]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); c.onEpMenu(b.dataset.em!); }));
   el.querySelectorAll<HTMLElement>('[data-yt]').forEach((b) => (b.onclick = () => openTrailer(b.dataset.yt!)));

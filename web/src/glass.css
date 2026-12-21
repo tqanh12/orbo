@@ -94,7 +94,7 @@ html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height
 .gsec h3 { position:relative; display:flex; align-items:center; gap:6px; margin:0 20px 12px; font-size:22px; font-weight:700; letter-spacing:-.01em; }
 .gsec .chev { color:rgba(255,255,255,.5); font-weight:600; }
 .gsec .chev.down { font-size:18px; transform:translateY(-3px); }
-.gseason select { position:absolute; inset:0; width:100%; opacity:0; }
+.gseason { width:fit-content; padding-right:14px; cursor:pointer; -webkit-tap-highlight-color:transparent; align-self:flex-start; }
 .gstrip { display:flex; gap:12px; overflow-x:auto; padding:0 20px 6px; scroll-padding-left:20px; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }
 .gstrip::-webkit-scrollbar { display:none; }
 .gstrip > * { flex:none; scroll-snap-align:start; }
@@ -301,3 +301,10 @@ html.glass, html.glass body { overscroll-behavior-y:auto; }
 
 html.glass, html.glass body { overflow-x:clip; }
 .ghero, .ghero * { touch-action:pan-y; }
+
+/* season menu: Apple-style frosted pop-up under the title */
+.gseamenu .sheet { position:fixed; min-width:190px; width:auto; max-width:80vw; padding:6px; border-radius:20px; }
+.gsm { display:flex; align-items:center; justify-content:space-between; gap:26px; width:100%; padding:13px 14px; font-size:17px; color:#fff; background:none; border:0; text-align:left; border-radius:14px; }
+.gsm + .gsm { position:relative; }
+.gsm + .gsm::before { content:''; position:absolute; top:0; left:14px; right:14px; height:.5px; background:rgba(255,255,255,.12); }
+.gsm:active { background:rgba(255,255,255,.1); }
