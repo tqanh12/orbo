@@ -31,7 +31,7 @@ struct IntroView: View {
 
     private func letter(_ s: String, i: Int) -> some View {
         Text(s)
-            .font(.system(size: 96, weight: .ultraLight))
+            .font(.custom("SFProDisplay-Ultralight", size: 96))
             .foregroundColor(Theme.Intro.text)
             .opacity(letters[i] ? 1 : 0)
             .offset(x: letters[i] ? 0 : -14)
