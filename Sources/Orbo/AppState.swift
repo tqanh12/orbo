@@ -120,7 +120,6 @@ final class AppState: ObservableObject {
         email = nil; currentID = nil
     }
     /// Pull-to-refresh in the library: fetch the account's profiles again (skipped while local edits are still waiting to upload).
-    func refreshFromAccount() async { guard saveTasks.isEmpty else { return }; await pull() }
 
     /// Coming back to the app: fetch the account's profiles again so changes made on another device (add-on order, settings…)
     /// show here without a restart. One Supabase read (not Cinesense), at most every 30 s, skipped while local edits wait to upload.
