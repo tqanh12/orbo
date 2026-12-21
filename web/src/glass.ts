@@ -92,19 +92,23 @@ addEventListener('hashchange', () => {
   const z = zoomFrom; if (!z || Date.now() - z.t > 1500 || !location.hash.startsWith('#/title/') || !z.el.isConnected || !z.src) return;
   const r = z.el.getBoundingClientRect();
   const D = 380;
+  // everything animated here is transform / opacity only (compositor): a grey box scales from the poster to the full screen, the grey page layout fades in on top of it
   const page = document.createElement('div');
-  page.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;overflow:auto;pointer-events:none;will-change:clip-path,opacity;';
-  page.innerHTML = glassSkeleton('', I.back);
-  const from = `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px round 14px)`;
-  page.style.clipPath = from;
-  document.body.appendChild(page);
+  page.style.cssText = `position:fixed;z-index:199;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:14px;background:#202024;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;`;
+  const sk = document.createElement('div');
+  sk.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;overflow:hidden;pointer-events:none;opacity:0;will-change:opacity;';
+  sk.innerHTML = glassSkeleton('', I.back);
+  document.body.append(page, sk);
   const g = ghost(z.src, r);
   z.el.style.visibility = 'hidden';
-  page.animate([{ clipPath: from }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: D, easing: EASE, fill: 'forwards' });
-  page.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: D - 40, easing: 'ease-out', fill: 'forwards' });
+  const sx = innerWidth / r.width, sy = innerHeight / r.height;
+  page.animate([{ transform: 'none' }, { transform: `translate(${-r.left}px,${-r.top}px) scale(${sx.toFixed(4)},${sy.toFixed(4)})` }], { duration: D, easing: EASE, fill: 'forwards' });
+  sk.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: D * 0.6, easing: 'ease-out', fill: 'forwards' });
+  const out = [{ opacity: 1 }, { opacity: 0 }], oo = { duration: 200, delay: D + 40, easing: 'ease-out', fill: 'forwards' } as const;
+  page.animate(out, oo); sk.animate(out, { ...oo, composite: 'replace' });
   g.style.zIndex = '200';
   g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' });
-  setTimeout(() => { z.el.style.visibility = ''; g.remove(); page.remove(); }, D + 260);
+  setTimeout(() => { z.el.style.visibility = ''; g.remove(); page.remove(); sk.remove(); }, D + 320);
 });
 /** Back button: the page darkens into the poster picture, which shrinks back into its own spot on the page below. */
 function zoomBack(done: () => void) {
