@@ -414,6 +414,12 @@ fun ContinueRow() {
     }
 }
 
+/** Rounded progress bar, violet on a light track (Continue watching card, episode thumbnails). */
+@Composable
+fun PurpleBar(progress: Double, modifier: Modifier = Modifier, h: Dp = 4.dp) {
+    Box(modifier.height(h).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) { Box(Modifier.fillMaxWidth(progress.toFloat().coerceIn(0.03f, 1f)).fillMaxHeight().background(Color(0xFF6D5DFC))) }
+}
+
 @Composable
 fun ProgressBar(progress: Double, modifier: Modifier = Modifier, h: Dp = 3.dp) {
     Box(modifier.height(h).background(Color.White.copy(alpha = 0.25f))) { Box(Modifier.fillMaxWidth(progress.toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Brush.horizontalGradient(Theme.heritageBar))) }
@@ -436,7 +442,7 @@ fun ContinueCard(h: HistItem) {
             else {
                 FocusImage(epVideo?.thumbnail ?: m.bgURL, Modifier.fillMaxSize(), 0.4f, 800)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
-                Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     epLabel?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                     Text(h.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     epVideo?.title?.takeIf { isEp && it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1) }
@@ -447,7 +453,7 @@ fun ContinueCard(h: HistItem) {
             if (portrait || resolving) Box(Modifier.align(Alignment.Center).size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).border(1.5.dp, Color.White, CircleShape), Alignment.Center) {
                 if (resolving) CircularProgressIndicator(Modifier.size(22.dp), Color.White, strokeWidth = 2.dp) else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(30.dp).frost(CircleShape, 0.45f).tap { Haptic.tap(); sheet = true }, Alignment.Center) { Icon(Icons.Filled.MoreHoriz, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
-            if (!portrait) ProgressBar(h.progress, Modifier.align(Alignment.BottomStart).fillMaxWidth())   // as long as the card
+            if (!portrait) PurpleBar(h.progress, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth())   // inset, under the episode name, purple (Cane 21/12)
             Box(Modifier.matchParentSize().glassRim(RoundedCornerShape(14.dp)))
             if (menu) HoldMenu(listOf(MenuItem(t("details")) { Nav.open(m) }, MenuItem(t(if (App.inWatchlist(m)) "removeFromList" else "addToList")) { App.toggleWatchlist(m) }, MenuItem(t("markWatched")) { App.markWatched(m) },
                 MenuItem(t("rate") + " ▸") { rate = true }, MenuItem(t("removeRow")) { App.removeFromContinue(h.imdb) }, MenuItem(t("hideTitle"), true) { App.hide(m) })) { menu = false }
