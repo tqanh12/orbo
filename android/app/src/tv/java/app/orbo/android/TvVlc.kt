@@ -24,7 +24,7 @@ object TvVlc {
 }
 
 private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper()) {
-    private val lib = LibVLC(ctx, arrayListOf("--network-caching=4000", "--no-drop-late-frames", "--no-skip-frames", "--audio-time-stretch"))
+    private val lib = LibVLC(ctx, arrayListOf("--network-caching=4000", "--no-drop-late-frames", "--no-skip-frames", "--audio-time-stretch").apply { if (App.prefs.getBoolean("tvVlcSoft", false)) add("--avcodec-hw=none") })
     private val mp = MediaPlayer(lib)
     private val h = Handler(Looper.getMainLooper())
     private var item: MediaItem? = null
@@ -62,7 +62,8 @@ private class VlcPlayer(ctx: Context) : SimpleBasePlayer(Looper.getMainLooper())
     private fun refreshTracks() {
         audioIds.clear(); textIds.clear()
         val groups = ArrayList<Tracks.Group>()
-        if (mp.videoTracksCount > 0) groups += Tracks.Group(TrackGroup("v", Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).build()), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+        if (mp.videoTracksCount > 0) { val vt = runCatching { mp.currentVideoTrack }.getOrNull()
+            groups += Tracks.Group(TrackGroup("v", Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setCodecs(vt?.codec).setWidth(vt?.width ?: -1).setHeight(vt?.height ?: -1).build()), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)) }
         mp.audioTracks?.filter { it.id >= 0 }?.forEach { t ->
             val g = TrackGroup("a${t.id}", Format.Builder().setId("a${t.id}").setSampleMimeType(MimeTypes.AUDIO_AC3).setLabel(t.name).build())
             audioIds[g] = t.id; groups += Tracks.Group(g, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(t.id == mp.audioTrack))
