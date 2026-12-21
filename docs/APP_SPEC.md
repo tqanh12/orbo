@@ -906,3 +906,5 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 
 **Dấu tích đã xem trên ảnh tập (Cane 21/12, mọi nền tảng)**: vòng tròn 22 dp góc trên-phải ảnh tập, nền tím `#6D5DFC`, viền trắng 1.5 dp, dấu ✓ trắng 14 dp (thay icon CheckCircle nhỏ khó nhìn).
 - (21/12, mọi nền tảng) **Poster trong Thư viện dùng đúng cài đặt cỡ poster của Home** (`posterScale`, iPhone cũng vậy, không cố định 105): đổi cỡ ở Cài đặt thì lưới Thư viện đổi theo.
+
+**Thư viện – cỡ poster (Cane 21/12, mọi nền tảng)**: lưới poster ở Thư viện dùng đúng cài đặt *Cỡ poster* như Home (`100 × posterScale` dp, +0.2 trên tablet); không đặt cỡ cố định riêng.
