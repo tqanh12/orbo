@@ -89,15 +89,23 @@ export async function finishTrakt(): Promise<void> {
   const k = await trackingKeys();
   const r = await fetch('https://api.trakt.tv/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, client_id: k?.traktClientId, redirect_uri: traktRedirect(), grant_type: 'authorization_code', code_verifier: saved.verifier }) });
   const j: any = await r.json().catch(() => ({})); if (!r.ok || !j.access_token) throw new Error(j.error_description || 'Trakt ' + r.status);
-  const l = links(); l.trakt = { access: j.access_token, exp: (j.created_at + j.expires_in) * 1000 }; saveLinks(l);
+  const user = await traktUser(j.access_token, k?.traktClientId ?? ''); const l = links(); l.trakt = { access: j.access_token, user, exp: (j.created_at + j.expires_in) * 1000 }; saveLinks(l);
   (pendingTrakt as any).code = '';
 }
 
-// ---------- Simkl: PIN flow ----------
+// ---------- Simkl: PIN flow (Simkl answers 400 unless app-name + app-version are sent, like the apps do) ----------
+const simklQS = (cid: string) => `client_id=${encodeURIComponent(cid)}&app-name=orbo&app-version=1.0`;
+/** Account name shown as "Connected · name". */
+async function simklUser(access: string, cid: string): Promise<string | undefined> {
+  try { const r = await fetch(`https://api.simkl.com/users/settings?${simklQS(cid)}`, { method: 'POST', headers: { Authorization: 'Bearer ' + access, 'simkl-api-key': cid } }); const j: any = await r.json(); return j?.user?.name; } catch { return undefined; }
+}
+async function traktUser(access: string, cid: string): Promise<string | undefined> {
+  try { const r = await fetch('https://api.trakt.tv/users/settings', { headers: { Authorization: 'Bearer ' + access, 'trakt-api-version': '2', 'trakt-api-key': cid } }); const j: any = await r.json(); return j?.user?.username ?? j?.user?.name; } catch { return undefined; }
+}
 export interface Pin { code: string; url: string }
 export async function startSimkl(): Promise<Pin> {
   const k = await trackingKeys(); if (!k?.simklClientId) throw new Error('Simkl is not configured');
-  const r = await fetch(`https://api.simkl.com/oauth/pin?client_id=${k.simklClientId}`); const j: any = await r.json().catch(() => ({}));
+  const r = await fetch(`https://api.simkl.com/oauth/pin?${simklQS(k.simklClientId)}`); const j: any = await r.json().catch(() => ({}));
   if (!r.ok || !j.user_code) throw new Error('Simkl ' + r.status);
   return { code: j.user_code, url: j.verification_url || 'https://simkl.com/pin' };
 }
@@ -105,8 +113,8 @@ export async function pollSimkl(code: string, stop: () => boolean): Promise<bool
   const k = await trackingKeys();
   for (let i = 0; i < 120 && !stop(); i++) {
     await new Promise((r) => setTimeout(r, 5000));
-    const r = await fetch(`https://api.simkl.com/oauth/pin/${code}?client_id=${k?.simklClientId}`).catch(() => null); const j: any = await r?.json().catch(() => ({}));
-    if (j?.access_token) { const l = links(); l.simkl = { access: j.access_token }; saveLinks(l); return true; }
+    const r = await fetch(`https://api.simkl.com/oauth/pin/${code}?${simklQS(k?.simklClientId ?? '')}`).catch(() => null); const j: any = await r?.json().catch(() => ({}));
+    if (j?.access_token) { const user = await simklUser(j.access_token, k?.simklClientId ?? ''); const l = links(); l.simkl = { access: j.access_token, user }; saveLinks(l); return true; }
   }
   return false;
 }
