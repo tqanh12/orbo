@@ -572,7 +572,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
         <button class="item" id="stt"><span>${esc(t('showTitles'))}</span>${sw(pref('showTitles', false))}</button>
         <button class="item" id="sts"><span>${esc(t('showType'))}</span>${sw(!!p.showTypeSuffix)}</button></div>
       <h3 class="sec">${esc(t('ratingsShown'))}</h3><div class="list"><button class="item" data-rt="imdb"><span>IMDb</span>${sw(pref('rate_imdb', true))}</button></div>
-      <h3 class="sec">${esc(tr('Nguồn cần key MDBList', 'Sources that need an MDBList key'))}</h3><div class="list"><div class="item"><input class="field" id="mdbk" value="${esc(mdbKey())}" placeholder="MDBList API key" autocapitalize="none" autocorrect="off" style="flex:1;min-width:0"><span id="mdbs" class="v"></span></div>
+      <h3 class="sec">${esc(tr('Nguồn cần key MDBList', 'Sources that need an MDBList key'))}</h3><div class="list"><div class="item"><input class="field" id="mdbk" type="password" autocomplete="off" value="${esc(mdbKey())}" placeholder="MDBList API key" autocapitalize="none" autocorrect="off" style="flex:1;min-width:0"><span id="mdbs" class="v"></span></div>
       ${RATE_SOURCES.map(([k, n]) => `<button class="item" data-rt="${k}" style="${mdbKey() ? "" : "opacity:.4"}"><span>${esc(n)}</span>${sw(pref('rate_' + k, false))}</button>`).join('')}</div>
       <p class="note">${esc(tr('Các nguồn này cần API key MDBList miễn phí của bạn (mdblist.com). Không có key thì ẩn.', 'These sources need your free MDBList API key (mdblist.com). Without a key they stay hidden.'))}</p>
       </div><div data-g="catalogs" ${show('catalogs')}>
