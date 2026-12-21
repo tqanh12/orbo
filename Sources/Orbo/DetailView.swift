@@ -355,10 +355,10 @@ struct DetailView: View {
                         if let hi, !hi.completed, hi.progress > 0.01 {
                             GeometryReader { g in
                                 ZStack(alignment: .leading) {
-                                    Rectangle().fill(Color.white.opacity(0.25))
-                                    Rectangle().fill(Color.white).frame(width: g.size.width * hi.progress)
+                                    Capsule().fill(Color.white.opacity(0.25))
+                                    Capsule().fill(LinearGradient(colors: Theme.heritageBar, startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width * hi.progress)
                                 }
-                            }.frame(height: 4)
+                            }.frame(height: 4).padding(.horizontal, 8).padding(.bottom, 8)
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
