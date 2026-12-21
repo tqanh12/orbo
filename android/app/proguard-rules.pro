@@ -8,3 +8,6 @@
 # readable crash reports (Settings > About shows the last stack trace)
 -keepattributes SourceFile,LineNumberTable
 -keepnames class app.orbo.**
+# libVLC is driven through JNI by class / method name
+-keep class org.videolan.** { *; }
+-dontwarn org.videolan.**
