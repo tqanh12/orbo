@@ -105,7 +105,9 @@ struct ProfileBackdrop: View {
                                     let local = (t - Double(i) * period).truncatingRemainder(dividingBy: cycle)
                                     let l = local < 0 ? local + cycle : local
                                     let firstRound = t < cycle && i == 0
-                                    let a: Double = n == 1 ? 1 : (l < fade ? (firstRound ? 1 : l / fade) : (l < period ? 1 : (l < period + fade ? 1 - (l - period) / fade : 0)))
+                                    // one title at a time: the old one is gone in the first half of the picture cross-fade, the new one comes in during the second half (never two titles on top of each other)
+                                    let h = fade / 2
+                                    let a: Double = n == 1 ? 1 : (l < fade ? (firstRound ? 1 : max(0, (l - h) / h)) : (l < period ? 1 : (l < period + h ? 1 - (l - period) / h : 0)))
                                     if a > 0 { titleBlock(s, height: g.size.height).opacity(a) }
                                 }
                             }
