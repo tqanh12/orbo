@@ -94,7 +94,7 @@ fun Capsule(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector
 
 /** Glassy surface (stand-in for iOS ultraThinMaterial: translucent dark + hairline). */
 fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp), alpha: Float = 0.55f): Modifier =
-    this.clip(shape).background(Color(0xFF14172B).copy(alpha = alpha)).border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
+    this.clip(shape).background(Color(0xFF2A2A2E).copy(alpha = alpha)).border(1.dp, Color.White.copy(alpha = 0.2f), shape)
 
 @Composable
 fun Toast() {
@@ -152,10 +152,11 @@ fun PosterCard(m: Meta, width: Dp = (100 * App.posterScale).dp, showTitle: Boole
     App.rev; val showTitle = showTitle ?: App.prefs.getBoolean("showTitles", false)
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.width(width)) {
-        Box(Modifier.width(width).aspectRatio(1f / 1.5f).clip(RoundedCornerShape(8.dp)).background(Theme.surface).tapOrHold({ menu = true }) { Haptic.tap(); onOpen(m) }) {
+        Box(Modifier.width(width).aspectRatio(1f / 1.5f).clip(RoundedCornerShape(14.dp)).background(Theme.surface).tapOrHold({ menu = true }) { Haptic.tap(); onOpen(m) }) {
             val fb = if (m.id.startsWith("tt")) "https://images.metahub.space/poster/medium/${m.imdbID}/img" else null
             Text(m.name, color = Theme.text, fontSize = 11.sp, modifier = Modifier.padding(6.dp))   // shows when the poster is missing or fails to load
             if (!m.poster.isNullOrEmpty() || fb != null) OImage(m.poster?.takeIf { it.isNotEmpty() }?.hiRes() ?: fb, Modifier.fillMaxSize(), maxPx = (width.value * 3).toInt(), fallback = fb)
+            Box(Modifier.matchParentSize().glassRim(RoundedCornerShape(14.dp)))
             if (menu) HoldMenu(posterMenu(m)) { menu = false }
         }
         if (showTitle) Text(m.name, color = Theme.text.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
@@ -163,7 +164,7 @@ fun PosterCard(m: Meta, width: Dp = (100 * App.posterScale).dp, showTitle: Boole
 }
 
 @Composable fun SkeletonCard(width: Dp = (100 * App.posterScale).dp) {
-    Box(Modifier.width(width).aspectRatio(1f / 1.5f).pulse().clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.07f)))
+    Box(Modifier.width(width).aspectRatio(1f / 1.5f).clip(RoundedCornerShape(14.dp)).shimmer())
 }
 
 /** Netflix-style pull to refresh indicator (12 spokes) driven by pull distance. */
