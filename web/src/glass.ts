@@ -298,9 +298,9 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   const epCard = (v: A.Video) => {
     const rt = c.rt(v), pr = c.progress(v), done = c.doneIds.has(v.id), ov = c.overview(v);
     const pic = c.still(v) ?? (v.thumbnail ? imgUrl(v.thumbnail) : '');
-    return `<div class="gep ${done ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="gepimg">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}</div><div class="gepblur">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}</div>
+    return `<div class="gep ${done ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="gepimg">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}${pr > 0.01 ? `<i class="gepbar"><i style="width:${pr * 100}%"></i></i>` : ''}</div>
       <div class="geptx"><small>${esc(tr('TẬP', 'EPISODE'))} ${v.episode}</small><b>${esc(v.title || `${tr('Tập', 'Episode')} ${v.episode}`)}</b><p>${esc(ov ?? '')}</p>
-      <div class="gepft"><span>${done ? I.check : I.play}${rt ? esc(fmtMin(rt)) : ''}</span>${pr > 0.01 ? `<i class="gepbar"><i style="width:${pr * 100}%"></i></i>` : ''}<button class="gepmore" data-em="${esc(v.id)}" aria-label="more">•••</button></div></div></div>`;
+      <div class="gepft"><span>${done ? I.check : I.play}${rt ? esc(fmtMin(rt)) : ''}</span><button class="gepmore" data-em="${esc(v.id)}" aria-label="more">•••</button></div></div></div>`;
   };
   const row = (title: string, key: string, body: string, cls = '') => body ? `<section class="gsec"><h3>${esc(title)}<span class="chev">›</span></h3><div class="gstrip ${cls}" data-row="${key}">${body}</div></section>` : '';
   el.innerHTML = `<div class="gd"><button class="gcirc gback" id="bk" aria-label="back">${I.back}</button>
@@ -314,7 +314,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     </div></div>
     <div class="gdbody">
       ${isSeries && c.seasons.length ? `<section class="gsec"><h3 class="gseason">${esc(c.season === 0 ? tr('Đặc biệt', 'Specials') : `${tr('Mùa', 'Season')} ${c.season}`)}${c.seasons.length > 1 ? `<span class="chev down">⌄</span><select id="seasel">${c.seasons.map((s) => `<option value="${s}" ${s === c.season ? 'selected' : ''}>${s === 0 ? esc(tr('Đặc biệt', 'Specials')) : `${esc(tr('Mùa', 'Season'))} ${s}`}</option>`).join('')}</select>` : ''}</h3>
-        <div class="gstrip geps" data-row="eps${c.season}">${c.vids.filter((v) => v.season === c.season).map(epCard).join('')}</div></section>` : ''}
+        <div class="gelist" data-row="eps${c.season}">${c.vids.filter((v) => v.season === c.season).map(epCard).join('')}</div></section>` : ''}
       ${row(tr('Trailer', 'Trailers'), 'trl', trailerOrder(info?.trailers ?? []).map((x: any) => `<button class="gtrlcard" data-yt="${esc(x.key)}"><img loading="lazy" src="https://i.ytimg.com/vi/${esc(x.key)}/hq720.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(x.key)}/mqdefault.jpg'" alt=""><span class="gtt"><b>${esc(x.name)}</b><small>${I.play}</small></span></button>`).join(''), 'wide')}
       ${row(tr('Liên quan', 'Related'), 'sim', (info?.similar ?? []).map((x: any) => posterCard(x)).join(''))}
       ${row(tr('Diễn viên và đoàn phim', 'Cast & Crew'), 'cast', [...(info?.cast ?? []), ...(info?.crew ?? [])].map((x: any) => `<div class="gperson"><span class="ph">${x.photo ? `<img loading="lazy" src="${esc(x.photo)}" alt="">` : ''}</span><b>${esc(x.name)}</b><small>${esc(x.role)}</small></div>`).join(''))}
@@ -323,7 +323,6 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     </div></div>`;
   scroller.scrollTop = keepY;
   el.querySelectorAll<HTMLElement>('[data-row]').forEach((r) => { const x = keepX.get(r.dataset.row!); if (x != null) r.scrollLeft = x; });
-  // first draw of a series: the next episode to watch is the first card on screen
   if (isSeries && nx && !keepX.has(`eps${c.season}`)) { const card = el.querySelector<HTMLElement>(`.gep[data-v="${CSS.escape(nx.id)}"]`); const strip = card?.parentElement; if (card && strip) strip.scrollLeft = card.offsetLeft - strip.offsetLeft - 16; }
   $q(el, '#bk').onclick = () => zoomBack(c.onBack);
   $q(el, '#play').onclick = c.onPlay;
