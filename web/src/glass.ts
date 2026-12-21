@@ -77,12 +77,14 @@ export function seedArt(id: string): string | null {
 }
 /** Loading state of the Glass detail page: the art (seedArt) + grey bars where logo / buttons / text will be. */
 export function glassSkeleton(id: string, back: string): string {
-  const a = seedArt(id);
+  void id;
+  const bar = (w: string, h: number, r = 8) => `<i class="skel" style="width:${w};height:${h}px;border-radius:${r}px"></i>`;
   return `<div class="gd gsk"><button class="gcirc gback" id="bk" aria-label="back">${back}</button>
-    <div class="gdart${a ? ' portrait' : ''}" style="${a ? `background-image:url(${a.replace(/[()"]/g, encodeURIComponent)})` : ''}"></div>
-    <div class="gdhead"><div class="gblur"></div><div class="gdin"><i class="skel" style="width:52%;height:44px"></i><i class="skel" style="width:40%;height:12px"></i>
-    <div class="gbtns"><i class="skel" style="flex:1;height:50px;border-radius:999px"></i><i class="skel" style="width:50px;height:50px;border-radius:50%"></i></div>
-    <i class="skel" style="width:100%;height:12px"></i><i class="skel" style="width:86%;height:12px"></i></div></div></div>`;
+    <div class="gdart skel"></div>
+    <div class="gdhead"><div class="gdin">${bar('52%', 44)}${bar('40%', 12)}
+    <div class="gbtns" style="width:100%">${bar('100%', 50, 999).replace('width:100%', 'flex:1;width:auto')}${bar('50px', 50, 999)}</div>
+    ${bar('100%', 12)}${bar('86%', 12)}</div></div>
+    <div class="gdbody"><section class="gsec">${bar('36%', 22).replace('<i ', '<i style="margin:0 20px 12px;display:block" ').replace('style="margin:0 20px 12px;display:block" class="skel" style="', 'class="skel" style="margin:0 20px 12px;')}<div class="gstrip">${'<i class="skel" style="width:min(68vw,300px);aspect-ratio:1/1.02;border-radius:16px"></i>'.repeat(3)}</div></section></div></div>`;
 }
 /** The opening animation: a black page grows out of the poster while the poster picture fades away at once (it never gets big, so no blurry
  *  enlarged picture is ever seen). What the eye lands on is the detail page's loading state. Compositor-only (transform / opacity). */
@@ -91,15 +93,17 @@ addEventListener('hashchange', () => {
   const r = z.el.getBoundingClientRect();
   const D = 380;
   const page = document.createElement('div');
-  page.style.cssText = `position:fixed;z-index:199;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:14px;background:#000;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;`;
+  page.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;overflow:auto;pointer-events:none;will-change:clip-path,opacity;';
+  page.innerHTML = glassSkeleton('', I.back);
+  const from = `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px round 14px)`;
+  page.style.clipPath = from;
   document.body.appendChild(page);
   const g = ghost(z.src, r);
   z.el.style.visibility = 'hidden';
-  const sx = innerWidth / r.width, sy = innerHeight / r.height;
-  page.animate([{ transform: 'none' }, { transform: `translate(${-r.left}px,${-r.top}px) scale(${sx.toFixed(4)},${sy.toFixed(4)})` }], { duration: D, easing: EASE, fill: 'forwards' });
+  page.animate([{ clipPath: from }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: D, easing: EASE, fill: 'forwards' });
   page.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: D - 40, easing: 'ease-out', fill: 'forwards' });
   g.style.zIndex = '200';
-  g.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1.06)', opacity: 0 }], { duration: 170, easing: 'ease-out', fill: 'forwards' });
+  g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' });
   setTimeout(() => { z.el.style.visibility = ''; g.remove(); page.remove(); }, D + 260);
 });
 /** Back button: the page darkens into the poster picture, which shrinks back into its own spot on the page below. */
