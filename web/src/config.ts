@@ -1,9 +1,8 @@
 /** Build-time config. On Cloudflare Pages set VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY (public by design) and optionally VITE_TMDB_KEY. */
-const env = import.meta.env;
-export const SUPABASE_URL: string = String(env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
-export const SUPABASE_ANON: string = String(env.VITE_SUPABASE_ANON_KEY ?? '').trim();
-export const TMDB_KEY: string = String(env.VITE_TMDB_KEY ?? '').trim();
+export const SUPABASE_URL: string = String(import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+export const SUPABASE_ANON: string = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+export const TMDB_KEY: string = String(import.meta.env.VITE_TMDB_KEY ?? '').trim();
 /** Google "Web application" OAuth client ID (public). When set, the login uses Google's own button (Google Identity Services) so the consent screen shows this site's name instead of the Supabase address. */
-export const GOOGLE_WEB_CLIENT_ID: string = String(env.VITE_GOOGLE_WEB_CLIENT_ID ?? '').trim();
+export const GOOGLE_WEB_CLIENT_ID: string = String(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID ?? '').trim();
 export const CINESENSE = 'https://cinesense-eta.vercel.app';
 export const CINEMETA = 'https://v3-cinemeta.strem.io';
