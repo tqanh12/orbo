@@ -905,3 +905,4 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 **Android – player ngoài (21/12, theo web)**: thời lượng thanh kéo "Chưa xong" = runtime tập từ TMDB (`ExtReturn.tmdb` do Detail đặt) → thời lượng trong lịch sử → runtime meta → mặc định 45/110 phút. Lưu xong, trang chi tiết đổi ngay (lịch sử là state): nút Phát = "Tiếp tục S1, T1 · 30p" (phim lẻ "Tiếp tục · 30p"; EN "Continue S1 E1 · 30m"). Outplayer chỉ có trên iOS/macOS/tvOS nên Android không thêm; Android giữ VLC / MX.
 
 **Dấu tích đã xem trên ảnh tập (Cane 21/12, mọi nền tảng)**: vòng tròn 22 dp góc trên-phải ảnh tập, nền tím `#6D5DFC`, viền trắng 1.5 dp, dấu ✓ trắng 14 dp (thay icon CheckCircle nhỏ khó nhìn).
+- (21/12, mọi nền tảng) **Poster trong Thư viện dùng đúng cài đặt cỡ poster của Home** (`posterScale`, iPhone cũng vậy, không cố định 105): đổi cỡ ở Cài đặt thì lưới Thư viện đổi theo.
