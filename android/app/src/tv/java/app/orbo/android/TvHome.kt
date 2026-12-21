@@ -161,13 +161,18 @@ object TvFocusMemo {
     /** Title id -> its poster's requester. When a row is rebuilt while the player / title page is open (Continue watching reorders), the old requester is gone; the same title is found again here. */
     val byKey = HashMap<String, FocusRequester>()
     /** Focus the exact poster that was focused; if it was rebuilt meanwhile, retry for ~2 s and then use the same title wherever it is now (never the Home tab). */
+    /** True while the remembered poster really holds focus (requestFocus alone can "succeed" and the bar still ends up with it, Cane 21/12). */
+    var held = false
     suspend fun restore() {
         val k = lastKey
-        for (i in 0 until 20) {
+        var stable = 0
+        for (i in 0 until 30) {
             val r = last ?: return
             if (TvBarPreview.menu || TvBarPreview.active) return
-            if (runCatching { r.requestFocus() }.isSuccess) return
-            byKey[k]?.takeIf { it !== r }?.let { if (runCatching { it.requestFocus() }.isSuccess) { last = it; return } }
+            if (held) { if (++stable >= 3) return } else {
+                stable = 0
+                if (runCatching { r.requestFocus() }.isFailure) byKey[k]?.takeIf { it !== r }?.let { if (runCatching { it.requestFocus() }.isSuccess) last = it }
+            }
             delay(100)
         }
     }
@@ -177,7 +182,7 @@ object TvFocusMemo {
 fun Modifier.memoFocus(key: String? = null): Modifier {
     val fr = remember { FocusRequester() }
     if (key != null) DisposableEffect(key, fr) { TvFocusMemo.byKey[key] = fr; onDispose { if (TvFocusMemo.byKey[key] === fr) TvFocusMemo.byKey.remove(key) } }
-    return this.focusRequester(fr).onFocusChanged { if (it.isFocused) { TvFocusMemo.last = fr; TvFocusMemo.lastKey = key } }
+    return this.focusRequester(fr).onFocusChanged { if (it.isFocused) { TvFocusMemo.last = fr; TvFocusMemo.lastKey = key; TvFocusMemo.held = true } else if (TvFocusMemo.last === fr) TvFocusMemo.held = false }
 }
 
 private data class Tab(val icon: ImageVector?, val label: () -> String)
