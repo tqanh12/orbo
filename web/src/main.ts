@@ -262,24 +262,6 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
   addEventListener('click', (e) => { if (fired && card(e)) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
 }
 
-// ---- elastic pull at the top of Home (Orbo Glass; the hero picture stretches with the finger and springs back). No reload. ----
-(() => {
-  let sy = 0, active = false, ly = 0, lt = 0, vel = 0, cur = 0;
-  const emit = (px: number, release = false) => dispatchEvent(new CustomEvent('orbo-pull', { detail: { px, vel, release } }));
-  addEventListener('touchstart', (e) => { active = (document.scrollingElement?.scrollTop ?? 0) <= 0 && !document.querySelector('.scrim') && !document.querySelector('#dview.on') && !document.querySelector('.picker') && /^#\/(home)?(\/|$)/.test(location.hash || '#/home'); sy = ly = e.touches[0].clientY; lt = Date.now(); vel = 0; cur = 0; }, { passive: true });
-  addEventListener('touchmove', (e) => {
-    if (!active) return;
-    const y = e.touches[0].clientY, dy = y - sy, now = Date.now();
-    vel = 0.6 * vel + 0.4 * ((y - ly) / Math.max(1, now - lt)); ly = y; lt = now; // px per ms, smoothed
-    if (dy <= 0 || (document.scrollingElement?.scrollTop ?? 0) > 0) { if (cur) emit(0, true); cur = 0; if (dy > 0) active = false; return; }
-    // rubber band; a fast swipe pulls harder (up to 2.4x)
-    cur = (dy * 0.9) / (1 + dy / 650) * (1 + Math.min(1.4, Math.max(0, vel) * 1.1));
-    emit(cur);
-  }, { passive: true });
-  const end = () => { if (active && cur) emit(cur, true); active = false; cur = 0; };
-  addEventListener('touchend', end, { passive: true }); addEventListener('touchcancel', end, { passive: true });
-})();
-
 // Native <select> pickers render as a huge blurred oval on iPad (home-screen mode). Replace them with our own sheet everywhere.
 {
   const stop = (e: Event) => { const s = (e.target as HTMLElement).closest?.('select'); if (s) e.preventDefault(); };
