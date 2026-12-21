@@ -20,10 +20,10 @@ html.glass .card-p { border-radius:14px; box-shadow:0 8px 22px rgba(0,0,0,.45); 
 html.glass body.stitles .card-p > img, html.glass .card-p > img { border-radius:14px; }
 /* soft inner sheen at the top edge, like light on a glass pane */
 html.glass .card-p > img { -webkit-mask-image:linear-gradient(#000,#000); }
-html.glass .rowtitle { font-size:21px; font-weight:700; letter-spacing:-.01em; padding:0 20px; margin:0 0 12px; }
+html.glass .rowtitle { font-size:21px; font-weight:700; letter-spacing:-.01em; padding:0 20px; margin:0 0 8px; }
 html.glass .rowtitle::after { content:'›'; color:rgba(255,255,255,.5); font-weight:600; margin-left:2px; }
 html.glass .strip { gap:12px; padding:0 20px 8px; scroll-padding-left:20px; }
-html.glass .rows section { margin-bottom:26px; }
+html.glass .rows section { margin-bottom:12px; }
 
 /* ---------- Orbo Glass: home hero ---------- */
 html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height:470px; max-height:none; overflow:visible; clip-path:inset(-60vh 0 0 0); touch-action:auto; }
