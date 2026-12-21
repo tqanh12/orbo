@@ -189,6 +189,13 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
                             meta.runtime?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
                             meta.imdbRating?.let { IMDbBadge(it) }
+                            Box(Modifier.align(Alignment.CenterVertically)) {
+                                val r = App.rating(meta)
+                                Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.14f)).tap { Haptic.tap(); rate = true }.padding(horizontal = 7.dp, vertical = 4.dp)) {
+                                    Icon(when (r) { 1 -> Icons.Filled.ThumbDown; 3 -> Icons.Filled.Favorite; 2 -> Icons.Filled.ThumbUp; else -> Icons.Outlined.ThumbUp }, null, tint = if (r == 3) Color(0xFFFF2D93) else Color.White, modifier = Modifier.size(16.dp))
+                                }
+                                if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(meta, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(meta, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(meta, 3) }), { rate = false })
+                            }
                         }
                         val gs = (if (meta.fromCinesense) meta.genres else null) ?: info?.genres?.ifEmpty { null } ?: meta.genres ?: emptyList()
                         if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -204,17 +211,13 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
             if (ready) item {
                 Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val desc = if (meta.fromCinesense && !meta.description.isNullOrEmpty()) meta.description!! else (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
-                    if (desc.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(desc, color = Theme.text.copy(alpha = 0.9f), fontSize = 13.5.sp, maxLines = if (descOpen) 100 else 2, overflow = TextOverflow.Ellipsis)
-                        if (desc.length > 150) Text(if (descOpen) t("showLess") else t("showMore"), color = Theme.light, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.tap { descOpen = !descOpen })
+                    if (desc.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
+                        Text(desc, color = Color.White.copy(alpha = 0.78f), fontSize = 16.sp, lineHeight = 22.sp, maxLines = if (descOpen) 100 else 2, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().animateContentSize())
+                        if (desc.length > 110) Text(if (descOpen) t("showLess").uppercase() else t("showMore").uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+                            modifier = Modifier.align(Alignment.BottomEnd).background(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black)).padding(start = 40.dp).tap { Haptic.select(); descOpen = !descOpen })
                     }
                     val cast = (meta.cast ?: info?.cast?.map { it.name } ?: emptyList()).take(6)
                     if (cast.isNotEmpty()) Text(t("cast") + ": " + cast.joinToString(", "), color = Theme.text.copy(alpha = 0.6f), fontSize = 13.sp)
-                    Box {
-                        val r = App.rating(meta)
-                        GlassCircle(44.dp, onClick = { rate = true }) { Icon(when (r) { 1 -> Icons.Filled.ThumbDown; 3 -> Icons.Filled.Favorite; 2 -> Icons.Filled.ThumbUp; else -> Icons.Outlined.ThumbUp }, null, tint = if (r == 3) Color(0xFFFF2D93) else Color.White, modifier = Modifier.size(22.dp)) }
-                        if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(meta, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(meta, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(meta, 3) }), { rate = false })
-                    }
                     val tabs = buildList { if (meta.isSeries) add(t("episodes")); add(t("detailsTab")); if (info?.trailers?.isNotEmpty() == true) add(t("trailers")); if (similar.isNotEmpty()) add(t("moreLikeThis")) }
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                         tabs.forEachIndexed { i, x -> Column(Modifier.width(IntrinsicSize.Max).tap { Haptic.select(); tab = i }) {
@@ -374,7 +377,7 @@ fun PersonScreen(ref: PersonRef, back: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(top = 60.dp, start = 18.dp, end = 18.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.size(118.dp, 160.dp).clip(RoundedCornerShape(14.dp)).background(Theme.surface), Alignment.Center) { if (info.photo != null) OImage(info.photo, Modifier.fillMaxSize(), 500) else Icon(if (ref.company) Icons.Filled.Business else Icons.Filled.Person, null, tint = Theme.light) }
+                    Box(Modifier.size(118.dp, 160.dp).clip(RoundedCornerShape(14.dp)).background(if (ref.company) Color.White.copy(alpha = 0.92f) else Theme.surface), Alignment.Center) { if (info.photo != null) { if (ref.company) OImage(info.photo, Modifier.fillMaxSize().padding(14.dp), 500, ContentScale.Fit) else OImage(info.photo, Modifier.fillMaxSize(), 500) } else Icon(if (ref.company) Icons.Filled.Business else Icons.Filled.Person, null, tint = Theme.light) }
                     Column { Text(info.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         if (info.department.isNotEmpty()) Text(info.department, color = Theme.text.copy(alpha = 0.6f), fontSize = 14.sp) }
                 }
