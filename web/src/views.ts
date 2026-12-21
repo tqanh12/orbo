@@ -847,11 +847,11 @@ async function downloadSub(sub: A.Sub): Promise<void> {
   } catch { /* host without CORS: skip, VLC still gets the link */ }
 }
 
-function playerURL(kind: string, u: string, sub?: string): string {
+function playerURL(kind: string, u: string, sub?: string, start = 0): string {
   const e = encodeURIComponent(u);
   switch (kind) {
     case 'vlc': return `vlc-x-callback://x-callback-url/stream?url=${e}${sub ? '&sub=' + encodeURIComponent(sub) : ''}`;
-    case 'infuse': return `infuse://x-callback-url/play?url=${e}`;
+    case 'infuse': return `infuse://x-callback-url/play?url=${e}${start > 0 ? '&position=' + Math.round(start) : ''}`;   // documented by Firecore: `position` = start/resume point in seconds
     case 'intent': return u.replace(/^(https?):\/\//i, (_m, sc) => `intent://`) + `#Intent;scheme=${/^https/i.test(u) ? 'https' : 'http'};action=android.intent.action.VIEW;type=video/*;end`;
     case 'outplayer': return `outplayer://${u}`;
     default: return u;
@@ -869,6 +869,9 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const playable = A.pickFirst(list.filter((x) => (x.playable || (!hideSubs && !!x.url && /^https?:/i.test(x.url) && !x.infoHash)) && (!onlyDebrid || A.isDebrid(x))).sort((a, b) => A.streamScore(b) - A.streamScore(a)),
     m.type === 'series' ? picks()[imdb] : null);
   const launch = (st: A.Stream, sub?: string) => {
+    // resume point of an unfinished title, sent to players that accept it (Infuse)
+    const hh = (state.current?.history ?? []).find((x) => x.videoID === videoID);
+    const startSecs = hh && !hh.completed && hh.position > 30 && hh.duration > 0 && hh.position / hh.duration < 0.95 ? hh.position : 0;
     recordWatch(m, videoID, false);
     // remember the source for this series (same JSON as the apps; 100 series kept)
     if (m.type === 'series' && /^tt\d+$/.test(imdb)) edit((p) => {
@@ -879,7 +882,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       p.seriesPicks = all;
     });
     if (getPlayer() !== 'browser') rememberExternal(m, videoID, runtimeSecs(m.runtime, m.type === 'series'));
-    const url = playerURL(getPlayer(), st.url!, sub);
+    const url = playerURL(getPlayer(), st.url!, sub, startSecs);
     if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url;
   };
   /** VLC only: the player cannot be given a subtitle after the fact, so the user picks ONE here and it travels in the play link. */
