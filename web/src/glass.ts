@@ -301,7 +301,9 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   const line = [isSeries ? tr('Phim bộ', 'TV Show') : tr('Phim', 'Movie'), ...genres].map(esc).join(' · ');
   const facts = [m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => esc(String(x))).join(' · ');
   const nx = c.next;
-  const playLbl = isSeries && nx ? `${tr('Phát', 'Play')} S${nx.season}, ${tr('T', 'E')}${nx.episode}` : tr('Phát', 'Play');
+  const hx = (p.history ?? []).find((h) => h.videoID === (isSeries ? nx?.id : m.id) && !h.completed && h.position > 30 && (h.duration <= 0 || h.position / h.duration < 0.95));
+  const resumeMin = hx ? ` · ${Math.floor(hx.position / 60)}${tr('p', 'm')}` : '';
+  const playLbl = isSeries && nx ? `${hx ? tr('Tiếp tục', 'Resume') : tr('Phát', 'Play')} S${nx.season}, ${tr('T', 'E')}${nx.episode}${resumeMin}` : `${hx ? tr('Tiếp tục', 'Resume') : tr('Phát', 'Play')}${resumeMin}`;
   const epCard = (v: A.Video) => {
     const rt = c.rt(v), pr = c.progress(v), done = c.doneIds.has(v.id), ov = c.overview(v);
     const pic = c.still(v) ?? (v.thumbnail ? imgUrl(v.thumbnail) : '');
