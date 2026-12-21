@@ -180,7 +180,10 @@ html.glass .scrim.cmpop { background:rgba(0,0,0,.12); }
 html.glass .cmrow + .cmrow::before { background:rgba(255,255,255,.1); }
 /* Glass detail loading state (same art as the zoom lands on, grey bars where the text comes) */
 .gsk .gdin { display:flex; flex-direction:column; align-items:center; gap:12px; }
-.gsk .skel { display:block; background:rgba(255,255,255,.1); border-radius:8px; animation:pulse 1.4s ease-in-out infinite; }
+.gsk .skel { display:block; position:relative; overflow:hidden; background:#26262b; border-radius:8px; animation:none; }
+.gsk .skel::after { content:''; position:absolute; inset:0; background:linear-gradient(100deg, transparent 20%, rgba(255,255,255,.1) 50%, transparent 80%); transform:translateX(-100%); animation:gshine 1.3s ease-in-out infinite; }
+@keyframes gshine { to { transform:translateX(100%); } }
+.gsk .gdart.skel { border-radius:0; background:#202024; }
 .gsk .gbtns { width:100%; display:flex; gap:10px; }
 
 /* ---------- Orbo Glass: Search / Library / Profile (round 6) ---------- */
