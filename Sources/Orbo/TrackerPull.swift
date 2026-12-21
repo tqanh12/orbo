@@ -123,7 +123,7 @@ extension Trackers {
         for (a, b) in ["User-Agent": "orbo/1.0", "Authorization": "Bearer \(tok)", "simkl-api-key": cid, "Content-Type": "application/json"] { r.setValue(b, forHTTPHeaderField: a) }
         guard let (d, resp) = try? await URLSession.shared.data(for: r) else { return nil }
         let st = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if st == 401 || st == 403 { UserDefaults.standard.set(true, forKey: "trk.simkl.\(p.id.uuidString).reauth"); return nil }
+        if st == 401 { UserDefaults.standard.set(true, forKey: "trk.simkl.\(p.id.uuidString).reauth"); return nil }   // 401 = the token is bad; 403 is the app / request, not the user's session
         return st == 200 ? d : nil
     }
 
