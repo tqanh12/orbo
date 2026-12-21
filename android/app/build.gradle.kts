@@ -21,6 +21,7 @@ android {
         buildConfigField("String", "WETRAKR_CLIENT_ID", "\"${env("WETRAKR_CLIENT_ID").trim()}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"139353072678-go1nm5i7ipcbjem5kbat5n9jrm46v6hv.apps.googleusercontent.com\"")
         buildConfigField("int", "BUILD_NUMBER", (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }   // no x86 / x86_64 native libs (ML Kit, ...): smaller APK, every phone / TV box is ARM
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${env("SUPABASE_ANON_KEY").trim()}\"")
     }
     // Two apps from one code base: "phone" (phones + tablets, app.orbo.android) and "tv" (Android TV / Google TV, app.orbo.tv).
@@ -35,7 +36,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     signingConfigs { create("fixed") { storeFile = file("orbo-fixed.jks"); storePassword = "orbo-android"; keyAlias = "orbo"; keyPassword = "orbo-android" } }
     lint { checkReleaseBuilds = false; abortOnError = false }   // the TV APK is built as release (smooth); lint must not block it
-    buildTypes { debug { signingConfig = signingConfigs.getByName("fixed") }; release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("fixed") } }
+    buildTypes { debug { signingConfig = signingConfigs.getByName("fixed") }; release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"); signingConfig = signingConfigs.getByName("fixed") } }
 }
 
 dependencies {

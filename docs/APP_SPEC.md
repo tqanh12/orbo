@@ -801,6 +801,16 @@ Dùng chung `PlayerScreen`. Remote: OK = dừng/tiếp (hoặc bấm "Bỏ qua i
 - Khi menu trái / thanh trên đang có focus, **không trang nào được tự kéo focus** vào mình lúc tải xong (Cane 20/12: lướt menu, trang tải chậm tự giành focus). Mọi lần tự focus của trang (`tvAutoFocus`) kiểm tra ngay lúc focus, không chỉ trước lúc chờ; chỉ OK/▶ mới đưa focus vào trang.
 - Một cỡ poster cho cả UI 3: Tìm kiếm và Danh sách dùng đúng cỡ poster của Home (lưới cột cố định theo cỡ đó).
 
+### 16.12 Sửa lỗi TV 21/12 (Cane): Simkl, focus về poster, player đen, máy yếu, kích thước APK
+- **Liên kết Simkl/WeTrakr trên TV**: lấy mã có giới hạn 25 s; lỗi thì hiện dòng lỗi + nút "Thử lại" (không còn vòng quay vô tận).
+- **Quay lại từ player/chi tiết**: focus về đúng poster đã mở (`TvFocusMemo`: nhớ requester + id title; hàng Tiếp tục xem bị dựng lại/đổi thứ tự thì tìm lại theo id, thử trong ~2 s), không bao giờ rơi về nút Home.
+- **Cài đặt Giao diện (Cinema/Spotlight)** nằm ở Hồ sơ và ngôn ngữ, ngay dưới Ngôn ngữ (không còn ở Tài khoản).
+- **Player TV hiện tiếng mà đen hình** (Xiaomi TV Box 3S): 5 s phát mà chưa có khung hình đầu (`onRenderedFirstFrame`) thì tự chuyển PlayerView sang TextureView (`res/layout/player_texture.xml`) và lưu `tvCompat`; lần sau còn tắt MediaCodec bất đồng bộ. Công tắc tay: Cài đặt > Phát > "Chế độ tương thích video".
+- **Máy yếu** (RAM <= 2,5 GB, cờ low-RAM hoặc heap class <= 192): trailer + thẻ nở ngang mặc định TẮT (`TvFeature.weakBox`); người dùng vẫn bật được ở Cài đặt > Phát.
+- **APK TV**: chỉ arm64-v8a + armeabi-v7a, R8 + shrinkResources (`proguard-rules.pro`).
+- **Lỗi treo/crash**: stack trace lần crash gần nhất được lưu (`orbo-crash`) và hiện ở Cài đặt > Giới thiệu.
+- **Banner launcher TV**: PNG 640x360 / 960x540 (`tv_banner.png`): chữ "ORBO" 4 chữ in hoa, mảnh (cùng kiểu chữ ở thanh kính mờ trên cùng app), đặt trên nền xanh đậm, không logo ngang.
+
 ## 17. Widget, lối tắt icon, Live Activity, tải thông minh, Cast (Cane 18/12, iOS + Android)
 Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/Shared/SharedStore.swift`, `AppLinks.swift`, `SmartDownloads.swift`, `Cast.swift`; Android `Extras.kt`, `Cast.kt`, `res/layout/widget_*.xml`.
 
