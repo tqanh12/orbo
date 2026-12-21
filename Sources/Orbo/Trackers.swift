@@ -431,7 +431,7 @@ enum Trackers {
                 url = "https://api.mdblist.com" + path + "?apikey=\(enc)"
             }
             guard let (st, _) = try? await send(url, method: "POST", headers: h, body: data) else { return }
-            if st == 401 || st == 403 {
+            if st == 401 || (st == 403 && svc != "simkl") {
                 if svc == "trakt", attempt == 0, let cid = await clientID("trakt", profile: p), let n = await refreshTrakt(p.id, cid: cid) { tok = n; continue }
                 if svc == "wetrakr", attempt == 0, let cid = await clientID("wetrakr", profile: p), let n = await refreshWetrakr(p.id, cid: cid) { tok = n; continue }
                 UserDefaults.standard.set(true, forKey: k(svc, p.id, "reauth")); return
