@@ -58,20 +58,29 @@ private fun BoxScope.TabBar(tab: Int, onTab: (Int) -> Unit) {
             .background(Color(0xFF1B1C24).copy(alpha = 0.35f)).border(0.8.dp, Color.White.copy(alpha = 0.12f), shape).padding(4.dp)) {
             items.forEachIndexed { i, (icon, key) ->
                 Column(Modifier.width(66.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).background(if (tab == i) Color.Black.copy(alpha = 0.35f) else Color.Transparent).tap { onTab(i) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(icon, null, tint = if (tab == i) Theme.light else Color.White, modifier = Modifier.size(16.dp))
-                    Text(t(key), color = if (tab == i) Theme.light else Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Medium)
+                    Icon(icon, null, tint = if (tab == i) GlassC.blue else Color.White, modifier = Modifier.size(16.dp))
+                    Text(t(key), color = if (tab == i) GlassC.blue else Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
         return
     }
+    // phone: iOS-26 style capsule. Dark frosted glass, 1 px light rim, a darker glass blob that springs to the current tab, filled icons, blue when selected
     val cap = CircleShape
-    Row(Modifier.align(Alignment.BottomCenter).zIndex(5f).navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 4.dp).fillMaxWidth().clip(cap).hazeChild(TabHaze, cap, HazeStyle(backgroundColor = Color(0xFF1B1C24), tint = HazeTint(Color(0xFF1B1C24).copy(alpha = 0.6f)), blurRadius = 24.dp, noiseFactor = 0f))
-        .background(Color(0xFF1B1C24).copy(alpha = 0.35f)).border(0.8.dp, Color.White.copy(alpha = 0.14f), cap).padding(4.dp)) {
-        items.forEachIndexed { i, (icon, key) ->
-            Column(Modifier.weight(1f).clip(CircleShape).background(if (tab == i) Color.Black.copy(alpha = 0.35f) else Color.Transparent).tap { onTab(i) }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(icon, null, tint = if (tab == i) Theme.light else Color.White, modifier = Modifier.size(22.dp))
-                Text(t(key), color = if (tab == i) Theme.light else Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+    BoxWithConstraints(Modifier.align(Alignment.BottomCenter).zIndex(5f).navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 4.dp).fillMaxWidth()) {
+        val itemW = (maxWidth - 8.dp) / items.size
+        val bx by androidx.compose.animation.core.animateDpAsState(itemW * tab, androidx.compose.animation.core.spring(0.62f, 420f), label = "blob")
+        Box(Modifier.fillMaxWidth().clip(cap).hazeChild(TabHaze, cap, HazeStyle(backgroundColor = Color(0xFF1E1E20), tint = HazeTint(Color(0xFF1E1E20).copy(alpha = 0.5f)), blurRadius = 26.dp, noiseFactor = 0f))
+            .background(Color(0xFF1E1E20).copy(alpha = 0.35f)).glassRim(cap, 0.2f).padding(4.dp)) {
+            Box(Modifier.matchParentSize()) { Box(Modifier.offset(x = bx).width(itemW).fillMaxHeight().clip(cap).background(Color.Black.copy(alpha = 0.28f)).glassRim(cap, 0.1f)) }
+            Row(Modifier.fillMaxWidth()) {
+                items.forEachIndexed { i, (icon, key) ->
+                    val col = if (tab == i) GlassC.blue else Color.White
+                    Column(Modifier.weight(1f).clip(cap).tap { onTab(i) }.padding(top = 7.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(icon, null, tint = col, modifier = Modifier.size(23.dp))
+                        Text(t(key), color = col, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
     }
