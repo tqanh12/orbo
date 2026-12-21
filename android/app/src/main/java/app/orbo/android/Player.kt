@@ -461,7 +461,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
 
     var lastSave by remember { mutableDoubleStateOf(0.0) }
     val skipped = remember { mutableSetOf<Double>() }
-    LaunchedEffect(Unit) { while (true) { delay(250)
+    LaunchedEffect(player) { while (true) { delay(250)
         if (ready) { time = player.currentPosition / 1000.0; if (player.duration > 0) duration = player.duration / 1000.0 }
         val nowMs = System.currentTimeMillis()
         if (ready && player.isPlaying && wl.lastTick > 0) wl.acc += ((nowMs - wl.lastTick) / 1000.0).coerceIn(0.0, 1.5)
@@ -499,7 +499,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     LaunchedEffect(showControls, paused, panel, hideTick) { if (showControls && !paused && panel == null) { delay(4000); showControls = false } }
     LaunchedEffect(hudTick) { if (hudTick > 0) { delay(900); hud = null } }
     LaunchedEffect(flashTick) { if (flashTick > 0) { delay(700); flash = null } }
-    DisposableEffect(Unit) { onDispose { if (duration > 0 && player.currentPosition > 5000) saveProgress(player.currentPosition / 1000.0, duration); SmartDownloads.playerClosed(); App.scope.launch(Dispatchers.IO) { runCatching { App.flushHistory() } } } }
+    DisposableEffect(player) { onDispose { if (duration > 0 && player.currentPosition > 5000) saveProgress(player.currentPosition / 1000.0, duration); SmartDownloads.playerClosed(); App.scope.launch(Dispatchers.IO) { runCatching { App.flushHistory() } } } }
     // Android TV remote (APP_SPEC 16.6): OK = play/pause (or Skip intro / Next episode when shown), left/right = 10 s, up/down = controls,
     // media keys always work. With the controls up the D-pad moves between buttons; Back closes a panel, then the controls, then the player.
     val rootFr = remember { FocusRequester() }; val playFr = remember { FocusRequester() }; val fm = LocalFocusManager.current
