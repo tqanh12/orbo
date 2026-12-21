@@ -275,14 +275,15 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
       (sp as HTMLElement).style.opacity = String(spinning ? Math.max(0.2, 1 - (N - 1 - k) * 0.07) : i < lit ? 1 : 0.25);
     });
   };
+  const emit = (px: number) => dispatchEvent(new CustomEvent('orbo-pull', { detail: px }));
   const place = (t: number, show: boolean) => { el.style.opacity = show ? String(Math.min(1, pull / 40)) : '0'; el.style.transform = `translateY(${-54 + t * (74 + 54)}px)`; };
   addEventListener('touchstart', (e) => { const top = (document.scrollingElement?.scrollTop ?? 0) <= 0 && !document.querySelector('.scrim') && !document.querySelector('#dview.on') && !!document.querySelector('.shell') && !document.querySelector('.picker') && /^#\/(home|library)?(\/|$)/.test(location.hash || '#/home'); active = top && !busy; sy = e.touches[0].clientY; pull = 0; }, { passive: true });
   addEventListener('touchmove', (e) => {
     if (!active) return;
-    const dy = e.touches[0].clientY - sy; if (dy <= 0) { pull = 0; place(0, false); return; }
+    const dy = e.touches[0].clientY - sy; if (dy <= 0) { pull = 0; place(0, false); emit(0); return; }
     if ((document.scrollingElement?.scrollTop ?? 0) > 0) { active = false; return; }
     pull = dy * 0.5; const t = Math.min(1, pull / THRESH);
-    place(t, true); paint(Math.floor(t * N), t >= 1);
+    place(t, true); emit(pull); paint(Math.floor(t * N), t >= 1);
     if (t >= 1 && !el.dataset.full) { el.dataset.full = '1'; haptic(); } else if (t < 1) delete el.dataset.full;
   }, { passive: true });
   const end = async () => {
@@ -295,7 +296,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load
       await new Promise((r) => setTimeout(r, 700));
       clearInterval(timer); busy = false;
     }
-    pull = 0; place(0, false);
+    pull = 0; place(0, false); emit(0);
   };
   addEventListener('touchend', end, { passive: true }); addEventListener('touchcancel', end, { passive: true });
 })();

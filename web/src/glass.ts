@@ -401,3 +401,18 @@ function syncNav() {
 }
 addEventListener('scroll', syncNav, { passive: true });
 addEventListener('hashchange', () => requestAnimationFrame(syncNav));
+
+// ---------------- pull to refresh on Home (Apple TV style): the page follows the finger and the hero picture stretches to fill the gap ----------------
+addEventListener('orbo-pull', (e) => {
+  if (!isGlass()) return;
+  const px = (e as CustomEvent<number>).detail || 0;
+  const view = document.getElementById('view'), hero = document.querySelector<HTMLElement>('#view .ghero'), pics = hero?.querySelector<HTMLElement>('.gpics');
+  if (!view || !hero || !pics) return;
+  const rel = px === 0;
+  view.style.transition = rel ? 'transform .35s cubic-bezier(.32,.72,0,1)' : 'none';
+  pics.style.transition = rel ? 'transform .35s cubic-bezier(.32,.72,0,1), translate .35s cubic-bezier(.32,.72,0,1), scale .35s cubic-bezier(.32,.72,0,1)' : 'none';
+  view.style.transform = rel ? '' : `translate3d(0,${px.toFixed(1)}px,0)`;
+  pics.style.transformOrigin = 'top center';
+  pics.style.translate = rel ? '' : `0 ${(-px).toFixed(1)}px`;
+  pics.style.scale = rel ? '' : String(1 + px / hero.offsetHeight);
+});
