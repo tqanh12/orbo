@@ -193,6 +193,7 @@ export async function pickerView(root: HTMLElement, done: () => void) {
   const hid = new Set<string>(state.profiles.flatMap((p: any) => (p.hidden ?? []).flatMap((h: any) => [h.id, String(h.id).split(':')[0]])));
   // the profile last used on this device gets its own set; none (or too little history) -> the generic set
   const lastP = state.profiles.find((p: any) => p.id === localStorage.getItem('orbo.last'));
+  if (lastP?.language) await setLang(lastP.language); // the picker speaks the language of the profile used last (not the device's)
   const mine = await profileArt(lastP);
   const arts = (mine ?? await keyArt()).filter((a) => !(a.ids ?? []).some((i) => hid.has(i)));
   let setArt = (_a: Art, _instant?: boolean) => {}; let lastArt: Art | undefined;
