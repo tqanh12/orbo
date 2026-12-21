@@ -693,7 +693,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   const vids = (m.videos ?? []).filter((v) => v.season != null && v.episode != null).sort((a, b) => a.season! - b.season! || a.episode! - b.episode!);
   const seasons = [...new Set(vids.map((v) => v.season!))].filter((s) => s > 0).concat(vids.some((v) => v.season === 0) ? [0] : []);
   const doneIds = new Set((p.history ?? []).filter((h) => h.completed).map((h) => h.videoID));
-  const nextUnwatched = vids.find((v) => v.season! > 0 && !doneIds.has(v.id)) ?? vids[0];
+  let nextUnwatched = vids.find((v) => v.season! > 0 && !doneIds.has(v.id)) ?? vids[0];
   let season = nextUnwatched?.season ?? seasons[0] ?? 1;
   let more = false;
   let tab = isSeries && seasons.length ? 'episodes' : 'details';
@@ -828,6 +828,14 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       row.addEventListener('contextmenu', (e) => { e.preventDefault(); epMenu(row.dataset.v!); });
     });
   };
+  // the external-player prompt (extresume.ts) changed the history: refresh progress bars, the Play label and the next episode in place
+  const onHist = () => {
+    if (!el.isConnected) { window.removeEventListener('orbo-hist', onHist); return; }
+    doneIds.clear(); for (const h of p.history ?? []) if (h.completed) doneIds.add(h.videoID);
+    nextUnwatched = vids.find((v) => v.season! > 0 && !doneIds.has(v.id)) ?? vids[0];
+    draw();
+  };
+  window.addEventListener('orbo-hist', onHist);
   draw();
   if (!hit) { save(); void loadInfo(); return; }
   // cached: refresh meta + info for next time without redrawing what is on screen (no jump)
