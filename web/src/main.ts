@@ -15,7 +15,7 @@ const app = $('#app')!;
 function intro(): Promise<void> {
   if (sessionStorage.getItem('orbo.intro')) return Promise.resolve();
   sessionStorage.setItem('orbo.intro', '1');
-  void document.fonts?.load('100 96px OrboThin', 'ORBO'); // thin face for browsers without SF (Windows/Android): same ultra-light look as the app
+  void document.fonts?.load('100 96px SFUltra', 'ORBO'); void document.fonts?.load('100 96px OrboThin', 'ORBO'); // thin face for browsers without SF (Windows/Android): same ultra-light look as the app
   const el = document.createElement('div'); el.id = 'intro';
   el.innerHTML = `<div class="cv"><div class="ripple"></div><div class="orbw"><div class="glow"></div><div class="ball"></div><div class="rim"></div></div>
     <div class="wordrow"><span class="slot"></span><span class="lt">R</span><span class="lt">B</span><span class="lt">O</span></div></div>`;

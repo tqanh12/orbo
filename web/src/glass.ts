@@ -9,7 +9,8 @@ import { TMDB_KEY } from './config';
 import type * as A from './addons';
 
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
-export const isGlass = () => pref<string>('webUi', 'orbo') === 'glass';
+/** Orbo Glass is THE web UI since 21/12 (the classic UI was replaced). */
+export const isGlass = () => true;
 export function applyUi() { document.documentElement.classList.toggle('glass', !!state.current && isGlass()); requestAnimationFrame(syncTabBlob); }
 
 // ---------------- rating icons (filled, rounded, SF-Symbols-like; the classic UI keeps its line icons) ----------------
@@ -423,6 +424,7 @@ const choiceHTML = (cur: string) => `<div class="uich">
 /** First time on Home: pick the look once (changeable in Settings > Appearance). */
 export function maybeChooseUi(onPick: () => void) {
   if (!state.current || state.current.id === 'DEMO' && !location.search.includes('choose')) return;
+  return; // the look is no longer chosen: Glass only
   if (pref<string | null>('webUi', null) !== null) return;
   const s = sheet(`<h3>${esc(tr('Chọn giao diện', 'Choose a look'))}</h3>${choiceHTML('orbo')}<p class="note" style="margin:10px 0 0">${esc(tr('Đổi lại bất cứ lúc nào trong Cài đặt › Giao diện.', 'Change it any time in Settings › Appearance.'))}</p>`, () => { if (pref<string | null>('webUi', null) === null) setPref('webUi', 'orbo'); });
   s.querySelectorAll<HTMLElement>('[data-ui]').forEach((b) => (b.onclick = () => { setPref('webUi', b.dataset.ui); applyUi(); (s as any).close(); onPick(); }));

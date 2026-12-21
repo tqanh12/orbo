@@ -566,7 +566,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <div class="list" style="margin-top:12px"><button class="item" id="devs"><span>${esc(tr('Thiết bị đã đăng nhập', 'Signed-in devices'))}</span><span class="v">›</span></button><button class="item" id="pwc"><span>${esc(tr('Đổi mật khẩu', 'Change password'))}</span><span class="v">›</span></button></div>
       <div class="list" style="margin-top:12px"><button class="item danger" id="so"><span>${esc(t('signOut'))}</span></button></div>
       </div><div data-g="appearance" ${show('appearance')}>
-      ${uiSettingsHTML()}
+
       <h3 class="sec">${esc(t('posterSize'))}</h3><div class="seg3" id="psz">${[[1.05, 'S'], [1.2, 'M'], [1.4, 'L']].map(([v, n]) => `<button data-v="${v}" class="${(p.posterScale ?? 1.2) === v ? 'on' : ''}">${n}</button>`).join('')}</div>
       <h3 class="sec">${esc(t('continueStyle'))}</h3><div class="seg3" id="cst">${[[1, t('portraitCard')], [0, t('landscapeCard')]].map(([v, n]) => `<button data-v="${v}" class="${(p.continuePortrait !== false ? 1 : 0) === v ? 'on' : ''}">${esc(String(n))}</button>`).join('')}</div>
       <div class="list" style="margin-top:14px">
