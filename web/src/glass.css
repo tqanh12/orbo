@@ -309,5 +309,5 @@ html.glass, html.glass body { overflow-x:clip; }
 .gsm + .gsm::before { content:''; position:absolute; top:0; left:14px; right:14px; height:.5px; background:rgba(255,255,255,.12); }
 .gsm:active { background:rgba(255,255,255,.1); }
 
-/* phones: the hero starts under the header (ORBO + Series/Films), so the buttons no longer cover the poster */
-@media (max-width:699px) { html.glass .hero.ghero { margin-top:var(--bh, 136px); height:calc(var(--vh, 100dvh) * .78 - 57px - var(--bh, 136px) + 60px); min-height:420px; } }
+/* Glass: no Series / Films pills over the hero (and so no collapse animation for them) */
+html.glass #pills { display:none; }
