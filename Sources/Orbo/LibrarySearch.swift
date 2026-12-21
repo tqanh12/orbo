@@ -7,7 +7,6 @@ struct LibraryView: View {
     @State private var typeFilter = "all"
     @State private var showDownloads = false
     @State private var showSources = false
-    @StateObject private var scroll = ScrollState()
     private var posterW: CGFloat { AppState.isPad ? 100 * app.posterScale : 105 }   // iPad: same poster size as Home
     private var cols: [GridItem] { [GridItem(.adaptive(minimum: posterW), spacing: 10)] }
 
@@ -46,14 +45,10 @@ struct LibraryView: View {
                     Spacer(); Text(app.t("empty")).foregroundColor(Theme.text.opacity(0.6)); Spacer()
                 } else {
                     ScrollView {
-                        RefreshGap(scroll: scroll, height: 50)
                         LazyVGrid(columns: cols, spacing: 12) {
                             ForEach(items) { m in MetaLink(m) { PosterCard(meta: m, width: posterW) } }
                         }.padding(.horizontal).padding(.bottom, 100)
-                        .background(ScrollObserver { y, t in scroll.update(y, t) })
                     }
-                    .overlay(alignment: .top) { PullIndicator(scroll: scroll, finalY: 2).frame(maxWidth: .infinity, alignment: .top) }
-                    .task { scroll.onRefresh = { await app.refreshFromAccount() } }
                 }
             }
             .background(Theme.bg.ignoresSafeArea())
