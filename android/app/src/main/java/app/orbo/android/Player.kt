@@ -238,6 +238,13 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         while (n < 5) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
         compat = true; App.prefs.edit().putBoolean("tvCompat", true).apply()
     }
+    // still no picture in the compatibility mode: the TV build switches to libVLC (Settings > Playback > Player can pin Exo / VLC)
+    if (Flavor.tv && compat) LaunchedEffect(firstFrame) {
+        if (firstFrame) return@LaunchedEffect
+        var n = 0
+        while (n < 6) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
+        Flavor.noPicture(req, time)
+    }
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
     // app in the background with the player open: pause (same as iOS). A player left running for hours keeps downloading and holding its buffer.
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
