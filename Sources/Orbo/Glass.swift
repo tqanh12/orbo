@@ -152,9 +152,8 @@ struct GlassHeroPager: View {
                     ZStack {
                         Color.black
                         ForEach(layers, id: \.self) { i in artLayer(i) }
-                        // same as the web: a real 22 pt blur of the picture itself that grows over the lower 54 %, then the shade to black
-                        ZStack { ForEach(layers, id: \.self) { i in artLayer(i) } }
-                            .frame(width: size.width, height: height).blur(radius: 22).saturation(1.25)
+                        // like the web's backdrop-filter: a system blur of whatever is behind (the picture) that grows over the lower 54 %
+                        Rectangle().fill(.regularMaterial).environment(\.colorScheme, .dark)
                             .mask(LinearGradient(stops: [.init(color: .clear, location: 0.46), .init(color: .black, location: 0.78)], startPoint: .top, endPoint: .bottom))
                             .allowsHitTesting(false)
                         LinearGradient(stops: [
