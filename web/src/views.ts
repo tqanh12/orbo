@@ -198,7 +198,7 @@ export async function homeView(el: HTMLElement) {
   applyPosterScale();
   clearInterval(heroTimer);
   const p = state.current!;
-  el.innerHTML = `<div class="hero" id="hero"></div><div class="rows" id="rows"></div>`;
+  el.innerHTML = `${isGlass() ? `<div class="hero ghero gload" id="hero"><div class="gsk"><div class="gld"><i class="skel" style="width:56%;height:46px"></i><i class="skel" style="width:42%;height:12px"></i><i class="skel" style="width:90%;height:12px"></i><i class="skel" style="width:70%;height:12px"></i><i class="skel" style="width:60%;height:50px;border-radius:999px;margin-top:6px"></i></div></div></div>` : '<div class="hero" id="hero"></div>'}<div class="rows" id="rows"></div>`;
   const rows = $('#rows', el)!;
   const jobs: { el: HTMLElement; run: () => Promise<string> }[] = [];
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
