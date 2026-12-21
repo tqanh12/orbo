@@ -84,6 +84,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
     var loadingStreams by remember { mutableStateOf(false) }
     var downloadMode by remember { mutableStateOf(false) }
     var rate by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(memo != null || MetaPrefetch.get(base.id, App.lang) != null) }   // false = grey loading page (bars where logo / buttons / text come)
+    var trailerKey by remember { mutableStateOf<String?>(null) }
     val cfg = LocalConfiguration.current
     val wide = cfg.screenWidthDp > 700
     val lang = App.lang
@@ -97,7 +99,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
             info = TmdbDetail.load(base.imdbID, base.isSeries, lang, seasons)
             similar = App.unhidden(TmdbDetail.similar(base.imdbID, base.isSeries, lang))
         }
-        DetailMemo.set(base.id, lang, meta, info, similar)
+        DetailMemo.set(base.id, lang, meta, info, similar); ready = true
         info?.let { i ->
             if (i.extraVideos.isNotEmpty()) {
                 val have = (meta.videos ?: emptyList()).associateBy { it.id }
@@ -177,7 +179,11 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         }
                     }
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black)))
-                    Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!ready) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(170.dp, 44.dp).clip(RoundedCornerShape(8.dp)).shimmer()); Box(Modifier.size(130.dp, 12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.size(280.dp, 50.dp).clip(CircleShape).shimmer()); Box(Modifier.size(50.dp).clip(CircleShape).shimmer()) }
+                        Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer()); Box(Modifier.fillMaxWidth(0.86f).height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+                    } else Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         LogoView(meta, maxWidth = 300.dp, maxHeight = 118.dp, alignment = Alignment.BottomCenter)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
@@ -194,7 +200,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     }
                 }
             }
-            item {
+            if (ready) item {
                 Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val desc = if (meta.fromCinesense && !meta.description.isNullOrEmpty()) meta.description!! else (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
                     if (desc.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -279,7 +285,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         }
                         t("trailers") -> info?.trailers?.forEach { tr ->
                             val ctx = LocalContext.current
-                            Row(Modifier.fillMaxWidth().tap { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=" + tr.key)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().tap { if (meta.imdbID.startsWith("tt")) TrailerStreams.imdbOf[tr.key] = meta.imdbID; trailerKey = tr.key }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.width(140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Theme.surface)) { OImage("https://img.youtube.com/vi/${tr.key}/mqdefault.jpg", Modifier.fillMaxSize(), 400); Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center)) }
                                 Text(tr.name, color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
@@ -301,6 +307,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         if (resolving) Box(Modifier.align(Alignment.Center).glass(RoundedCornerShape(16.dp), 0.85f).padding(horizontal = 22.dp, vertical = 16.dp)) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(20.dp), Color.White, strokeWidth = 2.dp); Text(t("findingSources"), color = Color.White, fontSize = 14.sp) } }
     }
 
+    trailerKey?.let { k -> TrailerFullscreen(k) { trailerKey = null } }
     pickVideo?.let { vid ->
         Sheet({ pickVideo = null }) { StreamList(streams, loadingStreams, downloadMode, App.seriesPick(meta)) { s ->
             pickVideo = null
@@ -382,5 +389,27 @@ fun PersonScreen(ref: PersonRef, back: () -> Unit) {
             }
         }
         Box(Modifier.statusBarsPadding().padding(12.dp).size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).tap { back() }, Alignment.Center) { Icon(Icons.Filled.ArrowBack, null, tint = Color.White) }
+    }
+}
+
+/** Trailer full screen inside the app (landscape, black, app player; the YouTube page only when the app player cannot play it). */
+@Composable
+fun TrailerFullscreen(key: String, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    DisposableEffect(Unit) {
+        var a: android.content.Context? = ctx; while (a is android.content.ContextWrapper && a !is android.app.Activity) a = a.baseContext
+        val act = a as? android.app.Activity; val old = act?.requestedOrientation
+        act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose { act?.let { x -> if (old != null) x.requestedOrientation = old } }
+    }
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        var started by remember { mutableStateOf(false) }; var live by remember { mutableStateOf(true) }
+        Box(Modifier.fillMaxSize().background(Color.Black).tap { live = !live }) {
+            TrailerExo(key, false, live, { started = true }, onClose, {}, {
+                onClose(); runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$key")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }, fit = true)
+            if (!started) CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp), Color.White, strokeWidth = 2.dp)
+            Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).size(44.dp).frost(CircleShape, 0.5f).tap { onClose() }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+        }
     }
 }

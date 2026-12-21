@@ -34,7 +34,11 @@ sealed class Route {
 }
 
 /** Simple navigation stack drawn above the tabs (iOS-like push: zoom/slide in, slide back out). */
+/** Where the tapped poster was (window pixels) and its picture: the detail page grows out of it (Glass, APP_SPEC 4.4a). */
+class ZoomFrom(val rect: androidx.compose.ui.geometry.Rect, val url: String?, val t: Long)
+
 object Nav {
+    var zoom: ZoomFrom? = null
     /** Window position of the last touch-down; the tablet detail panel flies out from there. */
     var lastTouch = androidx.compose.ui.geometry.Offset.Zero
     val stack = mutableStateListOf<Route>()
@@ -90,6 +94,26 @@ private fun PushLayer(top: Boolean, r: Route) {
             }
         }
         return
+    }
+    if (r is Route.Detail) {
+        val zf = remember { Nav.zoom?.takeIf { System.currentTimeMillis() - it.t < 800 }.also { Nav.zoom = null } }
+        if (zf != null) {   // phone: a grey page grows out of the poster, the poster picture fades at once, the page's own layout fades in on top
+            var sz by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }
+            Box(Modifier.fillMaxSize().onSizeChanged { sz = it }) {
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    val v = p.value
+                    val sx = zf.rect.width / sz.width; val sy = zf.rect.height / sz.height
+                    scaleX = sx + (1f - sx) * v; scaleY = sy + (1f - sy) * v
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                    translationX = zf.rect.left * (1f - v); translationY = zf.rect.top * (1f - v)
+                    clip = true; shape = RoundedCornerShape((14f * density * (1f - v)) / scaleX.coerceAtLeast(0.2f))
+                }.background(Color(0xFF202024)))
+                zf.url?.let { u -> OImage(u, Modifier.offset { androidx.compose.ui.unit.IntOffset(zf.rect.left.toInt(), zf.rect.top.toInt()) }.size(with(d) { zf.rect.width.toDp() }, with(d) { zf.rect.height.toDp() })
+                    .graphicsLayer { alpha = (1f - p.value * 4f).coerceIn(0f, 1f) }.clip(RoundedCornerShape(14.dp)), 400) }
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p.value - 0.3f) / 0.5f).coerceIn(0f, 1f) }) { DetailScreen(r.meta, r.autoDownload, back) }
+            }
+            return
+        }
     }
     Box(Modifier.fillMaxSize().graphicsLayer {
         if (isPlayer) alpha = p.value else {
