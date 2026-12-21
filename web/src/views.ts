@@ -772,6 +772,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       pop.querySelector('.rpscrim')!.addEventListener('click', close);
       pop.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { close(); { const n = +b.dataset.r!, cur = p.ratings?.[m.id] ?? 0, v = cur === n ? 0 : n; rate(m, v); if (v > 0 && !isSeries) doneIds.add(m.id); haptic(); draw(); } }));
     };
+  rtLookup = (vid) => { const pr = vid.split(':'); return pr.length >= 3 ? (eprt.get(`${+pr[pr.length - 2]}:${+pr[pr.length - 1]}`) ?? showRt) : (parseInt(m.runtime ?? '', 10) || 0); };
   const drawGlass = () => glassDetail(el, {
     m, isSeries, vids, seasons, season, doneIds, next: nextUnwatched, info, more,
     rt: (v) => eprt.get(`${v.season}:${v.episode}`) ?? showRt,
@@ -853,11 +854,12 @@ function playerURL(kind: string, u: string, sub?: string, start = 0): string {
     case 'vlc': return `vlc-x-callback://x-callback-url/stream?url=${e}${sub ? '&sub=' + encodeURIComponent(sub) : ''}`;
     case 'infuse': return `infuse://x-callback-url/play?url=${e}${start > 0 ? '&position=' + Math.round(start) : ''}`;   // documented by Firecore: `position` = start/resume point in seconds
     case 'intent': return u.replace(/^(https?):\/\//i, (_m, sc) => `intent://`) + `#Intent;scheme=${/^https/i.test(u) ? 'https' : 'http'};action=android.intent.action.VIEW;type=video/*;end`;
-    case 'outplayer': return `outplayer://${u}`;
+    case 'outplayer': return start > 0 ? `outplayer://x-callback-url/play?url=${e}&position=${Math.round(start)}` : `outplayer://${u}`;   // Outplayer 2024.9+: x-callback-url play accepts `position` (unit assumed seconds like Infuse; not confirmed in docs)
     default: return u;
   }
 }
 
+let rtLookup: (vid: string) => number = () => 0;   // minutes for a video id of the detail page that is open (TMDB episode runtime, else the show's)
 async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const s = sheet(`<h3>${esc(t('streams'))}</h3><div class="spin"></div>`);
   const list = await A.streams(state.addons, m.type, streamID);
@@ -881,7 +883,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       if (keys.length > 100) delete all[keys.reduce((a, b) => (all[a].at <= all[b].at ? a : b))];
       p.seriesPicks = all;
     });
-    if (getPlayer() !== 'browser') rememberExternal(m, videoID, runtimeSecs(m.runtime, m.type === 'series'));
+    if (getPlayer() !== 'browser') { const rtm = rtLookup(videoID); rememberExternal(m, videoID, rtm > 0 ? rtm * 60 : runtimeSecs(m.runtime, m.type === 'series')); }
     const url = playerURL(getPlayer(), st.url!, sub, startSecs);
     if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url;
   };
