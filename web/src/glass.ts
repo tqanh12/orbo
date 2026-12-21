@@ -309,7 +309,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     const pic = c.still(v) ?? (v.thumbnail ? imgUrl(v.thumbnail) : '');
     return `<div class="gep ${done ? 'done' : ''}" data-v="${esc(v.id)}" role="button"><div class="gepimg">${pic ? `<img loading="lazy" src="${esc(pic)}" alt="">` : ''}${pr > 0.01 ? `<i class="gepbar"><i style="width:${pr * 100}%"></i></i>` : ''}${done ? `<i class="gepck">${I.check}</i>` : ''}</div>
       <div class="geptx"><small>${esc(tr('TẬP', 'EPISODE'))} ${v.episode}</small><b>${esc(v.title || `${tr('Tập', 'Episode')} ${v.episode}`)}</b>
-      <div class="gepft"><span>${done ? I.check : I.play}${rt ? esc(fmtMin(rt)) : ''}</span><button class="gepmore" data-em="${esc(v.id)}" aria-label="more">•••</button></div></div><div class="gepw"><p class="gepov">${esc(ov ?? '')}</p><button class="gepexp" hidden>${esc(tr('THÊM', 'MORE'))}</button></div></div>`;
+      <div class="gepft"><span>${I.play}${rt ? esc(fmtMin(rt)) : ''}</span><button class="gepmore" data-em="${esc(v.id)}" aria-label="more">•••</button></div></div><div class="gepw"><p class="gepov">${esc(ov ?? '')}</p><button class="gepexp" hidden>${esc(tr('THÊM', 'MORE'))}</button></div></div>`;
   };
   const row = (title: string, key: string, body: string, cls = '') => body ? `<section class="gsec"><h3>${esc(title)}<span class="chev">›</span></h3><div class="gstrip ${cls}" data-row="${key}">${body}</div></section>` : '';
   el.innerHTML = `<div class="gd"><button class="gcirc gback" id="bk" aria-label="back">${I.back}</button>
