@@ -112,7 +112,7 @@ html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height
 .gepft > span { display:flex; align-items:center; gap:6px; white-space:nowrap; }
 .gepft svg { width:13px; height:13px; }
 .gepbar { flex:1; height:4px; border-radius:2px; background:rgba(255,255,255,.25); overflow:hidden; }
-.gepbar i { display:block; height:100%; background:#fff; }
+.gepbar i { display:block; height:100%; background:var(--heritage-bar); }
 .gepmore { margin-left:auto; padding:4px 2px; font-size:13px; letter-spacing:2px; color:rgba(255,255,255,.85); }
 .gep.done .geptx small::after { content:' · ✓'; }
 .gtrlcard { width:min(64vw,250px); aspect-ratio:16/11; border-radius:16px; overflow:hidden; background:#1c1c20; text-align:left; }
@@ -330,10 +330,10 @@ html.glass #pills { display:none; }
 .gfacts .rate svg { display:block; }
 
 /* Continue watching: progress bar as long as the card, on its bottom edge */
-/* progress line follows the card's rounded bottom corners (clipped by a 14px box that matches the card radius) */
-html.glass .cw.land .cwbar { left:0; right:0; top:calc(var(--cwl) * 9 / 16 - 14px); height:14px; background:none; border-radius:0 0 14px 14px; overflow:hidden; pointer-events:none; }
-html.glass .cw.land .cwbar::before { content:''; position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.25); }
-html.glass .cw.land .cwbar i { position:absolute; left:0; bottom:0; height:3px; }
+/* progress bar sits INSIDE the card under the title, inset like iOS, purple fill */
+html.glass .cw.land .cwbar { left:10px; right:10px; top:calc(var(--cwl) * 9 / 16 - 16px); height:4px; border-radius:2px; background:rgba(255,255,255,.28); overflow:hidden; z-index:3; pointer-events:none; }
+html.glass .cw.land .cwbar i { display:block; height:100%; border-radius:2px; background:var(--heritage-bar); }
+html.glass .cw.land .cwtxt { bottom:26px; }
 @media (min-width:700px) { html.glass .cw.land { --cwl:270px; } }
 
 /* iPad/PC: title + account card sit in the same 560px centred column as the groups below */
