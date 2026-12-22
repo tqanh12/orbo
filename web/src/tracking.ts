@@ -65,8 +65,8 @@ async function importMdblist(apikey: string): Promise<number> {
   return ev.length;
 }
 
-// ---------- Trakt: OAuth with PKCE (no secret). Redirect URI = site root; it must be registered in the Trakt app. ----------
-export const traktRedirect = () => location.origin + '/';
+// ---------- Trakt: OAuth with PKCE (no secret). Redirect URI = /trakt/callback; it must be registered in the Trakt app. ----------
+export const traktRedirect = () => location.origin + '/trakt/callback';
 const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 export async function startTrakt(): Promise<void> {
   const k = await trackingKeys(); if (!k?.traktClientId) throw new Error('Trakt is not configured');
@@ -136,6 +136,15 @@ export async function scrobble(imdb: string, type: string, season?: number, epis
   if (l.trakt && keys?.traktClientId) post('https://api.trakt.tv/sync/history', { Authorization: 'Bearer ' + l.trakt.access, 'trakt-api-key': keys.traktClientId, 'trakt-api-version': '2' });
   if (l.simkl && keys?.simklClientId) post('https://api.simkl.com/sync/history', { Authorization: 'Bearer ' + l.simkl.access, 'simkl-api-key': keys.simklClientId });
   if (l.mdblist) post(`https://api.mdblist.com/sync/watched?apikey=${encodeURIComponent(l.mdblist.access)}`, {});
+}
+
+/** "My List" -> Trakt watchlist (Trakt only). */
+export function traktWatchlist(imdb: string, type: string, add: boolean) {
+  const t = links().trakt; if (!t || !imdb.startsWith('tt')) return;
+  void trackingKeys().then((k) => {
+    if (!k?.traktClientId) return; const o = [{ ids: { imdb } }];
+    void fetch('https://api.trakt.tv/sync/watchlist' + (add ? '' : '/remove'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t.access, 'trakt-api-key': k.traktClientId, 'trakt-api-version': '2' }, body: JSON.stringify(type === 'movie' ? { movies: o } : { shows: o }) }).catch(() => {});
+  });
 }
 
 // ---------- Favourites (up to 20 titles that seed Cinesense's taste profile) ----------

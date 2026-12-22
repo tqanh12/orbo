@@ -14,7 +14,7 @@ struct TrackerError: LocalizedError {
 @MainActor
 enum Trackers {
     static let services = ["trakt", "simkl", "mdblist", "wetrakr"]
-    static let redirect = "orbo://trakt"
+    static let redirect = "https://orbo-tv.pages.dev/trakt/callback"   // the one https redirect registered with Trakt; that page forwards state "app.*" to orbo://trakt
 
     private static func k(_ s: String, _ pid: UUID, _ f: String) -> String { "trk.\(s).\(pid.uuidString).\(f)" }
     static func token(_ s: String, _ pid: UUID) -> String? { Keychain.get(k(s, pid, "token")) }
@@ -94,7 +94,7 @@ enum Trackers {
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         let verifier = b64url(Data(bytes))
         let challenge = b64url(Data(SHA256.hash(data: Data(verifier.utf8))))
-        let state = UUID().uuidString
+        let state = "app." + UUID().uuidString
         var c = URLComponents(string: "https://auth.trakt.tv/oauth/authorize")!
         c.queryItems = [.init(name: "response_type", value: "code"), .init(name: "client_id", value: cid), .init(name: "redirect_uri", value: redirect),
                         .init(name: "state", value: state), .init(name: "code_challenge", value: challenge), .init(name: "code_challenge_method", value: "S256")]
@@ -381,6 +381,14 @@ enum Trackers {
             if !set.isEmpty { await push(svc, p, path: "/sync/ratings", body: ratingBody(set)) }
             if !clear.isEmpty { await push(svc, p, path: "/sync/ratings/remove", body: ratingBody(clear)) }
         }
+    }
+
+    /// "My List" -> Trakt watchlist (Trakt only; the other services keep their own lists).
+    static func watchlist(_ m: Meta, add: Bool, profile p: Profile) async {
+        let imdb = String(m.id.split(separator: ":").first ?? "")
+        guard imdb.hasPrefix("tt"), isLinked("trakt", p.id) else { return }
+        let o: [String: Any] = ["ids": ["imdb": imdb]]
+        await push("trakt", p, path: add ? "/sync/watchlist" : "/sync/watchlist/remove", body: m.type == "movie" ? ["movies": [o]] : ["shows": [o]])
     }
 
     private static let iso = ISO8601DateFormatter()

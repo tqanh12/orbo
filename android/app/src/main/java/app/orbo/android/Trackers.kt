@@ -25,7 +25,7 @@ class TrackerError(message: String) : Exception(message)
 /** Port of Trackers.swift: Trakt (PKCE), Simkl (device/PIN), MDBList (API key), WeTrakr (device code); tokens are local to the device, like on iOS. */
 object Trackers {
     val services = listOf("trakt", "simkl", "mdblist", "wetrakr")
-    private const val REDIRECT = "orbo://trakt"
+    private const val REDIRECT = "https://orbo-tv.pages.dev/trakt/callback"   // the one https redirect registered with Trakt; that page forwards state "app.*" to orbo://trakt
     var rev by mutableIntStateOf(0)
     private val prefs get() = Net.ctx.getSharedPreferences("orbo-trk", 0)
     private fun k(s: String, pid: String, f: String) = "trk.$s.$pid.$f"
@@ -81,7 +81,7 @@ object Trackers {
         val cid = clientID("trakt", p) ?: throw TrackerError("Missing Trakt client ID (Cinesense account needed)")
         val bytes = ByteArray(48).also { SecureRandom().nextBytes(it) }
         val verifier = b64url(bytes); val challenge = b64url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
-        val state = java.util.UUID.randomUUID().toString()
+        val state = "app." + java.util.UUID.randomUUID().toString()
         val url = "https://auth.trakt.tv/oauth/authorize?response_type=code&client_id=${enc(cid)}&redirect_uri=${enc(REDIRECT)}&state=$state&code_challenge=$challenge&code_challenge_method=S256"
         val wait = CompletableDeferred<Uri?>(); traktWait = wait
         Net.ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -297,6 +297,14 @@ object Trackers {
                 if (set.isNotEmpty()) push(svc, p, "/sync/ratings", ratingBody(set)); if (clear.isNotEmpty()) push(svc, p, "/sync/ratings/remove", ratingBody(clear))
             }
         } finally { done.addAll(watched.map { it.videoID }); prefs.edit().putString(doneKey, done.takeLast(1500).joinToString("\n")).apply() }
+    }
+
+    /** "My List" -> Trakt watchlist (Trakt only). */
+    suspend fun watchlist(m: Meta, add: Boolean, p: Prof) {
+        val imdb = m.id.substringBefore(":")
+        if (!imdb.startsWith("tt") || !isLinked("trakt", p.id)) return
+        val o = JSONObject().put("ids", JSONObject().put("imdb", imdb))
+        push("trakt", p, if (add) "/sync/watchlist" else "/sync/watchlist/remove", JSONObject().put(if (m.type == "movie") "movies" else "shows", org.json.JSONArray().put(o)))
     }
 
     private suspend fun push(svc: String, p: Prof, path: String, body: JSONObject) {

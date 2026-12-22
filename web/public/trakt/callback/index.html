@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orbo · Trakt</title>
+<body style="background:#0b0b1a;color:#fff;font:16px system-ui;display:grid;place-items:center;height:100vh;margin:0"><p>Trakt…</p>
+<script>
+// Single https redirect URI registered with Trakt. Native apps start the login with state "app.<id>" and get the result forwarded to orbo://trakt;
+// the web app and the TV pairing page get it on the site root, where they already read ?code= & state=.
+var s=new URLSearchParams(location.search).get('state')||'';
+location.replace(s.indexOf('app.')===0?'orbo://trakt'+location.search:'/'+location.search);
+</script>
