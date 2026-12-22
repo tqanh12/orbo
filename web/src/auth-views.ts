@@ -9,7 +9,7 @@ import { tone } from './logo';
 import { LANGS, deviceLang, setLang, lang } from './i18n';
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 
-interface Art { bg: string; poster?: string; logo?: string; name: string; textless?: boolean; kind?: string; year?: string; ids?: string[] }
+interface Art { bg: string; poster?: string; logo?: string; logos?: string[]; name: string; textless?: boolean; kind?: string; year?: string; ids?: string[] }
 let artCache: Art[] | null = null;
 /** Key art for the login / profile screens from Cinemeta's public top list (one request, cached for the session). */
 /** Key art set, stored for 12 h (instant on later visits; refreshed in the background when older). */
@@ -40,10 +40,12 @@ async function artFor(kind: string, id: number, name?: string, date?: string, ln
   const ids = [`tmdb:${id}`, `tmdb:${kind}:${id}`, det?.imdb_id ?? det?.external_ids?.imdb_id].filter(Boolean) as string[];
   const best = (l: any[] | undefined, nullLang: boolean) => (l ?? []).filter((i) => (nullLang ? !i.iso_639_1 : i.iso_639_1 === 'en')).sort((p, q) => Number((q.width ?? 0) >= 1920) - Number((p.width ?? 0) >= 1920) || (q.vote_average ?? 0) - (p.vote_average ?? 0))[0];
   // logo: profile language (2-letter code) first, then en, then none (app: Tmdb logos); no logo at all -> the title as bold text
-  const bestLogo = (l: any[] | undefined) => { const by = (c: string | null) => (l ?? []).filter((i) => (i.iso_639_1 ?? null) === c).sort((p, q) => (q.vote_average ?? 0) - (p.vote_average ?? 0))[0]; return by(L) ?? by('en') ?? by(null); };
+  // like the app (iOS PR 313): try the profile language, then English, then no language, then any other; the first that LOADS is used, text only when none does
+  const logoList = (l: any[] | undefined): string[] => { const rank = (i: any) => (i.iso_639_1 === L ? 0 : i.iso_639_1 === 'en' ? 1 : !i.iso_639_1 ? 2 : 3); return [...(l ?? [])].sort((p, q) => rank(p) - rank(q) || (q.vote_average ?? 0) - (p.vote_average ?? 0)).map((i) => 'https://image.tmdb.org/t/p/w500' + i.file_path).slice(0, 6); };
+  const bestLogo = (l: any[] | undefined) => logoList(l)[0];
   const poster = best(im?.posters, true), back = best(im?.backdrops, true) ?? (im?.backdrops ?? [])[0], logo = bestLogo(im?.logos);
   if (!poster && !back) return null;
-  return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo: logo ? 'https://image.tmdb.org/t/p/w500' + logo.file_path : undefined, name: name ?? det?.title ?? det?.name ?? '', ids, textless: !!poster, kind: kind === 'tv' ? 'series' : 'movie', year: String(date ?? det?.release_date ?? det?.first_air_date ?? '').slice(0, 4) };
+  return { bg: 'https://image.tmdb.org/t/p/w1280' + (back ?? poster).file_path, poster: poster ? 'https://image.tmdb.org/t/p/w780' + poster.file_path : undefined, logo, logos: logoList(im?.logos), name: name ?? det?.title ?? det?.name ?? '', ids, textless: !!poster, kind: kind === 'tv' ? 'series' : 'movie', year: String(date ?? det?.release_date ?? det?.first_air_date ?? '').slice(0, 4) };
 }
 async function buildArt(): Promise<Art[]> {
   // like the app: trending titles with TEXTLESS art (portrait poster on phones, backdrop on wide screens) + the title logo; never horror (genre 27, Cane 18/12)
@@ -92,13 +94,23 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
   const portrait = innerWidth < innerHeight;
   const list = arts.slice().sort(() => Math.random() - 0.5).slice(0, 6);
   const img = (a: Art) => (portrait && a.textless && a.poster ? a.poster : sharp(a.bg));
-  el.innerHTML = list.map((a) => `<div class="slide" style="background-image:url(${esc(img(a))})"><i class="refl"></i></div>`).join('');
+  // fast start (Cane 22/12): only the FIRST slide's picture + logo load now; the next ones load one after another in the background
+  el.innerHTML = list.map((a, k) => `<div class="slide"${k === 0 ? ` style="background-image:url(${esc(img(a))})"` : ''}><i class="refl"></i></div>`).join('');
   const slides = [...el.querySelectorAll('.slide')] as HTMLElement[];
   // the outgoing slide keeps its zoom running ('out') while it fades, so it never snaps back to scale(1) before the next poster
   // a slide is shown only once its picture AND its logo are loaded, so the title never arrives after its poster (Cane 18/12)
   const load = (u?: string) => (u ? new Promise<void>((res) => { const im = new Image(); im.onload = im.onerror = () => res(); im.src = u; }) : Promise.resolve());
   const ready = list.map(() => false);
-  list.forEach((a, k) => { void Promise.all([load(img(a)), load(a.logo)]).then(() => { ready[k] = true; if (k === 0 && !started) show(); }); });
+  // first logo that actually loads (language fallbacks); none -> a.logo stays undefined and the title shows as text
+  const pickLogo = async (a: Art) => { for (const u of a.logos?.length ? a.logos : a.logo ? [a.logo] : []) { const ok = await new Promise<boolean>((res) => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = u; }); if (ok) { a.logo = u; return; } } a.logo = undefined; };
+  const prime = async (k: number) => {
+    const a = list[k]; if (!a) return;
+    if (k > 0) slides[k].style.backgroundImage = `url(${img(a)})`;
+    await Promise.all([load(img(a)), pickLogo(a)]); ready[k] = true;
+    if (k === 0 && !started) show();
+    if (k + 1 < list.length) void prime(k + 1);   // the next picture only starts once this one is in
+  };
+  void prime(0);
   let started = false;
   let i = 0; const show = () => {
     if (!ready[i]) return;   // next one still loading: keep the current slide a little longer
