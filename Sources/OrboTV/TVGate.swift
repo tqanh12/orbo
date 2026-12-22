@@ -1,0 +1,216 @@
+import SwiftUI
+
+// MARK: QR block (shared by login and Settings): shows the code, polls, calls back once.
+
+struct TVPairQR: View {
+    let kind: String
+    var size: CGFloat = 280 * U
+    let onResult: ([String: Any]) async -> Void
+    @State private var session: TVPair.Session?
+    @State private var img: UIImage?
+    @State private var err: String?
+    @State private var round = 0
+    var body: some View {
+        VStack(spacing: 12 * U) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14 * U).fill(Color.white).frame(width: size, height: size)
+                if let img { Image(uiImage: img).interpolation(.none).resizable().frame(width: size - 20 * U, height: size - 20 * U) } else { ProgressView() }
+            }
+            if let s = session {
+                Text("orbo-tv.pages.dev/tv.html").font(.system(size: 15 * U)).foregroundColor(.white.opacity(0.7))
+                Text(TVPair.pretty(s.code)).font(.system(size: 26 * U, weight: .bold, design: .monospaced)).tracking(3 * U).foregroundColor(.white)
+            }
+            if let err { Text(err).font(.system(size: 14 * U)).foregroundColor(Color(red: 1, green: 0.54, blue: 0.48)) }
+        }
+        .task(id: round) {
+            err = nil; session = nil; img = nil
+            guard let s = await TVPair.start(kind: kind) else { try? await Task.sleep(nanoseconds: 5_000_000_000); round += 1; return }
+            session = s; img = tvQR(s.url)
+            let until = Date().addingTimeInterval(14 * 60)
+            while Date() < until, !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if Task.isCancelled { return }
+                do { if let r = try await TVPair.poll(s) { await onResult(r); return } } catch { break }
+            }
+            if !Task.isCancelled { round += 1 }
+        }
+    }
+}
+
+// MARK: Login (QR by default, email + password below)
+
+struct TVLogin: View {
+    @EnvironmentObject var tv: TVState
+    @State private var manual = false
+    @State private var email = ""
+    @State private var pw = ""
+    @State private var busy = false
+    private enum F: Hashable { case manualBtn, email, pw, go, qrBtn }
+    @FocusState private var focus: F?
+
+    var body: some View {
+        ZStack {
+            RadialGradient(colors: [Color(red: 0.04, green: 0.06, blue: 0.2), .black], center: .topTrailing, startRadius: 100, endRadius: 1600).ignoresSafeArea()
+            if !manual {
+                HStack(alignment: .center, spacing: 70 * U) {
+                    VStack(alignment: .leading, spacing: 18 * U) {
+                        TVWordmark(size: 44 * U)
+                        Text(tv.tr("Đăng nhập bằng điện thoại", "Sign in with your phone")).font(.system(size: 30 * U, weight: .bold))
+                        step(1, tv.tr("Quét mã QR bằng camera điện thoại.", "Scan the QR code with your phone camera."))
+                        step(2, tv.tr("Đăng nhập (hoặc xác nhận) tài khoản Orbo trên điện thoại.", "Sign in to (or confirm) your Orbo account on the phone."))
+                        step(3, tv.tr("TV tự đăng nhập, hồ sơ và cài đặt được đồng bộ.", "The TV signs in by itself; profiles and settings sync."))
+                        Button(tv.tr("Đăng nhập bằng email và mật khẩu", "Sign in with email and password")) { manual = true; tv.error = nil }
+                            .buttonStyle(TVPillStyle()).focused($focus, equals: .manualBtn).padding(.top, 10 * U)
+                        if busy { ProgressView() }
+                        if let e = tv.error { Text(e).font(.system(size: 15 * U)).foregroundColor(Color(red: 1, green: 0.54, blue: 0.48)) }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    TVPairQR(kind: "login", size: 280 * U) { p in
+                        busy = true; defer { busy = false }
+                        if let h = p["token_hash"] as? String, !h.isEmpty { await tv.signIn(tokenHash: h) }
+                    }
+                }.padding(.horizontal, 80 * U).padding(.vertical, 50 * U)
+                .onAppear { focus = .manualBtn }
+                .onChange(of: manual) { _, m in if !m { focus = .manualBtn } }
+            } else {
+                VStack(spacing: 16 * U) {
+                    Text(tv.tr("Đăng nhập Orbo", "Sign in to Orbo")).font(.system(size: 32 * U, weight: .bold))
+                    TextField("Email", text: $email).textContentType(.emailAddress).autocorrectionDisabled()
+                        .focused($focus, equals: .email)
+                    SecureField(tv.tr("Mật khẩu", "Password"), text: $pw).focused($focus, equals: .pw).onSubmit { go() }
+                    Button(busy ? "…" : tv.t("signIn")) { go() }.focused($focus, equals: .go)
+                    Button(tv.tr("Dùng mã QR", "Use QR code")) { manual = false; tv.error = nil }.focused($focus, equals: .qrBtn)
+                    if let e = tv.error { Text(e).font(.system(size: 15 * U)).foregroundColor(Color(red: 1, green: 0.54, blue: 0.48)) }
+                }.frame(width: 460 * U)
+                .onAppear { focus = .email }
+                .onExitCommand { manual = false; tv.error = nil }   // Back = back to the QR, never out of the app
+            }
+        }
+    }
+    private func go() {
+        guard !busy, email.contains("@"), pw.count >= 6 else { return }
+        busy = true; Task { await tv.signIn(email.trimmingCharacters(in: .whitespaces), pw); busy = false }
+    }
+    private func step(_ n: Int, _ s: String) -> some View {
+        HStack(spacing: 14 * U) {
+            Text("\(n)").font(.system(size: 17 * U, weight: .bold)).frame(width: 34 * U, height: 34 * U).background(Circle().fill(Color.white.opacity(0.14)))
+            Text(s).font(.system(size: 19 * U)).foregroundColor(.white.opacity(0.85))
+        }
+    }
+}
+
+// MARK: "Who's watching?" (Netflix TV): profile column left, key art right
+
+struct TVProfiles: View {
+    @EnvironmentObject var tv: TVState
+    @FocusState private var focus: UUID?
+    @State private var pinFor: Profile?
+    @State private var slides: [Meta] = []
+    @State private var logos: [String: String] = [:]
+    @State private var idx = 0
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Color.black.ignoresSafeArea()
+            art.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).ignoresSafeArea()
+            VStack(spacing: 0) {
+                VStack(spacing: 4 * U) {
+                    TVWordmark(size: 34 * U)
+                    Text(tv.t("whoIsWatching")).font(.system(size: 16 * U, weight: .medium)).foregroundColor(.white.opacity(0.85))
+                }.frame(width: 220 * U)
+                Spacer().frame(height: 18 * U)
+                VStack(alignment: .leading, spacing: 10 * U) {
+                    ForEach(tv.profiles) { p in
+                        Button { if p.pin != nil { pinFor = p } else { tv.pick(p) } } label: { PickRow(p: p) }
+                            .buttonStyle(PickStyle()).focused($focus, equals: p.id)
+                    }
+                }.focusSection()
+                if tv.profiles.isEmpty {
+                    Text(tv.tr("Chưa có hồ sơ. Tạo trên app Orbo (điện thoại).", "No profiles yet. Create one in the Orbo phone app.")).font(.system(size: 17 * U)).foregroundColor(.white.opacity(0.7)).frame(width: 300 * U)
+                }
+            }.padding(.leading, 70 * U).frame(maxHeight: .infinity, alignment: .center)
+            if let p = pinFor { TVPin(p: p, onClose: { pinFor = nil }) { pinFor = nil; tv.pick(p) } }
+        }
+        .defaultFocus($focus, tv.profiles.first(where: { $0.id.uuidString == UserDefaults.standard.string(forKey: "tv.lastProfile") })?.id ?? tv.profiles.first?.id)
+        .task { await loadArt() }
+        .task(id: slides.count) { while slides.count > 1, !Task.isCancelled { try? await Task.sleep(nanoseconds: 9_000_000_000); withAnimation(.easeInOut(duration: 1.4)) { idx = (idx + 1) % slides.count } } }
+        .onExitCommand { if pinFor != nil { pinFor = nil } }
+    }
+
+    @ViewBuilder private var art: some View {
+        if slides.indices.contains(idx) {
+            let m = slides[idx]
+            GeometryReader { g in
+                ZStack(alignment: .bottomTrailing) {
+                    TVRemoteImage(url: m.background).frame(width: g.size.width * 0.8, height: g.size.height).clipped()
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.72), location: 0.1), .init(color: .black.opacity(0.18), location: 0.3), .init(color: .clear, location: 0.5)], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(stops: [.init(color: .clear, location: 0.6), .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom)
+                    VStack(spacing: 6 * U) {
+                        TVLogo(meta: m, logo: logos[m.id], width: 300 * U, height: 96 * U, fontSize: 30 * U)
+                        Text("\(m.isSeries ? "Series" : "Film")").font(.system(size: 14 * U)).foregroundColor(.white.opacity(0.85))
+                    }.padding(.trailing, 56 * U).padding(.bottom, 48 * U)
+                }.frame(width: g.size.width * 0.8, height: g.size.height).position(x: g.size.width * 0.6, y: g.size.height / 2)
+            }.id(m.id).transition(.opacity)
+        }
+    }
+
+    private func loadArt() async {
+        let lang = tv.profiles.first?.language ?? "en"
+        let bearer = tv.backend.accessToken
+        let a = await TVTop10.load(series: false, kidMaxAge: nil, onlyReleased: false, lang: lang, bearer: bearer)
+        let b = await TVTop10.load(series: true, kidMaxAge: nil, onlyReleased: false, lang: lang, bearer: bearer)
+        let pool = (a.prefix(8) + b.prefix(8)).filter { $0.background != nil }.shuffled().prefix(6)
+        slides = Array(pool)
+        for m in slides { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: lang) { logos[m.id] = l } }
+    }
+
+    struct PickRow: View {
+        let p: Profile
+        @Environment(\.isFocused) private var f
+        var body: some View {
+            HStack(spacing: 14 * U) {
+                TVMascot(index: p.avatar, size: (f ? 88 : 56) * U).frame(width: 88 * U, height: 88 * U)
+                if f { HStack(spacing: 6 * U) { Text(p.name).font(.system(size: 22 * U, weight: .bold)).lineLimit(1); if p.pin != nil { Image(systemName: "lock.fill").font(.system(size: 18 * U)).opacity(0.7) } } }
+            }.frame(width: 420 * U, alignment: .leading).animation(.easeOut(duration: 0.18), value: f)
+        }
+    }
+    struct PickStyle: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label.foregroundColor(.white) } }
+}
+
+struct TVPin: View {
+    @EnvironmentObject var tv: TVState
+    let p: Profile
+    let onClose: () -> Void
+    let onOK: () -> Void
+    @State private var code = ""
+    @State private var wrong = false
+    @FocusState private var focus: String?
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.92).ignoresSafeArea()
+            VStack(spacing: 18 * U) {
+                TVMascot(index: p.avatar, size: 90 * U)
+                Text(wrong ? tv.t("errInvalid") : tv.t("enterPin")).font(.system(size: 22 * U)).foregroundColor(wrong ? Color(red: 1, green: 0.54, blue: 0.48) : .white)
+                HStack(spacing: 14 * U) { ForEach(0..<4, id: \.self) { i in Circle().fill(i < code.count ? Color.white : Color.white.opacity(0.2)).frame(width: 18 * U, height: 18 * U) } }
+                VStack(spacing: 10 * U) {
+                    ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", "⌫"]], id: \.self) { row in
+                        HStack(spacing: 10 * U) {
+                            ForEach(row, id: \.self) { k in
+                                if k.isEmpty { Color.clear.frame(width: 64 * U, height: 64 * U) }
+                                else { Button { press(k) } label: { Text(k).font(.system(size: 24 * U, weight: .semibold)).frame(width: 64 * U, height: 64 * U) }
+                                    .buttonStyle(TVTileStyle(radius: 32 * U)).focused($focus, equals: k) }
+                            }
+                        }
+                    }
+                }.focusSection()
+            }
+        }
+        .defaultFocus($focus, "1")
+        .onExitCommand { onClose() }
+    }
+    private func press(_ k: String) {
+        if k == "⌫" { code = String(code.dropLast()); return }
+        guard code.count < 4 else { return }
+        code += k; wrong = false
+        if code.count == 4 { if code == p.pin { onOK() } else { wrong = true; code = "" } }
+    }
+}
