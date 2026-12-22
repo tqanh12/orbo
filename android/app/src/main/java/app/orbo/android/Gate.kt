@@ -376,6 +376,15 @@ fun FocusCanvas(img: ImageBitmap, fx: Float, fy: Float, targetY: Float, zoom: Fl
     }
 }
 
+/** First picture + its logo are decoded and shown at once (Cane 22/12: no multi-second blank picker); the rest load in the background and join the slideshow. */
+private suspend fun loadProgressive(list: List<Slide>, show: (List<Slide>) -> Unit) {
+    suspend fun one(s: Slide): Slide? = Backdrop.loadBitmap(s.url, 780)?.let { s.bmp = it.asImageBitmap(); s.logoBmp = s.logo?.let { l -> Backdrop.loadBitmap(l, 500)?.asImageBitmap() }; s }
+    val first = list.firstNotNullOfOrNull { withContext(Dispatchers.IO) { one(it) } } ?: return
+    show(listOf(first))
+    val rest = withContext(Dispatchers.IO) { list.filter { it !== first }.pmap { one(it) }.filterNotNull() }
+    show(listOf(first) + rest)
+}
+
 @Composable
 fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui.unit.Dp = 0.dp) {
     val cfg = LocalConfiguration.current; val wide = cfg.screenWidthDp > 700
@@ -387,7 +396,7 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
         if (prof != null) {
             val lang = prof.language   // the profile's own language: logos never stay in an old one (Cane 18/12)
             val mine = Backdrop.loadFor(prof.id, lang, wide)
-            if (mine != null) slides = withContext(Dispatchers.IO) { mine.first.pmap { s -> Backdrop.loadBitmap(s.url, 780)?.let { s.bmp = it.asImageBitmap(); s.logoBmp = s.logo?.let { l -> Backdrop.loadBitmap(l, 500)?.asImageBitmap() }; s } }.filterNotNull() }
+            if (mine != null) loadProgressive(mine.first) { slides = it }
             if (mine == null || !mine.second) {
                 val fresh = Backdrop.buildFor(prof, lang, wide)
                 if (fresh.isNotEmpty()) { Backdrop.saveFor(prof.id, lang, wide, fresh); if (slides.isEmpty()) slides = fresh }
@@ -396,7 +405,7 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
         }
         val saved = Backdrop.load(lang, wide)
         if (saved != null) {
-            slides = withContext(Dispatchers.IO) { saved.pmap { s -> Backdrop.loadBitmap(s.url, 780)?.let { s.bmp = it.asImageBitmap(); s.logoBmp = s.logo?.let { l -> Backdrop.loadBitmap(l, 500)?.asImageBitmap() }; s } }.filterNotNull() }
+            loadProgressive(saved) { slides = it }
         }
         // a slow or offline start (seen on tablets) used to leave the picker black for good: retry until pictures arrive
         for (wait in listOf(0L, 3_000L, 8_000L, 20_000L, 60_000L)) {
