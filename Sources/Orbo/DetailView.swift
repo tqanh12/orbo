@@ -112,7 +112,7 @@ struct DetailView: View {
                             rowSection(app.t("trailers")) { ForEach(trailerOrder(t)) { trailerCard($0) } }
                         }
                         if !similar.isEmpty {
-                            rowSection(app.t("moreLikeThis")) { ForEach(similar) { m in MetaLink(m) { PosterCard(meta: m, width: 105) } } }
+                            rowSection(app.t("moreLikeThis")) { ForEach(similar) { m in MetaLink(m) { PosterCard(meta: m) } } }
                         }
                         detailsTab.padding(.horizontal, 20)
                         Color.clear.frame(height: 80)
@@ -745,7 +745,7 @@ struct PersonView: View {
                                 ForEach(items.prefix(10)) { k in
                                     MetaLink(k.meta) {
                                         VStack(alignment: .leading, spacing: 3) {
-                                            PosterCard(meta: k.meta, width: 130)
+                                            PosterCard(meta: k.meta)
                                             Text(k.meta.name).font(.subheadline.weight(.semibold)).foregroundColor(Theme.text).lineLimit(1)
                                             if !k.role.isEmpty { Text(k.role).font(.caption).foregroundColor(Theme.text.opacity(0.6)).lineLimit(1) }
                                             HStack(spacing: 6) {
@@ -760,7 +760,7 @@ struct PersonView: View {
                         if items.count > 10 {
                             Text(app.t("allTitles")).font(.title3.bold()).foregroundColor(Theme.text).padding(.top, 6)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 12) {
-                                ForEach(items.dropFirst(10)) { k in MetaLink(k.meta) { PosterCard(meta: k.meta, width: 100) } }
+                                ForEach(items.dropFirst(10)) { k in MetaLink(k.meta) { PosterCard(meta: k.meta) } }
                             }
                         }
                     }
