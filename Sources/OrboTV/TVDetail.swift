@@ -12,7 +12,7 @@ struct TVStackHost: View {
         }
         .fullScreenCover(isPresented: Binding(get: { if case .player = tv.stack.last { return true }; return false },
                                               set: { if !$0, case .player = tv.stack.last { tv.stack.removeLast() } })) {
-            if case .player(let url, let title) = tv.stack.last { TVPlayer(url: url, title: title).ignoresSafeArea() }
+            TVPlayerHost().ignoresSafeArea()
         }
     }
 }
@@ -29,10 +29,11 @@ struct TVDetail: View {
     @State private var sources: [StreamItem]?
     @State private var showSources = false
     @State private var similar: [Meta] = []
-    private enum F: Hashable { case play, restart, sources, list, ep(String), season(Int) }
+    @State private var rateOpen = false
+    private enum F: Hashable { case play, restart, sources, list, rate, rateOpt(Int), ep(String), season(Int) }
     @FocusState private var focus: F?
     private var m: Meta { full ?? meta }
-    private var inList: Bool { tv.current?.watchlist.contains { $0.id == meta.imdbID } ?? false }
+    private var inList: Bool { tv.inWatchlist(meta) }
     private var videos: [Video] { (m.videos ?? []).filter { $0.season != nil && $0.episode != nil }.sorted { ($0.season!, $0.episode!) < ($1.season!, $1.episode!) } }
     private var history: HistItem? { tv.current?.history.filter { $0.imdb == meta.imdbID && !$0.completed && $0.progress < 0.95 }.max { $0.watchedAt < $1.watchedAt } }
 
@@ -56,6 +57,16 @@ struct TVDetail: View {
                         if history != nil { Button { start(nil, fromStart: true) } label: { Text(tv.tr("Xem từ đầu", "Start over")) }.buttonStyle(TVPillStyle()).focused($focus, equals: .restart) }
                         Button { pickSource() } label: { Text(tv.tr("Nguồn", "Sources")) }.buttonStyle(TVPillStyle()).focused($focus, equals: .sources)
                         Button { toggleList() } label: { HStack(spacing: 8 * U) { Image(systemName: inList ? "checkmark" : "plus"); Text(tv.t("myList")) } }.buttonStyle(TVPillStyle()).focused($focus, equals: .list)
+                        if rateOpen {
+                            ForEach([(1, "hand.thumbsdown", tv.tr("Không hợp", "Not for me")), (2, "hand.thumbsup", tv.tr("Thích", "Like")), (3, "heart.fill", tv.tr("Rất thích", "Love"))], id: \.0) { r in
+                                Button { tv.rate(meta, r.0); rateOpen = false; focus = .rate } label: { HStack(spacing: 6 * U) { Image(systemName: r.1); Text(r.2) } }
+                                    .buttonStyle(TVPillStyle(selected: tv.rating(meta) == r.0)).focused($focus, equals: .rateOpt(r.0))
+                            }
+                        } else {
+                            Button { rateOpen = true; Task { try? await Task.sleep(nanoseconds: 100_000_000); focus = .rateOpt(tv.rating(meta) == 0 ? 2 : tv.rating(meta)) } } label: {
+                                Image(systemName: tv.rating(meta) == 1 ? "hand.thumbsdown.fill" : (tv.rating(meta) == 3 ? "heart.fill" : (tv.rating(meta) == 2 ? "hand.thumbsup.fill" : "hand.thumbsup")))
+                            }.buttonStyle(TVPillStyle()).focused($focus, equals: .rate)
+                        }
                     }.padding(.top, 6 * U).focusSection()
                     if let msg { Text(msg).font(.system(size: 16 * U)).foregroundColor(Color(red: 1, green: 0.78, blue: 0.4)) }
                     if m.isSeries { episodes }
@@ -64,7 +75,7 @@ struct TVDetail: View {
                 }.padding(.horizontal, ROW_PAD)
             }
         }
-        .sheet(isPresented: $showSources) { TVSources(streams: sources) { s in showSources = false; if let u = s.url { play(u, videoID: nil) } } }
+        .sheet(isPresented: $showSources) { TVSources(streams: sources) { s in showSources = false; play(s) } }
         .task {
             full = await tv.fullMeta(meta)
             logo = await tv.logo(meta)
@@ -73,7 +84,7 @@ struct TVDetail: View {
         }
         .onAppear { focus = .play; if autoPlay { Task { try? await Task.sleep(nanoseconds: 200_000_000); start(nil) } } }
         .onChange(of: tv.stack.count) { _, _ in focus = focus ?? .play }
-        .onExitCommand { if !busy { tv.stack.removeLast() } }
+        .onExitCommand { if rateOpen { rateOpen = false; focus = .rate } else if !busy { tv.stack.removeLast() } }
     }
 
     private var episodes: some View {
@@ -112,13 +123,7 @@ struct TVDetail: View {
         }
     }
 
-    private func toggleList() {
-        guard var p = tv.current else { return }
-        if inList { p.watchlist.removeAll { $0.id == meta.imdbID } } else { p.watchlist.insert(Saved(id: meta.imdbID, type: meta.type, name: m.name, poster: m.poster ?? meta.poster), at: 0) }
-        tv.current = p
-        if let i = tv.profiles.firstIndex(where: { $0.id == p.id }) { tv.profiles[i] = p }
-        Task { try? await tv.backend.save(p) }
-    }
+    private func toggleList() { tv.toggleWatchlist(meta) }
 
     private func targetVideoID(_ explicit: String?) -> String {
         if let e = explicit { return e }
@@ -127,41 +132,30 @@ struct TVDetail: View {
         return videos.first { ($0.season ?? 0) > 0 }?.id ?? videos.first?.id ?? meta.imdbID
     }
 
-    private func collect(_ id: String) async -> [StreamItem] { await AddonClient.collectStreams(tv.addons, type: meta.type, id: id, wait: 4) }
-
     private func pickSource() {
         let id = targetVideoID(nil); busy = true; msg = nil
-        Task { sources = await collect(id).filter { $0.playable }; busy = false; if sources?.isEmpty == true { msg = tv.tr("Không có nguồn phát.", "No playable source.") } else { showSources = true } }
+        Task {
+            sources = await AddonClient.collectStreams(tv.addons, type: meta.type, id: id, wait: 4).filter { $0.playable }
+            busy = false
+            if sources?.isEmpty == true { msg = tv.tr("Không có nguồn phát.", "No playable source.") } else { showSources = true }
+        }
     }
 
     private func start(_ videoID: String?, fromStart: Bool = false) {
         guard !busy else { return }
+        // Settings > Playback: "pick the best source" off = Play opens the source list
+        if tv.current?.stream.mode == "manual" { pickSource(); return }
         busy = true; msg = nil
         let id = targetVideoID(videoID)
-        Task {
-            let all = await collect(id)
-            let p = tv.current
-            let ordered = StreamPicker.order(all, p?.stream ?? StreamPrefs(), pick: p?.seriesPicks[meta.imdbID])
-            // AVPlayer plays MP4 / HLS; MKV needs the mpv engine, which is not on Apple TV yet -> first stream that is not MKV
-            let isMKV: (StreamItem) -> Bool = { ($0.url?.pathExtension.lowercased() == "mkv") || ($0.filename?.lowercased().hasSuffix(".mkv") ?? false) }
-            let pick = ordered.first { !isMKV($0) }
-            busy = false
-            guard let s = pick, let u = s.url else {
-                msg = ordered.isEmpty ? tv.tr("Không có nguồn phát.", "No playable source.") : tv.tr("Chỉ có nguồn MKV; Apple TV chưa phát được MKV.", "Only MKV sources found; Apple TV can't play MKV yet.")
-                return
-            }
-            play(u, videoID: id, fromStart: fromStart)
-        }
+        Task { msg = await tv.play(meta: m, videos: videos, videoID: id, fromStart: fromStart); busy = false }
     }
 
-    private func play(_ url: URL, videoID: String?, fromStart: Bool = false) {
-        let start = (fromStart ? 0 : history.flatMap { h in (videoID == nil || h.videoID == videoID) ? h.position : nil }) ?? 0
-        TVPlayerStart.position = start > 30 ? start : 0
-        tv.stack.append(.player(url, title: m.name))
+    private func play(_ s: StreamItem) {
+        busy = true; msg = nil
+        let id = targetVideoID(nil)
+        Task { msg = await tv.play(meta: m, videos: videos, videoID: id, source: s); busy = false }
     }
 }
-
-enum TVPlayerStart { static var position: Double = 0 }
 
 struct TVSources: View {
     let streams: [StreamItem]?
@@ -184,18 +178,3 @@ struct TVSources: View {
     }
 }
 
-/// AVPlayer: Play goes straight to the film, controls stay hidden until a key is pressed (APP_SPEC 6.12). Speed menu 0.25x-4x.
-struct TVPlayer: UIViewControllerRepresentable {
-    let url: URL
-    let title: String
-    func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let vc = AVPlayerViewController()
-        let player = AVPlayer(url: url)
-        vc.player = player
-        vc.speeds = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4].map { AVPlaybackSpeed(rate: Float($0), localizedName: ($0 == 1 ? "1" : String(format: "%g", $0)) + "×") }
-        let start = TVPlayerStart.position; TVPlayerStart.position = 0
-        if start > 0 { player.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in player.play() } } else { player.play() }
-        return vc
-    }
-    func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {}
-}

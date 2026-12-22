@@ -88,6 +88,7 @@ enum Trackers {
         return h
     }
 
+#if !os(tvOS)
     static func connectTrakt(_ p: Profile) async throws {
         guard let cid = await clientID("trakt", profile: p) else { throw TrackerError(message: "Missing Trakt client ID (Cinesense account needed)") }
         var bytes = [UInt8](repeating: 0, count: 48)
@@ -119,6 +120,7 @@ enum Trackers {
         if let (_, sd) = try? await send("https://api.trakt.tv/users/settings", headers: traktHeaders(cid, access)) { user = ((json(sd)["user"] as? [String: Any])?["username"] as? String) }
         save("trakt", p.id, token: access, refresh: o["refresh_token"] as? String, user: user)
     }
+#endif
 
     static func refreshTrakt(_ pid: UUID, cid: String) async -> String? {
         guard let rt = Keychain.get(k("trakt", pid, "refresh")),

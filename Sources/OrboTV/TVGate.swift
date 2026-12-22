@@ -102,8 +102,12 @@ struct TVLogin: View {
 
 struct TVProfiles: View {
     @EnvironmentObject var tv: TVState
-    @FocusState private var focus: UUID?
+    private enum PF: Hashable { case p(UUID), edit(UUID), add }
+    @FocusState private var focus: PF?
     @State private var pinFor: Profile?
+    @State private var editing: UUID?
+    @State private var adding = false
+    @State private var active: UUID?
     @State private var slides: [Meta] = []
     @State private var logos: [String: String] = [:]
     @State private var idx = 0
@@ -120,8 +124,19 @@ struct TVProfiles: View {
                 Spacer().frame(height: 18 * U)
                 VStack(alignment: .leading, spacing: 10 * U) {
                     ForEach(tv.profiles) { p in
-                        Button { if p.pin != nil { pinFor = p } else { tv.pick(p) } } label: { PickRow(p: p) }
-                            .buttonStyle(PickStyle()).focused($focus, equals: p.id)
+                        HStack(spacing: 0) {
+                            // pencil on the left of the focused profile (◀ then OK = edit)
+                            Button { editing = p.id } label: { Image(systemName: "pencil").font(.system(size: 22 * U)).frame(width: 40 * U, height: 40 * U) }
+                                .buttonStyle(TVPencilStyle()).opacity(active == p.id ? 1 : 0).disabled(active != p.id).focused($focus, equals: .edit(p.id)).frame(width: 60 * U)
+                            Button { if p.pin != nil { pinFor = p } else { tv.pick(p) } } label: { PickRow(p: p) }
+                                .buttonStyle(PickStyle()).focused($focus, equals: .p(p.id))
+                        }
+                    }
+                    if tv.profiles.count < TVState.maxProfiles && !tv.profiles.isEmpty {
+                        HStack(spacing: 0) {
+                            Color.clear.frame(width: 60 * U)
+                            Button { adding = true } label: { PickRow(p: nil) }.buttonStyle(PickStyle()).focused($focus, equals: .add)
+                        }
                     }
                 }.focusSection()
                 if tv.profiles.isEmpty {
@@ -129,8 +144,11 @@ struct TVProfiles: View {
                 }
             }.padding(.leading, 70 * U).frame(maxHeight: .infinity, alignment: .center)
             if let p = pinFor { TVPin(p: p, onClose: { pinFor = nil }) { pinFor = nil; tv.pick(p) } }
+            if adding { TVNewProfile { adding = false; focus = tv.profiles.last.map { .p($0.id) } } }
+            if let e = editing { TVProfileEditor(id: e, onSignOut: { editing = nil; Task { await tv.signOut() } }) { editing = nil; focus = .p(e) } }
         }
-        .defaultFocus($focus, tv.profiles.first(where: { $0.id.uuidString == UserDefaults.standard.string(forKey: "tv.lastProfile") })?.id ?? tv.profiles.first?.id)
+        .defaultFocus($focus, (tv.profiles.first(where: { $0.id.uuidString == UserDefaults.standard.string(forKey: "tv.lastProfile") })?.id ?? tv.profiles.first?.id).map { PF.p($0) })
+        .onChange(of: focus) { _, f in switch f { case .p(let i)?, .edit(let i)?: active = i; case .add?: active = nil; default: break } }
         .task { await loadArt() }
         .task(id: slides.count) { while slides.count > 1, !Task.isCancelled { try? await Task.sleep(nanoseconds: 9_000_000_000); withAnimation(.easeInOut(duration: 1.4)) { idx = (idx + 1) % slides.count } } }
         .onExitCommand { if pinFor != nil { pinFor = nil } }
@@ -164,14 +182,22 @@ struct TVProfiles: View {
     }
 
     struct PickRow: View {
-        let p: Profile
+        let p: Profile?
         @Environment(\.isFocused) private var f
         var body: some View {
             HStack(spacing: 14 * U) {
-                TVMascot(index: p.avatar, size: (f ? 88 : 56) * U).frame(width: 88 * U, height: 88 * U)
-                if f { HStack(spacing: 6 * U) { Text(p.name).font(.system(size: 22 * U, weight: .bold)).lineLimit(1); if p.pin != nil { Image(systemName: "lock.fill").font(.system(size: 18 * U)).opacity(0.7) } } }
-            }.frame(width: 420 * U, alignment: .leading).animation(.easeOut(duration: 0.18), value: f)
+                Group {
+                    if let p { TVMascot(index: p.avatar, size: (f ? 88 : 56) * U) }
+                    else { RoundedRectangle(cornerRadius: 11 * U).fill(Color.white.opacity(0.12)).frame(width: (f ? 88 : 56) * U, height: (f ? 88 : 56) * U).overlay(Image(systemName: "plus").font(.system(size: (f ? 40 : 26) * U))) }
+                }.frame(width: 88 * U, height: 88 * U)
+                if f { HStack(spacing: 6 * U) { Text(p?.name ?? "Add profile").font(.system(size: 22 * U, weight: .bold)).lineLimit(1); if p?.pin != nil { Image(systemName: "lock.fill").font(.system(size: 18 * U)).opacity(0.7) } } }
+            }.frame(width: 360 * U, alignment: .leading).animation(.easeOut(duration: 0.18), value: f)
         }
+    }
+    struct TVPencilStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label) }
+        struct Body<L: View>: View { let label: L; @Environment(\.isFocused) private var f
+            var body: some View { label.foregroundColor(f ? .black : .white.opacity(0.85)).background(Circle().fill(f ? Color.white : .clear)).scaleEffect(f ? 1.1 : 1) } }
     }
     struct PickStyle: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label.foregroundColor(.white) } }
 }

@@ -16,7 +16,7 @@ struct OrboTVApp: App {
 
 enum TVRoute: Hashable {
     case detail(Meta, autoPlay: Bool)
-    case player(URL, title: String)
+    case player
 }
 
 @MainActor
@@ -26,9 +26,18 @@ final class TVState: ObservableObject {
     @Published var profiles: [Profile] = []
     @Published var current: Profile?
     @Published var error: String?
+    /// bumped when every row must reload (profile language changed)
+    @Published var reloadTick = 0
     @Published var stack: [TVRoute] = []
+    /// Which interface this TV uses (per device, key tvUi): "cine" = Orbo Spotlight, "full" = Orbo Cinema; nil = not chosen yet.
+    @Published var ui: String? = UserDefaults.standard.string(forKey: "tvUi")
+    func setUI(_ m: String) { UserDefaults.standard.set(m, forKey: "tvUi"); lastFocus = nil; ui = m }
     /// Where focus was on the main screen when a title page / player opened (restored when it closes).
     var lastFocus: TVFocus?
+    /// What the player is playing (set by `play`, read by the player screen).
+    @Published var playCtx: TVPlayCtx?
+    var saveTasks: [UUID: Task<Void, Never>] = [:]
+    var savesInFlight = 0
     let backend: Backend = Config.supabaseURL.isEmpty ? LocalBackend() : SupabaseBackend()
 
     var lang: String { current?.language ?? "en" }
@@ -70,9 +79,11 @@ final class TVState: ObservableObject {
         current = p; stack = []; lastFocus = nil
         UserDefaults.standard.set(p.id.uuidString, forKey: "tv.lastProfile")
         AddonClient.cineLang = p.language
+        SettingsSync.apply(p.prefs)
         phase = .home
+        Task { await refreshAddons(); await flushHistory() }
     }
-    func switchProfile() { current = nil; stack = []; lastFocus = nil; phase = .profiles; Task { await loadProfiles() } }
+    func switchProfile() { Task { await flushSaves() }; current = nil; stack = []; lastFocus = nil; phase = .profiles; Task { await loadProfiles() } }
     func signOut() async { await backend.signOut(); current = nil; profiles = []; stack = []; phase = .login }
     func open(_ m: Meta, from f: TVFocus?, autoPlay: Bool = false) { lastFocus = f; stack.append(.detail(m, autoPlay: autoPlay)) }
 }
@@ -82,11 +93,13 @@ struct RootTV: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            if tv.ui == nil && tv.phase != .boot { TVUIChooser() } else {
             switch tv.phase {
             case .boot: TVWordmark(size: 64 * 2)
             case .login: TVLogin()
             case .profiles: TVProfiles()
-            case .home: TVMain()
+            case .home: TVMain().id(tv.ui ?? "full")
+            }
             }
         }
         // Back never leaves the app, on any screen (screens that need Back handle it lower down)
