@@ -25,12 +25,13 @@ struct TVSideMenu: View {
                 Button { onOpen(i) } label: {
                     row(AnyView(Image(systemName: menuItems[i].0).font(.system(size: 22 * U)).frame(width: 34 * U, height: 34 * U)), tv.t(menuItems[i].1), selected: tab == i)
                 }.buttonStyle(TVMenuStyle()).focused(focus, equals: .tab(i))
+                .onMoveCommand { if $0 == .right { onOpen(i) } }   // ▶ = OK: into the page's first item
             }
             Spacer()
         }
         .padding(.top, 40 * U).padding(.horizontal, 12 * U).frame(width: expanded ? 210 * U : 64 * U, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(LinearGradient(colors: [.black, .black.opacity(expanded ? 0.92 : 0)], startPoint: .leading, endPoint: .trailing))
+        .background(LinearGradient(colors: [Color(white: 0.2, opacity: 0.85), Color(white: 0.16, opacity: expanded ? 0.8 : 0.0)], startPoint: .leading, endPoint: .trailing))
         .animation(.easeOut(duration: 0.18), value: expanded)
         .focusSection()
     }
@@ -244,26 +245,99 @@ struct TVUIChooser: View {
     private enum F: Hashable { case cine, full }
     @FocusState private var f: F?
     var body: some View {
-        VStack(spacing: 30 * U) {
-            TVWordmark(size: 34 * U)
-            Text("Chọn giao diện cho TV / Choose the TV layout").font(.system(size: 26 * U, weight: .bold))
-            HStack(spacing: 30 * U) {
-                card("Orbo Spotlight", tv.tr("Khuyên dùng", "Recommended"), ["Logo và thông tin bên trái, ảnh ở góc trên bên phải", "Logo and details on the left, picture top right"], .cine)
-                card("Orbo Cinema", "", ["Giao diện kiểu Netflix: hero to, thẻ nở ngang khi chọn", "Netflix-style: big hero, card opens wide on focus"], .full)
-            }.focusSection()
+        ZStack {
+            RadialGradient(colors: [Color(red: 0.082, green: 0.094, blue: 0.165), .black], center: .top, startRadius: 0, endRadius: 1400 * 2).ignoresSafeArea()
+            VStack(spacing: 0) {
+                TVWordmark(size: 28 * U)
+                Text(tv.tr("Chọn giao diện cho TV", "Choose your TV layout")).font(.system(size: 30 * U, weight: .bold)).padding(.top, 10 * U)
+                Text(tv.tr("Đổi lại lúc nào cũng được trong Cài đặt", "You can change it any time in Settings")).font(.system(size: 15 * U)).foregroundColor(.white.opacity(0.6)).padding(.top, 6 * U)
+                HStack(spacing: 24 * U) {
+                    card("Orbo Spotlight", tv.tr("Khuyên dùng", "Recommended"), [
+                        tv.tr("Logo và thông tin bên trái, ảnh và trailer ở góc trên bên phải", "Logo and details on the left, picture and trailer top right"),
+                        tv.tr("Hàng poster đứng yên ở nửa dưới màn hình", "Poster rows stay put in the lower half"),
+                        tv.tr("Trailer 21:9 hiện đủ, không bị cắt", "21:9 trailers show whole, never cropped")], .cine, AnyView(CineSketch()))
+                    card("Orbo Cinema", "", [
+                        tv.tr("Ảnh lớn đầu trang, phim đang chọn nở thành thẻ ngang", "Big banner on top, the focused title opens into a wide card"),
+                        tv.tr("Trailer phát ngay trong thẻ đang chọn", "Its trailer plays right inside the card"),
+                        tv.tr("Như rạp chiếu tại nhà", "Feels like a cinema at home")], .full, AnyView(FullSketch()))
+                }.padding(.top, 30 * U).focusSection()
+                Spacer(minLength: 0)
+            }.padding(.top, 34 * U)
         }
         .defaultFocus($f, .cine).onAppear { f = .cine }
         .onExitCommand { }
     }
-    private func card(_ title: String, _ badge: String, _ lines: [String], _ k: F) -> some View {
+    private func card(_ title: String, _ badge: String, _ lines: [String], _ k: F, _ sketch: AnyView) -> some View {
         Button { tv.setUI(k == .cine ? "cine" : "full") } label: {
-            VStack(alignment: .leading, spacing: 10 * U) {
-                Text(title).font(.system(size: 24 * U, weight: .bold))
-                if !badge.isEmpty { Text(badge).font(.system(size: 14 * U, weight: .semibold)).foregroundColor(Color(red: 0.55, green: 0.65, blue: 1)) }
-                ForEach(lines.prefix(2).enumerated().map { $0.offset }, id: \.self) { i in
-                    if (tv.lang == "vi") == (i == 0) { Text(lines[i]).font(.system(size: 17 * U)).opacity(0.8) }
-                }
-            }.padding(24 * U).frame(width: 380 * U, height: 200 * U, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 0) {
+                sketch.padding(11 * U).frame(maxWidth: .infinity).frame(height: 150 * U, alignment: .topLeading)
+                    .background(Color(red: 0.043, green: 0.047, blue: 0.071)).clipShape(RoundedRectangle(cornerRadius: 10 * U))
+                HStack(spacing: 8 * U) {
+                    Text(title).font(.system(size: 20 * U, weight: .heavy))
+                    if !badge.isEmpty { Text(badge).font(.system(size: 10 * U, weight: .bold)).padding(.horizontal, 7 * U).padding(.vertical, 3 * U).background(Capsule().fill(Color(red: 0.275, green: 0.345, blue: 0.941))) }
+                }.padding(.top, 14 * U)
+                VStack(alignment: .leading, spacing: 5 * U) {
+                    ForEach(lines, id: \.self) { l in
+                        HStack(alignment: .top, spacing: 8 * U) {
+                            Circle().fill(Color.white.opacity(0.55)).frame(width: 5 * U, height: 5 * U).padding(.top, 6 * U)
+                            Text(l).font(.system(size: 12 * U)).foregroundColor(.white.opacity(0.82)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }.padding(.top, 8 * U)
+                Spacer(minLength: 0)
+            }.padding(18 * U).frame(width: 280 * U, height: 340 * U, alignment: .topLeading)
         }.buttonStyle(TVTileStyle(radius: 16 * U)).focused($f, equals: k)
+    }
+}
+
+private let sketchColors: [Color] = [Color(hex: 0x4A5A7A), Color(hex: 0x7A4A4A), Color(hex: 0x4A7A5A), Color(hex: 0x7A6A3A), Color(hex: 0x5A4A7A)]
+private let sketchBg = Color(hex: 0x0B0C12)
+
+/// Picture of Orbo Cinema: big hero with logo/lines/buttons, a row whose first card is wide.
+private struct FullSketch: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8 * U) {
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: [Color(hex: 0x3A4A7A), Color(hex: 0x8A5A6A), Color(hex: 0xC99A6A)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(stops: [.init(color: sketchBg, location: 0), .init(color: .clear, location: 0.6)], startPoint: .leading, endPoint: .trailing)
+                VStack(alignment: .leading, spacing: 4 * U) {
+                    RoundedRectangle(cornerRadius: 3 * U).fill(Color.white).frame(width: 62 * U, height: 12 * U)
+                    RoundedRectangle(cornerRadius: 2 * U).fill(Color.white.opacity(0.55)).frame(width: 80 * U, height: 4 * U)
+                    HStack(spacing: 4 * U) {
+                        Capsule().fill(Color.white).frame(width: 32 * U, height: 11 * U)
+                        Capsule().fill(Color.white.opacity(0.35)).frame(width: 32 * U, height: 11 * U)
+                    }
+                }.padding(.leading, 9 * U).padding(.top, 20 * U)
+            }.frame(height: 80 * U).clipShape(RoundedRectangle(cornerRadius: 6 * U))
+            HStack(spacing: 5 * U) {
+                RoundedRectangle(cornerRadius: 4 * U).fill(Color(hex: 0x4A5A8A)).frame(width: 72 * U, height: 40 * U)
+                    .overlay(RoundedRectangle(cornerRadius: 4 * U).stroke(Color.white, lineWidth: 1.5 * U))
+                ForEach(0..<5, id: \.self) { i in RoundedRectangle(cornerRadius: 3 * U).fill(sketchColors[i]).frame(width: 27 * U, height: 40 * U) }
+            }
+        }
+    }
+}
+
+/// Picture of Orbo Spotlight: picture top right fading into black, logo + details top left, poster rows in the lower half.
+private struct CineSketch: View {
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .topLeading) {
+                sketchBg
+                ZStack {
+                    LinearGradient(colors: [Color(hex: 0x6A3A2A), Color(hex: 0xC9703A), Color(hex: 0x2A2A3A)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    LinearGradient(stops: [.init(color: sketchBg, location: 0), .init(color: .clear, location: 0.3)], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(stops: [.init(color: .clear, location: 0.7), .init(color: sketchBg, location: 1)], startPoint: .top, endPoint: .bottom)
+                }.frame(width: g.size.width * 0.62, height: g.size.height * 0.58).position(x: g.size.width * 0.69, y: g.size.height * 0.29)
+                VStack(alignment: .leading, spacing: 4 * U) {
+                    RoundedRectangle(cornerRadius: 3 * U).fill(Color.white).frame(width: 54 * U, height: 12 * U)
+                    RoundedRectangle(cornerRadius: 2 * U).fill(Color.white.opacity(0.5)).frame(width: 70 * U, height: 4 * U)
+                    RoundedRectangle(cornerRadius: 2 * U).fill(Color.white.opacity(0.35)).frame(width: 62 * U, height: 4 * U)
+                }.padding(.leading, 9 * U).padding(.top, 22 * U)
+                HStack(spacing: 5 * U) {
+                    ForEach(0..<9, id: \.self) { i in RoundedRectangle(cornerRadius: 3 * U).fill(sketchColors[i % 5]).frame(width: 22 * U, height: 33 * U) }
+                }.padding(.leading, 9 * U).offset(y: g.size.height - 23 * U)
+            }.clipShape(RoundedRectangle(cornerRadius: 6 * U))
+        }
     }
 }

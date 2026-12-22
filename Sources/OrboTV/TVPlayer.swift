@@ -1,0 +1,577 @@
+import SwiftUI
+import AVKit
+import Libmpv
+
+// Apple TV player: ONE control UI (Android TV layout: title, episode, purple progress bar, icon row, side panels) on top of either engine,
+// AVPlayer (MP4 / HLS, display + audio matching by the system) or mpv (MKV, external subtitles).
+
+struct TVSubOpt: Identifiable, Hashable {
+    let id: String
+    let lang: String
+    let label: String
+    var unknown = false
+}
+
+@MainActor
+protocol TVEngine: ObservableObject, TVRemoteHook {
+    var pos: Double { get }
+    var dur: Double { get }
+    var paused: Bool { get }
+    var started: Bool { get }
+    var audio: [AudioTrack] { get }
+    var subOpts: [TVSubOpt] { get }
+    var subID: String? { get }
+    var speed: Double { get }
+    var segments: [TVSeg] { get set }
+    var watched: Double { get }
+    var surfaceView: AnyView { get }
+    var onFailed: () -> Void { get set }
+    var onProgress: (Double, Double, Double) -> Void { get set }
+    var onEnd: () -> Void { get set }
+    func begin(_ ctx: TVPlayCtx)
+    func toggle()
+    func seek(to t: Double)
+    func setSpeed(_ s: Double)
+    func pickAudio(_ a: AudioTrack)
+    func pickSub(_ o: TVSubOpt?)
+    func stop()
+}
+
+// MARK: Host: picks the engine, falls back to the other one when it fails
+
+struct TVPlayerHost: View {
+    @EnvironmentObject var tv: TVState
+    @State private var forceOther = false
+    var body: some View {
+        if let ctx = tv.playCtx {
+            let mpv = ctx.useMPV != forceOther
+            Group {
+                if mpv { TVPlayerView(ctx: ctx, onFailed: { forceOther.toggle() }, make: TVMPVModel()) }
+                else { TVPlayerView(ctx: ctx, onFailed: { forceOther.toggle() }, make: TVAVModel()) }
+            }.id("\(ctx.id)|\(mpv)").background(Color.black.ignoresSafeArea())
+        } else { Color.black.ignoresSafeArea() }
+    }
+}
+
+// MARK: AVPlayer engine
+
+/// Video surface only: the controls are ours, but AVPlayerViewController keeps the system's HDR / Dolby Vision / frame-rate matching.
+struct TVAVSurface: UIViewControllerRepresentable {
+    let player: AVPlayer
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let v = AVPlayerViewController()
+        v.player = player
+        v.showsPlaybackControls = false
+        v.view.isUserInteractionEnabled = false
+        return v
+    }
+    func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {}
+}
+
+@MainActor
+final class TVAVModel: NSObject, TVEngine {
+    let player = AVPlayer()
+    var ctx: TVPlayCtx?
+    @Published var pos = 0.0
+    @Published var dur = 0.0
+    @Published var paused = false
+    @Published var started = false
+    @Published var speed = 1.0
+    @Published var audio: [AudioTrack] = []
+    @Published var subOpts: [TVSubOpt] = []
+    @Published var subID: String?
+    @Published var segments: [TVSeg] = []
+    var watched = 0.0
+    var onFailed: () -> Void = {}
+    var onProgress: (Double, Double, Double) -> Void = { _, _, _ in }
+    var onEnd: () -> Void = {}
+    var rPosition: Double { pos }
+    var rPlaying: Bool { !paused }
+    var rTitle: String { ctx?.meta.name ?? "" }
+    func rToggle() { toggle() }
+    func rSeek(_ by: Double) { seek(to: pos + by) }
+    var surfaceView: AnyView { AnyView(TVAVSurface(player: player).ignoresSafeArea()) }
+
+    private var obs: Any?
+    private var kv: [NSKeyValueObservation] = []
+    private var endObs: NSObjectProtocol?
+    private var lastTick: Date?
+    private var lastSave = 0.0
+    private var audioGroup: AVMediaSelectionGroup?
+    private var subGroup: AVMediaSelectionGroup?
+    private var audioMap: [String: AVMediaSelectionOption] = [:]
+    private var subMap: [String: AVMediaSelectionOption] = [:]
+    private var ended = false
+
+    func begin(_ c: TVPlayCtx) {
+        ctx = c
+        TVMPVModel.configureAudioSession()
+        TVLan.shared.hook = self
+        var opts: [String: Any] = [:]
+        if let h = c.headers, !h.isEmpty { opts["AVURLAssetHTTPHeaderFieldsKey"] = h }
+        let item = AVPlayerItem(asset: AVURLAsset(url: c.url, options: opts))
+        player.replaceCurrentItem(with: item)
+        obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] t in
+            MainActor.assumeIsolated { self?.tick(t.seconds) }
+        }
+        kv.append(item.observe(\.status, options: [.new]) { [weak self] it, _ in
+            if it.status == .failed { Task { @MainActor in if let s = self, !s.started { s.onFailed() } } }
+        })
+        kv.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
+            Task { @MainActor in
+                guard let s = self else { return }
+                s.paused = p.timeControlStatus == .paused
+                if p.timeControlStatus == .playing, !s.started { s.started = true; s.loadTracks() }
+            }
+        })
+        endObs = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in guard let s = self, !s.ended else { return }; s.ended = true; s.onEnd() }
+        }
+        if c.start > 0 { player.seek(to: CMTime(seconds: c.start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in self?.player.play() } } else { player.play() }
+    }
+
+    private func tick(_ t: Double) {
+        guard t.isFinite else { return }
+        pos = t
+        if let d = player.currentItem?.duration.seconds, d.isFinite, d > 0 { dur = d }
+        let now = Date()
+        if !paused, let l = lastTick { watched += min(max(0, now.timeIntervalSince(l)), 1.5) }
+        lastTick = now
+        if dur > 0, t - lastSave > 20 { lastSave = t; onProgress(t, dur, watched); watched = 0 }
+    }
+
+    private func loadTracks() {
+        guard let item = player.currentItem else { return }
+        Task {
+            audioGroup = try? await item.asset.loadMediaSelectionGroup(for: .audible)
+            subGroup = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+            refreshTracks()
+        }
+    }
+    private func lang(_ o: AVMediaSelectionOption) -> String { o.extendedLanguageTag ?? o.locale?.identifier ?? "" }
+    private func refreshTracks() {
+        guard let item = player.currentItem else { return }
+        let sel = item.currentMediaSelection
+        audioMap = [:]; subMap = [:]
+        if let g = audioGroup {
+            audio = g.options.enumerated().map { i, o in
+                let id = "a\(i)"; audioMap[id] = o
+                return AudioTrack(id: id, title: o.displayName, selected: sel.selectedMediaOption(in: g) == o, lang: lang(o))
+            }
+        }
+        if let g = subGroup {
+            var out: [TVSubOpt] = []
+            for (i, o) in g.options.enumerated() where !o.hasMediaCharacteristic(.containsOnlyForcedSubtitles) {
+                let id = "e\(i)"; subMap[id] = o
+                out.append(TVSubOpt(id: id, lang: lang(o), label: o.displayName, unknown: lang(o).isEmpty))
+                if sel.selectedMediaOption(in: g) == o { subID = id }
+            }
+            subOpts = out
+            if sel.selectedMediaOption(in: g) == nil { subID = nil }
+        }
+    }
+
+    func toggle() { if player.timeControlStatus == .paused { player.play() } else { player.pause() } }
+    func seek(to t: Double) {
+        let v = max(0, dur > 0 ? min(dur - 1, t) : t)
+        player.seek(to: CMTime(seconds: v, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero); pos = v
+    }
+    func setSpeed(_ s: Double) { speed = s; player.defaultRate = Float(s); if player.timeControlStatus != .paused { player.rate = Float(s) } }
+    func pickAudio(_ a: AudioTrack) { if let g = audioGroup, let o = audioMap[a.id] { player.currentItem?.select(o, in: g); refreshTracks() } }
+    func pickSub(_ o: TVSubOpt?) {
+        guard let g = subGroup else { return }
+        player.currentItem?.select(o.flatMap { subMap[$0.id] }, in: g)
+        subID = o?.id
+    }
+    func stop() {
+        if let o = obs { player.removeTimeObserver(o); obs = nil }
+        if let e = endObs { NotificationCenter.default.removeObserver(e); endObs = nil }
+        kv.removeAll()
+        player.pause(); player.replaceCurrentItem(with: nil)
+        if TVLan.shared.hook === self { TVLan.shared.hook = nil }
+    }
+}
+
+// MARK: mpv engine (MKV, external subtitles)
+
+@MainActor
+final class TVMPVModel: TVEngine {
+    var ctx: TVPlayCtx?
+    var rPosition: Double { pos }
+    var rPlaying: Bool { !paused }
+    var rTitle: String { ctx?.meta.name ?? "" }
+    func rToggle() { toggle() }
+    func rSeek(_ by: Double) { seek(to: pos + by) }
+    let host = MPVHostView()
+    var surfaceView: AnyView { AnyView(MPVRepresentable(host: host).ignoresSafeArea()) }
+    @Published var pos = 0.0
+    @Published var dur = 0.0
+    @Published var paused = false
+    @Published var started = false
+    @Published var audio: [AudioTrack] = []
+    @Published var subTracks: [MPVHostView.SubTrack] = []
+    @Published var subID: String?
+    @Published var speed = 1.0
+    @Published var segments: [TVSeg] = []
+    var watched = 0.0
+    private var lastTick: Date?; private var lastSave = 0.0; private var ended = false
+    var onFailed: () -> Void = {}
+    var onProgress: (Double, Double, Double) -> Void = { _, _, _ in }
+    var onEnd: () -> Void = {}
+
+    var subOpts: [TVSubOpt] {
+        guard let c = ctx else { return [] }
+        let emb = subTracks.map { t in TVSubOpt(id: "t:\(t.id)", lang: t.lang, label: t.title, unknown: t.lang.isEmpty) }
+        let ext = c.subs.filter { !$0.bitmap }.prefix(60).map { s in TVSubOpt(id: "x:\(s.id)", lang: s.lang, label: s.addon, unknown: s.stream || s.lang.count > 8) }
+        return emb + ext
+    }
+
+    private func markStarted() {
+        guard !started else { return }
+        started = true
+        matchDisplay()
+        Task { try? await Task.sleep(nanoseconds: 700_000_000); self.audio = self.host.audioTracks(); self.subTracks = self.host.subTracks() }
+    }
+
+    func begin(_ c: TVPlayCtx) {
+        ctx = c
+        Self.configureAudioSession()
+        TVLan.shared.hook = self
+        host.onTime = { [weak self] t in
+            guard let self else { return }
+            let now = Date()
+            if !self.paused, let l = self.lastTick { self.watched += min(max(0, now.timeIntervalSince(l)), 1.5) }
+            self.lastTick = now
+            self.pos = t
+            if t > 0.3 { self.markStarted() }   // the picture is moving: drop the spinner even if mpv's "started" event is late
+            if t - self.lastSave > 20, self.dur > 0 { self.lastSave = t; self.onProgress(t, self.dur, self.watched); self.watched = 0 }
+            if self.dur > 60, t >= self.dur - 1, !self.ended { self.ended = true; self.onEnd() }
+        }
+        host.onDuration = { [weak self] d in self?.dur = d }
+        host.onPause = { [weak self] p in self?.paused = p }
+        host.onStarted = { [weak self] in self?.markStarted() }
+        host.onFailed = { [weak self] _ in guard let self, !self.started else { return }; self.onFailed() }
+        host.load(c.url, start: c.start, headers: c.headers)
+        if let s = c.chosenSub { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); self.host.addSub(s.url); self.subID = "x:\(s.id)" } }
+    }
+    /// Multichannel output to the AV receiver (5.1 / 7.1 PCM instead of a stereo downmix).
+    static func configureAudioSession() {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .moviePlayback)
+        try? s.setSupportsMultichannelContent(true)
+        try? s.setPreferredOutputNumberOfChannels(s.maximumOutputNumberOfChannels)
+        try? s.setActive(true)
+    }
+    /// Match frame rate: the TV switches to the film's rate (24p etc.) once mpv knows it. AVPlayer matches range + rate by itself.
+    func matchDisplay() {
+        guard let (fps, _) = host.videoInfo(), fps > 1 else { return }
+        let w = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
+        var fd: CMFormatDescription?
+        CMVideoFormatDescriptionCreate(allocator: nil, codecType: kCMVideoCodecType_H264, width: 1920, height: 1080, extensions: nil, formatDescriptionOut: &fd)
+        if let fd { w?.avDisplayManager.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: Float(fps), formatDescription: fd) }
+    }
+    func resetDisplay() {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first?.avDisplayManager.preferredDisplayCriteria = nil
+    }
+    func toggle() { host.setPaused(!paused) }
+    func seek(to t: Double) { let v = max(0, min(dur > 0 ? dur - 1 : .infinity, t)); host.seek(to: v); pos = v }
+    func pickAudio(_ a: AudioTrack) { host.setAudio(a.id); audio = host.audioTracks() }
+    func pickSub(_ o: TVSubOpt?) {
+        guard let o else { host.setSub(nil, bitmap: true); subID = nil; return }
+        if o.id.hasPrefix("x:"), let s = ctx?.subs.first(where: { "x:\($0.id)" == o.id }) { host.addSub(s.url) }
+        else if o.id.hasPrefix("t:"), let t = subTracks.first(where: { "t:\($0.id)" == o.id }) { host.setSub(t.id, bitmap: true) }
+        subID = o.id
+    }
+    func setSpeed(_ s: Double) { speed = s; host.setSpeed(s) }
+    func stop() { resetDisplay(); host.stop(); if TVLan.shared.hook === self { TVLan.shared.hook = nil } }
+}
+
+// MARK: The control UI (same for both engines)
+
+struct TVPlayerView<M: TVEngine>: View {
+    @EnvironmentObject var tv: TVState
+    let ctx: TVPlayCtx
+    let onFailed: () -> Void
+    @StateObject private var m: M
+    init(ctx: TVPlayCtx, onFailed: @escaping () -> Void, make: @autoclosure @escaping () -> M) {
+        self.ctx = ctx; self.onFailed = onFailed; _m = StateObject(wrappedValue: make())
+    }
+    private enum F: Hashable { case root, bar, play, next, subs, audio, speed, eps, skip, item(String) }
+    @FocusState private var focus: F?
+    @State private var show = false
+    @State private var panel: String?
+    @State private var hideTask: Task<Void, Never>?
+    @State private var finishing = false
+    @State private var flash: String?
+    @State private var flashTotal = 0
+    @State private var flashTask: Task<Void, Never>?
+    @State private var guide: [(String, String)] = []
+    @State private var guideStep = 0
+    @State private var showGuide = false
+    @State private var epSeason = 1
+
+    private var seg: TVSeg? { m.segments.first { m.pos >= $0.start - 1 && m.pos < $0.end - 1 } }
+    private var nextID: String? { ctx.meta.isSeries ? tv.nextVideoID(after: ctx.videoID, in: ctx.videos) : nil }
+    private var currentEp: Video? { ctx.videos.first { $0.id == ctx.videoID } }
+    private var nextVisible: Bool { nextID != nil && m.dur > 300 && (seg?.kind == "outro" || m.dur - m.pos <= 40) }
+    private var skipAct: (String, () -> Void)? {
+        guard m.started, panel == nil else { return nil }
+        if nextVisible { return (tv.tr("Tập tiếp theo", "Next episode"), { playNext() }) }
+        if let s = seg, s.kind != "outro" || nextID == nil {
+            let l = s.kind == "intro" ? tv.tr("Bỏ qua phần mở đầu", "Skip intro") : (s.kind == "recap" ? tv.tr("Bỏ qua tóm tắt", "Skip recap") : tv.tr("Bỏ qua phần cuối", "Skip outro"))
+            return (l, { m.seek(to: s.end) })
+        }
+        return nil
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            m.surfaceView
+            // key catcher while the controls are hidden: ◀▶ 10 s, OK = skip button or the controls, ▲▼ = controls
+            Color.clear.contentShape(Rectangle()).focusable(!show && panel == nil).focused($focus, equals: .root)
+                .onTapGesture { if let a = skipAct { a.1() } else { reveal() } }
+                .onPlayPauseCommand { m.toggle(); reveal() }
+                .onMoveCommand { d in
+                    switch d {
+                    case .left: nudge(-10)
+                    case .right: nudge(10)
+                    default: reveal()
+                    }
+                }
+            if let f = flash {
+                HStack { if f == "fwd" { Spacer() }
+                    VStack(spacing: 4 * U) { Image(systemName: f == "back" ? "backward.fill" : "forward.fill").font(.system(size: 34 * U)); Text("\(flashTotal) s").font(.system(size: 15 * U, weight: .bold)) }
+                    if f == "back" { Spacer() } }.padding(.horizontal, 90 * U).foregroundColor(.white).allowsHitTesting(false)
+            }
+            if showGuide && !guide.isEmpty { guideView }
+            if let a = skipAct, panel == nil { skipPill(a) }
+            if show && panel == nil { controls }
+            if let pn = panel { panelView(pn) }
+            if !m.started { loading }
+        }
+        .defaultFocus($focus, .root)
+        .onAppear { focus = .root }
+        .onExitCommand { exit() }
+        .task {
+            m.onFailed = onFailed
+            m.onProgress = { p, d, w in tv.saveProgress(ctx, position: p, duration: d, watched: w) }
+            m.onEnd = { finish(ended: true) }
+            m.begin(ctx)
+            m.segments = ctx.meta.isSeries ? await tv.loadSegments(ctx.videoID) : []
+        }
+        .task { await loadGuide() }
+        .onChange(of: m.pos) { _, _ in
+            if tv.autoSkipIntro, let s = seg, s.kind != "outro", !skipped.contains(s.start) { skipped.insert(s.start); m.seek(to: s.end) }
+        }
+    }
+    @State private var skipped = Set<Double>()
+
+    // MARK: pieces
+
+    private var loading: some View {
+        ZStack {
+            Color.black
+            TVRemoteImage(url: ctx.meta.background ?? ctx.meta.poster).opacity(0.35).ignoresSafeArea()
+            VStack(spacing: 18 * U) {
+                ProgressView().scaleEffect(2)
+                Text(tv.tr("Đang dựng trình phát", "Building the player")).font(.system(size: 16 * U)).foregroundColor(.white.opacity(0.8))
+            }
+        }.ignoresSafeArea().allowsHitTesting(false)
+    }
+
+    private func skipPill(_ a: (String, () -> Void)) -> some View {
+        VStack { Spacer(); HStack { Spacer()
+            Button(action: a.1) { HStack(spacing: 6 * U) { Text(a.0).font(.system(size: 15 * U, weight: .semibold)); Image(systemName: "forward.fill").font(.system(size: 14 * U)) } }
+                .buttonStyle(TVPillStyle(primary: nextVisible)).focused($focus, equals: .skip).disabled(!show)
+        }.padding(.trailing, 40 * U).padding(.bottom, show ? 110 * U : 60 * U) }
+    }
+
+    private var guideView: some View {
+        VStack { HStack(alignment: .top, spacing: 12 * U) {
+            Rectangle().fill(Color.white).frame(width: 3 * U).opacity(guideStep > 0 ? 1 : 0)
+            VStack(alignment: .leading, spacing: 6 * U) {
+                ForEach(Array(guide.enumerated()), id: \.offset) { i, g in
+                    HStack(spacing: 0) { Text(g.0).font(.system(size: 15 * U, weight: .bold)); Text(" · \(g.1)").font(.system(size: 15 * U)).opacity(0.65) }
+                        .opacity(i < guideStep ? 1 : 0).offset(y: i < guideStep ? 0 : -6 * U)
+                }
+            }
+            Spacer()
+        }.fixedSize(horizontal: false, vertical: true).padding(.leading, 75 * U).padding(.top, 24 * U); Spacer() }
+        .foregroundColor(.white).animation(.easeOut(duration: 0.45), value: guideStep).allowsHitTesting(false)
+    }
+
+    private var controls: some View {
+        ZStack(alignment: .bottom) {
+            LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.65), location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea().allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 8 * U) {
+                Text(ctx.meta.name).font(.system(size: 22 * U, weight: .bold))
+                if let e = currentEp, let s = e.season, let n = e.episode, s > 0 {
+                    Text("S\(s) E\(n)" + ((e.title ?? "").isEmpty ? "" : " • \(e.title!)")).font(.system(size: 15 * U)).opacity(0.8)
+                }
+                bar
+                HStack(spacing: 18 * U) {
+                    icon(m.paused ? "play.fill" : "pause.fill", .play) { m.toggle(); scheduleHide() }
+                    if let nid = nextID { icon("forward.end.fill", .next) { playEpisode(nid) } }
+                    icon("captions.bubble", .subs) { panel = "subs" }
+                    icon("speaker.wave.2", .audio) { panel = "audio" }
+                    if m.speed == 1 { icon("speedometer", .speed) { panel = "speed" } }
+                    else { Button { panel = "speed" } label: { Text(String(format: "%g×", m.speed)).font(.system(size: 15 * U, weight: .bold)).frame(minWidth: 44 * U, minHeight: 44 * U) }.buttonStyle(TVBarIconStyle()).focused($focus, equals: .speed) }
+                    if ctx.meta.isSeries, !ctx.videos.isEmpty { icon("square.stack", .eps) { epSeason = currentEp?.season ?? 1; panel = "eps" } }
+                    Spacer()
+                    Text("\(fmt(m.pos)) / \(fmt(m.dur))").font(.system(size: 16 * U)).monospacedDigit()
+                }.focusSection()
+            }.padding(.horizontal, 75 * U).padding(.bottom, 28 * U)
+        }.foregroundColor(.white).transition(.opacity)
+    }
+
+    private func icon(_ name: String, _ f: F, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: name).font(.system(size: 22 * U)).frame(width: 44 * U, height: 44 * U) }.buttonStyle(TVBarIconStyle()).focused($focus, equals: f)
+    }
+
+    /// Progress bar: purple like the rest of the app; focused = thicker with a thumb; ◀▶ = 10 s, ▼ = play / pause.
+    private var bar: some View {
+        let on = focus == .bar
+        let frac = CGFloat(m.dur > 0 ? min(1, max(0, m.pos / m.dur)) : 0)
+        return GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.3)).frame(height: (on ? 6 : 3) * U)
+                Capsule().fill(LinearGradient(colors: Theme.heritageBar, startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width * frac, height: (on ? 6 : 3) * U)
+                Circle().fill(Color.white).frame(width: (on ? 20 : 12) * U, height: (on ? 20 : 12) * U).offset(x: g.size.width * frac - (on ? 10 : 6) * U)
+            }.frame(maxHeight: .infinity)
+        }
+        .frame(height: 24 * U)
+        .focusable().focused($focus, equals: .bar)
+        .onTapGesture { m.toggle(); scheduleHide() }
+        .onMoveCommand { d in
+            switch d { case .left: nudge(-10); case .right: nudge(10); case .down: focus = .play; default: break }
+            scheduleHide()
+        }
+        .animation(.easeOut(duration: 0.12), value: on)
+    }
+
+    // MARK: side panels
+
+    private var subList: [TVSubOpt] {
+        let p = tv.current
+        let pref = p?.subPriority ?? []
+        func rank(_ o: TVSubOpt) -> Int {
+            if o.unknown { return pref.firstIndex(of: "unknown") ?? -1 }
+            return pref.firstIndex { Langs.matches(o.lang, $0) } ?? 99
+        }
+        var l = m.subOpts.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map { $0.element }
+        if p?.onlyPreferredSubs == true, !pref.isEmpty { l = l.filter { rank($0) < 99 } }   // same rule as the iPhone player
+        return l
+    }
+    private func langName(_ o: TVSubOpt) -> String {
+        if o.unknown { return tv.tr("Không rõ", "Unknown") }
+        return Langs.all.first { Langs.matches(o.lang, $0.code) }?.name ?? o.lang.uppercased()
+    }
+
+    private func row(_ title: String, _ sub: String? = nil, _ selected: Bool, _ id: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack { VStack(alignment: .leading, spacing: 2 * U) { Text(title).font(.system(size: 17 * U, weight: .semibold)).lineLimit(1); if let sub, !sub.isEmpty { Text(sub).font(.system(size: 13 * U)).opacity(0.65).lineLimit(1) } }
+                Spacer(); if selected { Image(systemName: "checkmark") } }
+        }.buttonStyle(TVRowStyle()).focused($focus, equals: .item(id))
+    }
+
+    @ViewBuilder private func panelView(_ pn: String) -> some View {
+        ZStack(alignment: .trailing) {
+            Color.black.opacity(pn == "subs" ? 0.88 : 0.45).ignoresSafeArea().allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 10 * U) {
+                Text(pn == "subs" ? tv.tr("Phụ đề", "Subtitles") : pn == "audio" ? tv.tr("Âm thanh", "Audio") : pn == "speed" ? tv.tr("Tốc độ", "Speed") : tv.tr("Tập", "Episodes")).font(.system(size: 20 * U, weight: .bold))
+                if pn == "eps" {
+                    let seasons = Array(Set(ctx.videos.compactMap { $0.season }.filter { $0 > 0 })).sorted()
+                    ScrollView(.horizontal, showsIndicators: false) { HStack { ForEach(seasons, id: \.self) { s in
+                        Button { epSeason = s } label: { Text("\(tv.t("season")) \(s)").font(.system(size: 14 * U, weight: .semibold)) }.buttonStyle(TVPillStyle(selected: epSeason == s)).focused($focus, equals: .item("s\(s)"))
+                    } } }
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6 * U) {
+                        switch pn {
+                        case "subs":
+                            row(tv.tr("Tắt", "Off"), nil, m.subID == nil, "off") { m.pickSub(nil); closePanel(.subs) }
+                            ForEach(subList) { o in row(langName(o), o.label, m.subID == o.id, o.id) { m.pickSub(o); closePanel(.subs) } }
+                        case "audio":
+                            ForEach(m.audio) { a in row(a.title, nil, a.selected, a.id) { m.pickAudio(a); closePanel(.audio) } }
+                        case "speed":
+                            ForEach([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4], id: \.self) { s in row(String(format: "%g×", s), nil, m.speed == s, "sp\(s)") { m.setSpeed(s); closePanel(.speed) } }
+                        default:
+                            ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in
+                                row("\(v.episode!). " + (v.title ?? ""), nil, v.id == ctx.videoID, "ep\(v.id)") { playEpisode(v.id) }
+                            }
+                        }
+                    }
+                }
+            }.padding(20 * U).frame(width: (pn == "eps" ? 440 : 340) * U).frame(maxHeight: .infinity).background(Color(red: 0.082, green: 0.086, blue: 0.11).opacity(0.92)).focusSection()
+        }
+        .onAppear {
+            hideTask?.cancel()
+            switch pn {
+            case "subs": focus = .item(m.subID ?? "off")
+            case "audio": focus = (m.audio.first(where: { $0.selected }) ?? m.audio.first).map { F.item($0.id) } ?? F.root
+            case "speed": focus = .item("sp\(m.speed)")
+            default: focus = .item("ep\(ctx.videoID)")
+            }
+        }
+    }
+    private func closePanel(_ back: F) { panel = nil; show = true; focus = back; scheduleHide() }
+
+    // MARK: actions
+
+    private func reveal() { show = true; DispatchQueue.main.async { focus = .bar }; scheduleHide() }
+    private func scheduleHide() { hideTask?.cancel(); hideTask = Task { try? await Task.sleep(nanoseconds: 4_500_000_000); if !Task.isCancelled, panel == nil { show = false; focus = .root } } }
+    private func nudge(_ d: Double) {
+        m.seek(to: m.pos + d)
+        let side = d < 0 ? "back" : "fwd"
+        flashTotal = flash == side ? flashTotal + Int(abs(d)) : Int(abs(d)); flash = side
+        flashTask?.cancel(); flashTask = Task { try? await Task.sleep(nanoseconds: 800_000_000); if !Task.isCancelled { flash = nil } }
+    }
+    private func exit() {
+        if let p = panel { panel = nil; show = true; focus = p == "subs" ? .subs : p == "audio" ? .audio : p == "speed" ? .speed : .eps; scheduleHide(); return }
+        if show { show = false; focus = .root; return }
+        finish(ended: false)
+    }
+    private func finish(ended: Bool) {
+        guard !finishing else { return }
+        finishing = true
+        if m.dur > 0 { tv.saveProgress(ctx, position: ended ? m.dur : m.pos, duration: m.dur, watched: m.watched) }
+        m.stop()
+        Task { await tv.flushHistory() }
+        if ended { tv.playerEnded(ctx) } else if tv.stack.last == .player { tv.stack.removeLast() }
+    }
+    private func playNext() { if let n = nextID { playEpisode(n) } }
+    private func playEpisode(_ id: String) {
+        guard !finishing else { return }
+        finishing = true
+        if m.dur > 0 { tv.saveProgress(ctx, position: m.pos, duration: m.dur, watched: m.watched) }
+        m.stop()
+        Task { await tv.flushHistory(); if let e = await tv.play(meta: ctx.meta, videos: ctx.videos, videoID: id) { tv.error = e; if tv.stack.last == .player { tv.stack.removeLast() } } }
+    }
+    private func fmt(_ s: Double) -> String { let t = Int(max(0, s)); return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60) }
+
+    /// Parents guide lines (Nudity, Violence...) fade in one by one from the top-left shortly after the picture starts (APP_SPEC 6.3).
+    private func loadGuide() async {
+        let id = ctx.meta.imdbID
+        guard id.hasPrefix("tt"), let d = try? await Net.data("https://api.tiffara.com/titles/\(id)/parentsGuide", headers: ["Accept": "application/json"], timeout: 10),
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let cats = j["parentsGuide"] as? [[String: Any]] else { return }
+        let names = ["SEXUAL_CONTENT": tv.tr("Khỏa thân", "Nudity"), "VIOLENCE": tv.tr("Bạo lực", "Violence"), "PROFANITY": tv.tr("Ngôn từ tục", "Profanity"),
+                     "ALCOHOL_DRUGS": tv.tr("Rượu, ma túy", "Alcohol & drugs"), "FRIGHTENING_INTENSE_SCENES": tv.tr("Cảnh đáng sợ", "Frightening scenes")]
+        let order = ["severe": 0, "moderate": 1, "mild": 2]
+        let lv = ["severe": tv.tr("Nặng", "Severe"), "moderate": tv.tr("Vừa", "Moderate"), "mild": tv.tr("Nhẹ", "Mild")]
+        var out: [(Int, String, String)] = []
+        for c in cats {
+            guard let name = names[(c["category"] as? String ?? "").uppercased()], let bd = c["severityBreakdowns"] as? [[String: Any]] else { continue }
+            var none = 0, dom = "", votes = -1
+            for b in bd { let l = (b["severityLevel"] as? String ?? "").lowercased(); let v = b["voteCount"] as? Int ?? 0; if l == "none" { none = v } else if v > votes { votes = v; dom = l } }
+            guard let r = order[dom], votes > none else { continue }
+            out.append((r, name, lv[dom] ?? dom))
+        }
+        let top = out.sorted { $0.0 < $1.0 }.prefix(5).map { ($0.1, $0.2) }
+        guard !top.isEmpty else { return }
+        while !m.started { try? await Task.sleep(nanoseconds: 300_000_000); if Task.isCancelled { return } }
+        guide = Array(top); showGuide = true; guideStep = 0
+        for i in 1...guide.count { try? await Task.sleep(nanoseconds: i == 1 ? 150_000_000 : 450_000_000); guideStep = i }
+        try? await Task.sleep(nanoseconds: 7_000_000_000); showGuide = false
+    }
+}

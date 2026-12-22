@@ -111,6 +111,7 @@ struct TVProfiles: View {
     @State private var active: UUID?
     @State private var slides: [Meta] = []
     @State private var logos: [String: String] = [:]
+    @State private var textless: [String: String] = [:]   // text-free backdrop per title (the title logo is drawn on top, never twice)
     @State private var idx = 0
     @State private var globalSlides: [Meta] = []
     @State private var perProfile: [UUID: [Meta]] = [:]
@@ -123,7 +124,7 @@ struct TVProfiles: View {
                 VStack(spacing: 4 * U) {
                     TVWordmark(size: 34 * U)
                     Text(tv.t("whoIsWatching")).font(.system(size: 16 * U, weight: .medium)).foregroundColor(.white.opacity(0.85))
-                }.frame(width: 220 * U)
+                }.frame(width: 420 * U)
                 Spacer().frame(height: 18 * U)
                 VStack(alignment: .leading, spacing: 10 * U) {
                     ForEach(tv.profiles) { p in
@@ -145,7 +146,7 @@ struct TVProfiles: View {
                 if tv.profiles.isEmpty {
                     Text(tv.tr("Chưa có hồ sơ. Tạo trên app Orbo (điện thoại).", "No profiles yet. Create one in the Orbo phone app.")).font(.system(size: 17 * U)).foregroundColor(.white.opacity(0.7)).frame(width: 300 * U)
                 }
-            }.padding(.leading, 70 * U).frame(maxHeight: .infinity, alignment: .center)
+            }.padding(.leading, 24 * U).frame(maxHeight: .infinity, alignment: .center)
             if let p = pinFor { TVPin(p: p, onClose: { pinFor = nil }) { pinFor = nil; tv.pick(p) } }
             if adding { TVNewProfile { adding = false; focus = tv.profiles.last.map { .p($0.id) } } }
             if let e = editing { TVProfileEditor(id: e, onSignOut: { editing = nil; Task { await tv.signOut() } }) { editing = nil; focus = .p(e) } }
@@ -163,15 +164,20 @@ struct TVProfiles: View {
             let m = slides[idx]
             GeometryReader { g in
                 ZStack(alignment: .bottomTrailing) {
-                    TVFocusArt(url: m.background, targetX: 0.55, targetY: 0.4).frame(width: g.size.width * 0.8, height: g.size.height).clipped()
-                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.72), location: 0.1), .init(color: .black.opacity(0.18), location: 0.3), .init(color: .clear, location: 0.5)], startPoint: .leading, endPoint: .trailing)
+                    TVFocusArt(url: textless[m.id] ?? m.background, targetX: 0.55, targetY: 0.4).frame(width: g.size.width * 0.85, height: g.size.height).clipped()
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.72), location: 0.08), .init(color: .black.opacity(0.18), location: 0.25), .init(color: .clear, location: 0.45)], startPoint: .leading, endPoint: .trailing)
                     LinearGradient(stops: [.init(color: .clear, location: 0.6), .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom)
-                    VStack(spacing: 6 * U) {
-                        TVLogo(meta: m, logo: logos[m.id], width: 300 * U, height: 96 * U, fontSize: 30 * U)
-                        Text("\(m.isSeries ? "Series" : "Film")").font(.system(size: 14 * U)).foregroundColor(.white.opacity(0.85))
-                    }.padding(.trailing, 56 * U).padding(.bottom, 48 * U)
-                }.frame(width: g.size.width * 0.8, height: g.size.height).position(x: g.size.width * 0.6, y: g.size.height / 2)
+                    // logo centred on its own box (no Film / Series label); a black logo is drawn white
+                    TVLogo(meta: m, logo: logos[m.id], width: 360 * U, height: 110 * U, fontSize: 30 * U, align: .center)
+                        .padding(.trailing, 56 * U).padding(.bottom, 48 * U)
+                }.frame(width: g.size.width * 0.85, height: g.size.height).position(x: g.size.width * 0.575, y: g.size.height / 2)
             }.id(m.id).transition(.opacity)
+        }
+    }
+
+    private func loadTextless(_ ms: [Meta]) async {
+        for m in ms where textless[m.id] == nil {
+            if let u = await TmdbDetail.textlessBackdrop(imdb: m.imdbID, series: m.isSeries) { textless[m.id] = u }
         }
     }
 
@@ -184,6 +190,7 @@ struct TVProfiles: View {
         globalSlides = Array(pool)
         if slides.isEmpty { slides = globalSlides }
         for m in globalSlides { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: lang) { logos[m.id] = l } }
+        await loadTextless(globalSlides)
     }
 
     /// Picker art follows the focused profile: what it watched last (backdrops), else the shared Top 10 key art.
@@ -197,6 +204,7 @@ struct TVProfiles: View {
             }
             perProfile[id] = out
             for m in out { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: p.language) { logos[m.id] = l } }
+            await loadTextless(out)
         }
         let list = perProfile[id] ?? []
         guard active == id else { return }

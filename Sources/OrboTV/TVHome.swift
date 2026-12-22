@@ -103,12 +103,16 @@ struct TVMain: View {
                         if let ic = labels[i].0 { Image(systemName: ic).font(.system(size: 20 * U)).padding(.horizontal, -4 * U) } else { Text(labels[i].1).lineLimit(1) }
                     }.buttonStyle(TVPillStyle(selected: tab == i)).focused($focus, equals: .tab(i))
                 }
-            }
-        }.focusSection()
+            }.padding(5 * U).background(Capsule().fill(Color.white.opacity(0.14)))   // light, see-through plate so the bar reads on black pages
+        }.padding(.top, 12 * U).background(LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom)).focusSection()
     }
 
+    /// OK (or ▶ on the side menu) opens the tab's page: its remembered focus, else its top-left entry. Delayed a beat so the focus engine's own move does not override it.
     private func enterPage() {
-        if let m = memo[tab] { focus = m; Task { try? await Task.sleep(nanoseconds: 350_000_000); if isBar(focus) { enter += 1 } } } else { Task { try? await Task.sleep(nanoseconds: 100_000_000); enter += 1 } }
+        Task {
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            if let m = memo[tab] { focus = m; try? await Task.sleep(nanoseconds: 250_000_000); if isBar(focus) { enter += 1 } } else { enter += 1 }
+        }
     }
 }
 
