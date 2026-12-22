@@ -161,7 +161,7 @@ struct ProfileSettingsView: View {
             }
             Section {
                 NavigationLink { TrackingView(profileID: profileID) } label: {
-                    SettingsRow(icon: "arrow.triangle.2.circlepath", title: app.tr("Theo dõi và đồng bộ", "Tracking and sync"), subtitle: app.t("trackingSub"))
+                    SettingsRow(icon: "arrow.triangle.2.circlepath", title: app.tr("Theo dõi và đồng bộ", "Tracking and sync"), subtitle: app.tr("Trakt, Simkl, MDBList, WeTrakr", "Trakt, Simkl, MDBList, WeTrakr"))
                 }
                 NavigationLink { Form { notificationsSection }.navigationTitle(app.t("notifications")) } label: {
                     SettingsRow(icon: "bell.fill", title: app.t("notifications"), subtitle: app.t("notificationsSub"))
