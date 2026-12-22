@@ -161,12 +161,16 @@ struct TVSpotHomePage: View {
                 // picture top right: left and bottom edges fade to black, no edge is ever visible
                 ZStack {
                     if let u = shown?.background { TVRemoteImage(url: u).id(u).transition(.opacity) }
+                    if let sid = shown?.id { TVTrailerOverlay(id: sid) }
                 }
                 .frame(width: picH * 16 / 9, height: picH).clipped()
                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2)], startPoint: .leading, endPoint: .trailing))
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
                 .animation(.easeInOut(duration: 0.7), value: shown?.background)
+                .onChange(of: shown?.id) { _, _ in if tv.stack.isEmpty { TVTrailers.shared.focus(shown) } }
+                .onChange(of: tv.stack.isEmpty) { _, empty in if empty { TVTrailers.shared.focus(shown) } }
+                .onDisappear { TVTrailers.shared.stop() }
 
                 // top left: logo + info + summary (+ Play / More info for the hero)
                 if let m = shown {

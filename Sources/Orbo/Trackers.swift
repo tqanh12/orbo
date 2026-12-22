@@ -34,6 +34,9 @@ enum Trackers {
         onChange?(pid, s, TrackerSecret(token: token, refresh: refresh, user: user))
     }
 
+    /// A login made through a hand-over (QR on the phone): keep it for this profile.
+    static func install(_ s: String, _ pid: UUID, access: String, refresh: String?, user: String?) { save(s, pid, token: access, refresh: refresh, user: user) }
+
     /// The token this device last had in step with the account. Account has none + device still holds exactly this = it was removed elsewhere.
     static func synced(_ s: String, _ pid: UUID) -> String { "sync." + k(s, pid, "token") }
 

@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import UIKit
 
 // Apple TV client. UI = the Android TV app ("Orbo Cinema", APP_SPEC 16); data/logic shared with iOS (Models, AddonClient, Backend, Cinesense, Tmdb...).
 // Rules: Back never exits the app; every screen has a fixed entry focus; focus is remembered per tab / row / list and restored after a title page.
@@ -72,6 +73,8 @@ final class TVState: ObservableObject {
     func loadProfiles() async {
         let list = (try? await backend.loadProfiles()) ?? []
         profiles = list.sorted { $0.createdKey < $1.createdKey }
+        Trackers.onChange = { [weak self] pid, svc, secret in self?.edit(pid) { if let x = secret { $0.trackerSecrets[svc] = x } else { $0.trackerSecrets.removeValue(forKey: svc) } } }
+        syncTrackerSecrets()
         phase = .profiles
         Task { await Devices.hello(backend) }   // shows up in the phone's device list (APP_SPEC 9.10)
     }
@@ -80,12 +83,14 @@ final class TVState: ObservableObject {
         UserDefaults.standard.set(p.id.uuidString, forKey: "tv.lastProfile")
         AddonClient.cineLang = p.language
         SettingsSync.apply(p.prefs)
+        Debrid.onlyDebrid = p.stream.onlyDebrid
+        applyDebridKeys()
         phase = .home
         Task { await refreshAddons(); await flushHistory() }
     }
     func switchProfile() { Task { await flushSaves() }; current = nil; stack = []; lastFocus = nil; phase = .profiles; Task { await loadProfiles() } }
     func signOut() async { await backend.signOut(); current = nil; profiles = []; stack = []; phase = .login }
-    func open(_ m: Meta, from f: TVFocus?, autoPlay: Bool = false) { lastFocus = f; stack.append(.detail(m, autoPlay: autoPlay)) }
+    func open(_ m: Meta, from f: TVFocus?, autoPlay: Bool = false) { TVTrailers.shared.stop(); lastFocus = f; stack.append(.detail(m, autoPlay: autoPlay)) }
 }
 
 struct RootTV: View {
@@ -104,5 +109,8 @@ struct RootTV: View {
         }
         // Back never leaves the app, on any screen (screens that need Back handle it lower down)
         .onExitCommand { }
+        .onAppear { TVLan.shared.tv = tv }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in TVTrailers.shared.stop() }
+        .onChange(of: tv.phase) { _, p in TVLan.shared.tv = tv; if p == .home { TVLan.shared.start() } else { TVLan.shared.stop() } }
     }
 }

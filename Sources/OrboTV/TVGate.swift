@@ -4,6 +4,7 @@ import SwiftUI
 
 struct TVPairQR: View {
     let kind: String
+    var meta: [String: String] = [:]
     var size: CGFloat = 280 * U
     let onResult: ([String: Any]) async -> Void
     @State private var session: TVPair.Session?
@@ -24,7 +25,7 @@ struct TVPairQR: View {
         }
         .task(id: round) {
             err = nil; session = nil; img = nil
-            guard let s = await TVPair.start(kind: kind) else { try? await Task.sleep(nanoseconds: 5_000_000_000); round += 1; return }
+            guard let s = await TVPair.start(kind: kind, meta: meta) else { try? await Task.sleep(nanoseconds: 5_000_000_000); round += 1; return }
             session = s; img = tvQR(s.url)
             let until = Date().addingTimeInterval(14 * 60)
             while Date() < until, !Task.isCancelled {
