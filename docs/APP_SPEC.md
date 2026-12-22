@@ -933,3 +933,5 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 - Đã có: đăng nhập QR (`/api/tv/start`, poll, `/auth/v1/verify` magiclink) + email/mật khẩu, chọn hồ sơ (cột dọc, ảnh nền Top 10 xoay 9 s, PIN), thanh bar có xem trước tab, hero, hàng (Tiếp tục xem, Top 10 số rỗng, catalog add-on) với thẻ ngang khi focus + dòng thông tin cố định dưới hàng, Tìm kiếm (bàn phím lưới, thể loại/tiên đoán, định tuyến ASCII -> Cinemeta / có dấu -> Cinesense), Danh sách, Chi tiết (mùa/tập, Nguồn, Danh sách, Tương tự), Cài đặt rút gọn, player AVPlayer (MP4/HLS, tốc độ 0.25-4x).
 - Chưa có (làm sau): trailer trong thẻ, MKV (mpv), ghi tiến độ xem / lịch sử về Cinesense, sửa hồ sơ + tạo hồ sơ mới, đánh giá, Cast, ảnh nền theo từng hồ sơ + tìm mặt người, Netflix Top 10, ngôn ngữ phụ đề.
 - Build: IPA không ký `OrboTV.ipa` -> release `latest-tv` (ký bằng TVSign).
+
+**Nhãn "còn lại" theo ngôn ngữ (Cane 22/12, mọi nền tảng)**: tiếng Việt "1g 11p còn lại" / "23p còn lại"; tiếng Anh "1h 11m left" / "23m left" — đơn vị giờ/phút cũng dịch theo ngôn ngữ hồ sơ, không để "h/m" ở giao diện tiếng Việt.
