@@ -152,7 +152,11 @@ fun HomeScreen() {
         pool = App.unhidden(pool)
         val picks = pool.shuffled().distinctBy { it.id }.take(8)
         val addons = App.addons
-        val full = picks.pmap { m -> AddonClient.meta(addons, m.type, m.id)?.let { m.merged(it) } ?: m }
+        // the first slide alone goes on screen at once (Cane 22/12), the other seven load after it
+        suspend fun full1(m: Meta) = AddonClient.meta(addons, m.type, m.id)?.let { m.merged(it) } ?: m
+        val head = picks.firstOrNull()?.let { full1(it) }
+        if (head != null && heroes.isEmpty()) heroes = listOf(head)
+        val full = listOfNotNull(head) + picks.drop(1).pmap { full1(it) }
         Snap.save("hero3-${cur.id}-${App.lang}-${cur.onlyReleased}-${cur.heroKeys.joinToString(",").hashCode()}", full)
         if (replace || heroes.isEmpty()) heroes = full
     }
@@ -175,13 +179,16 @@ fun HomeScreen() {
             last = y
         }
     }
+    // hero first (Cane 22/12): the rows below only start loading once the first hero slide is on screen (or after 2.5 s at the latest)
+    var rowsGo by remember { mutableStateOf(false) }
+    LaunchedEffect(heroes.isNotEmpty()) { if (heroes.isNotEmpty()) rowsGo = true else { delay(2500); rowsGo = true } }
     val rowKeys = remember(App.rev, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         LazyColumn(Modifier.fillMaxSize().haze(topHaze), list, contentPadding = PaddingValues(bottom = 110.dp)) {
             item { HeroPager(heroes, heroH) }
             item { Spacer(Modifier.height(8.dp)) }
-            items(rowKeys, key = { it }) { k -> HomeRow(k, filter) }
+            if (rowsGo) items(rowKeys, key = { it }) { k -> HomeRow(k, filter) }
         }
         HomeTopBar(topHaze, ps, filter, { filter = if (filter == it) null else it }, { showDownloads = true }, { showNotifs = true })
     }
