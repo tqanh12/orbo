@@ -244,7 +244,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
   };
   // the finger: horizontal moves page, vertical scrolls the page as usual
   let sx = 0, sy = 0, st = 0, lock: '' | 'x' | 'y' = '', t = 0, dir = 1, swipedAt = 0;
-  hero.addEventListener('touchstart', (e) => { if (busy || n < 2) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); lock = ''; t = 0; clearTimeout(gTimer); }, { passive: true });
+  hero.addEventListener('touchstart', (e) => { (hero as any)._swiped = true; if (busy || n < 2) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); lock = ''; t = 0; clearTimeout(gTimer); }, { passive: true });
   hero.addEventListener('touchmove', (e) => {
     if (busy || n < 2) return;
     const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
