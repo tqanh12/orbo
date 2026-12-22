@@ -454,7 +454,7 @@ fun ContinueCard(h: HistItem) {
                     Text(h.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     epVideo?.title?.takeIf { isEp && it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1) }
                 }
-                if (!isEp && h.duration > 0) { val s = maxOf(0, (h.duration - h.position).toInt()); val hr = s / 3600; val mn = (s % 3600) / 60
+                if (h.duration > 0) { val s = maxOf(0, (h.duration - h.position).toInt()); val hr = s / 3600; val mn = (s % 3600) / 60
                     Text((if (hr > 0) "${hr}h ${mn}m " else "${maxOf(mn, 1)}m ") + tr("còn lại", "left"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 4.dp)) }
             }
             if (portrait || resolving) Box(Modifier.align(Alignment.Center).size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).border(1.5.dp, Color.White, CircleShape), Alignment.Center) {
