@@ -221,6 +221,43 @@ extension TVState {
             if id == current?.id { await refreshAddons(); reloadTick += 1 }
         }
     }
+    /// Trakt / Simkl / MDBList logins travel with the account (same rule as AppState.syncTrackerSecrets).
+    func syncTrackerSecrets() {
+        let d = UserDefaults.standard
+        for p in profiles {
+            for svc in Trackers.services {
+                if let x = p.trackerSecrets[svc] { Trackers.adopt(svc, p.id, x); if !p.linkedServices.contains(svc) { edit(p.id) { $0.linkedServices.append(svc) } } }
+                else if let x = Trackers.local(svc, p.id) {
+                    if d.string(forKey: Trackers.synced(svc, p.id)) == x.token {
+                        Trackers.disconnect(svc, p.id, quiet: true)
+                        if p.linkedServices.contains(svc) { edit(p.id) { $0.linkedServices.removeAll { $0 == svc } } }
+                    } else { d.set(x.token, forKey: Trackers.synced(svc, p.id)); edit(p.id) { $0.trackerSecrets[svc] = x } }
+                }
+            }
+        }
+    }
+    /// Debrid keys belong to the profile: loaded into the Keychain slots the player reads while it is the current one.
+    func applyDebridKeys() {
+        guard let id = current?.id, let keys = profiles.first(where: { $0.id == id })?.debridKeys ?? current?.debridKeys else { return }
+        var changed = false
+        for (svc, slot) in Debrid.services.map({ ($0.id, $0.slot) }) {
+            let k = keys[svc] ?? ""
+            if (Keychain.get(slot) ?? "") != k { Keychain.set(k.isEmpty ? nil : k, slot); changed = true }
+        }
+        if changed { Task { await StreamMemo.shared.clear() } }
+    }
+    func addAddon(url: String) async throws {
+        let a = try await AddonClient.loadAddon(url: url)
+        mutateCurrent { p in p.addons.removeAll { $0.base == a.base }; p.addons.append(a) }
+    }
+    func setDebridKey(_ svc: String, _ key: String) {
+        guard let id = current?.id else { return }
+        edit(id) { if key.isEmpty { $0.debridKeys.removeValue(forKey: svc) } else { $0.debridKeys[svc] = key } }
+        applyDebridKeys()
+    }
+    /// Playback / subtitle switches live in UserDefaults (the players read them); the profile keeps a copy so the phone and TV agree.
+    func capturePrefs() { guard let id = current?.id else { return }; edit(id) { $0.prefs = SettingsSync.local() } }
+
     func saveAge(_ id: UUID) {
         guard let p = profiles.first(where: { $0.id == id }), let t = p.cinesenseToken else { return }
         Task { await Cinesense.saveMaxAge(token: t, age: p.kid ? p.kidMaxAge : nil) }

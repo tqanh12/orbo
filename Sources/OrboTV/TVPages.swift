@@ -157,30 +157,3 @@ struct TVListPage: View {
 }
 
 // MARK: Settings (short version; the rest is edited on the phone and syncs through the account)
-
-struct TVSettingsPage: View {
-    @EnvironmentObject var tv: TVState
-    var focus: FocusState<TVFocus?>.Binding
-    let enter: Int
-    var body: some View {
-        let p = tv.current
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 8 * U) {
-                Text(tv.t("settings")).font(.system(size: 28 * U, weight: .bold)).padding(.bottom, 8 * U)
-                row("account", tv.email ?? "", tv.tr("Tài khoản", "Account")) {}
-                row("profile", p?.name ?? "", tv.tr("Đổi hồ sơ", "Switch profile")) { tv.switchProfile() }
-                row("lang", Langs.name(tv.lang), tv.t("language")) {}
-                row("ui", tv.ui == "cine" ? "Orbo Spotlight" : "Orbo Cinema", tv.tr("Giao diện ứng dụng", "App layout")) { tv.setUI(tv.ui == "cine" ? "full" : "cine") }
-                row("released", (p?.onlyReleased ?? false) ? tv.tr("Bật", "On") : tv.tr("Tắt", "Off"), tv.tr("Chỉ phim đã ra", "Released only")) {}
-                row("signout", "", tv.t("signOut")) { Task { await tv.signOut() } }
-                Text(tv.tr("Phụ đề, hàng Home, add-on, debrid, theo dõi: chỉnh trên điện thoại, tự đồng bộ qua tài khoản.", "Subtitles, home rows, add-ons, debrid, trackers: edit on your phone; they sync through the account.")).font(.system(size: 14 * U)).foregroundColor(.white.opacity(0.6)).padding(.top, 14 * U)
-                Text("Orbo tvOS").font(.system(size: 14 * U)).foregroundColor(.white.opacity(0.4)).padding(.top, 6 * U)
-            }.frame(maxWidth: 640 * U, alignment: .leading).padding(.horizontal, ROW_PAD).padding(.top, 12 * U)
-        }.focusSection()
-        .onChange(of: enter) { _, _ in focus.wrappedValue = .item("account") }
-    }
-    private func row(_ id: String, _ value: String, _ title: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { HStack { Text(title).font(.system(size: 19 * U, weight: .semibold)); Spacer(); Text(value).font(.system(size: 17 * U)).opacity(0.7) } }
-            .buttonStyle(TVRowStyle()).focused(focus, equals: .item(id))
-    }
-}
