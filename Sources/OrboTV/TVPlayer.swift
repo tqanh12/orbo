@@ -296,7 +296,7 @@ struct TVPlayerView<M: TVEngine>: View {
     init(ctx: TVPlayCtx, onFailed: @escaping () -> Void, make: @autoclosure @escaping () -> M) {
         self.ctx = ctx; self.onFailed = onFailed; _m = StateObject(wrappedValue: make())
     }
-    private enum F: Hashable { case root, bar, play, next, subs, audio, speed, eps, skip, item(String) }
+    private enum F: Hashable { case root, bar, play, next, subs, audio, speed, eps, src, skip, item(String) }
     @FocusState private var focus: F?
     @State private var show = false
     @State private var panel: String?
@@ -309,6 +309,8 @@ struct TVPlayerView<M: TVEngine>: View {
     @State private var guideStep = 0
     @State private var showGuide = false
     @State private var epSeason = 1
+    @State private var sources: [StreamItem] = []
+    @State private var loadingSources = false
 
     private var seg: TVSeg? { m.segments.first { m.pos >= $0.start - 1 && m.pos < $0.end - 1 } }
     private var nextID: String? { ctx.meta.isSeries ? tv.nextVideoID(after: ctx.videoID, in: ctx.videos) : nil }
@@ -415,6 +417,7 @@ struct TVPlayerView<M: TVEngine>: View {
                     if let nid = nextID { icon("forward.end.fill", .next) { playEpisode(nid) } }
                     icon("captions.bubble", .subs) { panel = "subs" }
                     icon("speaker.wave.2", .audio) { panel = "audio" }
+                    icon("cloud", .src) { panel = "sources"; loadSources() }
                     if m.speed == 1 { icon("speedometer", .speed) { panel = "speed" } }
                     else { Button { panel = "speed" } label: { Text(String(format: "%g×", m.speed)).font(.system(size: 15 * U, weight: .bold)).frame(minWidth: 44 * U, minHeight: 44 * U) }.buttonStyle(TVBarIconStyle()).focused($focus, equals: .speed) }
                     if ctx.meta.isSeries, !ctx.videos.isEmpty { icon("square.stack", .eps) { epSeason = currentEp?.season ?? 1; panel = "eps" } }
@@ -429,14 +432,14 @@ struct TVPlayerView<M: TVEngine>: View {
         Button(action: action) { Image(systemName: name).font(.system(size: 22 * U)).frame(width: 44 * U, height: 44 * U) }.buttonStyle(TVBarIconStyle()).focused($focus, equals: f)
     }
 
-    /// Progress bar: purple like the rest of the app; focused = thicker with a thumb; ◀▶ = 10 s, ▼ = play / pause.
+    /// Progress bar: white like Android TV; focused = thicker with a thumb; ◀▶ = 10 s, ▼ = play / pause.
     private var bar: some View {
         let on = focus == .bar
         let frac = CGFloat(m.dur > 0 ? min(1, max(0, m.pos / m.dur)) : 0)
         return GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.3)).frame(height: (on ? 6 : 3) * U)
-                Capsule().fill(LinearGradient(colors: Theme.heritageBar, startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width * frac, height: (on ? 6 : 3) * U)
+                Capsule().fill(Color.white).frame(width: g.size.width * frac, height: (on ? 6 : 3) * U)
                 Circle().fill(Color.white).frame(width: (on ? 20 : 12) * U, height: (on ? 20 : 12) * U).offset(x: g.size.width * frac - (on ? 10 : 6) * U)
             }.frame(maxHeight: .infinity)
         }
@@ -479,7 +482,7 @@ struct TVPlayerView<M: TVEngine>: View {
         ZStack(alignment: .trailing) {
             Color.black.opacity(pn == "subs" ? 0.88 : 0.45).ignoresSafeArea().allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 10 * U) {
-                Text(pn == "subs" ? tv.tr("Phụ đề", "Subtitles") : pn == "audio" ? tv.tr("Âm thanh", "Audio") : pn == "speed" ? tv.tr("Tốc độ", "Speed") : tv.tr("Tập", "Episodes")).font(.system(size: 20 * U, weight: .bold))
+                Text(pn == "subs" ? tv.tr("Phụ đề", "Subtitles") : pn == "audio" ? tv.tr("Âm thanh", "Audio") : pn == "speed" ? tv.tr("Tốc độ", "Speed") : pn == "sources" ? tv.tr("Nguồn", "Sources") : tv.tr("Tập", "Episodes")).font(.system(size: 20 * U, weight: .bold))
                 if pn == "eps" {
                     let seasons = Array(Set(ctx.videos.compactMap { $0.season }.filter { $0 > 0 })).sorted()
                     ScrollView(.horizontal, showsIndicators: false) { HStack { ForEach(seasons, id: \.self) { s in
@@ -496,6 +499,11 @@ struct TVPlayerView<M: TVEngine>: View {
                             ForEach(m.audio) { a in row(a.title, nil, a.selected, a.id) { m.pickAudio(a); closePanel(.audio) } }
                         case "speed":
                             ForEach([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4], id: \.self) { s in row(String(format: "%g×", s), nil, m.speed == s, "sp\(s)") { m.setSpeed(s); closePanel(.speed) } }
+                        case "sources":
+                            if sources.isEmpty { Text(loadingSources ? tv.tr("Đang tìm nguồn…", "Finding sources…") : tv.tr("Không có nguồn phát", "No playable source")).font(.system(size: 15 * U)).opacity(0.6) }
+                            ForEach(Array(sources.enumerated()), id: \.offset) { i, src in
+                                row(src.addon + " · " + src.name.replacingOccurrences(of: "\n", with: " "), src.detail.replacingOccurrences(of: "\n", with: " "), src.url == ctx.url, "src\(i)") { switchTo(src) }
+                            }
                         default:
                             ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in
                                 row("\(v.episode!). " + (v.title ?? ""), nil, v.id == ctx.videoID, "ep\(v.id)") { playEpisode(v.id) }
@@ -503,7 +511,7 @@ struct TVPlayerView<M: TVEngine>: View {
                         }
                     }
                 }
-            }.padding(20 * U).frame(width: (pn == "eps" ? 440 : 340) * U).frame(maxHeight: .infinity).background(Color(red: 0.082, green: 0.086, blue: 0.11).opacity(0.92)).focusSection()
+            }.padding(20 * U).frame(width: (pn == "eps" || pn == "sources" ? 440 : 340) * U).frame(maxHeight: .infinity).background(Color(red: 0.082, green: 0.086, blue: 0.11).opacity(0.92)).focusSection()
         }
         .onAppear {
             hideTask?.cancel()
@@ -511,6 +519,7 @@ struct TVPlayerView<M: TVEngine>: View {
             case "subs": focus = .item(m.subID ?? "off")
             case "audio": focus = (m.audio.first(where: { $0.selected }) ?? m.audio.first).map { F.item($0.id) } ?? F.root
             case "speed": focus = .item("sp\(m.speed)")
+            case "sources": focus = .item("src0")
             default: focus = .item("ep\(ctx.videoID)")
             }
         }
@@ -528,7 +537,7 @@ struct TVPlayerView<M: TVEngine>: View {
         flashTask?.cancel(); flashTask = Task { try? await Task.sleep(nanoseconds: 800_000_000); if !Task.isCancelled { flash = nil } }
     }
     private func exit() {
-        if let p = panel { panel = nil; show = true; focus = p == "subs" ? .subs : p == "audio" ? .audio : p == "speed" ? .speed : .eps; scheduleHide(); return }
+        if let p = panel { panel = nil; show = true; focus = p == "subs" ? .subs : p == "audio" ? .audio : p == "speed" ? .speed : p == "sources" ? .src : .eps; scheduleHide(); return }
         if show { show = false; focus = .root; return }
         finish(ended: false)
     }
@@ -539,6 +548,25 @@ struct TVPlayerView<M: TVEngine>: View {
         m.stop()
         Task { await tv.flushHistory() }
         if ended { tv.playerEnded(ctx) } else if tv.stack.last == .player { tv.stack.removeLast() }
+    }
+    private func loadSources() {
+        guard sources.isEmpty, !loadingSources, let p = tv.current else { return }
+        loadingSources = true
+        Task {
+            let all = await AddonClient.collectStreams(tv.addons, type: ctx.meta.type, id: ctx.videoID, wait: max(4, p.stream.timeout))
+            sources = StreamPicker.order(all, p.stream, pick: p.seriesPicks[ctx.meta.imdbID]).filter { $0.url != nil }.prefix(60).map { $0 }
+            loadingSources = false
+            if panel == "sources" { focus = .item("src0") }
+        }
+    }
+    /// Another source from the player: same position, same episode.
+    private func switchTo(_ src: StreamItem) {
+        guard !finishing else { return }
+        finishing = true
+        let at = m.pos
+        if m.dur > 0 { tv.saveProgress(ctx, position: m.pos, duration: m.dur, watched: m.watched) }
+        m.stop()
+        Task { await tv.flushHistory(); if let e = await tv.play(meta: ctx.meta, videos: ctx.videos, videoID: ctx.videoID, source: src, startAt: at) { tv.error = e; if tv.stack.last == .player { tv.stack.removeLast() } } }
     }
     private func playNext() { if let n = nextID { playEpisode(n) } }
     private func playEpisode(_ id: String) {
