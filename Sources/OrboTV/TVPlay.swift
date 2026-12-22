@@ -220,6 +220,7 @@ final class TVMPVModel: ObservableObject, TVRemoteHook {
     var skipped = Set<Double>()
 
     func start(_ ctx: TVPlayCtx) {
+        Self.configureAudioSession()
         title = ctx.meta.name; TVLan.shared.hook = self
         host.onTime = { [weak self] t in
             guard let self else { return }
@@ -240,6 +241,15 @@ final class TVMPVModel: ObservableObject, TVRemoteHook {
         host.onFailed = { [weak self] _ in guard let self, !self.started else { return }; self.onFailed() }
         host.load(ctx.url, start: ctx.start, headers: ctx.headers)
         if let s = ctx.chosenSub, let u = URL(string: s.url) { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); self.host.addSub(u.absoluteString); self.subID = "ext" } }
+    }
+    /// Multichannel output to the AV receiver (5.1 / 7.1 PCM instead of a stereo downmix).
+    static func configureAudioSession() {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .moviePlayback)
+        let on = UserDefaults.standard.object(forKey: "tvMultichannel") as? Bool ?? true
+        try? s.setSupportsMultichannelContent(on)
+        try? s.setPreferredOutputNumberOfChannels(on ? s.maximumOutputNumberOfChannels : 2)
+        try? s.setActive(true)
     }
     func toggle() { host.setPaused(!paused) }
     func seekBy(_ d: Double) { host.seek(to: max(0, min(dur > 0 ? dur - 1 : .infinity, pos + d))); pos = max(0, pos + d) }

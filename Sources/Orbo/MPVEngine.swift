@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import UIKit
 import Libmpv
 
@@ -136,6 +137,7 @@ final class MPVHostView: UIView {
         mpv_set_property_string(h, "pause", paused ? "yes" : "no")
         #if os(tvOS)
         applySubStyle()
+        applyAudioOutput()
         #endif
         run(["loadfile", url.absoluteString, "replace"])
     }
