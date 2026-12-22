@@ -269,13 +269,13 @@ export async function homeView(el: HTMLElement) {
   async function drawHero(items: A.Meta[]) {
     const hero = $('#hero', el); if (!hero || !items.length) return;
     // fast start (Cane 22/12): the FIRST slide is completed and shown at once, the others are completed in the background and added afterwards
-    const first = await enrichHeads(items.slice(0, 1));
+    const first = await enrichHeads(items.slice(0, 1)).catch(() => items.slice(0, 1));
     if (!heroShown) { heroShown = true; await renderHero(first); }
     heroGo();
     if (items.length < 2) { if (!p.kid && !first.some((h: any) => h.pending)) void idbSet(hk, first); return; }
-    const rest = await enrichHeads(items.slice(1)); const heads = [...first, ...rest];
+    const rest = await enrichHeads(items.slice(1)).catch(() => items.slice(1)); const heads = [...first, ...rest];   // never leave the hero on one slide if the enrichment fails
     if (!p.kid && !heads.some((h: any) => h.pending)) void idbSet(hk, heads); // never keep English text that Cinesense is still translating
-    if (!hero.isConnected || (hero as any)._swiped || hero.dataset.full === '1') return;
+    if (!hero.isConnected || hero.dataset.full === '1') return;
     hero.dataset.full = '1'; await renderHero(heads);   // same first slide, now with the others + dots
   }
   async function renderHero(heads: A.Meta[]) {
