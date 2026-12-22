@@ -942,4 +942,6 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 **Nhãn "còn lại" theo ngôn ngữ (Cane 22/12, mọi nền tảng)**: tiếng Việt "1g 11p còn lại" / "23p còn lại"; tiếng Anh "1h 11m left" / "23m left" — đơn vị giờ/phút cũng dịch theo ngôn ngữ hồ sơ, không để "h/m" ở giao diện tiếng Việt.
 - (22/12, iOS) **iPad trang chi tiết**: ảnh nền hiện nguyên khung (aspect-fit theo chiều rộng, đặt trên cùng), chân ảnh mờ dần (fade) vào bản mờ của chính ảnh, kéo xuống thì ảnh phóng to như cũ; không phóng to cắt mất nhân vật. iPhone vẫn dùng poster dọc không chữ.
 - (22/12, iOS) **Màn chọn hồ sơ**: slide không tải được logo dù title có logo thì bỏ (không giữ chữ thay logo); bộ lưu ít hơn 3 slide không được lưu/dùng; lần dựng đầu ra < 3 slide thì thử lại tối đa 3 lần cách 5 s. **Trang chi tiết**: lớp blur bắt đầu ngang logo (không cao hơn logo).
+
+- (22/12, Android, theo iOS PR 343) **Màn chọn hồ sơ**: slide có logo nhưng không tải được logo thì bỏ; bộ lưu/dựng < 3 slide không được lưu hay dùng; dựng ra < 3 thì thử lại tối đa 3 lần cách 5 s. **Chi tiết**: lớp blur bắt đầu ngang logo (≈ 300 dp từ đáy ảnh) thay vì từ 50 % chiều cao.
 - (22/12, web) Màn chọn hồ sơ: nếu sau khi tải còn < 3 slide thì dựng lại bằng bộ chung, tối đa 3 lần cách 5 giây (giống iOS PR 343).
