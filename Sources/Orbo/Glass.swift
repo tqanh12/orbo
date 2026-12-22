@@ -67,15 +67,18 @@ struct Shimmer: View {
 
 /// Portrait poster without text (TMDB, language-less). Until it is known (or when there is none) the landscape art is used.
 enum GlassArt {
-    static var memo: [String: String] = [:]   // imdb id -> url ("" = none)
+    private static var memo: [String: String] = [:]   // imdb id -> url ("" = none)
+    private static let lock = NSLock()   // url() runs on several tasks at once (hero art + background prefetch): the dictionary must never be mutated concurrently
+    private static func get(_ k: String) -> String? { lock.lock(); defer { lock.unlock() }; return memo[k] }
+    private static func put(_ k: String, _ v: String) { lock.lock(); memo[k] = v; lock.unlock() }
     static func url(_ m: Meta) async -> String? {
         guard m.id.hasPrefix("tt") else { return nil }
-        if let v = memo[m.id] { return v.isEmpty ? nil : v }
+        if let v = get(m.id) { return v.isEmpty ? nil : v }
         let u = await TmdbDetail.textlessPoster(imdb: m.imdbID, series: m.isSeries)
-        memo[m.id] = u ?? ""
+        put(m.id, u ?? "")
         return u
     }
-    static func cached(_ m: Meta) -> String? { memo[m.id].flatMap { $0.isEmpty ? nil : $0 } }
+    static func cached(_ m: Meta) -> String? { get(m.id).flatMap { $0.isEmpty ? nil : $0 } }
     /// iPhone held upright: tall portrait art. iPad / landscape: the wide art.
     static var portraitDevice: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 }
