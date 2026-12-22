@@ -67,6 +67,6 @@ jobs:
         continue-on-error: true
         run: |
           git fetch origin main && git checkout -B main origin/main
-          python3 scripts/altsource.py latest Orbo.ipa 0.1.0 ${{ github.run_number }} https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa
+          python3 scripts/altsource.py test Orbo.ipa 0.1.0 ${{ github.run_number }} https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa
           git config user.name "tqanh12"; git config user.email "191871139+tqanh12@users.noreply.github.com"
-          git add docs/source.json && git commit -m "Update AltStore source (build ${{ github.run_number }})" && git push origin main
+          git add docs/source-test.json && git commit -m "Update AltStore source (build ${{ github.run_number }})" && git push origin main
