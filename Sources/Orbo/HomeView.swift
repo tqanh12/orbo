@@ -281,8 +281,10 @@ struct ContinueCard: View {
     }
     private var leftText: String? {
         guard h.duration > 0 else { return nil }   // films and episodes alike (Cane 22/12)
-        let secs = Int(max(0, h.duration - h.position)); let hr = secs / 3600, mn = (secs % 3600) / 60
-        return hr > 0 ? "\(hr)h \(mn)m " + app.tr("còn lại", "left") : "\(max(mn, 1))m " + app.tr("còn lại", "left")
+        // same format as the web: "1g 11p còn lại" / "1h 11m left" (minutes rounded, at least 1)
+        let m = max(1, Int(((h.duration - h.position) / 60).rounded()))
+        let hours = m >= 60 ? "\(m / 60)" + app.tr("g ", "h ") : ""
+        return "\(hours)\(m % 60)" + app.tr("p còn lại", "m left")
     }
 
     private var bar: some View {
