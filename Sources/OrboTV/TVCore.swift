@@ -103,11 +103,16 @@ struct TVLogo: View {
     var width: CGFloat
     var height: CGFloat
     var fontSize: CGFloat = 36 * U
+    var align: Alignment = .bottomLeading
+    @State private var dark = false
     var body: some View {
         if let l = logo ?? meta.logo, !l.isEmpty {
-            TVRemoteImage(url: l, fit: true).frame(width: width, height: height, alignment: .bottomLeading)
+            // same rule as iOS (LogoTone): only a black / very dark logo is drawn white
+            TVRemoteImage(url: l, fit: true).brightness(dark ? 1 : 0)
+                .frame(width: width, height: height, alignment: align)
+                .task(id: l) { dark = await LogoTone.isDark(l.replacingOccurrences(of: "http://", with: "https://")) }
         } else {
-            Text(meta.name).font(.system(size: fontSize, weight: .bold)).foregroundColor(.white).lineLimit(2).frame(maxWidth: width, alignment: .leading)
+            Text(meta.name).font(.system(size: fontSize, weight: .bold)).foregroundColor(.white).lineLimit(2).frame(maxWidth: width, alignment: align == .center ? .center : .leading)
         }
     }
 }
