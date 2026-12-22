@@ -3,31 +3,37 @@
   "identifier": "app.orbo.source.test",
   "subtitle": "Orbo updates",
   "sourceURL": "https://tqanh12.github.io/orbo/source-test.json",
+  "description": "Official update source for Orbo, a Netflix-style app for Stremio addons on iPhone and iPad.\n\nAdd this source to Feather, SideStore, AltStore or LiveContainer to install Orbo and get new versions.",
+  "website": "https://tqanh12.github.io/orbo/",
+  "tintColor": "5B5BF0",
   "iconURL": "https://tqanh12.github.io/orbo/icon.png",
+  "featuredApps": [
+    "app.orbo.Orbo"
+  ],
   "apps": [
     {
       "name": "Orbo",
       "bundleIdentifier": "app.orbo.Orbo",
       "developerName": "Orbo",
       "subtitle": "Stremio-addon streaming app",
-      "localizedDescription": "Orbo: a Netflix-style player for Stremio addons.",
+      "localizedDescription": "Orbo is a Netflix-style streaming app for Stremio addons, built for iPhone and iPad with Liquid Glass.\n\n• Profiles with their own language, kids mode and My List\n• Stremio-compatible addons, sources and subtitles\n• Top 10, personalised rows and search in English and Vietnamese\n• Trakt, Simkl and MDBList tracking, downloads, external players (VLC, Infuse, Outplayer)\n\nOrbo does not host any content. Re-sign the IPA with Feather, KSign or SideStore.",
       "iconURL": "https://tqanh12.github.io/orbo/icon.png",
       "tintColor": "5B5BF0",
       "versions": [
         {
           "version": "0.1.0",
-          "buildVersion": "188",
-          "date": "2026-12-22T22:03:53Z",
+          "buildVersion": "189",
+          "date": "2026-12-22T22:42:41Z",
           "downloadURL": "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa",
-          "size": 20965705,
+          "size": 20965699,
           "minOSVersion": "17.0",
-          "localizedDescription": "Test build 188"
+          "localizedDescription": "Test build 189"
         }
       ],
       "version": "0.1.0",
-      "versionDate": "2026-12-22T22:03:53Z",
+      "versionDate": "2026-12-22T22:42:41Z",
       "downloadURL": "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa",
-      "size": 20965705
+      "size": 20965699
     }
   ],
   "news": []
