@@ -293,13 +293,18 @@ struct ProfileBackdrop: View {
         // textless art first (language == null), otherwise whatever TMDB ranks best
         let poster = best(im.posters, .some(nil)) ?? best(im.posters, nil)
         let back = best(im.backdrops, .some(nil)) ?? best(im.backdrops, nil)
-        let logo = best(im.logos, .some(String(lang.prefix(2)))) ?? best(im.logos, .some("en")) ?? best(im.logos, .some(nil))
+        // profile language, then English, then language-less, then any logo at all: tried in this order until one really loads (a failed download used to leave plain text)
+        var logoCands: [String] = []
+        for c in [best(im.logos, .some(String(lang.prefix(2)))), best(im.logos, .some("en")), best(im.logos, .some(nil)), best(im.logos, nil)] {
+            if let c, !logoCands.contains(c) { logoCands.append(c) }
+        }
         let posterURL: String? = poster.map { base + "w780" + $0 }
         let backURL: String? = back.map { base + "w1280" + $0 }
         let pick: String? = wide ? (backURL ?? posterURL) : (posterURL ?? backURL)
         guard let u = pick.flatMap({ URL(string: $0) }), let (img, focal) = await FocusStore.shared.load(u) else { return nil }
         let type = tv ? seriesLabel : filmLabel
-        let logoImg: UIImage? = await { () -> UIImage? in guard let l = logo else { return nil }; return await LogoTone.image(base + "w500" + l) }()
+        var logoImg: UIImage?
+        for l in logoCands { if let i = await LogoTone.image(base + "w500" + l) { logoImg = i; break } }
         return Slide(image: img, focal: focal, logoImage: logoImg, subtitle: year.isEmpty ? type : "\(type)  •  \(year)", name: name, ids: ids)
     }
 }
