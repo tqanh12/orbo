@@ -156,10 +156,11 @@ struct GlassHeroPager: View {
                         Rectangle().fill(.regularMaterial).environment(\.colorScheme, .dark)
                             .mask(LinearGradient(stops: [.init(color: .clear, location: 0.46), .init(color: .black, location: 0.78)], startPoint: .top, endPoint: .bottom))
                             .allowsHitTesting(false)
+                            .zIndex(3)   // above the art layers (they use zIndex 1-2), otherwise the picture covers blur + scrim
                         LinearGradient(stops: [
                             .init(color: .black.opacity(0.42), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.38),
                             .init(color: .black.opacity(0.6), location: 0.6), .init(color: .black.opacity(0.86), location: 0.8), .init(color: .black, location: 1),
-                        ], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
+                        ], startPoint: .top, endPoint: .bottom).allowsHitTesting(false).zIndex(4)
                     }
                     .frame(width: size.width, height: height)
                     .contentShape(Rectangle())
