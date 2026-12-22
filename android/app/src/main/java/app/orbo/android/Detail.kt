@@ -390,8 +390,9 @@ fun PersonScreen(ref: PersonRef, back: () -> Unit) {
             if (info.birthday.isNotEmpty()) item { Text(info.birthday + (if (info.place.isNotEmpty()) " · " + info.place else ""), color = Theme.text.copy(alpha = 0.7f), fontSize = 14.sp) }
             if (info.bio.isNotEmpty()) item { Text(info.bio, color = Theme.text.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = if (bioOpen) 200 else 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.tap { bioOpen = !bioOpen }) }
             if (loading) item { Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) { CircularProgressIndicator(color = Color.White) } }
-            items.chunked(3).forEach { row ->
-                item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { k -> Box(Modifier.weight(1f)) { PosterCard(k.meta, 110.dp) { Nav.open(it) } } }; repeat(3 - row.size) { Spacer(Modifier.weight(1f)) } } }
+            val pw = (100 * App.posterScale).dp; val cols = maxOf(2, ((Net.ctx.resources.configuration.screenWidthDp - 40 + 10) / (100 * App.posterScale + 10)).toInt())   // same poster size as Home
+            items.chunked(cols).forEach { row ->
+                item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { k -> Box { PosterCard(k.meta, pw) { Nav.open(it) } } }; repeat(cols - row.size) { Spacer(Modifier.width(pw)) } } }
             }
         }
         Box(Modifier.statusBarsPadding().padding(12.dp).size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).tap { back() }, Alignment.Center) { Icon(Icons.Filled.ArrowBack, null, tint = Color.White) }
