@@ -149,6 +149,11 @@ final class MPVHostView: UIView {
         guard let h = mpv else { return }
         let n = AVAudioSession.sharedInstance().preferredOutputNumberOfChannels
         mpv_set_property_string(h, "audio-channels", n >= 8 ? "7.1" : (n >= 6 ? "5.1" : "stereo"))
+        #if os(tvOS)
+        // open the audio unit at the output's own rate with a deeper buffer: the HDMI output re-negotiated at the start of a film crackled until the volume was touched
+        mpv_set_property_string(h, "audio-samplerate", String(Int(AVAudioSession.sharedInstance().sampleRate)))
+        mpv_set_property_string(h, "audio-buffer", "0.6")
+        #endif
     }
     /// (frame rate, gamma) of the playing video, once mpv knows them.
     func videoInfo() -> (Double, String)? {
