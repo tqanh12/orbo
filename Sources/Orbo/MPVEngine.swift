@@ -169,6 +169,8 @@ final class MPVHostView: UIView {
         mpv_set_property_string(h, "secondary-sub-visibility", "no")
         mpv_set_property_string(h, "secondary-sid", id ?? "no")
     }
+    /// Loads an external subtitle file and shows it (tvOS lets mpv draw subtitles itself).
+    func addSub(_ url: String) { run(["sub-add", url, "select"]); if let h = mpv { mpv_set_property_string(h, "sub-visibility", "yes") } }
     func setSubDelay(_ d: Double) { if let h = mpv { mpv_set_property_string(h, "sub-delay", String(d)) } }
     func setAudio(_ id: String) { if let h = mpv { mpv_set_property_string(h, "aid", id) } }
 
