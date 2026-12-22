@@ -129,10 +129,12 @@ enum Prefetch {
 /// Detail pages already opened in this session (per language): reopening shows them instantly while the data refreshes quietly.
 enum DetailMemo {
     private static var store: [String: (meta: Meta, info: TmdbInfo?, similar: [Meta])] = [:]
+    private static let lock = NSLock()   // read and written from several tasks
     private static func key(_ id: String) -> String { id + "|" + AddonClient.cineLang }
-    static func get(_ id: String) -> (meta: Meta, info: TmdbInfo?, similar: [Meta])? { store[key(id)] }
-    static func trim() { store.removeAll() }
+    static func get(_ id: String) -> (meta: Meta, info: TmdbInfo?, similar: [Meta])? { lock.lock(); defer { lock.unlock() }; return store[key(id)] }
+    static func trim() { lock.lock(); store.removeAll(); lock.unlock() }
     static func set(_ id: String, meta: Meta, info: TmdbInfo?, similar: [Meta]) {
+        lock.lock(); defer { lock.unlock() }
         if store.count > 60 { store.removeAll() }
         store[key(id)] = (meta, info, similar)
     }
@@ -142,17 +144,19 @@ enum DetailMemo {
 /// Runs after Home is on screen; cached for the session and on disk.
 enum MetaPrefetch {
     private static var mem: [String: Meta] = [:]
-    static func trim() { mem.removeAll() }
+    private static let lock = NSLock()   // load() runs on several tasks at once
+    private static func memGet(_ k: String) -> Meta? { lock.lock(); defer { lock.unlock() }; return mem[k] }
+    private static func memPut(_ k: String, _ m: Meta) { lock.lock(); if mem.count > 500 { mem.removeAll() }; mem[k] = m; lock.unlock() }
+    static func trim() { lock.lock(); mem.removeAll(); lock.unlock() }
     private static var disabled = false
     private static func key(_ id: String) -> String { id + "|" + AddonClient.cineLang }
 
-    static func cached(_ id: String) -> Meta? { mem[key(id)] }
+    static func cached(_ id: String) -> Meta? { memGet(key(id)) }
     static func load(_ id: String) async -> Meta? {
-        if let m = mem[key(id)] { return m }
+        if let m = memGet(key(id)) { return m }
         guard let d = await ResponseCache.shared.stale("metasnap|" + key(id)), let s = try? JSONDecoder().decode(MetaSnap.self, from: d) else { return nil }
         var m = s.meta; m.fromCinesense = true
-        if mem.count > 500 { mem.removeAll() }
-        mem[key(id)] = m
+        memPut(key(id), m)
         return m
     }
 
@@ -162,7 +166,7 @@ enum MetaPrefetch {
         if Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: stamp) < 6 * 3600 { return }
         var ids: [(type: String, id: String)] = []
         var seen = Set<String>()
-        func add(_ m: Meta) { if m.id.hasPrefix("tt"), seen.insert(m.id).inserted, mem[key(m.id)] == nil { ids.append((m.type == "series" ? "series" : "movie", m.id)) } }
+        func add(_ m: Meta) { if m.id.hasPrefix("tt"), seen.insert(m.id).inserted, memGet(key(m.id)) == nil { ids.append((m.type == "series" ? "series" : "movie", m.id)) } }
         heroes.forEach(add)
         for c in app.catalogRows.filter({ c0 in p.homeRows.contains(where: { $0.key == c0.key && $0.on }) }).prefix(4) {
             for m in (await AddonClient.cachedCatalog(c.addon, c.cat)).prefix(10) { add(m) }
@@ -173,7 +177,7 @@ enum MetaPrefetch {
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: stamp)
         for m in metas {
             if mem.count > 500 { mem.removeAll() }
-            mem[key(m.id)] = m
+            memPut(key(m.id), m)
             if let d = try? JSONEncoder().encode(MetaSnap(m)) { await ResponseCache.shared.set("metasnap|" + key(m.id), d) }
         }
         // art and logo last, a few at a time so Home stays smooth
