@@ -142,13 +142,15 @@ struct TVAVPlayer: UIViewControllerRepresentable {
         func attach(_ p: AVPlayer, _ item: AVPlayerItem) {
             player = p
             obs = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 600), queue: .main) { [weak self] t in
-                guard let self, let p = self.player else { return }
-                let now = Date()
-                if p.timeControlStatus == .playing, let l = self.lastTick { self.watched += min(max(0, now.timeIntervalSince(l)), 1.5) }
-                self.lastTick = now
-                let dur = p.currentItem?.duration.seconds ?? 0
-                if t.seconds > 1 { self.started = true }
-                if dur.isFinite, t.seconds - self.lastSave > 20 { self.lastSave = t.seconds; self.save() }
+                MainActor.assumeIsolated {
+                    guard let self, let p = self.player else { return }
+                    let now = Date()
+                    if p.timeControlStatus == .playing, let l = self.lastTick { self.watched += min(max(0, now.timeIntervalSince(l)), 1.5) }
+                    self.lastTick = now
+                    let dur = p.currentItem?.duration.seconds ?? 0
+                    if t.seconds > 1 { self.started = true }
+                    if dur.isFinite, t.seconds - self.lastSave > 20 { self.lastSave = t.seconds; self.save() }
+                }
             }
             statusObs = item.observe(\.status, options: [.new]) { [weak self] it, _ in
                 if it.status == .failed { Task { @MainActor in if let s = self, !s.started { s.onFailed() } } }
