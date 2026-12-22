@@ -4,6 +4,31 @@
   "subtitle": "Orbo updates",
   "sourceURL": "https://tqanh12.github.io/orbo/source.json",
   "iconURL": "https://tqanh12.github.io/orbo/icon.png",
-  "apps": [],
+  "apps": [
+    {
+      "name": "Orbo",
+      "bundleIdentifier": "app.orbo.Orbo",
+      "developerName": "Orbo",
+      "subtitle": "Stremio-addon streaming app",
+      "localizedDescription": "Orbo: a Netflix-style player for Stremio addons.",
+      "iconURL": "https://tqanh12.github.io/orbo/icon.png",
+      "tintColor": "5B5BF0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1003",
+          "date": "2026-12-22T22:28:00Z",
+          "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
+          "size": 20829622,
+          "minOSVersion": "17.0",
+          "localizedDescription": "Bản chính thức đầu tiên của Orbo: giao diện Glass (Liquid Glass), hồ sơ, addon, Top 10, theo dõi Trakt/Simkl, tải xuống, trình phát ngoài."
+        }
+      ],
+      "version": "1.0.0",
+      "versionDate": "2026-12-22T22:28:00Z",
+      "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
+      "size": 20829622
+    }
+  ],
   "news": []
 }
