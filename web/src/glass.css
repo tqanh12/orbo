@@ -378,3 +378,6 @@ html.glass .libgrid .card-p, html.glass .sgrid .card-p { width:var(--poster); }
 html.glass .grid, html.glass .grid.sim { grid-template-columns:repeat(auto-fill, var(--poster)); justify-content:space-between; gap:14px 10px; }
 html.glass .grid .card-p, html.glass .grid.sim .card-p { width:var(--poster); }
 @media (min-width:700px) { html.glass .grid { justify-content:start; gap:18px 14px; } }
+
+/* detail page: the blur starts level with the logo, not above it (iOS PR 343) */
+.gdhead .gblur { top:62px; -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 24%); mask-image:linear-gradient(to bottom, transparent 0, #000 24%); }

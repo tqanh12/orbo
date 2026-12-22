@@ -86,7 +86,8 @@ async function profileArt(p: any): Promise<Art[] | null> {
     const pool = [...found.slice(0, 4), ...related.filter((r) => !found.some((f) => f.id === r.id)).slice(0, 4)].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
     if (pool.length < 3) return null;
     const arts = (await Promise.all(pool.map((x) => artFor(x.k, x.id, undefined, undefined, PL)))).filter((a): a is Art => !!a && !(a.ids ?? []).some((i) => hid.has(i)));
-    return arts.length ? arts : null;
+    if (arts.length < 3) throw new Error('too few slides');   // not stored (iOS PR 343): the generic set is used and the next visit tries again
+    return arts;
   }).catch(() => null);
 }
 export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void): { el: HTMLElement; stop: () => void } {
@@ -102,17 +103,19 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
   const load = (u?: string) => (u ? new Promise<void>((res) => { const im = new Image(); im.onload = im.onerror = () => res(); im.src = u; }) : Promise.resolve());
   const ready = list.map(() => false);
   // first logo that actually loads (language fallbacks); none -> a.logo stays undefined and the title shows as text
-  const pickLogo = async (a: Art) => { for (const u of a.logos?.length ? a.logos : a.logo ? [a.logo] : []) { const ok = await new Promise<boolean>((res) => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = u; }); if (ok) { a.logo = u; return; } } a.logo = undefined; };
+  const pickLogo = async (a: Art): Promise<boolean> => { for (const u of a.logos?.length ? a.logos : a.logo ? [a.logo] : []) { const ok = await new Promise<boolean>((res) => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = u; }); if (ok) { a.logo = u; return true; } } const had = !!(a.logos?.length || a.logo); a.logo = undefined; return !had; };   // false = the title has logos but none loads -> the slide is dropped (iOS PR 343)
+  const dead = list.map(() => false);
   const prime = async (k: number) => {
     const a = list[k]; if (!a) return;
     if (k > 0) slides[k].style.backgroundImage = `url(${img(a)})`;
-    await Promise.all([load(img(a)), pickLogo(a)]); ready[k] = true;
-    if (k === 0 && !started) show();
+    const [, ok] = await Promise.all([load(img(a)), pickLogo(a)]);
+    if (ok) { ready[k] = true; if (!started) show(); } else { dead[k] = true; slides[k].remove(); }
     if (k + 1 < list.length) void prime(k + 1);   // the next picture only starts once this one is in
   };
   void prime(0);
   let started = false;
   let i = 0; const show = () => {
+    for (let t = 0; t < list.length && dead[i]; t++) i = (i + 1) % list.length;   // dropped slides are skipped
     if (!ready[i]) return;   // next one still loading: keep the current slide a little longer
     started = true;
     const prev = slides.find((s) => s.classList.contains('on'));
