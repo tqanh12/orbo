@@ -1,5 +1,5 @@
 import { clearCache } from './util';
-import { scrobble } from './tracking';
+import { scrobble, traktWatchlist } from './tracking';
 import * as sb from './supabase';
 import * as cine from './cinesense';
 import { Addon, OPENSUBTITLES, CINEMETA_ADDON, loadAddon, setCineLang } from './addons';
@@ -183,6 +183,7 @@ export async function changeLanguage(code: string, onReady?: () => void) {
 // ---- library helpers ----
 export const inList = (list: Saved[] | undefined, id: string) => !!list?.some((s) => s.id === id);
 export function toggleList(kind: 'watchlist' | 'favorites', m: { id: string; type: string; name: string; poster?: string }) {
+  if (kind === 'watchlist') traktWatchlist(m.id.split(':')[0], m.type, !inList(state.current?.watchlist, m.id));
   edit((p) => {
     const l = (p[kind] ??= []);
     const i = l.findIndex((s) => s.id === m.id);
