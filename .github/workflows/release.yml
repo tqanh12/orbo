@@ -65,5 +65,6 @@ jobs:
                          'url': 'https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa'}
           json.dump(d, open(p, 'w'), indent=2, ensure_ascii=False)
           PY
+          python3 scripts/altsource.py stable Orbo.ipa "$VERSION" $((1000 + ${{ github.run_number }})) https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa "$NOTES"
           git config user.name "tqanh12"; git config user.email "191871139+tqanh12@users.noreply.github.com"
-          git add docs/remote.json && git commit -m "Release $VERSION: update remote config" && git push origin main
+          git add docs/source-stable.json docs/remote.json && git commit -m "Release $VERSION: update remote config" && git push origin main

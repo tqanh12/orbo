@@ -63,3 +63,10 @@ jobs:
           gh release delete latest --cleanup-tag --yes || true
           gh release create latest Orbo.ipa Orbo-b${{ github.run_number }}.ipa --target "$GITHUB_SHA" --title "Orbo build ${{ github.run_number }}" \
             --notes "Unsigned IPA from commit $GITHUB_SHA. Re-sign with Feather/KSign."
+      - name: Update AltStore / SideStore source
+        continue-on-error: true
+        run: |
+          git fetch origin main && git checkout -B main origin/main
+          python3 scripts/altsource.py latest Orbo.ipa 0.1.0 ${{ github.run_number }} https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa
+          git config user.name "tqanh12"; git config user.email "191871139+tqanh12@users.noreply.github.com"
+          git add docs/source.json && git commit -m "Update AltStore source (build ${{ github.run_number }})" && git push origin main
