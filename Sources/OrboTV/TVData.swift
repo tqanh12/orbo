@@ -213,8 +213,8 @@ extension TVState {
 /// QR hand-over through Cinesense /api/tv (APP_SPEC 16.2): start a code, show it as a QR, poll until the phone answers.
 enum TVPair {
     struct Session { let code: String; let secret: String; let url: String }
-    static func start(kind: String) async -> Session? {
-        guard let (c, d) = try? await Net.post(Cinesense.base + "/api/tv/start", json: ["kind": kind, "device": "Apple TV"], timeout: 20), c == 200,
+    static func start(kind: String, meta: [String: String] = [:]) async -> Session? {
+        guard let (c, d) = try? await Net.post(Cinesense.base + "/api/tv/start", json: ["kind": kind, "device": "Apple TV"].merging(meta) { a, _ in a }, timeout: 20), c == 200,
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let code = o["code"] as? String, let secret = o["secret"] as? String, let url = o["url"] as? String else { return nil }
         return Session(code: code, secret: secret, url: url)

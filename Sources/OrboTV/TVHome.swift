@@ -329,6 +329,7 @@ struct TVCardButton: View {
                     Text(m.name).font(.system(size: 12 * U)).foregroundColor(Theme.text).padding(6 * U).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     if wide {
                         TVRemoteImage(url: (full?.background ?? m.background)?.replacingOccurrences(of: "/w1280/", with: "/w780/"))
+                        TVTrailerOverlay(id: m.id)
                         LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
                         TVLogo(meta: full ?? m, logo: logo, width: 170 * U, height: 58 * U, fontSize: 18 * U).padding(12 * U)
                     } else {
@@ -342,7 +343,7 @@ struct TVCardButton: View {
                 .scaleEffect(f ? 1.11 : 1, anchor: .leading)
                 .padding(.trailing, f ? w * 0.11 : 0)
             }
-            .onChange(of: f) { _, now in if now { onFocus() } }
+            .onChange(of: f) { _, now in if now { onFocus(); TVTrailers.shared.focus(m) } else if TVTrailers.shared.forID == m.id { TVTrailers.shared.stop() } }
         }
     }
 }
