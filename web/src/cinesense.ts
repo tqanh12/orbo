@@ -38,6 +38,7 @@ export async function postHistory(token: string, appKey: string, events: HistEve
 const metasCache = new Map<string, Promise<any[] | null>>();
 export function metas(token: string, appKey: string, items: { type: string; id: string }[], lang: string): Promise<any[] | null> {
   const k = token + lang + items.slice(0, 50).map((i) => i.id).join(',');
+  if (metasCache.size >= 60) metasCache.delete(metasCache.keys().next().value!);
   if (!metasCache.has(k)) metasCache.set(k, metasRaw(token, appKey, items, lang));
   return metasCache.get(k)!;
 }

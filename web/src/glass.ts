@@ -71,7 +71,7 @@ addEventListener('touchstart', (e) => {
   if (!isGlass()) return;
   const c = (e.target as HTMLElement | null)?.closest?.('.card-p') as HTMLElement | null; const id = c?.dataset.id;
   if (!id || artMemo.has(id)) return;
-  void portraitArt(id, c!.dataset.type || 'movie').then((u) => { if (!u) return; const im = new Image(); im.src = u; im.decode().then(() => artMemo.set(id, u)).catch(() => undefined); });
+  void portraitArt(id, c!.dataset.type || 'movie').then((u) => { if (!u) return; const im = new Image(); im.src = u; im.decode().then(() => { if (artMemo.size >= 150) artMemo.delete(artMemo.keys().next().value!); artMemo.set(id, u); }).catch(() => undefined); });
 }, { passive: true });
 export function seedArt(id: string): string | null {
   const z = zoomFrom;
