@@ -380,6 +380,8 @@ final class AppState: ObservableObject {
     // MARK: library & history
     func toggleWatchlist(_ m: Meta) {
         Haptic.tap()
+        let adding = !inWatchlist(m)
+        if let p = current { Task { await Trackers.watchlist(m, add: adding, profile: p) } }
         mutateCurrent { p in
             if let i = p.watchlist.firstIndex(where: { $0.id == m.id }) { p.watchlist.remove(at: i) }
             else { p.watchlist.insert(Saved(id: m.id, type: m.type, name: m.name, poster: m.poster), at: 0) }
