@@ -237,7 +237,7 @@ object Backdrop {
         val o = JSONObject(file.readText()); if (o.optString("lang") != lang || o.optBoolean("wide") != wide) return null
         o.optJSONArray("slides").objs().map { Slide(it.optString("url"), it.str("logo"), it.optString("sub"), it.optString("name"), it.optDouble("fx", .5).toFloat(), it.optDouble("fy", .4).toFloat(), ids = it.optJSONArray("ids")?.let { a -> (0 until a.length()).map { i -> a.optString(i) } } ?: return null) }.takeIf { it.isNotEmpty() }
     }.getOrNull()
-    fun save(lang: String, wide: Boolean, s: List<Slide>) { runCatching { file.writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()).put("ids", org.json.JSONArray(it.ids)) }).toString()) } }
+    fun save(lang: String, wide: Boolean, s: List<Slide>) { if (s.size < 3) return; runCatching { file.writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()).put("ids", org.json.JSONArray(it.ids)) }).toString()) } }
 
     private val faceClient by lazy {
         com.google.mlkit.vision.face.FaceDetection.getClient(com.google.mlkit.vision.face.FaceDetectorOptions.Builder()
@@ -315,6 +315,7 @@ object Backdrop {
         val y = year.ifEmpty { (det.str("release_date") ?: det.str("first_air_date") ?: "").take(4) }
         val nm = name.ifEmpty { det.str("title") ?: det.str("name") ?: "" }
         val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $y", nm, ids = ids)
+        if (cands.isNotEmpty() && logoBmp == null) return null   // the title has a logo but none loaded: drop the slide (Cane 22/12)
         val bmp = loadBitmap(s.url, 780) ?: return null
         val (fx, fy) = withContext(Dispatchers.Default) { focal(bmp) }; s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap()
         s.logoBmp = logoBmp   // logo ready with its picture, so both appear together
@@ -356,7 +357,7 @@ object Backdrop {
         val sl = o.optJSONArray("slides").objs().map { Slide(it.optString("url"), it.str("logo"), it.optString("sub"), it.optString("name"), it.optDouble("fx", .5).toFloat(), it.optDouble("fy", .4).toFloat(), ids = it.optJSONArray("ids")?.let { a -> (0 until a.length()).map { i -> a.optString(i) } } ?: emptyList()) }
         if (sl.isEmpty()) null else sl to (System.currentTimeMillis() - f.lastModified() < 12 * 3600_000L)
     }.getOrNull()
-    fun saveFor(pid: String, lang: String, wide: Boolean, s: List<Slide>) { if (s.isEmpty()) return; runCatching { pfile(pid).writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()).put("ids", org.json.JSONArray(it.ids)) }).toString()) } }
+    fun saveFor(pid: String, lang: String, wide: Boolean, s: List<Slide>) { if (s.size < 3) return; runCatching { pfile(pid).writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()).put("ids", org.json.JSONArray(it.ids)) }).toString()) } }
 }
 
 private fun org.json.JSONArray?.ints(): List<Int> = if (this == null) emptyList() else (0 until length()).map { optInt(it) }
@@ -398,8 +399,9 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
             val mine = Backdrop.loadFor(prof.id, lang, wide)
             if (mine != null) loadProgressive(mine.first) { slides = it }
             if (mine == null || !mine.second) {
-                val fresh = Backdrop.buildFor(prof, lang, wide)
-                if (fresh.isNotEmpty()) { Backdrop.saveFor(prof.id, lang, wide, fresh); if (slides.isEmpty()) slides = fresh }
+                var fresh = Backdrop.buildFor(prof, lang, wide)
+                var tries = 0; while (fresh.size < 3 && tries < 3) { delay(5_000); tries++; fresh = Backdrop.buildFor(prof, lang, wide) }   // thin set: try again, up to 3 times (Cane 22/12)
+                if (fresh.size >= 3) { Backdrop.saveFor(prof.id, lang, wide, fresh); if (slides.isEmpty()) slides = fresh }
             }
             if (slides.isNotEmpty()) return@LaunchedEffect
         }
@@ -411,7 +413,7 @@ fun ProfileBackdrop(modifier: Modifier = Modifier, sheetTop: androidx.compose.ui
         for (wait in listOf(0L, 3_000L, 8_000L, 20_000L, 60_000L)) {
             delay(wait)
             val fresh = Backdrop.build(lang, wide)
-            if (fresh.isNotEmpty()) { Backdrop.save(lang, wide, fresh); if (slides.isEmpty()) slides = fresh; break }
+            if (fresh.size >= 3) { Backdrop.save(lang, wide, fresh); if (slides.isEmpty()) slides = fresh; break }
         }
     }
     val hid = remember(App.profiles) { App.hiddenAnyProfile() }
