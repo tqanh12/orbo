@@ -26,19 +26,17 @@ struct TVMain: View {
 
     var body: some View {
         let covered = !tv.stack.isEmpty
+        let cine = tv.ui == "cine"
         ZStack {
-            VStack(spacing: 0) {
-                bar.frame(height: 64 * U)
-                ZStack {
-                    switch tab {
-                    case 0: TVSearchPage(focus: $focus, enter: enter)
-                    case 1: TVHomePage(filter: nil, focus: $focus, enter: enter).id("home|\(tv.current?.id.uuidString ?? "")")
-                    case 2: TVHomePage(filter: "series", focus: $focus, enter: enter).id("series")
-                    case 3: TVHomePage(filter: "movie", focus: $focus, enter: enter).id("movie")
-                    case 4: TVListPage(focus: $focus, enter: enter)
-                    default: TVSettingsPage(focus: $focus, enter: enter)
+            Group {
+                if cine {
+                    ZStack(alignment: .leading) {
+                        pages.padding(.leading, 64 * U)
+                        TVSideMenu(tab: tab, focus: $focus, onAvatar: { menu = true }, onOpen: { i in pending = nil; tab = i; enterPage() })
                     }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 0) { bar.frame(height: 64 * U); pages }
+                }
             }
             .disabled(covered)
             if menu { TVAvatarMenu { menu = false; focus = .tab(tab) } }
@@ -72,6 +70,19 @@ struct TVMain: View {
             if menu { menu = false; focus = .tab(tab) } else if !isBar(focus) { focus = .tab(tab) }
         }
         .onAppear { focus = .tab(tab); pending = nil; AddonClient.cineLang = tv.lang }
+    }
+
+    @ViewBuilder private var pages: some View {
+        ZStack {
+            switch tab {
+            case 0: TVSearchPage(focus: $focus, enter: enter)
+            case 1: if tv.ui == "cine" { TVSpotHomePage(filter: nil, focus: $focus, enter: enter).id("home|\(tv.current?.id.uuidString ?? "")") } else { TVHomePage(filter: nil, focus: $focus, enter: enter).id("home|\(tv.current?.id.uuidString ?? "")") }
+            case 2: if tv.ui == "cine" { TVSpotHomePage(filter: "series", focus: $focus, enter: enter).id("series") } else { TVHomePage(filter: "series", focus: $focus, enter: enter).id("series") }
+            case 3: if tv.ui == "cine" { TVSpotHomePage(filter: "movie", focus: $focus, enter: enter).id("movie") } else { TVHomePage(filter: "movie", focus: $focus, enter: enter).id("movie") }
+            case 4: TVListPage(focus: $focus, enter: enter)
+            default: TVSettingsPage(focus: $focus, enter: enter)
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var bar: some View {
