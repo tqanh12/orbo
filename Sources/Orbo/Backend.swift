@@ -159,7 +159,7 @@ final class SupabaseBackend: Backend {
     }
 
     func signOut() async {
-        _ = try? await call("POST", "/auth/v1/logout")
+        _ = try? await call("POST", "/auth/v1/logout?scope=local")
         access = nil; refresh = nil
     }
 

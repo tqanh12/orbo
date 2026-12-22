@@ -117,7 +117,7 @@ object Backend {
     }
 
     suspend fun signOut() {
-        Net.send("POST", "$url/auth/v1/logout", "{}", headers(), 10)
+        Net.send("POST", "$url/auth/v1/logout?scope=local", "{}", headers(), 10)
         access = null; email = null; securePut("sb.refresh", null)
     }
 
