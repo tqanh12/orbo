@@ -88,15 +88,16 @@ struct PortraitArt: View {
     let size: CGSize
     /// iPad detail: show the whole landscape picture (no zoom/crop) at the top, over a blurred copy of itself.
     var fit = false
+    var stretch: CGFloat = 0
     @State private var url: String?
-    init(meta: Meta, size: CGSize, fit: Bool = false) { self.meta = meta; self.size = size; self.fit = fit; _url = State(initialValue: GlassArt.cached(meta)) }
+    init(meta: Meta, size: CGSize, fit: Bool = false, stretch: CGFloat = 0) { self.meta = meta; self.size = size; self.fit = fit; self.stretch = stretch; _url = State(initialValue: GlassArt.cached(meta)) }
     var body: some View {
         ZStack {
             Shimmer()   // grey with a light band while the picture loads (never a black screen)
             if GlassArt.portraitDevice, let u = url {
                 CachedImage(url: u, maxPixel: 1400) { Color.clear }.frame(width: size.width, height: size.height).clipped()
             } else if fit {
-                FitImage(url: meta.bgURL ?? "", size: size)
+                FitImage(url: meta.bgURL ?? "", size: size, stretch: stretch)
             } else {
                 FocusImage(url: URL(string: meta.bgURL ?? ""), targetY: 0.38).frame(width: size.width, height: size.height).clipped()
             }
@@ -368,7 +369,7 @@ struct DetailArt: View {
         GeometryReader { g in
             let minY = g.frame(in: .named("dscroll")).minY
             let stretch = max(0, minY)
-            PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch), fit: !GlassArt.portraitDevice)
+            PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch), fit: !GlassArt.portraitDevice, stretch: stretch)
                 .offset(y: minY > 0 ? -minY : -minY * 0.5)
         }
         .frame(width: width, height: height)
@@ -396,12 +397,17 @@ struct SafariView: UIViewControllerRepresentable {
 struct FitImage: View {
     let url: String
     let size: CGSize
+    var stretch: CGFloat = 0
     @State private var img: UIImage?
     var body: some View {
         ZStack(alignment: .top) {
             if let img {
+                let h = size.width * img.size.height / max(1, img.size.width)
+                let k = 1 + stretch / max(1, h)   // pulled down: the picture grows like before (anchored at the top)
                 Image(uiImage: img).resizable().scaledToFill().frame(width: size.width, height: size.height).blur(radius: 40).overlay(Color.black.opacity(0.35)).clipped()
                 Image(uiImage: img).resizable().scaledToFit().frame(width: size.width)
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                    .scaleEffect(k, anchor: .top)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top).clipped()
