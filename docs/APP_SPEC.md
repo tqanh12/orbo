@@ -938,3 +938,4 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 - Build: IPA không ký `OrboTV.ipa` -> release `latest-tv` (ký bằng TVSign).
 
 **Nhãn "còn lại" theo ngôn ngữ (Cane 22/12, mọi nền tảng)**: tiếng Việt "1g 11p còn lại" / "23p còn lại"; tiếng Anh "1h 11m left" / "23m left" — đơn vị giờ/phút cũng dịch theo ngôn ngữ hồ sơ, không để "h/m" ở giao diện tiếng Việt.
+- (22/12, iOS) **iPad trang chi tiết**: ảnh nền hiện nguyên khung (aspect-fit theo chiều rộng, đặt trên cùng), phần còn lại là bản mờ của chính ảnh; không phóng to cắt mất nhân vật. iPhone vẫn dùng poster dọc không chữ.

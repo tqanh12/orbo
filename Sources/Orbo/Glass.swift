@@ -86,13 +86,17 @@ enum GlassArt {
 struct PortraitArt: View {
     let meta: Meta
     let size: CGSize
+    /// iPad detail: show the whole landscape picture (no zoom/crop) at the top, over a blurred copy of itself.
+    var fit = false
     @State private var url: String?
-    init(meta: Meta, size: CGSize) { self.meta = meta; self.size = size; _url = State(initialValue: GlassArt.cached(meta)) }
+    init(meta: Meta, size: CGSize, fit: Bool = false) { self.meta = meta; self.size = size; self.fit = fit; _url = State(initialValue: GlassArt.cached(meta)) }
     var body: some View {
         ZStack {
             Shimmer()   // grey with a light band while the picture loads (never a black screen)
             if GlassArt.portraitDevice, let u = url {
                 CachedImage(url: u, maxPixel: 1400) { Color.clear }.frame(width: size.width, height: size.height).clipped()
+            } else if fit {
+                FitImage(url: meta.bgURL ?? "", size: size)
             } else {
                 FocusImage(url: URL(string: meta.bgURL ?? ""), targetY: 0.38).frame(width: size.width, height: size.height).clipped()
             }
@@ -364,7 +368,7 @@ struct DetailArt: View {
         GeometryReader { g in
             let minY = g.frame(in: .named("dscroll")).minY
             let stretch = max(0, minY)
-            PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch))
+            PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch), fit: !GlassArt.portraitDevice)
                 .offset(y: minY > 0 ? -minY : -minY * 0.5)
         }
         .frame(width: width, height: height)
@@ -384,5 +388,27 @@ struct SafariView: UIViewControllerRepresentable {
         Text(title).font(.footnote.weight(.semibold)).foregroundColor(.black).padding(.horizontal, 16).padding(.vertical, 7).background(Color.white, in: Capsule())
     } else {
         Text(title).font(.footnote.weight(.medium)).foregroundColor(.white).padding(.horizontal, 16).padding(.vertical, 7).glassFill(Capsule())
+    }
+}
+
+
+/// The whole picture, not cropped: fitted to the width at the top, a blurred copy of it fills the rest (iPad detail art).
+struct FitImage: View {
+    let url: String
+    let size: CGSize
+    @State private var img: UIImage?
+    var body: some View {
+        ZStack(alignment: .top) {
+            if let img {
+                Image(uiImage: img).resizable().scaledToFill().frame(width: size.width, height: size.height).blur(radius: 40).overlay(Color.black.opacity(0.35)).clipped()
+                Image(uiImage: img).resizable().scaledToFit().frame(width: size.width)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .top).clipped()
+        .task(id: url) {
+            guard !url.isEmpty else { return }
+            if let c = ImageLoader.cached(url, 1800) { img = c; return }
+            if let l = await ImageLoader.load(url, maxPixel: 1800) { withAnimation(.easeIn(duration: 0.3)) { img = l } }
+        }
     }
 }
