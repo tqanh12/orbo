@@ -235,7 +235,7 @@ fun SearchScreen() {
                     else if (wide) {
                         item { PadRow(tr("Kết quả hàng đầu", "Top results"), merged.take(12)) }; item { PadRow(t("films"), movies) }; item { PadRow(t("series"), series) }
                     } else {
-                        val n = 3; val w = (cfgW.dp - 32.dp - 10.dp * (n - 1)) / n
+                        val w = (100 * App.posterScale).dp; val n = maxOf(2, ((cfgW - 32 + 10) / (100 * App.posterScale + 10)).toInt())   // same poster size as Home
                         items(merged.chunked(n), key = { r -> r.first().id }) { row -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { m -> Box { PosterCard(m, w) { Nav.open(it) }
                             Text(t(if (m.type == "series") "series" else "films"), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 3.dp)) } } } }
                     }

@@ -911,3 +911,5 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 **Thư viện – cỡ poster (Cane 21/12, mọi nền tảng)**: lưới poster ở Thư viện dùng đúng cài đặt *Cỡ poster* như Home (`100 × posterScale` dp, +0.2 trên tablet); không đặt cỡ cố định riêng.
 
 **Android – logo màn chọn hồ sơ (22/12, theo iOS PR 313)**: thử lần lượt logo ngôn ngữ hồ sơ → en → không ngôn ngữ → bất kỳ (tối đa 6), cái nào tải/giải mã được thì dùng; chỉ khi hết mới hiện chữ.
+
+**Mọi poster cùng một cỡ (Cane 22/12, mọi nền tảng)**: mọi nơi hiện poster (hàng Home, Phim tương tự, Thư viện, lưới kết quả tìm kiếm, phim của diễn viên/hãng) dùng đúng cài đặt *Cỡ poster* (`100 × posterScale` dp); số cột của lưới = số poster vừa chiều ngang (tối thiểu 2), không kéo giãn poster cho vừa 3 cột.
