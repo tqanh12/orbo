@@ -273,7 +273,8 @@ struct DetailView: View {
         .background(alignment: .bottom) {
             ZStack {
                 Rectangle().fill(.ultraThinMaterial)
-                    .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.28)))
+                    .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.16)))
+                    .padding(.top, 62)   // the blur starts level with the logo, not 70 pt above it (Cane 22/12)
                 LinearGradient(colors: [.clear, Theme.bg.opacity(0.72), Theme.bg], startPoint: .top, endPoint: .bottom)
             }
         }
