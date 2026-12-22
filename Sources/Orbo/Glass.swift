@@ -126,7 +126,6 @@ struct GlassHeroPager: View {
     @State private var prog: CGFloat = 0
     @State private var pdir: CGFloat = 1
     @State private var busy = false
-    @State private var axis = 0   // 0 undecided, 1 horizontal, 2 vertical
     @State private var dragging = false
     @State private var infoIdx = 0
     @State private var infoAlpha = 1.0
@@ -172,7 +171,7 @@ struct GlassHeroPager: View {
             }
         }
         .frame(width: size.width, height: height)
-        .simultaneousGesture(drag)
+        .overlay(HeroPan(onChanged: { dragChanged($0) }, onEnded: { dragEnded($0, $1) }).allowsHitTesting(false))
         .task(id: heroes.map { $0.id }) { reset(); await auto() }
     }
 
@@ -274,26 +273,73 @@ struct GlassHeroPager: View {
         }
     }
 
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 8)
-            .onChanged { v in
-                guard n > 1, !busy else { return }
-                if axis == 0 { axis = abs(v.translation.width) > abs(v.translation.height) ? 1 : 2 }
-                guard axis == 1 else { return }
-                dragging = true
-                let dx = v.translation.width
-                pdir = dx < 0 ? 1 : -1
-                nk = ((cur + (dx < 0 ? 1 : -1)) % n + n) % n
-                let t = min(1, abs(dx) / (size.width * 0.75))
-                var tx = Transaction(); tx.disablesAnimations = true
-                withTransaction(tx) { prog = t; infoAlpha = Double(max(0, 1 - t * 8)) }
+    private func dragChanged(_ dx: CGFloat) {
+        guard n > 1, !busy else { return }
+        dragging = true
+        pdir = dx < 0 ? 1 : -1
+        nk = ((cur + (dx < 0 ? 1 : -1)) % n + n) % n
+        let t = min(1, abs(dx) / (size.width * 0.75))
+        var tx = Transaction(); tx.disablesAnimations = true
+        withTransaction(tx) { prog = t; infoAlpha = Double(max(0, 1 - t * 8)) }
+    }
+
+    private func dragEnded(_ dx: CGFloat, _ predicted: CGFloat) {
+        defer { dragging = false }
+        guard dragging, n > 1, !busy else { return }
+        let fast = abs(predicted) > 160 && abs(dx) > 30
+        if prog > 0.28 || fast { Haptic.select(); go(pdir) } else { back() }
+    }
+}
+
+/// Horizontal pan for the hero pager. It lives in UIKit on the enclosing scroll view and only begins when the finger moves mostly sideways,
+/// so a vertical swipe on the hero always scrolls the page (a SwiftUI DragGesture there swallowed it).
+struct HeroPan: UIViewRepresentable {
+    var onChanged: (CGFloat) -> Void
+    var onEnded: (CGFloat, CGFloat) -> Void   // translation x, predicted end x
+
+    func makeCoordinator() -> Coord { Coord(self) }
+    func makeUIView(context: Context) -> Host { let v = Host(); v.coord = context.coordinator; v.isUserInteractionEnabled = false; return v }
+    func updateUIView(_ v: Host, context: Context) { context.coordinator.parent = self }
+
+    final class Host: UIView {
+        weak var coord: Coord?
+        private weak var attached: UIView?
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let c = coord else { return }
+            if window == nil { if let a = attached, let p = c.pan { a.removeGestureRecognizer(p) }; attached = nil; return }
+            guard attached == nil else { return }
+            var v: UIView? = superview
+            while let x = v, !(x is UIScrollView) { v = x.superview }
+            guard let target = v ?? superview else { return }
+            let pan = UIPanGestureRecognizer(target: c, action: #selector(Coord.handle(_:)))
+            pan.delegate = c; pan.cancelsTouchesInView = false
+            c.host = self; c.pan = pan
+            target.addGestureRecognizer(pan); attached = target
+        }
+    }
+
+    final class Coord: NSObject, UIGestureRecognizerDelegate {
+        var parent: HeroPan
+        weak var host: UIView?
+        var pan: UIPanGestureRecognizer?
+        init(_ p: HeroPan) { parent = p }
+        @objc func handle(_ g: UIPanGestureRecognizer) {
+            let dx = g.translation(in: g.view).x
+            switch g.state {
+            case .began, .changed: parent.onChanged(dx)
+            case .ended: parent.onEnded(dx, dx + g.velocity(in: g.view).x * 0.25)
+            case .cancelled, .failed: parent.onEnded(0, 0)
+            default: break
             }
-            .onEnded { v in
-                defer { axis = 0; dragging = false }
-                guard axis == 1, n > 1, !busy else { return }
-                let fast = abs(v.predictedEndTranslation.width) > 160 && abs(v.translation.width) > 30
-                if prog > 0.28 || fast { Haptic.select(); go(pdir) } else { back() }
-            }
+        }
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let p = g as? UIPanGestureRecognizer, let h = host else { return false }
+            let v = p.velocity(in: h)
+            return abs(v.x) > abs(v.y) * 1.2 && h.bounds.contains(p.location(in: h))
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 }
 
