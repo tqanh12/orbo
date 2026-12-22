@@ -113,7 +113,8 @@ extension TVState {
             case "continue": if filter == nil, !continueItems().isEmpty { out.append(TVRowSpec(key: k, title: t("history"), ranked: false)) }
             case "topMovies": if filter != "series" { out.append(TVRowSpec(key: k, title: kid ? tr("Top 10 phim cho bé", "Top 10 movies for kids") : t("top10MoviesToday"), ranked: true)) }
             case "topSeries": if filter != "movie" { out.append(TVRowSpec(key: k, title: kid ? tr("Top 10 series cho bé", "Top 10 series for kids") : t("top10SeriesToday"), ranked: true)) }
-            case "netflixMovies", "netflixSeries": break   // Netflix Top 10 is optional and off by default; not on TV yet
+            case "netflixMovies": if !kid && filter != "series" { out.append(TVRowSpec(key: k, title: t("top10Movies") + " (Netflix)", ranked: true)) }
+            case "netflixSeries": if !kid && filter != "movie" { out.append(TVRowSpec(key: k, title: t("top10Series") + " (Netflix)", ranked: true)) }
             default:
                 if k.hasPrefix("cat:"), let c = cats.first(where: { $0.key == k }) {
                     let label = ((c.cat.name ?? "") + " " + c.cat.id).lowercased()
@@ -147,6 +148,8 @@ extension TVState {
         switch key {
         case "topMovies": list = Array(unhidden(await top10(series: false)).prefix(10))
         case "topSeries": list = Array(unhidden(await top10(series: true)).prefix(10))
+        case "netflixMovies": list = Array(unhidden(await TVNetflix.load(series: false)).prefix(10))
+        case "netflixSeries": list = Array(unhidden(await TVNetflix.load(series: true)).prefix(10))
         case "continue": list = continueItems().map { Meta(id: $0.imdb, type: $0.type, name: $0.name, poster: $0.poster) }
         default:
             guard let c = catalogRows.first(where: { $0.key == key }) else { return [] }
@@ -234,4 +237,52 @@ func tvQR(_ text: String) -> UIImage? {
     let f = CIFilter.qrCodeGenerator(); f.message = Data(text.utf8); f.correctionLevel = "M"
     guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 12, y: 12)), let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
     return UIImage(cgImage: cg)
+}
+
+
+/// Netflix weekly global Top 10 (official TSV), resolved to Cinemeta posters; same logic as iOS `Top10.load` (optional row, off by default).
+enum TVNetflix {
+    private static let urls = ["https://www.netflix.com/tudum/top10/data/all-weeks-global.tsv", "https://top10.netflix.com/data/all-weeks-global.tsv"]
+    private static func clean(_ t: String) -> String {
+        var s = t.components(separatedBy: " // ").first ?? t
+        s = s.replacingOccurrences(of: ":\\s*(Season|Limited Series|Part|Volume|Chapter)\\b.*$", with: "", options: [.regularExpression, .caseInsensitive])
+        return s.trimmingCharacters(in: .whitespaces)
+    }
+    private static func raw() async -> [(title: String, series: Bool, views: Double)] {
+        var data: Data?
+        for u in urls {
+            if let d = await ResponseCache.shared.get(u) { data = d; break }
+            if let d = try? await Net.data(u, timeout: 40) { await ResponseCache.shared.set(u, d); data = d; break }
+        }
+        guard let d = data, let text = String(data: d, encoding: .utf8) else { return [] }
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: true).map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+        guard !lines.isEmpty else { return [] }
+        let head = lines.removeFirst().map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard let iw = head.firstIndex(of: "week"), let it = head.firstIndex(of: "show_title"), let ic = head.firstIndex(of: "category") else { return [] }
+        let iv = head.firstIndex(of: "weekly_views"), ih = head.firstIndex(of: "weekly_hours_viewed"), ir = head.firstIndex(of: "weekly_rank")
+        let n = head.count
+        let rows = lines.filter { $0.count >= n - 1 }
+        let latest = rows.map { $0[iw] }.max() ?? ""
+        return rows.filter { $0[iw] == latest }.map { r in
+            let views = iv.flatMap { Double(r[$0]) } ?? 0, hours = ih.flatMap { Double(r[$0]) } ?? 0, rank = ir.flatMap { Double(r[$0]) } ?? 0
+            return (r[it], r[ic].hasPrefix("TV"), views > 0 ? views : (hours > 0 ? hours : 1000 - rank))
+        }
+    }
+    static func load(series: Bool) async -> [Meta] {
+        let top = await raw().filter { $0.series == series }.sorted { $0.views > $1.views }.prefix(14)
+        let type = series ? "series" : "movie"
+        let cat = series ? Addon.cinemeta.catalogs[1] : Addon.cinemeta.catalogs[0]
+        return await withTaskGroup(of: (Int, Meta?).self) { g in
+            for (i, t) in top.enumerated() {
+                g.addTask {
+                    let q = clean(t.title)
+                    let res = await AddonClient.catalog(Addon.cinemeta, cat, search: q)
+                    return (i, res.first { $0.name.caseInsensitiveCompare(q) == .orderedSame && $0.type == type } ?? res.first)
+                }
+            }
+            var out: [(Int, Meta)] = []
+            for await (i, m) in g { if let m { out.append((i, m)) } }
+            return out.sorted { $0.0 < $1.0 }.map { $0.1 }
+        }
+    }
 }
