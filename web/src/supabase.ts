@@ -43,14 +43,20 @@ function apply(d: any): boolean {
   return true;
 }
 
+/** Another tab / the home-screen app may have rotated the refresh token: re-read it, never reuse a stale one (reuse revokes the whole session). */
+function adoptStored() { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s?.refresh && (!sess || s.exp > sess.exp || s.refresh !== sess.refresh)) sess = s; } catch { /* ignore */ } }
+addEventListener('storage', (e) => { if (e.key === KEY) adoptStored(); });
 let refreshing: Promise<boolean> | null = null;
 export function refresh(): Promise<boolean> {
+  adoptStored();
   if (!sess?.refresh) return Promise.resolve(false);
+  if (sess.exp - Date.now() > 60_000) return Promise.resolve(true); // a sibling tab already refreshed
   refreshing ??= (async () => {
+    const used = sess!.refresh;
     try {
-      const { code, data } = await raw('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: sess!.refresh }, null);
+      const { code, data } = await raw('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: used }, null);
       if (code === 200 && apply(data)) return true;
-      if (code === 400 || code === 401) store(null);
+      if (code === 400 || code === 401) { adoptStored(); if (sess && sess.refresh !== used && sess.exp - Date.now() > 0) return true; store(null); }
       return false;
     } catch { return false; } finally { refreshing = null; }
   })();
@@ -58,6 +64,7 @@ export function refresh(): Promise<boolean> {
 }
 /** A token valid for at least a minute (refreshes when needed). Used as Bearer for Supabase and Cinesense. */
 export async function token(): Promise<string | null> {
+  adoptStored();
   if (!sess) return null;
   if (sess.exp - Date.now() < 60_000) await refresh();
   return sess?.access ?? null;

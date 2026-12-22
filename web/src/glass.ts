@@ -98,13 +98,13 @@ addEventListener('hashchange', () => {
   const page = document.createElement('div');
   page.style.cssText = `position:fixed;z-index:199;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:14px;background:#202024;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;`;
   const sk = document.createElement('div');
-  sk.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;overflow:hidden;pointer-events:none;opacity:0;will-change:opacity;';
+  sk.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;overflow:hidden;pointer-events:none;opacity:0;will-change:opacity;contain:strict;transform:translateZ(0);';
   sk.innerHTML = glassSkeleton('', I.back);
   document.body.append(page, sk);
   const g = ghost(z.src, r);
   z.el.style.visibility = 'hidden';
   const sx = innerWidth / r.width, sy = innerHeight / r.height;
-  page.animate([{ transform: 'none' }, { transform: `translate(${-r.left}px,${-r.top}px) scale(${sx.toFixed(4)},${sy.toFixed(4)})` }], { duration: D, easing: EASE, fill: 'forwards' });
+  page.animate([{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(${-r.left}px,${-r.top}px,0) scale(${sx.toFixed(4)},${sy.toFixed(4)})` }], { duration: D, easing: EASE, fill: 'forwards' });
   sk.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: D * 0.6, easing: 'ease-out', fill: 'forwards' });
   const out = [{ opacity: 1 }, { opacity: 0 }], oo = { duration: 200, delay: D + 40, easing: 'ease-out', fill: 'forwards' } as const;
   page.animate(out, oo); sk.animate(out, { ...oo, composite: 'replace' });

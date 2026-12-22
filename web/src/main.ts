@@ -206,7 +206,7 @@ async function start() {
     if (location.search.includes('demo=login')) { loginView(app, () => {}); return; }
     if (location.search.includes('demo=picker')) { await pickerView(app, () => {}); return; }
     await select('DEMO'); sessionStorage.setItem('orbo.intro', '1');
-    shell(); bindScroll(); setTabTop(); if (!location.hash || location.hash === '#/') location.hash = '#/home'; addEventListener('hashchange', render); render(); return;
+    shell(); bindScroll(); setTabTop(); if (!location.hash || location.hash === '#/') location.hash = '#/home'; addEventListener('hashchange', onHash); render(); return;
   }
   if (!sb.configured()) { app.innerHTML = `<div class="center"><div class="card"><h1>ORBO</h1><p class="err">${t('setupMissing')}</p></div></div>`; return; }
   const linkType = await sb.adoptFromHash();
@@ -226,7 +226,7 @@ async function start() {
   const enter = () => {
     shell(); bindScroll(); setTabTop();
     if (pendingTrakt) location.hash = '#/settings/tracking'; else if (!location.hash || location.hash === '#/') location.hash = '#/home';
-    addEventListener('hashchange', render); render();
+    addEventListener('hashchange', onHash); render();
     void syncTrackers();
   };
   if (!ok) loginView(app, afterLogin); else { void linkType; await gate(); }
@@ -234,6 +234,8 @@ async function start() {
 start();
 
 /** Trakt / Simkl -> Continue watching (throttled 15 min per service); Home redraws only when history changed. */
+// while the poster zoom is starting, let it get its first frames on the compositor before the detail page's heavy render runs (less stutter)
+function onHash() { if (document.querySelector('.zghost')) requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(render, 40))); else render(); }
 async function syncTrackers() { if (state.current && state.current.id !== 'DEMO' && (await pullTrackers()) && location.hash.startsWith('#/home')) dispatchEvent(new HashChangeEvent('hashchange')); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(askExternalResume, 400); });
 setTimeout(askExternalResume, 2500);
