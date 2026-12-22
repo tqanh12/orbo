@@ -4,6 +4,7 @@ import SwiftUI
 
 struct TVPairQR: View {
     let kind: String
+    var meta: [String: String] = [:]
     var size: CGFloat = 280 * U
     let onResult: ([String: Any]) async -> Void
     @State private var session: TVPair.Session?
@@ -24,7 +25,7 @@ struct TVPairQR: View {
         }
         .task(id: round) {
             err = nil; session = nil; img = nil
-            guard let s = await TVPair.start(kind: kind) else { try? await Task.sleep(nanoseconds: 5_000_000_000); round += 1; return }
+            guard let s = await TVPair.start(kind: kind, meta: meta) else { try? await Task.sleep(nanoseconds: 5_000_000_000); round += 1; return }
             session = s; img = tvQR(s.url)
             let until = Date().addingTimeInterval(14 * 60)
             while Date() < until, !Task.isCancelled {
@@ -111,6 +112,8 @@ struct TVProfiles: View {
     @State private var slides: [Meta] = []
     @State private var logos: [String: String] = [:]
     @State private var idx = 0
+    @State private var globalSlides: [Meta] = []
+    @State private var perProfile: [UUID: [Meta]] = [:]
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -150,6 +153,7 @@ struct TVProfiles: View {
         .defaultFocus($focus, (tv.profiles.first(where: { $0.id.uuidString == UserDefaults.standard.string(forKey: "tv.lastProfile") })?.id ?? tv.profiles.first?.id).map { PF.p($0) })
         .onChange(of: focus) { _, f in switch f { case .p(let i)?, .edit(let i)?: active = i; case .add?: active = nil; default: break } }
         .task { await loadArt() }
+        .task(id: active) { await profileArt(active) }
         .task(id: slides.count) { while slides.count > 1, !Task.isCancelled { try? await Task.sleep(nanoseconds: 9_000_000_000); withAnimation(.easeInOut(duration: 1.4)) { idx = (idx + 1) % slides.count } } }
         .onExitCommand { if pinFor != nil { pinFor = nil } }
     }
@@ -177,8 +181,26 @@ struct TVProfiles: View {
         let a = await TVTop10.load(series: false, kidMaxAge: nil, onlyReleased: false, lang: lang, bearer: bearer)
         let b = await TVTop10.load(series: true, kidMaxAge: nil, onlyReleased: false, lang: lang, bearer: bearer)
         let pool = (a.prefix(8) + b.prefix(8)).filter { $0.background != nil }.shuffled().prefix(6)
-        slides = Array(pool)
-        for m in slides { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: lang) { logos[m.id] = l } }
+        globalSlides = Array(pool)
+        if slides.isEmpty { slides = globalSlides }
+        for m in globalSlides { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: lang) { logos[m.id] = l } }
+    }
+
+    /// Picker art follows the focused profile: what it watched last (backdrops), else the shared Top 10 key art.
+    private func profileArt(_ id: UUID?) async {
+        guard let id, let p = tv.profiles.first(where: { $0.id == id }) else { if !globalSlides.isEmpty { slides = globalSlides; idx = 0 }; return }
+        if perProfile[id] == nil {
+            var seen = Set<String>(); var out: [Meta] = []
+            for h in p.history.sorted(by: { $0.watchedAt > $1.watchedAt }) where seen.insert(h.imdb).inserted {
+                if let m = await AddonClient.meta([Addon.cinemeta], type: h.type, id: h.imdb), m.background != nil { out.append(m) }
+                if out.count >= 6 { break }
+            }
+            perProfile[id] = out
+            for m in out { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: p.language) { logos[m.id] = l } }
+        }
+        let list = perProfile[id] ?? []
+        guard active == id else { return }
+        withAnimation(.easeInOut(duration: 0.6)) { slides = list.isEmpty ? globalSlides : list; idx = 0 }
     }
 
     struct PickRow: View {
