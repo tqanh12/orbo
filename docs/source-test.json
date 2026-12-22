@@ -1,0 +1,34 @@
+{
+  "name": "Orbo (test builds)",
+  "identifier": "app.orbo.source.test",
+  "subtitle": "Orbo updates",
+  "sourceURL": "https://tqanh12.github.io/orbo/source-test.json",
+  "iconURL": "https://tqanh12.github.io/orbo/icon.png",
+  "apps": [
+    {
+      "name": "Orbo",
+      "bundleIdentifier": "app.orbo.Orbo",
+      "developerName": "Orbo",
+      "subtitle": "Stremio-addon streaming app",
+      "localizedDescription": "Orbo: a Netflix-style player for Stremio addons.",
+      "iconURL": "https://tqanh12.github.io/orbo/icon.png",
+      "tintColor": "5B5BF0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "180",
+          "date": "2026-12-22T15:29:08Z",
+          "downloadURL": "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa",
+          "size": 20955867,
+          "minOSVersion": "17.0",
+          "localizedDescription": "Test build 180"
+        }
+      ],
+      "version": "0.1.0",
+      "versionDate": "2026-12-22T15:29:08Z",
+      "downloadURL": "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa",
+      "size": 20955867
+    }
+  ],
+  "news": []
+}

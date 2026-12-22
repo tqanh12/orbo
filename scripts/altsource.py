@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Regenerate docs/source.json (test builds) or docs/source-stable.json (stable) for AltStore / SideStore / Feather.
-Usage: altsource.py <latest|stable> <ipa path> <version> <build> <download url> [notes]"""
+"""Regenerate docs/source.json (public, stable releases only) or docs/source-test.json (test builds, private) for AltStore / SideStore / Feather.
+Usage: altsource.py <test|stable> <ipa path> <version> <build> <download url> [notes]"""
 import json, os, sys, datetime
 
 channel, ipa, version, build, url = sys.argv[1:6]
 notes = sys.argv[6] if len(sys.argv) > 6 else ''
 stable = channel == 'stable'
-out = 'docs/source-stable.json' if stable else 'docs/source.json'
+out = 'docs/source.json' if stable else 'docs/source-test.json'
 base = 'https://tqanh12.github.io/orbo'
 now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 size = os.path.getsize(ipa)
@@ -25,8 +25,8 @@ app = {
     'version': version, 'versionDate': now, 'downloadURL': url, 'size': size,
 }
 src = {
-    'name': 'Orbo' + (' (stable)' if stable else ' (test builds)'),
-    'identifier': 'app.orbo.source' + ('.stable' if stable else ''),
+    'name': 'Orbo' + ('' if stable else ' (test builds)'),
+    'identifier': 'app.orbo.source' + ('' if stable else '.test'),
     'subtitle': 'Orbo updates', 'sourceURL': base + '/' + os.path.basename(out),
     'iconURL': base + '/icon.png', 'apps': [app], 'news': [],
 }
