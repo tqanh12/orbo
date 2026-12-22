@@ -90,7 +90,7 @@ async function profileArt(p: any): Promise<Art[] | null> {
     return arts;
   }).catch(() => null);
 }
-export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void): { el: HTMLElement; stop: () => void } {
+export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void): { el: HTMLElement; stop: () => void; done: Promise<number> } {
   const el = document.createElement('div'); el.className = 'show' + (tint ? ' tint' : '');
   const portrait = innerWidth < innerHeight;
   const list = arts.slice().sort(() => Math.random() - 0.5).slice(0, 6);
@@ -105,12 +105,14 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
   // first logo that actually loads (language fallbacks); none -> a.logo stays undefined and the title shows as text
   const pickLogo = async (a: Art): Promise<boolean> => { for (const u of a.logos?.length ? a.logos : a.logo ? [a.logo] : []) { const ok = await new Promise<boolean>((res) => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = u; }); if (ok) { a.logo = u; return true; } } const had = !!(a.logos?.length || a.logo); a.logo = undefined; return !had; };   // false = the title has logos but none loads -> the slide is dropped (iOS PR 343)
   const dead = list.map(() => false);
+  let finish!: (n: number) => void; const done = new Promise<number>((r) => { finish = r; });   // resolves with how many slides survived
   const prime = async (k: number) => {
     const a = list[k]; if (!a) return;
     if (k > 0) slides[k].style.backgroundImage = `url(${img(a)})`;
     const [, ok] = await Promise.all([load(img(a)), pickLogo(a)]);
     if (ok) { ready[k] = true; if (!started) show(); } else { dead[k] = true; slides[k].remove(); }
     if (k + 1 < list.length) void prime(k + 1);   // the next picture only starts once this one is in
+    else finish(dead.filter((d) => !d).length);
   };
   void prime(0);
   let started = false;
@@ -126,7 +128,7 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
     onShow?.(list[i]); i = (i + 1) % slides.length;
   };
   const timer = setInterval(() => slides.length && started && show(), 7000);
-  return { el, stop: () => clearInterval(timer) };
+  return { el, stop: () => clearInterval(timer), done };
 }
 
 /** Login background: columns of small posters drifting slowly. */
@@ -212,7 +214,17 @@ export async function pickerView(root: HTMLElement, done: () => void) {
   const mine = await profileArt(lastP);
   const arts = (mine ?? await keyArt()).filter((a) => !(a.ids ?? []).some((i) => hid.has(i)));
   let setArt = (_a: Art, _instant?: boolean) => {}; let lastArt: Art | undefined;
-  const s = slideshow(arts, false, (a) => { lastArt = a; setArt(a); }); s.el.classList.add('pickerbg'); root.appendChild(s.el);
+  let s = slideshow(arts, false, (a) => { lastArt = a; setArt(a); }); s.el.classList.add('pickerbg'); root.appendChild(s.el);
+  // fewer than 3 slides survived (iOS PR 343): rebuild with the generic set, at most 3 times, 5 s apart
+  void (async () => {
+    for (let n = 0; n < 3 && (await s.done) < 3; n++) {
+      await new Promise((r) => setTimeout(r, 5000));
+      if (!s.el.isConnected) return;
+      const fresh = (await keyArt()).filter((a) => !(a.ids ?? []).some((i) => hid.has(i)));
+      s.stop(); const old = s.el;
+      s = slideshow(fresh, false, (a) => { lastArt = a; setArt(a); }); s.el.classList.add('pickerbg'); old.replaceWith(s.el);
+    }
+  })();
   const wrap = document.createElement('div'); wrap.className = 'picker'; root.appendChild(wrap);
   let manage = false;
   const draw = () => {
