@@ -308,13 +308,16 @@ object Backdrop {
         fun best(key: String): JSONObject? { val a = im.optJSONArray(key).objs(); return a.filter { x -> x.isNull("iso_639_1") }.maxByOrNull { x -> x.optDouble("vote_average") } ?: a.maxByOrNull { x -> x.optDouble("vote_average") } }
         val art = best(if (wide) "backdrops" else "posters") ?: return null
         val logos = im.optJSONArray("logos").objs()
-        val logo = (logos.firstOrNull { x -> x.optString("iso_639_1") == lang } ?: logos.firstOrNull { x -> x.optString("iso_639_1") == "en" } ?: logos.firstOrNull { x -> x.isNull("iso_639_1") })?.str("file_path")
+        // every candidate in turn (profile language, English, no language, any) until one actually loads; only then no logo (same as iOS)
+        val cands = (logos.filter { x -> x.optString("iso_639_1") == lang } + logos.filter { x -> x.optString("iso_639_1") == "en" } + logos.filter { x -> x.isNull("iso_639_1") } + logos).mapNotNull { x -> x.str("file_path") }.distinct()
+        var logo: String? = null; var logoBmp: ImageBitmap? = null
+        for (c in cands.take(6)) { val lb = loadBitmap("https://image.tmdb.org/t/p/w500$c", 500); if (lb != null) { logo = c; logoBmp = lb.asImageBitmap(); break } }
         val y = year.ifEmpty { (det.str("release_date") ?: det.str("first_air_date") ?: "").take(4) }
         val nm = name.ifEmpty { det.str("title") ?: det.str("name") ?: "" }
         val s = Slide("https://image.tmdb.org/t/p/${if (wide) "w1280" else "w780"}${art.optString("file_path")}", logo?.let { l -> "https://image.tmdb.org/t/p/w500$l" }, "${t(if (kind == "tv") "series" else "films")}  •  $y", nm, ids = ids)
         val bmp = loadBitmap(s.url, 780) ?: return null
         val (fx, fy) = withContext(Dispatchers.Default) { focal(bmp) }; s.focalX = fx; s.focalY = fy; s.bmp = bmp.asImageBitmap()
-        s.logoBmp = s.logo?.let { l -> loadBitmap(l, 500)?.asImageBitmap() }   // logo ready with its picture, so both appear together
+        s.logoBmp = logoBmp   // logo ready with its picture, so both appear together
         return s
     }
 
