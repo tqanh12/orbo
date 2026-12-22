@@ -72,6 +72,7 @@ struct HomeView: View {
     @EnvironmentObject var app: AppState
     @StateObject private var scroll = ScrollState()
     @State private var heroes: [Meta] = []
+    @State private var rowsOpen = false
     @State private var heroProfile: UUID?
     @State private var heroLang = ""
     @State private var heroSig = ""
@@ -97,7 +98,8 @@ struct HomeView: View {
                             GlassHeroPager(scroll: scroll, heroes: heroes, size: geo.size, height: heroH)
                             VStack(alignment: .leading, spacing: 0) {
                                 LazyVStack(alignment: .leading, spacing: 0) {   // rows below the fold load only when they come near the screen
-                                    ForEach(rowKeys, id: \.self) { k in homeRow(k) }
+                                    // the hero loads first: rows start only once its first picture is in (or after 4 s at most)
+                                    if rowsOpen { ForEach(rowKeys, id: \.self) { k in homeRow(k) } }
                                 }.padding(.top, 8)
                                 Color.clear.frame(height: 110)
                             }
@@ -131,6 +133,12 @@ struct HomeView: View {
             // Home is up: quietly prepare the top of the detail pages (low priority, never delays Home)
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             if !Task.isCancelled { await MetaPrefetch.run(app, heroes: heroes) }
+        }
+        .task { try? await Task.sleep(nanoseconds: 4_000_000_000); rowsOpen = true }
+        .task(id: heroes.first?.id) {
+            guard !rowsOpen, let m = heroes.first else { return }
+            if GlassArt.portraitDevice, let u = await GlassArt.url(m) { _ = await ImageLoader.load(u, maxPixel: 1400) }
+            rowsOpen = true
         }
         .onChange(of: app.current?.addons) { _ in app.syncCatalogRows() }
         .onChange(of: app.langTick) { _ in   // language switch done (new language saved, caches dropped): rebuild the hero in the new language

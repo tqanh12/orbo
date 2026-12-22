@@ -173,6 +173,15 @@ struct GlassHeroPager: View {
         .frame(width: size.width, height: height)
         .overlay(HeroPan(onChanged: { dragChanged($0) }, onEnded: { dragEnded($0, $1) }).allowsHitTesting(false))
         .task(id: heroes.map { $0.id }) { reset(); await auto() }
+        // the first hero is already loading; the others are fetched quietly one by one afterwards so a swipe never meets an empty picture
+        .task(id: heroes.map { $0.id }) {
+            guard GlassArt.portraitDevice, n > 1 else { return }
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            for m in heroes.dropFirst() {
+                if Task.isCancelled { return }
+                if let u = await GlassArt.url(m) { _ = await ImageLoader.load(u, maxPixel: 1400) }
+            }
+        }
     }
 
     private var layers: [Int] { n > 1 && nk != cur ? [cur, nk] : [cur] }
