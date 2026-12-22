@@ -143,6 +143,21 @@ final class MPVHostView: UIView {
     }
 
     #if os(tvOS)
+    /// Sends 5.1 / 7.1 to the receiver instead of a stereo downmix: the Apple TV reports how many channels the HDMI sink takes
+    /// (Settings > Video and Audio > Audio Format on the Apple TV decides what it accepts).
+    func applyAudioOutput() {
+        guard let h = mpv else { return }
+        let n = AVAudioSession.sharedInstance().preferredOutputNumberOfChannels
+        mpv_set_property_string(h, "audio-channels", n >= 8 ? "7.1" : (n >= 6 ? "5.1" : "stereo"))
+    }
+    /// (frame rate, gamma) of the playing video, once mpv knows them.
+    func videoInfo() -> (Double, String)? {
+        guard let h = mpv else { return nil }
+        func get(_ n: String) -> String? { guard let c = mpv_get_property_string(h, n) else { return nil }; defer { mpv_free(c) }; return String(cString: c) }
+        guard let f = get("container-fps"), let fps = Double(f) else { return nil }
+        return (fps, get("video-params/gamma") ?? "")
+    }
+
     /// tvOS lets mpv draw subtitles, so the look chosen in Settings > Subtitles (same keys as iOS SubStyle) is handed to mpv here.
     func applySubStyle() {
         guard let h = mpv else { return }
