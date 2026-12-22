@@ -280,7 +280,7 @@ struct ContinueCard: View {
         return "S\(c[1]) E\(c[2])"
     }
     private var leftText: String? {
-        guard !isEpisode, h.duration > 0 else { return nil }
+        guard h.duration > 0 else { return nil }   // films and episodes alike (Cane 22/12)
         let secs = Int(max(0, h.duration - h.position)); let hr = secs / 3600, mn = (secs % 3600) / 60
         return hr > 0 ? "\(hr)h \(mn)m " + app.tr("còn lại", "left") : "\(max(mn, 1))m " + app.tr("còn lại", "left")
     }
@@ -318,7 +318,7 @@ struct ContinueCard: View {
                         if let l = leftText {
                             Text(l).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
                                 .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Color.black.opacity(0.55)))
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(8)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 14).padding(.trailing, 48).padding(.leading, 8)   // left of the round ⋯ button (32 pt + 8 + 8), never under it
                         }
                     }
                     if portrait || resolving { Group {
