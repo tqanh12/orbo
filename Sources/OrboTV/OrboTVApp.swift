@@ -27,6 +27,9 @@ final class TVState: ObservableObject {
     @Published var current: Profile?
     @Published var error: String?
     @Published var stack: [TVRoute] = []
+    /// Which interface this TV uses (per device, key tvUi): "cine" = Orbo Spotlight, "full" = Orbo Cinema; nil = not chosen yet.
+    @Published var ui: String? = UserDefaults.standard.string(forKey: "tvUi")
+    func setUI(_ m: String) { UserDefaults.standard.set(m, forKey: "tvUi"); lastFocus = nil; ui = m }
     /// Where focus was on the main screen when a title page / player opened (restored when it closes).
     var lastFocus: TVFocus?
     let backend: Backend = Config.supabaseURL.isEmpty ? LocalBackend() : SupabaseBackend()
@@ -82,11 +85,13 @@ struct RootTV: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            if tv.ui == nil && tv.phase != .boot { TVUIChooser() } else {
             switch tv.phase {
             case .boot: TVWordmark(size: 64 * 2)
             case .login: TVLogin()
             case .profiles: TVProfiles()
-            case .home: TVMain()
+            case .home: TVMain().id(tv.ui ?? "full")
+            }
             }
         }
         // Back never leaves the app, on any screen (screens that need Back handle it lower down)
