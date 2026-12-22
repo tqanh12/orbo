@@ -48,6 +48,12 @@ struct TVSettingsPage: View {
     private func note(_ s: String) -> some View { Text(s).font(.system(size: 14 * U)).foregroundColor(.white.opacity(0.6)).padding(.top, 10 * U).padding(.horizontal, 6 * U) }
     private func flag(_ k: String, def: Bool = false) -> Bool { UserDefaults.standard.object(forKey: k) as? Bool ?? def }
     private func setFlag(_ k: String, _ v: Bool) { UserDefaults.standard.set(v, forKey: k); tv.capturePrefs() }
+    private func num(_ k: String, _ def: Double) -> Double { UserDefaults.standard.object(forKey: k) as? Double ?? def }
+    private func str(_ k: String, _ def: String) -> String { UserDefaults.standard.string(forKey: k) ?? def }
+    private func cycleNum(_ k: String, _ vals: [Double], _ def: Double) { let c = num(k, def); let i = vals.firstIndex { abs($0 - c) < 0.001 } ?? -1; UserDefaults.standard.set(vals[(i + 1) % vals.count], forKey: k); tv.capturePrefs(); tick += 1 }
+    private func cycleStr(_ k: String, _ vals: [String], _ def: String) { let i = vals.firstIndex(of: str(k, def)) ?? -1; UserDefaults.standard.set(vals[(i + 1) % vals.count], forKey: k); tv.capturePrefs(); tick += 1 }
+    private var styleFont: String { switch str("sub_font", "default") { case "rounded": return "Rounded"; case "serif": return "Serif"; case "mono": return "Mono"; default: return tv.tr("Mặc định", "Default") } }
+    private func colourName(_ h: String) -> String { switch h { case "FFD60A": return tv.tr("Vàng", "Yellow"); case "64D2FF": return tv.tr("Xanh dương", "Cyan"); case "30D158": return tv.tr("Xanh lá", "Green"); default: return tv.tr("Trắng", "White") } }
     private var first: String { "c\(sec)first" }
 
     @ViewBuilder private var content: some View {
@@ -101,7 +107,18 @@ struct TVSettingsPage: View {
 
     @ViewBuilder private func subtitles(_ p: Profile) -> some View {
         let list = p.preferredSubs
-        if sub == "__add" {
+        if sub == "__style" {
+            Text(tv.tr("Kiểu chữ phụ đề", "Subtitle style")).font(.system(size: 24 * U, weight: .bold)).padding(.bottom, 6 * U)
+            row(first, tv.tr("Cỡ chữ", "Size"), "\(Int(num("subSize", 20)))", tv.tr("OK: 16 → 20 → 24 → 28 → 32 → 40", "OK cycles 16 → 20 → 24 → 28 → 32 → 40")) { cycleNum("subSize", [16, 20, 24, 28, 32, 40], 20) }
+            row("c3s2", tv.tr("Phông chữ", "Font"), styleFont) { cycleStr("sub_font", ["default", "rounded", "serif", "mono"], "default") }
+            row("c3s3", tv.tr("Màu chữ", "Text colour"), colourName(str("sub_color", "FFFFFF"))) { cycleStr("sub_color", ["FFFFFF", "FFD60A", "64D2FF", "30D158"], "FFFFFF") }
+            toggle("c3s4", tv.tr("In đậm", "Bold"), flag("sub_bold")) { setFlag("sub_bold", $0) }
+            toggle("c3s5", tv.tr("Viền chữ", "Outline"), flag("sub_outline", def: true)) { setFlag("sub_outline", $0) }
+            toggle("c3s6", tv.tr("Bóng đổ", "Shadow"), flag("sub_shadow", def: true)) { setFlag("sub_shadow", $0) }
+            row("c3s7", tv.tr("Độ mờ nền", "Background opacity"), "\(Int(num("sub_bgOp", 0) * 100))%") { cycleNum("sub_bgOp", [0, 0.4, 0.7, 1], 0) }
+            row("c3s8", tv.tr("Vị trí (từ đáy)", "Position (from bottom)"), "\(Int(num("subPos", 0.05) * 100))%") { cycleNum("subPos", [0.05, 0.1, 0.15, 0.2, 0.3], 0.05) }
+            note(tv.tr("Áp dụng cho phụ đề chữ lúc xem. Phụ đề dạng hình (PGS) giữ kiểu gốc.", "Applies to text subtitles while playing. Picture subtitles (PGS) keep their own look."))
+        } else if sub == "__add" {
             Text(tv.tr("Chọn ngôn ngữ", "Pick a language")).font(.system(size: 24 * U, weight: .bold)).padding(.bottom, 6 * U)
             ForEach(Array((Langs.all.map { $0.code } + ["unknown"]).filter { !list.contains($0) }.enumerated()), id: \.element) { i, c in
                 row(i == 0 ? first : "c3p\(i)", c == "unknown" ? tv.tr("Không rõ", "Unknown") : Langs.name(c)) { saveSubs(list + [c]); sub = nil }
@@ -123,7 +140,8 @@ struct TVSettingsPage: View {
             toggle("c3a", tv.tr("Chỉ hiện ngôn ngữ ưu tiên", "Only preferred languages"), p.onlyPreferredSubs) { on in tv.edit(p.id) { $0.onlyPreferredSubs = on } }
             toggle("c3b", tv.tr("Tự chọn phụ đề", "Auto-pick subtitles"), p.autoSubs) { on in tv.edit(p.id) { $0.autoSubs = on } }
             toggle("c3c", tv.tr("Ưu tiên phụ đề kèm nguồn", "Prefer subtitles from the stream"), p.preferLooseSubs) { on in tv.edit(p.id) { $0.preferLooseSubs = on } }
-            note(tv.tr("Các lựa chọn này thuộc hồ sơ, đồng bộ với điện thoại. Kiểu chữ phụ đề: chỉnh trên điện thoại.", "These belong to the profile and sync with your phone. Subtitle style: edit on your phone."))
+            row("c3style", tv.tr("Kiểu chữ phụ đề", "Subtitle style"), tv.tr("Cỡ \(Int(num("subSize", 20))), màu, nền, vị trí", "Size \(Int(num("subSize", 20))), colour, background, position")) { sub = "__style" }
+            note(tv.tr("Các lựa chọn này thuộc hồ sơ, đồng bộ với điện thoại.", "These belong to the profile and sync with your phone."))
         }
     }
     private func saveSubs(_ l: [String]) { tv.mutateCurrent { $0.preferredSubs = l; $0.primarySub = l.first ?? ""; $0.secondarySub = l.count > 1 ? l[1] : nil } }

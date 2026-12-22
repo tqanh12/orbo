@@ -29,6 +29,7 @@ targets:
       - path: Sources/Orbo
         includes:
           - Models.swift
+          - FocusImage.swift
           - AddonClient.swift
           - Backend.swift
           - Devices.swift
@@ -60,6 +61,9 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         UIUserInterfaceStyle: Dark
         UIAppFonts: [cinesence.otf, orbo_thin.otf]
+        CFBundleURLTypes:
+          - CFBundleURLName: app.orbo.OrboTV
+            CFBundleURLSchemes: [orbo]
         NSBonjourServices: [_orbo._tcp]
         NSLocalNetworkUsageDescription: Orbo receives what you cast from your phone on the same Wi-Fi.
         NSAppTransportSecurity:
