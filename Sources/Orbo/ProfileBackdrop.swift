@@ -185,8 +185,16 @@ struct ProfileBackdrop: View {
             Task { let next = await Self.buildSet(lang: lang, seriesLabel: sl, filmLabel: fl); Self.saveDisk(next, lang: lang) }
             return
         }
-        let list = await Self.buildSet(lang: lang, seriesLabel: app.t("series"), filmLabel: app.t("films"), progress: slides.isEmpty ? progress : nil)
+        var list = await Self.buildSet(lang: lang, seriesLabel: app.t("series"), filmLabel: app.t("films"), progress: slides.isEmpty ? progress : nil)
         if list.isEmpty { if slides.isEmpty { failed = true }; return }
+        // thin result (flaky network): try again a few times instead of sitting on one picture
+        var tries = 0
+        while list.count < 3 && tries < 3 {
+            tries += 1
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            let more = await Self.buildSet(lang: lang, seriesLabel: app.t("series"), filmLabel: app.t("films"))
+            if more.count > list.count { list = more; slides = more; t0 = Date() }
+        }
         Self.cached = list
         if slides.isEmpty { slides = list; t0 = Date() }
         Self.saveDisk(list, lang: lang)
@@ -281,7 +289,7 @@ struct ProfileBackdrop: View {
         cached = d
     }
     private static func saveDisk(_ list: [Slide], lang: String, name: String = "orbo-backdrop") {
-        guard !list.isEmpty else { return }
+        guard list.count >= 3 else { return }   // a thin set (flaky network) would be shown for 12 h
         let dir = dir(name)
         let fm = FileManager.default
         try? fm.removeItem(at: dir)
@@ -306,7 +314,7 @@ struct ProfileBackdrop: View {
             let logo = s.logo.flatMap { UIImage(contentsOfFile: dir.appendingPathComponent($0).path) }
             return Slide(image: img, focal: CGPoint(x: s.fx, y: s.fy), logoImage: logo, subtitle: s.subtitle, name: s.name ?? "", ids: s.ids ?? [])
         }
-        return out.isEmpty ? nil : out
+        return out.count < 3 ? nil : out
     }
 
     private static func makeSlide(_ id: Int, name: String, _ kind: String, lang: String, wide: Bool, year: String, tv: Bool, seriesLabel: String, filmLabel: String) async -> Slide? {
@@ -335,7 +343,8 @@ struct ProfileBackdrop: View {
         guard let u = pick.flatMap({ URL(string: $0) }), let (img, focal) = await FocusStore.shared.load(u) else { return nil }
         let type = tv ? seriesLabel : filmLabel
         var logoImg: UIImage?
-        for l in logoCands { if let i = await LogoTone.image(base + "w500" + l) { logoImg = i; break } }
+        for _ in 0..<2 where logoImg == nil { for l in logoCands { if let i = await LogoTone.image(base + "w500" + l) { logoImg = i; break } } }
+        if logoImg == nil && !logoCands.isEmpty { return nil }   // the title has a logo but it would not download: drop the slide (plain text and a one-slide set stayed for 12 h, Cane 22/12)
         return Slide(image: img, focal: focal, logoImage: logoImg, subtitle: year.isEmpty ? type : "\(type)  •  \(year)", name: name, ids: ids)
     }
 }
