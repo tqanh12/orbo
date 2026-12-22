@@ -1,7 +1,135 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orbo</title><link rel="stylesheet" href="style.css"></head><body>
-<h1>ORBO</h1><nav><a href="index.html">Home</a><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms of Service</a></nav>
-<p>Orbo is a personal streaming client for iPhone and iPad. It works with Stremio-compatible add-ons: you bring your own add-ons, Orbo shows catalogs, details and plays the sources those add-ons provide.</p>
-<p>Orbo does not host, store or distribute any media. Signing in with Google or email is only used to keep your profiles and settings in sync across your devices.</p>
-<p>Source code: <a href="https://github.com/tqanh12/orbo">github.com/tqanh12/orbo</a></p>
-<p><small>Orbo is a hobby project and is not affiliated with Stremio, Netflix or Google.</small></p>
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbo – Your library, one beautiful app</title>
+<meta name="description" content="Orbo is a Netflix-style streaming client for Stremio-compatible add-ons on iPhone, iPad, Android and the web.">
+<meta name="theme-color" content="#02030d">
+<meta property="og:title" content="Orbo – Your library, one beautiful app">
+<meta property="og:description" content="A Netflix-style client for Stremio-compatible add-ons. iPhone, iPad, Android, web.">
+<meta property="og:image" content="https://tqanh12.github.io/orbo/icon.png">
+<link rel="icon" href="icon.png">
+<style>
+:root{--bg:#02030d;--card:#0b0e22;--line:#1b2040;--fg:#eef1ff;--mut:#8a93b8;--a:#5b5bf0;--b:#8fa6ff}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{font-family:-apple-system,system-ui,"Segoe UI",Inter,sans-serif;background:var(--bg);color:var(--fg);line-height:1.55;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+header{position:sticky;top:0;z-index:10;backdrop-filter:blur(14px);background:rgba(2,3,13,.7);border-bottom:1px solid rgba(255,255,255,.05)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:300;letter-spacing:.28em;font-size:17px}
+.brand img{width:28px;height:28px;border-radius:7px}
+nav a{margin-left:22px;color:var(--mut);font-size:14px}nav a:hover{color:var(--fg)}
+.hero{position:relative;text-align:center;padding:90px 0 70px}
+.glow{position:absolute;left:50%;top:-120px;width:900px;height:700px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(91,91,240,.35),rgba(91,91,240,.08) 55%,transparent);pointer-events:none;animation:pulse 8s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.65;transform:translateX(-50%) scale(1.08)}}
+.orb{position:relative;width:110px;height:110px;margin:0 auto 34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#dfe6ff,#8fa6ff 25%,#5b5bf0 55%,#10124a 100%);box-shadow:0 0 70px 10px rgba(91,91,240,.55),inset -10px -14px 30px rgba(0,0,40,.6)}
+h1{font-size:clamp(34px,6vw,64px);font-weight:700;letter-spacing:-.02em;line-height:1.08;position:relative}
+h1 span{background:linear-gradient(90deg,#b9c6ff,#7b7bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{max-width:600px;margin:20px auto 34px;color:var(--mut);font-size:18px;position:relative}
+.btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;position:relative}
+.btn{padding:13px 24px;border-radius:999px;font-weight:600;font-size:15px;border:1px solid var(--line);background:rgba(255,255,255,.04);transition:.2s}
+.btn:hover{background:rgba(255,255,255,.1)}
+.btn.p{background:#fff;color:#02030d;border-color:#fff}.btn.p:hover{background:#dfe6ff}
+.mock{display:flex;justify-content:center;align-items:flex-end;gap:24px;margin-top:64px;position:relative}
+.phone{width:230px;height:470px;border-radius:38px;border:7px solid #181c3a;background:#050616;overflow:hidden;position:relative;box-shadow:0 30px 80px rgba(0,0,0,.7),0 0 60px rgba(91,91,240,.2)}
+.phone.s{transform:scale(.88);opacity:.85}
+.phone .hero-i{height:62%;background:linear-gradient(180deg,rgba(0,0,0,.1),#050616 95%),linear-gradient(135deg,#2a2a8f,#0d0f3a 60%,#5b2d8f)}
+.phone .t{position:absolute;left:16px;top:38%;font-size:26px;font-weight:800;letter-spacing:.06em}
+.phone .pl{position:absolute;left:16px;top:52%;background:#fff;color:#000;border-radius:8px;padding:7px 22px;font-weight:700;font-size:13px}
+.row{position:absolute;left:12px;right:0;display:flex;gap:7px}
+.row i{display:block;width:62px;height:92px;border-radius:7px;background:linear-gradient(160deg,#252a5c,#10132e)}
+.row i:nth-child(2n){background:linear-gradient(160deg,#3a2c78,#12122e)}
+.tab{position:absolute;bottom:0;left:0;right:0;height:54px;background:rgba(10,12,30,.9);border-top:1px solid #1b2040;display:flex;justify-content:space-around;align-items:center}
+.tab b{width:20px;height:20px;border-radius:6px;background:#2a2f5c}.tab b:first-child{background:#fff}
+section{padding:80px 0}
+h2{font-size:clamp(26px,4vw,40px);text-align:center;letter-spacing:-.01em}
+.sub{text-align:center;color:var(--mut);margin:12px auto 44px;max-width:560px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px}
+.card .ic{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--a),#2a2a8f);display:grid;place-items:center;font-size:20px;margin-bottom:16px}
+.card h3{font-size:17px;margin-bottom:6px}.card p{color:var(--mut);font-size:14.5px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;counter-reset:s}
+.step{padding:24px;border-left:2px solid var(--a)}
+.step:before{counter-increment:s;content:"0" counter(s);color:var(--b);font-weight:700;font-size:13px;letter-spacing:.15em}
+.step h3{margin:6px 0}.step p{color:var(--mut);font-size:14.5px}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.pf{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px;display:flex;flex-direction:column;gap:6px}
+.pf h3{font-size:19px}.pf p{color:var(--mut);font-size:14px;flex:1}
+.pf .btn{margin-top:14px;text-align:center;padding:10px 16px;font-size:14px}
+.pf .row2{display:flex;gap:8px}.pf .row2 .btn{flex:1}
+.soon{opacity:.55}.tag{align-self:flex-start;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--b);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.note{text-align:center;color:var(--mut);font-size:13px;margin-top:26px}
+footer{border-top:1px solid var(--line);padding:36px 0;color:var(--mut);font-size:13px;text-align:center}
+footer a{margin:0 10px;color:var(--b)}
+.rv{opacity:0;transform:translateY(24px);transition:.7s}.rv.in{opacity:1;transform:none}
+@media(max-width:700px){nav a:not(.keep){display:none}.phone.s{display:none}.hero{padding-top:60px}}
+@media(prefers-reduced-motion:reduce){.glow{animation:none}.rv{opacity:1;transform:none;transition:none}}
+</style></head><body>
+<header><div class="wrap"><a class="brand" href="#top"><img src="icon.png" alt="">ORBO</a>
+<nav><a href="#features">Features</a><a href="#how">How it works</a><a href="#download" class="keep">Download</a></nav></div></header>
+
+<main id="top">
+<div class="hero"><div class="glow"></div><div class="wrap">
+<div class="orb"></div>
+<h1>Your library,<br><span>one beautiful app.</span></h1>
+<p class="lead">Orbo is a Netflix-style client for Stremio-compatible add-ons. Profiles, watch progress, rich details and a powerful player, on every screen you own.</p>
+<div class="btns"><a class="btn p" href="#download">Get Orbo</a><a class="btn" href="https://orbo-tv.pages.dev" rel="noopener">Open web app</a></div>
+<div class="mock">
+<div class="phone s"><div class="hero-i"></div><div class="t">DISCOVER</div>
+<div class="row" style="top:66%"><i></i><i></i><i></i><i></i></div><div class="tab"><b></b><b></b><b></b><b></b></div></div>
+<div class="phone"><div class="hero-i"></div><div class="t">ORBO</div><div class="pl">▶ Play</div>
+<div class="row" style="top:64%"><i></i><i></i><i></i><i></i></div>
+<div class="row" style="top:64%;margin-top:100px"><i></i><i></i><i></i><i></i></div><div class="tab"><b></b><b></b><b></b><b></b></div></div>
+<div class="phone s"><div class="hero-i"></div><div class="t">PROFILES</div>
+<div class="row" style="top:66%"><i></i><i></i><i></i><i></i></div><div class="tab"><b></b><b></b><b></b><b></b></div></div>
+</div></div></div>
+
+<section id="features"><div class="wrap">
+<h2 class="rv">Made for the way you watch</h2><p class="sub rv">Everything you expect from a premium streaming app, powered by add-ons you choose.</p>
+<div class="grid">
+<div class="card rv"><div class="ic">◐</div><h3>Cinematic home</h3><p>Full-bleed hero, title logos, Top 10 rows and a header that gets out of your way.</p></div>
+<div class="card rv"><div class="ic">☺</div><h3>Profiles</h3><p>Separate profiles with their own language, add-ons, kids limits and PIN.</p></div>
+<div class="card rv"><div class="ic">▶</div><h3>Serious player</h3><p>Native playback plus an mpv engine for MKV, subtitles with offset, audio tracks, skip intro and gestures.</p></div>
+<div class="card rv"><div class="ic">✦</div><h3>Add-on ready</h3><p>Install any Stremio-compatible catalog, stream or subtitle add-on. You stay in control.</p></div>
+<div class="card rv"><div class="ic">⇅</div><h3>Sync &amp; tracking</h3><p>Sign in once, keep profiles and progress in sync. Link Trakt, Simkl and MDBList.</p></div>
+<div class="card rv"><div class="ic">↓</div><h3>Downloads</h3><p>Save titles with their subtitles to watch offline.</p></div>
+<div class="card rv"><div class="ic">♥</div><h3>Made for you</h3><p>Personalized rows built from what you rate and watch, in your own language.</p></div>
+<div class="card rv"><div class="ic">⌂</div><h3>Every screen</h3><p>iPhone, iPad, Android and the web, with the same behavior everywhere.</p></div>
+</div></div></section>
+
+<section id="how"><div class="wrap">
+<h2 class="rv">Up and running in minutes</h2><p class="sub rv">Orbo is only the player and the interface. You bring the content sources.</p>
+<div class="steps">
+<div class="step rv"><h3>Install</h3><p>Pick your platform below and install Orbo.</p></div>
+<div class="step rv"><h3>Sign in</h3><p>Create an account with email or Google and set up your profile.</p></div>
+<div class="step rv"><h3>Add your add-ons</h3><p>Paste the add-on links you already use. Catalogs appear instantly.</p></div>
+<div class="step rv"><h3>Press play</h3><p>Orbo picks the best source and remembers where you stopped.</p></div>
+</div></div></section>
+
+<section id="download"><div class="wrap">
+<h2 class="rv">Download</h2><p class="sub rv">Free, with new builds all the time.</p>
+<div class="dl">
+<div class="pf rv"><span class="tag">iPhone &amp; iPad</span><h3>iOS / iPadOS</h3><p>Install through a sideloading app such as Feather, SideStore, AltStore or LiveContainer, or download the IPA.</p>
+<div class="row2"><a class="btn p" href="https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa">IPA</a><a class="btn" href="altstore://source?url=https://tqanh12.github.io/orbo/source.json">AltStore</a></div>
+<a class="btn" href="https://tqanh12.github.io/orbo/source.json">Source link (Feather, SideStore)</a></div>
+<div class="pf rv"><span class="tag">Phone &amp; TV</span><h3>Android</h3><p>Download the APK and install it. You may need to allow installs from your browser.</p>
+<a class="btn p" href="https://github.com/tqanh12/orbo/releases/download/latest-android/Orbo-android.apk">Download APK</a></div>
+<div class="pf rv"><span class="tag">Any browser</span><h3>Web</h3><p>Nothing to install. Streams open in your favorite external player.</p>
+<a class="btn p" href="https://orbo-tv.pages.dev" rel="noopener">Open web app</a></div>
+<div class="pf rv soon"><span class="tag">Coming soon</span><h3>Apple TV</h3><p>Big-screen Orbo for tvOS is in the works.</p></div>
+<div class="pf rv soon"><span class="tag">Coming soon</span><h3>Android TV</h3><p>Remote-friendly layout for your TV.</p></div>
+<div class="pf rv soon"><span class="tag">Coming soon</span><h3>Desktop</h3><p>Windows and macOS.</p></div>
+</div>
+<p class="note">Orbo does not host or provide any content. It only plays what your own add-ons offer.</p>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+<p><a href="https://github.com/tqanh12/orbo">GitHub</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></p>
+<p style="margin-top:14px">Orbo is a hobby project and is not affiliated with Stremio or any streaming service.</p></div></footer>
+<script>
+const io=new IntersectionObserver(e=>e.forEach(x=>{if(x.isIntersecting){x.target.classList.add('in');io.unobserve(x.target)}}),{threshold:.12});
+document.querySelectorAll('.rv').forEach(el=>io.observe(el));
+</script>
 </body></html>
