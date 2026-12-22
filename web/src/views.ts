@@ -206,10 +206,11 @@ export async function homeView(el: HTMLElement) {
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
   const rkey = (title: string) => `row8:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
   const hk = `hero3${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
-  let heroShown = false;
+  let heroShown = false; let heroGo: () => void = () => undefined;
+  const heroReady = new Promise<void>((r) => { heroGo = r; setTimeout(r, 3000); });   // rows below wait for the first hero slide (max 3 s)
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
   const storedHero = p.kid ? undefined : await idbGet<A.Meta[]>(hk);
-  if (storedHero?.v?.length) { heroShown = true; void renderHero(storedHero.v); }
+  if (storedHero?.v?.length) { heroShown = true; heroGo(); void renderHero(storedHero.v); }
 
   // same rule as the app: genuinely in-progress titles only (2%..95% watched), newest per title, max 15
   const cont = (() => { const seen = new Set<string>(), hidC = hiddenIds(); return (p.history ?? []).filter((h) => { const pr = h.duration > 0 ? Math.min(1, h.position / h.duration) : 0; return !h.completed && pr > 0.02 && pr < 0.95 && !hidC.has(h.imdb) && !seen.has(h.imdb) && seen.add(h.imdb); }).slice(0, 15); })();
@@ -249,23 +250,33 @@ export async function homeView(el: HTMLElement) {
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     if (pool.length) void drawHero(pool.slice(0, 8));
   })();
-  lazyRows(el, jobs);
+  void heroReady.then(() => lazyRows(el, jobs));
   el.addEventListener('click', (e) => { const h = (e.target as HTMLElement).closest('section[data-cat] > .rowtitle') as HTMLElement | null; if (h) location.hash = '#/catalog/' + encodeURIComponent((h.parentElement as HTMLElement).dataset.cat!); });
   maybeChooseUi(() => dispatchEvent(new HashChangeEvent('hashchange')));
   // the first catalog loads immediately for the hero
+  await heroReady;
   if (jobs[0]) { const first = jobs[0]; const html = await first.run(); if (html) first.el.outerHTML = html; else first.el.remove(); jobs.shift(); }
 
-  async function drawHero(items: A.Meta[]) {
-    const hero = $('#hero', el); if (!hero || !items.length) return;
+  async function enrichHeads(items: A.Meta[]): Promise<A.Meta[]> {
     let heads: A.Meta[] = items;
     if (p.cinesenseToken && p.appKey) { const r = await cine.metas(p.cinesenseToken, p.appKey, items.map((m) => ({ type: m.type, id: m.id })), p.language); if (r?.length) heads = items.map((m) => { const c = r.find((x) => x.id === m.id); return c ? { ...m, ...c, fromCinesense: true } : m; }); }
     // Cinemeta heads (logo, background, description) for what Cinesense did not cover
     // fill the gaps only (app: Meta.merged): Cinesense's localized logo / text must not be replaced by Cinemeta's
     heads = await Promise.all(heads.map(async (m) => { if (m.background && m.logo && m.description) return m; const cm = await A.meta([A.CINEMETA_ADDON], m.type, m.id); if (!cm) return m; const r: any = { ...cm }; for (const [k, val] of Object.entries(m)) if (val !== undefined && val !== null && val !== '' && !(Array.isArray(val) && !val.length)) r[k] = val; return r as A.Meta; }));
     heads = await Promise.all(heads.map((m) => withLogo(m))); // same logo choice as the app: readable one first, dark one drawn white
+    return heads;
+  }
+  async function drawHero(items: A.Meta[]) {
+    const hero = $('#hero', el); if (!hero || !items.length) return;
+    // fast start (Cane 22/12): the FIRST slide is completed and shown at once, the others are completed in the background and added afterwards
+    const first = await enrichHeads(items.slice(0, 1));
+    if (!heroShown) { heroShown = true; await renderHero(first); }
+    heroGo();
+    if (items.length < 2) { if (!p.kid && !first.some((h: any) => h.pending)) void idbSet(hk, first); return; }
+    const rest = await enrichHeads(items.slice(1)); const heads = [...first, ...rest];
     if (!p.kid && !heads.some((h: any) => h.pending)) void idbSet(hk, heads); // never keep English text that Cinesense is still translating
-    if (heroShown) return; heroShown = true;
-    await renderHero(heads);
+    if (!hero.isConnected || (hero as any)._swiped || hero.dataset.full === '1') return;
+    hero.dataset.full = '1'; await renderHero(heads);   // same first slide, now with the others + dots
   }
   async function renderHero(heads: A.Meta[]) {
     const hero = $('#hero', el); if (!hero || !heads.length) return;
