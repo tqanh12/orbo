@@ -94,7 +94,8 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
   const portrait = innerWidth < innerHeight;
   const list = arts.slice().sort(() => Math.random() - 0.5).slice(0, 6);
   const img = (a: Art) => (portrait && a.textless && a.poster ? a.poster : sharp(a.bg));
-  el.innerHTML = list.map((a) => `<div class="slide" style="background-image:url(${esc(img(a))})"><i class="refl"></i></div>`).join('');
+  // fast start (Cane 22/12): only the FIRST slide's picture + logo load now; the next ones load one after another in the background
+  el.innerHTML = list.map((a, k) => `<div class="slide"${k === 0 ? ` style="background-image:url(${esc(img(a))})"` : ''}><i class="refl"></i></div>`).join('');
   const slides = [...el.querySelectorAll('.slide')] as HTMLElement[];
   // the outgoing slide keeps its zoom running ('out') while it fades, so it never snaps back to scale(1) before the next poster
   // a slide is shown only once its picture AND its logo are loaded, so the title never arrives after its poster (Cane 18/12)
@@ -102,7 +103,14 @@ export function slideshow(arts: Art[], tint = false, onShow?: (a: Art) => void):
   const ready = list.map(() => false);
   // first logo that actually loads (language fallbacks); none -> a.logo stays undefined and the title shows as text
   const pickLogo = async (a: Art) => { for (const u of a.logos?.length ? a.logos : a.logo ? [a.logo] : []) { const ok = await new Promise<boolean>((res) => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = u; }); if (ok) { a.logo = u; return; } } a.logo = undefined; };
-  list.forEach((a, k) => { void Promise.all([load(img(a)), pickLogo(a)]).then(() => { ready[k] = true; if (k === 0 && !started) show(); }); });
+  const prime = async (k: number) => {
+    const a = list[k]; if (!a) return;
+    if (k > 0) slides[k].style.backgroundImage = `url(${img(a)})`;
+    await Promise.all([load(img(a)), pickLogo(a)]); ready[k] = true;
+    if (k === 0 && !started) show();
+    if (k + 1 < list.length) void prime(k + 1);   // the next picture only starts once this one is in
+  };
+  void prime(0);
   let started = false;
   let i = 0; const show = () => {
     if (!ready[i]) return;   // next one still loading: keep the current slide a little longer
