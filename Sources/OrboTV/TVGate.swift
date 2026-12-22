@@ -163,7 +163,7 @@ struct TVProfiles: View {
             let m = slides[idx]
             GeometryReader { g in
                 ZStack(alignment: .bottomTrailing) {
-                    TVRemoteImage(url: m.background).frame(width: g.size.width * 0.8, height: g.size.height).clipped()
+                    TVFocusArt(url: m.background, targetX: 0.55, targetY: 0.4).frame(width: g.size.width * 0.8, height: g.size.height).clipped()
                     LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.72), location: 0.1), .init(color: .black.opacity(0.18), location: 0.3), .init(color: .clear, location: 0.5)], startPoint: .leading, endPoint: .trailing)
                     LinearGradient(stops: [.init(color: .clear, location: 0.6), .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom)
                     VStack(spacing: 6 * U) {
