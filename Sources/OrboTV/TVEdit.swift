@@ -126,3 +126,4 @@ struct TVNewProfile: View {
         busy = true; Task { await tv.createProfile(name: name.trimmingCharacters(in: .whitespaces)); busy = false; onDone() }
     }
 }
+// build trigger
