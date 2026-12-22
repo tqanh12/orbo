@@ -19,3 +19,8 @@ Skeleton only: logo intro, login, profile picker, Home (top bar hides on scroll 
 
 ## Status
 Done: intro, poster slideshow, login, profiles (language, subtitles), addon layer, Cinesense link + history + favorites, Home/Detail/Library/Search, downloads (direct HTTP), AVPlayer with dual subtitles. Not done: KSPlayer fallback (not integrated yet), torrent/debrid streams.
+
+## Trakt
+Orbo uses Trakt but is not endorsed or certified by Trakt
+
+Linking Trakt is optional and per profile (OAuth with PKCE, no client secret). Orbo reads your Trakt watch history and in-progress titles so they show in Continue Watching, and writes back what you watch, your ratings and your My List (watchlist). Disconnect any time in Settings > Tracking; you can also revoke Orbo at trakt.tv/oauth/authorized_applications. Privacy policy: https://tqanh12.github.io/orbo/privacy
