@@ -4,7 +4,7 @@ name: OrboTV
 options:
   bundleIdPrefix: app.orbo
   deploymentTarget:
-    tvOS: "16.0"
+    tvOS: "17.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -17,6 +17,8 @@ targets:
     platform: tvOS
     sources:
       - path: Sources/OrboTV
+      - path: Sources/Orbo/Resources
+      - path: Sources/OrboTV/Assets.xcassets
       - path: Sources/Orbo
         includes:
           - Models.swift
@@ -30,6 +32,11 @@ targets:
           - Config.swift
           - StreamSelect.swift
           - Debrid.swift        # Models + StreamSelect use Debrid.scheme (tvOS CI was red since the debrid PR)
+          - Mascot.swift
+          - Filters.swift
+          - KidFilter.swift
+          - Tmdb.swift
+          - TmdbDetail.swift
           - Loc.swift
           - Loc2.swift
           - LocMore.swift
@@ -41,6 +48,7 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         UIUserInterfaceStyle: Dark
+        UIAppFonts: [cinesence.otf, orbo_thin.otf]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
     settings:
