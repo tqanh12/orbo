@@ -11,13 +11,15 @@ final class MPVMetalLayer: CAMetalLayer {
         get { super.drawableSize }
         set { if Int(newValue.width) > 1 && Int(newValue.height) > 1 { super.drawableSize = newValue } }
     }
+    #if !os(tvOS)
     override var wantsExtendedDynamicRangeContent: Bool {
         get { super.wantsExtendedDynamicRangeContent }
         set {
             if Thread.isMainThread { super.wantsExtendedDynamicRangeContent = newValue }
             else { DispatchQueue.main.async { super.wantsExtendedDynamicRangeContent = newValue } }   // sync would deadlock with the vo thread
         }
-    }
+        #endif
+}
 }
 
 final class MPVHostView: UIView {
@@ -256,8 +258,12 @@ enum MPVCache {
     static func options() -> [(String, String)] {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mpv-cache", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        #if os(tvOS)
+        let onDisk = false   // tvOS has no persistent scratch space: read-ahead stays in RAM
+        #else
         let free = (try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
-        let onDisk = free > 4 << 30   // keep at least ~3 GB free for the user
+        let onDisk = free > 4 << 30
+        #endif   // keep at least ~3 GB free for the user
         let ram = ProcessInfo.processInfo.physicalMemory
         var o: [(String, String)] = [
             ("cache", "yes"),
