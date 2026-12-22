@@ -179,7 +179,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         Box(Modifier.fillMaxSize().graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
                             OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = Alignment.TopCenter)
                             OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = Alignment.TopCenter)
-                            Box(Modifier.fillMaxSize().fadeInDown(0.5f)) { OImage(artUrl, Modifier.fillMaxSize().blur(26.dp), 500, alignment = Alignment.TopCenter, fade = 0) }
+                            Box(Modifier.fillMaxSize().fadeInDown((1f - 300f / artH.value).coerceIn(0.5f, 0.85f))) { OImage(artUrl, Modifier.fillMaxSize().blur(26.dp), 500, alignment = Alignment.TopCenter, fade = 0) }
                         }
                     }
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black)))
