@@ -911,3 +911,5 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 **Thư viện – cỡ poster (Cane 21/12, mọi nền tảng)**: lưới poster ở Thư viện dùng đúng cài đặt *Cỡ poster* như Home (`100 × posterScale` dp, +0.2 trên tablet); không đặt cỡ cố định riêng.
 
 **Android – logo màn chọn hồ sơ (22/12, theo iOS PR 313)**: thử lần lượt logo ngôn ngữ hồ sơ → en → không ngôn ngữ → bất kỳ (tối đa 6), cái nào tải/giải mã được thì dùng; chỉ khi hết mới hiện chữ.
+- (22/12, mọi nền tảng) **Màn chọn hồ sơ không bao giờ đen khi chờ ảnh**: hiện trang xám (#202024) có dải sáng chạy như skeleton của web, tối dần về đen ở đáy. Hồ sơ chưa có bộ ảnh riêng thì dùng ngay bộ ảnh chung đã lưu trên máy (ảnh + logo trong Application Support), bộ riêng được dựng nền cho lần sau; bộ mới tải chỉ chờ tối đa 3,5 s cho các slide chậm.
+

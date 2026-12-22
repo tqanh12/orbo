@@ -59,6 +59,13 @@ struct ProfileBackdrop: View {
             let artH = g.size.height * (pad ? 0.80 : 0.82)
             ZStack(alignment: .bottom) {
                 Self.base
+                if shown.isEmpty && !failed {
+                    // waiting for the pictures: the same grey shimmering page the web shows (not plain black, which looks broken)
+                    ZStack {
+                        Color(hex: 0x202024); Shimmer()
+                        LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black, location: 0.92)], startPoint: .top, endPoint: .bottom)
+                    }.frame(width: g.size.width, height: g.size.height)
+                }
                 if failed { PosterWall() }
                 if !shown.isEmpty {
                     TimelineView(.animation) { tl in
@@ -150,6 +157,10 @@ struct ProfileBackdrop: View {
             if let mem = Self.cachedFor[pid + plang], !mem.isEmpty { slides = mem; t0 = Date(); return }
             let disk = Self.loadDisk(lang: plang, name: key)
             if let disk, !disk.isEmpty { Self.cachedFor[pid + plang] = disk; slides = disk; t0 = Date() }
+            else if let g = Self.cached.isEmpty ? Self.loadDisk(lang: lang) : Self.cached, !g.isEmpty {
+                // this profile has no saved set yet: show the generic saved pictures at once (never a black wait); its own set is built below for the next visit
+                Self.cached = g; slides = g; t0 = Date()
+            }
             if disk == nil || Self.age(key) > 12 * 3600 {
                 let sl = app.t("series"), fl = app.t("films")
                 let mine = await Self.buildFor(p, lang: plang, seriesLabel: sl, filmLabel: fl)
