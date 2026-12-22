@@ -236,7 +236,7 @@ object Backdrop {
     fun load(lang: String, wide: Boolean): List<Slide>? = runCatching {
         val o = JSONObject(file.readText()); if (o.optString("lang") != lang || o.optBoolean("wide") != wide) return null
         o.optJSONArray("slides").objs().map { Slide(it.optString("url"), it.str("logo"), it.optString("sub"), it.optString("name"), it.optDouble("fx", .5).toFloat(), it.optDouble("fy", .4).toFloat(), ids = it.optJSONArray("ids")?.let { a -> (0 until a.length()).map { i -> a.optString(i) } } ?: return null) }.takeIf { it.isNotEmpty() }
-    }.getOrNull()
+    }.getOrNull()?.takeIf { it.size >= 3 }   // a saved set under 3 slides is never used
     fun save(lang: String, wide: Boolean, s: List<Slide>) { if (s.size < 3) return; runCatching { file.writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()).put("ids", org.json.JSONArray(it.ids)) }).toString()) } }
 
     private val faceClient by lazy {
@@ -355,7 +355,7 @@ object Backdrop {
     fun loadFor(pid: String, lang: String, wide: Boolean): Pair<List<Slide>, Boolean>? = runCatching {
         val f = pfile(pid); val o = JSONObject(f.readText()); if (o.optString("lang") != lang || o.optBoolean("wide") != wide) return null
         val sl = o.optJSONArray("slides").objs().map { Slide(it.optString("url"), it.str("logo"), it.optString("sub"), it.optString("name"), it.optDouble("fx", .5).toFloat(), it.optDouble("fy", .4).toFloat(), ids = it.optJSONArray("ids")?.let { a -> (0 until a.length()).map { i -> a.optString(i) } } ?: emptyList()) }
-        if (sl.isEmpty()) null else sl to (System.currentTimeMillis() - f.lastModified() < 12 * 3600_000L)
+        if (sl.size < 3) null else sl to (System.currentTimeMillis() - f.lastModified() < 12 * 3600_000L)
     }.getOrNull()
     fun saveFor(pid: String, lang: String, wide: Boolean, s: List<Slide>) { if (s.size < 3) return; runCatching { pfile(pid).writeText(JSONObject().put("lang", lang).put("wide", wide).put("slides", s.toJsonArr { JSONObject().put("url", it.url).put("logo", it.logo ?: JSONObject.NULL).put("sub", it.subtitle).put("name", it.name).put("fx", it.focalX.toDouble()).put("fy", it.focalY.toDouble()).put("ids", org.json.JSONArray(it.ids)) }).toString()) } }
 }
