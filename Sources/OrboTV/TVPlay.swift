@@ -255,7 +255,9 @@ final class TVMPVModel: ObservableObject, TVRemoteHook {
     func matchDisplay() {
         guard let (fps, _) = host.videoInfo(), fps > 1 else { return }
         let w = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
-        w?.avDisplayManager.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: Float(fps), videoDynamicRange: 1)
+        var fd: CMFormatDescription?
+        CMVideoFormatDescriptionCreate(allocator: nil, codecType: kCMVideoCodecType_H264, width: 1920, height: 1080, extensions: nil, formatDescriptionOut: &fd)
+        if let fd { w?.avDisplayManager.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: Float(fps), formatDescription: fd) }
     }
     func resetDisplay() {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first?.avDisplayManager.preferredDisplayCriteria = nil
