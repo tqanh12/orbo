@@ -38,7 +38,7 @@ export async function getJSON<T = any>(url: string, ttl = 15 * 60_000, init?: Re
         const r = await fetch(url, { ...init, signal: ctl.signal }); clearTimeout(to);
         if (!r.ok) return m ? (m.v as T) : null;
         const v = await r.json();
-        const o = { t: Date.now(), v }; mem.set(url, o);
+        const o = { t: Date.now(), v }; if (mem.size >= 300) mem.delete(mem.keys().next().value!); mem.set(url, o);   // bounded: a tab left open for days must not grow
         try { sessionStorage.setItem('c:' + url, JSON.stringify(o)); } catch { /* quota */ }
         if (ttl >= 3 * 3600_000) void idbSet('j:' + url, v);
         return v as T;
@@ -53,6 +53,8 @@ export async function getJSON<T = any>(url: string, ttl = 15 * 60_000, init?: Re
 export async function clearRowCache(all = false): Promise<void> {
   try { const d = await db(); await new Promise<void>((res) => { const tx = d.transaction('kv', 'readwrite'); const st = tx.objectStore('kv'); const q = st.openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return; if (all || /^(row|hero|top)/.test(String(c.key))) c.delete(); /* every versioned prefix (row7:, hero3…), not only the old row:/hero: */ c.continue(); }; tx.oncomplete = () => res(); tx.onerror = () => res(); }); } catch { /* ignore */ }
 }
+/** Tab hidden: drop the RAM copies (sessionStorage / IndexedDB keep them, so nothing is re-downloaded). */
+export function trimMemory() { mem.clear(); }
 export function clearCache() { void clearRowCache(true); mem.clear(); inflight.clear(); for (const k of Object.keys(sessionStorage)) if (k.startsWith('c:')) sessionStorage.removeItem(k); }
 
 let toastTimer: number | undefined;
