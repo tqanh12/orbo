@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import AVKit
 import UIKit
 
 /// Trailer inside the focused card / Spotlight picture (APP_SPEC 16.8). Source: IMDb's own trailer file (plain mp4 up to 1080p, no ads),
@@ -33,6 +34,10 @@ final class TVTrailers: ObservableObject {
     func ended() { playing = false; url = nil }   // back to the picture (never an end screen); refocusing the title plays it again
 
     /// IMDb's own mp4 first; when IMDb has none, the YouTube trailer TMDB lists, through the iOS app's player API (HLS, else the best muxed file).
+    static func url(for m: Meta) async -> URL? {
+        if let c = cache[m.imdbID] { return c }
+        let u = await resolve(m); cache[m.imdbID] = .some(u); return u
+    }
     private static func resolve(_ m: Meta) async -> URL? {
         if let u = await imdb(m.imdbID) { return u }
         let lang = AddonClient.cineLang
@@ -130,4 +135,14 @@ struct TVTrailerOverlay: View {
                 .id(u).opacity(t.playing ? 1 : 0).animation(.easeInOut(duration: 0.5), value: t.playing).allowsHitTesting(false)
         }
     }
+}
+
+/// Full-screen trailer (detail page "Trailer" button): system player, Back closes it.
+struct TVTrailerFull: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let vc = AVPlayerViewController(); let p = AVPlayer(url: url); vc.player = p; p.play(); return vc
+    }
+    func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {}
+    static func dismantleUIViewController(_ vc: AVPlayerViewController, coordinator: ()) { vc.player?.pause() }
 }

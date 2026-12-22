@@ -30,7 +30,9 @@ struct TVDetail: View {
     @State private var showSources = false
     @State private var similar: [Meta] = []
     @State private var rateOpen = false
-    private enum F: Hashable { case play, restart, sources, list, rate, rateOpt(Int), ep(String), season(Int) }
+    @State private var trailerURL: URL?
+    @State private var trailerOpen = false
+    private enum F: Hashable { case play, restart, trailer, list, rate, rateOpt(Int), ep(String), season(Int) }
     @FocusState private var focus: F?
     private var m: Meta { full ?? meta }
     private var inList: Bool { tv.inWatchlist(meta) }
@@ -50,12 +52,13 @@ struct TVDetail: View {
                     Spacer().frame(height: m.isSeries ? 60 * U : 150 * U)
                     TVLogo(meta: m, logo: logo, width: 420 * U, height: 140 * U, fontSize: 40 * U)
                     TVInfoLine(meta: m)
+                    if let c = m.cast, !c.isEmpty { Text(tv.tr("Diễn viên: ", "Cast: ") + c.prefix(4).joined(separator: ", ")).font(.system(size: 15 * U)).foregroundColor(.white.opacity(0.7)).lineLimit(1).frame(maxWidth: 560 * U, alignment: .leading) }
                     if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 16 * U)).lineSpacing(4 * U).foregroundColor(.white.opacity(0.9)).lineLimit(4).frame(maxWidth: 560 * U, alignment: .leading) }
                     HStack(spacing: 12 * U) {
                         Button { start(nil) } label: { HStack(spacing: 8 * U) { Image(systemName: "play.fill"); Text(busy ? "…" : (history != nil ? tv.tr("Tiếp tục", "Resume") : tv.t("play"))) } }
                             .buttonStyle(TVPillStyle(primary: true)).focused($focus, equals: .play)
                         if history != nil { Button { start(nil, fromStart: true) } label: { Text(tv.tr("Xem từ đầu", "Start over")) }.buttonStyle(TVPillStyle()).focused($focus, equals: .restart) }
-                        Button { pickSource() } label: { Text(tv.tr("Nguồn", "Sources")) }.buttonStyle(TVPillStyle()).focused($focus, equals: .sources)
+                        if trailerURL != nil { Button { TVTrailers.shared.stop(); trailerOpen = true } label: { HStack(spacing: 8 * U) { Image(systemName: "film"); Text("Trailer") } }.buttonStyle(TVPillStyle()).focused($focus, equals: .trailer) }
                         Button { toggleList() } label: { HStack(spacing: 8 * U) { Image(systemName: inList ? "checkmark" : "plus"); Text(tv.t("myList")) } }.buttonStyle(TVPillStyle()).focused($focus, equals: .list)
                         if rateOpen {
                             ForEach([(1, "hand.thumbsdown", tv.tr("Không hợp", "Not for me")), (2, "hand.thumbsup", tv.tr("Thích", "Like")), (3, "heart.fill", tv.tr("Rất thích", "Love"))], id: \.0) { r in
@@ -75,9 +78,11 @@ struct TVDetail: View {
                 }.padding(.horizontal, ROW_PAD)
             }
         }
+        .fullScreenCover(isPresented: $trailerOpen) { if let u = trailerURL { TVTrailerFull(url: u).ignoresSafeArea() } }
         .sheet(isPresented: $showSources) { TVSources(streams: sources) { s in showSources = false; play(s) } }
         .task {
             full = await tv.fullMeta(meta)
+            if meta.imdbID.hasPrefix("tt") { trailerURL = await TVTrailers.url(for: meta) }
             logo = await tv.logo(meta)
             if let s = videos.first(where: { ($0.season ?? 0) > 0 })?.season { season = history.flatMap { Int($0.videoID.split(separator: ":").dropFirst().first ?? "") } ?? s }
             similar = tv.unhidden(await TmdbDetail.similar(imdb: meta.imdbID, series: meta.isSeries, lang: tv.lang)).filter { $0.poster != nil }
