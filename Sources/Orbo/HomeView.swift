@@ -180,10 +180,17 @@ struct HomeView: View {
         var chosen = cats.filter { p.heroKeys.contains($0.key) }
         var pool: [Meta] = []
         let bearer = app.backend.accessToken
-        for k in wantTops {
-            // same list the Top 10 row shows: shared snapshot, kid lists for kid profiles, date filter only when "only released" is on
-            pool += (await SharedTop10.load(series: k == "topSeries", kidMaxAge: p.kid ? p.kidMaxAge : nil, onlyReleased: p.onlyReleased, lang: app.lang, bearer: bearer)).prefix(10)
+        // same list the Top 10 row shows: shared snapshot, kid lists for kid profiles, date filter only when "only released" is on (both lists at once)
+        let (kidAge, onlyRel, lang) = (p.kid ? p.kidMaxAge : nil, p.onlyReleased, app.lang)
+        let tops: [(Int, [Meta])] = await withTaskGroup(of: (Int, [Meta]).self) { g in
+            for (i, k) in wantTops.enumerated() {
+                g.addTask { (i, Array((await SharedTop10.load(series: k == "topSeries", kidMaxAge: kidAge, onlyReleased: onlyRel, lang: lang, bearer: bearer)).prefix(10))) }
+            }
+            var o: [(Int, [Meta])] = []
+            for await x in g { o.append(x) }
+            return o
         }
+        for t in tops.sorted(by: { $0.0 < $1.0 }) { pool += t.1 }
         if pool.isEmpty && chosen.isEmpty {
             let on = Set(p.homeRows.filter { $0.on }.map { $0.key }); chosen = Array(cats.filter { on.contains($0.key) }.prefix(2))
             if chosen.isEmpty { chosen = Array(cats.prefix(2)) }
@@ -196,6 +203,7 @@ struct HomeView: View {
         pool = app.unhidden(pool)
         var seen = Set<String>()
         let picks = Array(pool.shuffled().filter { seen.insert($0.id).inserted }.prefix(8))
+        if heroes.isEmpty { heroes = picks }   // show the hero right away with the list data; the full details replace it below
         let addons = app.addons
         let full: [Meta] = await withTaskGroup(of: (Int, Meta).self) { g in
             for (i, m) in picks.enumerated() {
