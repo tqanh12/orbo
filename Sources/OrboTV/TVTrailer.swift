@@ -24,13 +24,43 @@ final class TVTrailers: ObservableObject {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
             let u: URL?
-            if let c = Self.cache[m.imdbID] { u = c } else { u = await Self.imdb(m.imdbID); Self.cache[m.imdbID] = .some(u) }
+            if let c = Self.cache[m.imdbID] { u = c } else { u = await Self.resolve(m); Self.cache[m.imdbID] = .some(u) }
             guard !Task.isCancelled, forID == m.id else { return }
             url = u
         }
     }
     func stop() { job?.cancel(); job = nil; url = nil; forID = nil; playing = false }
     func ended() { playing = false; url = nil }   // back to the picture (never an end screen); refocusing the title plays it again
+
+    /// IMDb's own mp4 first; when IMDb has none, the YouTube trailer TMDB lists, through the iOS app's player API (HLS, else the best muxed file).
+    private static func resolve(_ m: Meta) async -> URL? {
+        if let u = await imdb(m.imdbID) { return u }
+        let lang = AddonClient.cineLang
+        var key = await TmdbDetail.load(imdb: m.imdbID, series: m.isSeries, lang: lang, seasons: [])?.trailers.first?.key
+        if key == nil, lang != "en" { key = await TmdbDetail.load(imdb: m.imdbID, series: m.isSeries, lang: "en", seasons: [])?.trailers.first?.key }
+        guard let key else { return nil }
+        return await youtube(key)
+    }
+
+    private static func youtube(_ key: String) async -> URL? {
+        let ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+        let client: [String: Any] = ["clientName": "IOS", "clientVersion": "20.10.4", "deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iPhone", "osVersion": "18.3.2.22D82", "userAgent": ua, "hl": "en", "gl": "US"]
+        let body: [String: Any] = ["videoId": key, "context": ["client": client], "contentCheckOk": true, "racyCheckOk": true]
+        guard let data = try? JSONSerialization.data(withJSONObject: body), var r = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false")!) as URLRequest? else { return nil }
+        r.httpMethod = "POST"; r.httpBody = data; r.timeoutInterval = 10
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue(ua, forHTTPHeaderField: "User-Agent")
+        r.setValue("5", forHTTPHeaderField: "X-YouTube-Client-Name"); r.setValue("20.10.4", forHTTPHeaderField: "X-YouTube-Client-Version")
+        guard let (d, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200,
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let sd = j["streamingData"] as? [String: Any] else { return nil }
+        if let h = sd["hlsManifestUrl"] as? String, let u = URL(string: h) { return u }
+        var best: (Int, String)?
+        for f in (sd["formats"] as? [[String: Any]]) ?? [] {
+            guard let u = f["url"] as? String, (f["mimeType"] as? String ?? "").hasPrefix("video/mp4") else { continue }
+            let h = f["height"] as? Int ?? 0
+            if best == nil || h > best!.0 { best = (h, u) }
+        }
+        return best.flatMap { URL(string: $0.1) }
+    }
 
     private static func imdb(_ id: String) async -> URL? {
         let q = "query T($id: ID!) { title(id: $id) { latestTrailer { playbackURLs { displayName { value } videoMimeType url } } } }"

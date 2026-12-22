@@ -215,7 +215,7 @@ struct TVHero: View {
             RoundedRectangle(cornerRadius: 18 * U).fill(Theme.surface)
             if let m = meta {
                 GeometryReader { g in
-                    TVRemoteImage(url: m.background?.tvHQ).scaleEffect(1.3).frame(width: g.size.width, height: g.size.height).offset(x: g.size.width * 0.12).clipped()
+                    TVFocusArt(url: m.background, targetX: 0.68, targetY: 0.36, zoom: 1.08).frame(width: g.size.width, height: g.size.height).clipped()
                 }
                 LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0), .init(color: .black.opacity(0.35), location: 0.42), .init(color: .clear, location: 0.62)], startPoint: .leading, endPoint: .trailing)
                 LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black.opacity(0.7), location: 1)], startPoint: .top, endPoint: .bottom)

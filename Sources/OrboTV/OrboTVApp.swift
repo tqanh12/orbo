@@ -109,6 +109,13 @@ struct RootTV: View {
         }
         // Back never leaves the app, on any screen (screens that need Back handle it lower down)
         .onExitCommand { }
+        .onOpenURL { u in   // Top Shelf: orbo://detail?id=tt..&type=movie|series&name=..&poster=..
+            guard u.scheme == "orbo", u.host == "detail", let c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return }
+            func q(_ n: String) -> String? { c.queryItems?.first { $0.name == n }?.value }
+            guard let id = q("id"), tv.phase == .home else { return }
+            tv.stack = []
+            tv.open(Meta(id: id, type: q("type") ?? "movie", name: q("name") ?? "", poster: q("poster").flatMap { $0.isEmpty ? nil : $0 }), from: nil)
+        }
         .onAppear { TVLan.shared.tv = tv }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in TVTrailers.shared.stop() }
         .onChange(of: tv.phase) { _, p in TVLan.shared.tv = tv; if p == .home { TVLan.shared.start() } else { TVLan.shared.stop() } }
