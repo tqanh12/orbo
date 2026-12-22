@@ -236,6 +236,7 @@ final class TVMPVModel: ObservableObject, TVRemoteHook {
         host.onStarted = { [weak self] in
             guard let self, !self.started else { return }
             self.started = true
+            self.matchDisplay()
             Task { try? await Task.sleep(nanoseconds: 700_000_000); self.audio = self.host.audioTracks(); self.subTracks = self.host.subTracks() }
         }
         host.onFailed = { [weak self] _ in guard let self, !self.started else { return }; self.onFailed() }
@@ -246,17 +247,25 @@ final class TVMPVModel: ObservableObject, TVRemoteHook {
     static func configureAudioSession() {
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playback, mode: .moviePlayback)
-        let on = UserDefaults.standard.object(forKey: "tvMultichannel") as? Bool ?? true
-        try? s.setSupportsMultichannelContent(on)
-        try? s.setPreferredOutputNumberOfChannels(on ? s.maximumOutputNumberOfChannels : 2)
+        try? s.setSupportsMultichannelContent(true)
+        try? s.setPreferredOutputNumberOfChannels(s.maximumOutputNumberOfChannels)
         try? s.setActive(true)
+    }
+    /// Match frame rate: the TV switches to the film's rate (24p etc.) once mpv knows it. AVPlayer matches range + rate by itself.
+    func matchDisplay() {
+        guard let (fps, _) = host.videoInfo(), fps > 1 else { return }
+        let w = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
+        w?.avDisplayManager.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: Float(fps), videoDynamicRange: 1)
+    }
+    func resetDisplay() {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first?.avDisplayManager.preferredDisplayCriteria = nil
     }
     func toggle() { host.setPaused(!paused) }
     func seekBy(_ d: Double) { host.seek(to: max(0, min(dur > 0 ? dur - 1 : .infinity, pos + d))); pos = max(0, pos + d) }
     func pickAudio(_ a: AudioTrack) { host.setAudio(a.id); audio = host.audioTracks() }
     func pickSub(_ t: MPVHostView.SubTrack?) { host.setSub(t?.id, bitmap: true); subID = t?.id }
     func setSpeed(_ s: Double) { speed = s; host.setSpeed(s) }
-    func stop() { host.stop(); if TVLan.shared.hook === self { TVLan.shared.hook = nil } }
+    func stop() { resetDisplay(); host.stop(); if TVLan.shared.hook === self { TVLan.shared.hook = nil } }
 }
 
 struct TVMPVPlayer: View {

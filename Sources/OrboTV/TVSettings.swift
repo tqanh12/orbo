@@ -100,10 +100,9 @@ struct TVSettingsPage: View {
         toggle("c2b", tv.tr("Chỉ link debrid", "Only debrid links"), sp.onlyDebrid) { on in tv.edit(p.id) { $0.stream.onlyDebrid = on }; Debrid.onlyDebrid = on; Task { await StreamMemo.shared.clear() } }
         toggle("c2c", tv.tr("Dùng lại link lần trước", "Reuse last link"), sp.reuseLast) { on in tv.edit(p.id) { $0.stream.reuseLast = on } }
         toggle("c2d", tv.tr("Phát trailer khi chọn poster", "Play trailers on focus"), TVTrailers.on, tv.tr("Tắt: không phát trailer ở đâu cả", "Off: no trailers anywhere")) { on in UserDefaults.standard.set(on, forKey: "tvTrailers"); if !on { TVTrailers.shared.stop() } }
-        toggle("c2m", tv.tr("Âm thanh đa kênh (5.1 / 7.1)", "Multichannel audio (5.1 / 7.1)"), flag("tvMultichannel", def: true), tv.tr("MKV (mpv): gửi 5.1/7.1 ra ampli thay vì downmix stereo. MP4/HLS: Dolby Digital / Digital Plus / Atmos do Apple TV tự gửi theo Cài đặt hệ thống > Định dạng âm thanh.", "MKV (mpv): sends 5.1/7.1 to the receiver instead of a stereo downmix. MP4/HLS: Dolby Digital / Digital Plus / Atmos are sent by the Apple TV itself, per System Settings > Audio Format.")) { UserDefaults.standard.set($0, forKey: "tvMultichannel") }
         toggle("c2e", tv.tr("Tự phát tập tiếp theo", "Autoplay next episode"), flag("autoNext")) { setFlag("autoNext", $0) }
         toggle("c2f", tv.tr("Tự bỏ qua intro", "Auto skip intro"), flag("autoSkipIntro")) { setFlag("autoSkipIntro", $0) }
-        note(tv.tr("Trong lúc xem: OK = dừng/tiếp, ◀ ▶ = lùi/tới 10 giây, ▲ = hiện nút (âm thanh, phụ đề, tốc độ).", "While playing: OK = pause/resume, ◀ ▶ = back/forward 10 s, ▲ = buttons (audio, subtitles, speed)."))
+        note(tv.tr("Âm thanh đa kênh 5.1/7.1 và khớp tốc độ khung hình luôn bật tự động (MP4/HLS: Dolby Digital/Digital Plus/Atmos do Apple TV gửi theo Cài đặt hệ thống). Trong lúc xem: OK = dừng/tiếp, ◀ ▶ = lùi/tới 10 giây, ▲ = hiện nút (âm thanh, phụ đề, tốc độ).", "While playing: OK = pause/resume, ◀ ▶ = back/forward 10 s, ▲ = buttons (audio, subtitles, speed)."))
     }
 
     @ViewBuilder private func subtitles(_ p: Profile) -> some View {
