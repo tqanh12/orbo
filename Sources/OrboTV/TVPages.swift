@@ -170,6 +170,7 @@ struct TVSettingsPage: View {
                 row("account", tv.email ?? "", tv.tr("Tài khoản", "Account")) {}
                 row("profile", p?.name ?? "", tv.tr("Đổi hồ sơ", "Switch profile")) { tv.switchProfile() }
                 row("lang", Langs.name(tv.lang), tv.t("language")) {}
+                row("ui", tv.ui == "cine" ? "Orbo Spotlight" : "Orbo Cinema", tv.tr("Giao diện ứng dụng", "App layout")) { tv.setUI(tv.ui == "cine" ? "full" : "cine") }
                 row("released", (p?.onlyReleased ?? false) ? tv.tr("Bật", "On") : tv.tr("Tắt", "Off"), tv.tr("Chỉ phim đã ra", "Released only")) {}
                 row("signout", "", tv.t("signOut")) { Task { await tv.signOut() } }
                 Text(tv.tr("Phụ đề, hàng Home, add-on, debrid, theo dõi: chỉnh trên điện thoại, tự đồng bộ qua tài khoản.", "Subtitles, home rows, add-ons, debrid, trackers: edit on your phone; they sync through the account.")).font(.system(size: 14 * U)).foregroundColor(.white.opacity(0.6)).padding(.top, 14 * U)
