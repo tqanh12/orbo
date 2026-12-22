@@ -141,16 +141,21 @@ struct TVListPage: View {
     var body: some View {
         let hid = tv.hidden
         let items = (tv.current?.watchlist ?? []).filter { !hid.contains($0.id) }.map { $0.meta }
+        GeometryReader { g in
+        let cine = tv.ui == "cine"
+        let pw = cine ? 128 * U * cineScale(g.size.height / U) : POSTER_W
+        let ph = cine ? pw * 1.5 : POSTER_H   // the same poster size as the Home rows of this layout
         VStack(alignment: .leading) {
             if items.isEmpty { Text(tv.tr("Chưa có gì. Mở một phim và chọn \"Danh sách\".", "Nothing yet. Open a title and choose \"My List\".")).foregroundColor(.white.opacity(0.6)).padding(.leading, ROW_PAD).padding(.top, 20 * U) }
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: POSTER_W), spacing: 16 * U)], spacing: 18 * U) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: pw), spacing: 16 * U)], spacing: 18 * U) {
                     ForEach(items) { m in
-                        Button { tv.open(m, from: .grid(m.id)) } label: { TVRemoteImage(url: m.poster).frame(width: POSTER_W, height: POSTER_H).background(Theme.surface) }
+                        Button { tv.open(m, from: .grid(m.id)) } label: { TVRemoteImage(url: m.poster).frame(width: pw, height: ph).background(Theme.surface) }
                             .buttonStyle(TVTileStyle()).focused(focus, equals: .grid(m.id))
                     }
                 }.padding(.horizontal, ROW_PAD).padding(.vertical, 14 * U)
             }.focusSection()
+        }
         }
         .onChange(of: enter) { _, _ in if let f = items.first { focus.wrappedValue = .grid(f.id) } }
     }
