@@ -134,8 +134,44 @@ final class MPVHostView: UIView {
         mpv_set_property_string(h, "http-header-fields", (headers ?? [:]).map { "\($0.key): \($0.value)" }.joined(separator: ","))
         mpv_set_property_string(h, "start", start > 1 ? String(Int(start)) : "0")
         mpv_set_property_string(h, "pause", paused ? "yes" : "no")
+        #if os(tvOS)
+        applySubStyle()
+        #endif
         run(["loadfile", url.absoluteString, "replace"])
     }
+
+    #if os(tvOS)
+    /// tvOS lets mpv draw subtitles, so the look chosen in Settings > Subtitles (same keys as iOS SubStyle) is handed to mpv here.
+    func applySubStyle() {
+        guard let h = mpv else { return }
+        let d = UserDefaults.standard
+        func set(_ k: String, _ v: String) { mpv_set_property_string(h, k, v) }
+        func argb(_ key: String, _ def: String, _ op: Double) -> String {
+            let c = (d.string(forKey: key) ?? def).trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+            return "#" + String(format: "%02X", Int(max(0, min(1, op)) * 255)) + (c.count == 6 ? c : def)
+        }
+        let size = d.object(forKey: "subSize") as? Double ?? 20
+        let textOp = d.object(forKey: "sub_textOp") as? Double ?? 1
+        let bgOp = d.object(forKey: "sub_bgOp") as? Double ?? 0
+        let pos = d.object(forKey: "subPos") as? Double ?? 0.05
+        set("sub-font-size", String(Int(size * 2.75)))     // 20 = mpv's default 55
+        set("sub-color", argb("sub_color", "FFFFFF", textOp))
+        set("sub-bold", d.bool(forKey: "sub_bold") ? "yes" : "no")
+        let outline = d.object(forKey: "sub_outline") as? Bool ?? true
+        let shadow = d.object(forKey: "sub_shadow") as? Bool ?? true
+        set("sub-border-size", outline ? "3" : "0")
+        set("sub-shadow-offset", shadow ? "2" : "0")
+        if bgOp > 0 { set("sub-border-style", "background-box"); set("sub-back-color", argb("sub_bg", "000000", bgOp)) }
+        else { set("sub-border-style", "outline-and-shadow") }
+        set("sub-pos", String(Int(max(0, min(100, 100 - pos * 100)))))
+        switch d.string(forKey: "sub_font") ?? "default" {
+        case "rounded": set("sub-font", "SF Pro Rounded")
+        case "serif": set("sub-font", "Times New Roman")
+        case "mono": set("sub-font", "Menlo")
+        default: set("sub-font", "Helvetica")
+        }
+    }
+    #endif
 
     func audioTracks() -> [AudioTrack] {
         guard let h = mpv else { return [] }
@@ -174,7 +210,12 @@ final class MPVHostView: UIView {
         mpv_set_property_string(h, "secondary-sid", id ?? "no")
     }
     /// Loads an external subtitle file and shows it (tvOS lets mpv draw subtitles itself).
-    func addSub(_ url: String) { run(["sub-add", url, "select"]); if let h = mpv { mpv_set_property_string(h, "sub-visibility", "yes") } }
+    func addSub(_ url: String) { run(["sub-add", url, "select"]); applySubStyleIfTV(); if let h = mpv { mpv_set_property_string(h, "sub-visibility", "yes") } }
+    private func applySubStyleIfTV() {
+        #if os(tvOS)
+        applySubStyle()
+        #endif
+    }
     func setSubDelay(_ d: Double) { if let h = mpv { mpv_set_property_string(h, "sub-delay", String(d)) } }
     func setAudio(_ id: String) { if let h = mpv { mpv_set_property_string(h, "aid", id) } }
 

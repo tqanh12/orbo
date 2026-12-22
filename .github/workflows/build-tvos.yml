@@ -2,9 +2,9 @@ name: Build unsigned Apple TV IPA
 on:
   push:
     branches: [main, 'claude/tvos-**']
-    paths: ['Sources/OrboTV/**', 'project-tv.yml', '.github/workflows/build-tvos.yml']
+    paths: ['Sources/OrboTV/**', 'Sources/OrboTopShelf/**', 'project-tv.yml', '.github/workflows/build-tvos.yml']
   pull_request:
-    paths: ['Sources/OrboTV/**', 'project-tv.yml', '.github/workflows/build-tvos.yml']
+    paths: ['Sources/OrboTV/**', 'Sources/OrboTopShelf/**', 'project-tv.yml', '.github/workflows/build-tvos.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -36,15 +36,39 @@ jobs:
           mkdir Payload
           cp -R build/Build/Products/Release-appletvos/OrboTV.app Payload/
           zip -qry OrboTV.ipa Payload
+      - name: Build variant with Top Shelf (separate IPA; the main IPA above stays free of app extensions)
+        continue-on-error: true
+        run: |
+          ruby /dev/stdin <<'RB'
+          require 'yaml'
+          s = YAML.load_file('project-tv.yml')
+          s['targets']['TopShelf'] = {
+            'type' => 'tv-app-extension', 'platform' => 'tvOS',
+            'sources' => [{'path' => 'Sources/OrboTopShelf'}, {'path' => 'Sources/Orbo', 'includes' => ['Config.swift']}],
+            'info' => {'path' => 'Sources/OrboTopShelf/Info.plist', 'properties' => {
+              'CFBundleDisplayName' => 'Orbo Top Shelf', 'CFBundleVersion' => '$(CURRENT_PROJECT_VERSION)', 'CFBundleShortVersionString' => '$(MARKETING_VERSION)',
+              'NSExtension' => {'NSExtensionPointIdentifier' => 'com.apple.tv-top-shelf', 'NSExtensionPrincipalClass' => '$(PRODUCT_MODULE_NAME).ContentProvider'}}},
+            'settings' => {'base' => {'PRODUCT_BUNDLE_IDENTIFIER' => 'app.orbo.OrboTV.TopShelf', 'TARGETED_DEVICE_FAMILY' => '3'}}
+          }
+          s['targets']['OrboTV']['dependencies'] << {'target' => 'TopShelf'}
+          File.write('project-tv-shelf.yml', s.to_yaml)
+          RB
+          xcodegen generate --spec project-tv-shelf.yml
+          xcodebuild -project OrboTV.xcodeproj -scheme OrboTV -configuration Release \
+            -sdk appletvos -destination 'generic/platform=tvOS' \
+            -derivedDataPath build-shelf CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          rm -rf Payload && mkdir Payload
+          cp -R build-shelf/Build/Products/Release-appletvos/OrboTV.app Payload/
+          zip -qry OrboTV-TopShelf.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: OrboTV-unsigned-ipa
-          path: OrboTV.ipa
+          path: OrboTV*.ipa
       - name: Publish to GitHub Release (tag latest-tv)
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest-tv --cleanup-tag --yes || true
-          gh release create latest-tv OrboTV.ipa --target "$GITHUB_SHA" --title "Orbo TV build ${{ github.run_number }}" \
+          gh release create latest-tv OrboTV.ipa $(ls OrboTV-TopShelf.ipa 2>/dev/null) --target "$GITHUB_SHA" --title "Orbo TV build ${{ github.run_number }}" \
             --notes "Unsigned tvOS IPA from commit $GITHUB_SHA. Sign with TVSign."
