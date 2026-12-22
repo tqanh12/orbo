@@ -2,7 +2,7 @@ import { askExternalResume } from './extresume';
 import './style.css';
 try { localStorage.removeItem('orbo.accent'); } catch { /* app colour option removed 18/12 */ }
 import * as sb from './supabase';
-import { $, esc, haptic } from './util';
+import { $, esc, haptic, trimMemory } from './util';
 import { boot, state, pull, select, refreshOnForeground } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
@@ -157,7 +157,7 @@ async function render() {
     return;
   }
   if (!same && curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length) {
-    const f = document.createDocumentFragment(); while (view.firstChild) f.appendChild(view.firstChild); kept.set(curKey, { f, y: curY });
+    const f = document.createDocumentFragment(); while (view.firstChild) f.appendChild(view.firstChild); if (kept.size >= 6) kept.delete(kept.keys().next().value!); kept.set(curKey, { f, y: curY });
   }
   if (['settings', 'addons', 'profile'].includes(r.name)) kept.clear(); // these change data the kept pages were built from
   const back = !same && kept.get(key);
@@ -237,7 +237,7 @@ start();
 // while the poster zoom is starting, let it get its first frames on the compositor before the detail page's heavy render runs (less stutter)
 function onHash() { if (document.querySelector('.zghost')) requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(render, 40))); else render(); }
 async function syncTrackers() { if (state.current && state.current.id !== 'DEMO' && (await pullTrackers()) && location.hash.startsWith('#/home')) dispatchEvent(new HashChangeEvent('hashchange')); }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(askExternalResume, 400); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(askExternalResume, 400); else trimMemory(); });
 setTimeout(askExternalResume, 2500);
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
