@@ -110,6 +110,7 @@ final class TVAVModel: NSObject, TVEngine {
         var opts: [String: Any] = [:]
         if let h = c.headers, !h.isEmpty { opts["AVURLAssetHTTPHeaderFieldsKey"] = h }
         let item = AVPlayerItem(asset: AVURLAsset(url: c.url, options: opts))
+        if !c.url.isFileURL { item.preferredForwardBufferDuration = 120 }   // same long read-ahead as iPhone (APP_SPEC 6.10)
         player.replaceCurrentItem(with: item)
         obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] t in
             MainActor.assumeIsolated { self?.tick(t.seconds) }
