@@ -945,3 +945,4 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 
 - (22/12, Android, theo iOS PR 343) **Màn chọn hồ sơ**: slide có logo nhưng không tải được logo thì bỏ; bộ lưu/dựng < 3 slide không được lưu hay dùng; dựng ra < 3 thì thử lại tối đa 3 lần cách 5 s. **Chi tiết**: lớp blur bắt đầu ngang logo (≈ 300 dp từ đáy ảnh) thay vì từ 50 % chiều cao.
 - (22/12, web) Màn chọn hồ sơ: nếu sau khi tải còn < 3 slide thì dựng lại bằng bộ chung, tối đa 3 lần cách 5 giây (giống iOS PR 343).
+- (22/12) **AltStore source**: `scripts/altsource.py` ghi thêm `description` (hiện ở mục About của source), `website`, `tintColor`, `featuredApps` và mô tả app dài; `docs/source.json` 1.0.0 đã vá tại chỗ (không phát hành lại).
