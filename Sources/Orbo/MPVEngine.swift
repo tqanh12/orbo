@@ -43,7 +43,9 @@ final class MPVHostView: UIView {
         metalLayer.contentsScale = UIScreen.main.nativeScale
         metalLayer.framebufferOnly = true
         metalLayer.backgroundColor = UIColor.black.cgColor
+        #if !os(tvOS)
         metalLayer.wantsExtendedDynamicRangeContent = true
+        #endif
         metalLayer.anchorPoint = CGPoint(x: 0, y: 0)
         metalLayer.position = .zero
         layer.addSublayer(metalLayer)
