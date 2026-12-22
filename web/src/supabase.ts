@@ -105,7 +105,7 @@ export async function updatePassword(pw: string) {
 export async function signOut() {
   const t = sess?.access;
   store(null);
-  if (t) { try { await raw('POST', '/auth/v1/logout', undefined, t); } catch { /* ignore */ } }
+  if (t) { try { await raw('POST', '/auth/v1/logout?scope=local', undefined, t); } catch { /* ignore */ } }
 }
 
 // ---- signed-in devices (APP_SPEC 9.10): Supabase RPCs from supabase/devices.sql; loaded on demand, never polled ----
