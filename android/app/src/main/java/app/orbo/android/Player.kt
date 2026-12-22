@@ -223,7 +223,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var swapped by remember { mutableStateOf(false) }
     val player: Player = remember(vlc) {
         // decoder fallback: a 4K HDR / Dolby Vision track the first decoder refuses is tried on the next one (DV falls back to its HDR10/HEVC base layer)
-        val p: Player = (if (vlc) Flavor.vlcPlayer(ctx) else null) ?: ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing()
+        val p: Player = (if (vlc) Flavor.vlcPlayer(ctx) else null) ?: ExoPlayer.Builder(ctx, OrboRenderers(ctx, if (Flavor.tv) App.prefs.getString("tvAudio", "auto") ?: "auto" else "auto").setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing()
             // TV, Settings > Playback "Dolby Vision as HDR10": no device DV decoder, so media3 falls back to the HEVC decoder (HDR10 base layer of profile 8 files)
             if (Flavor.tv && App.prefs.getBoolean("tvNoDV", false)) setMediaCodecSelector { mime, secure, tunnel -> if (mime == MimeTypes.VIDEO_DOLBY_VISION) emptyList() else androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel) } }).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl())
             .apply { if (Flavor.tv && App.prefs.getBoolean("tvTunnel", false)) setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(ctx).apply { parameters = buildUponParameters().setTunnelingEnabled(true).build() }) }.build()
@@ -1004,5 +1004,20 @@ object StreamTuning {
             .setPrioritizeTimeOverSizeThresholds(false)
             .setBackBuffer(20_000, true)
             .build()
+    }
+}
+
+/** Audio output choice (TV, Settings > Playback > Audio output, APP_SPEC 16.12): "auto" = media3 asks the HDMI sink what it can take and bitstreams AC-3 / E-AC-3 (Atmos) /
+ *  DTS / DTS-HD / TrueHD when it can; "pass" = bitstream those formats whatever the sink reports (some TVs / receivers report too little); "pcm" = never bitstream, decode to PCM. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private class OrboRenderers(ctx: android.content.Context, private val audio: String) : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
+    override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? {
+        val caps = when (audio) {
+            "pass" -> androidx.media3.exoplayer.audio.AudioCapabilities(intArrayOf(C.ENCODING_PCM_16BIT, C.ENCODING_AC3, C.ENCODING_E_AC3, C.ENCODING_E_AC3_JOC, C.ENCODING_DTS, C.ENCODING_DTS_HD, C.ENCODING_DOLBY_TRUEHD), 8)
+            "pcm" -> androidx.media3.exoplayer.audio.AudioCapabilities(intArrayOf(C.ENCODING_PCM_16BIT), 8)
+            else -> null
+        }
+        return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .apply { if (caps != null) setAudioCapabilities(caps) }.build()
     }
 }
