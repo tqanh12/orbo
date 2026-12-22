@@ -373,3 +373,8 @@ html.glass .xrate { display:contents; }
 /* Library / search grids use the same poster size as Home (Settings > poster size), on phones too */
 html.glass .libgrid, html.glass .sgrid { grid-template-columns:repeat(auto-fill, var(--poster)); justify-content:space-between; gap:14px 10px; }
 html.glass .libgrid .card-p, html.glass .sgrid .card-p { width:var(--poster); }
+
+/* every poster grid (catalog page, actor page, similar, library, search) uses the one poster size from Settings */
+html.glass .grid, html.glass .grid.sim { grid-template-columns:repeat(auto-fill, var(--poster)); justify-content:space-between; gap:14px 10px; }
+html.glass .grid .card-p, html.glass .grid.sim .card-p { width:var(--poster); }
+@media (min-width:700px) { html.glass .grid { justify-content:start; gap:18px 14px; } }
