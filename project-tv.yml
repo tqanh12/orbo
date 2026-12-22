@@ -60,6 +60,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         UIUserInterfaceStyle: Dark
         UIAppFonts: [cinesence.otf, orbo_thin.otf]
+        NSBonjourServices: [_orbo._tcp]
+        NSLocalNetworkUsageDescription: Orbo receives what you cast from your phone on the same Wi-Fi.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
     settings:

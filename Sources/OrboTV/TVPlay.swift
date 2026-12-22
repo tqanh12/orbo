@@ -39,7 +39,7 @@ extension TVState {
     }
 
     /// Picks the source and subtitle and starts the player. Returns an error text, or nil when it started.
-    func play(meta m: Meta, videos: [Video], videoID: String, fromStart: Bool = false, source: StreamItem? = nil, forceMPV: Bool = false) async -> String? {
+    func play(meta m: Meta, videos: [Video], videoID: String, fromStart: Bool = false, source: StreamItem? = nil, forceMPV: Bool = false, startAt: Double? = nil) async -> String? {
         guard let p = current else { return nil }
         var chosen = source
         var all: [StreamItem] = []
@@ -57,10 +57,11 @@ extension TVState {
         for x in await AddonClient.subtitles(addons, type: m.type, id: videoID) where !subs.contains(where: { $0.url == x.url }) { subs.append(x) }
         let sub = chooseSub(subs, p)
         let h = p.history.filter { $0.videoID == videoID && !$0.completed && $0.progress < 0.95 }.max { $0.watchedAt < $1.watchedAt }
-        let start = fromStart ? 0 : (h?.position ?? 0)
+        let start = startAt ?? (fromStart ? 0 : (h?.position ?? 0))
         rememberLink(videoID, url); rememberPick(m, stream: s)
-        playCtx = TVPlayCtx(meta: m, videoID: videoID, stream: s, url: url, headers: s.headers, start: start > 30 ? start : 0, subs: subs, chosenSub: sub, videos: videos,
+        playCtx = TVPlayCtx(meta: m, videoID: videoID, stream: s, url: url, headers: s.headers, start: (startAt != nil ? start > 1 : start > 30) ? start : 0, subs: subs, chosenSub: sub, videos: videos,
                             useMPV: forceMPV || isMKV(s) || sub != nil)
+        TVTrailers.shared.stop()
         if stack.last != .player { stack.append(.player) }
         return nil
     }
@@ -133,7 +134,12 @@ struct TVAVPlayer: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {}
     static func dismantleUIViewController(_ vc: AVPlayerViewController, coordinator: Coord) { coordinator.finish(); vc.player?.pause() }
 
-    @MainActor final class Coord: NSObject {
+    @MainActor final class Coord: NSObject, TVRemoteHook {
+        var rPosition: Double { player?.currentTime().seconds ?? 0 }
+        var rPlaying: Bool { player?.timeControlStatus == .playing }
+        var rTitle: String { ctx.meta.name }
+        func rToggle() { if rPlaying { player?.pause() } else { player?.play() } }
+        func rSeek(_ by: Double) { if let p = player { p.seek(to: CMTime(seconds: max(0, p.currentTime().seconds + by), preferredTimescale: 600)) } }
         let tv: TVState; let ctx: TVPlayCtx; let onFailed: () -> Void
         weak var player: AVPlayer?
         var obs: Any?; var statusObs: NSKeyValueObservation?; var endObs: NSObjectProtocol?
@@ -141,6 +147,7 @@ struct TVAVPlayer: UIViewControllerRepresentable {
         init(tv: TVState, ctx: TVPlayCtx, onFailed: @escaping () -> Void) { self.tv = tv; self.ctx = ctx; self.onFailed = onFailed }
         func attach(_ p: AVPlayer, _ item: AVPlayerItem) {
             player = p
+            TVLan.shared.hook = self
             obs = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 600), queue: .main) { [weak self] t in
                 MainActor.assumeIsolated {
                     guard let self, let p = self.player else { return }
@@ -166,6 +173,7 @@ struct TVAVPlayer: UIViewControllerRepresentable {
         func finish(ended: Bool = false) {
             guard !finished else { return }
             finished = true
+            if TVLan.shared.hook === self { TVLan.shared.hook = nil }
             if ended, let p = player, let d = p.currentItem?.duration.seconds, d.isFinite { tv.saveProgress(ctx, position: d, duration: d, watched: watched) } else { save() }
             if let o = obs { player?.removeTimeObserver(o); obs = nil }
             if let e = endObs { NotificationCenter.default.removeObserver(e) }
@@ -188,7 +196,13 @@ extension TVState {
 // MARK: mpv (MKV, external subtitles): own transport (controls hidden until a key is pressed)
 
 @MainActor
-final class TVMPVModel: ObservableObject {
+final class TVMPVModel: ObservableObject, TVRemoteHook {
+    var title = ""
+    var rPosition: Double { pos }
+    var rPlaying: Bool { !paused }
+    var rTitle: String { title }
+    func rToggle() { toggle() }
+    func rSeek(_ by: Double) { seekBy(by) }
     let host = MPVHostView()
     @Published var pos = 0.0
     @Published var dur = 0.0
@@ -206,6 +220,7 @@ final class TVMPVModel: ObservableObject {
     var skipped = Set<Double>()
 
     func start(_ ctx: TVPlayCtx) {
+        title = ctx.meta.name; TVLan.shared.hook = self
         host.onTime = { [weak self] t in
             guard let self else { return }
             let now = Date()
@@ -231,7 +246,7 @@ final class TVMPVModel: ObservableObject {
     func pickAudio(_ a: AudioTrack) { host.setAudio(a.id); audio = host.audioTracks() }
     func pickSub(_ t: MPVHostView.SubTrack?) { host.setSub(t?.id, bitmap: true); subID = t?.id }
     func setSpeed(_ s: Double) { speed = s; host.setSpeed(s) }
-    func stop() { host.stop() }
+    func stop() { host.stop(); if TVLan.shared.hook === self { TVLan.shared.hook = nil } }
 }
 
 struct TVMPVPlayer: View {
