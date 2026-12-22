@@ -922,6 +922,7 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 
 **Android – tải nhanh (Cane 22/12, theo iOS)**: màn chọn hồ sơ hiện ngay khi poster đầu + logo đầu giải mã xong, các poster sau tải ở nền rồi nhập vào slideshow. Home: slide hero đầu tiên (meta đầy đủ) lên màn hình trước, 7 slide còn lại tải sau; các hàng bên dưới chỉ bắt đầu tải khi hero đầu đã có (hoặc sau 2,5 s).
 
+**Xem tiếp – thời gian còn lại cho phim bộ (Cane 22/12, mọi nền tảng)**: thẻ Xem tiếp hiện "1h 11m còn lại" cho cả tập phim bộ (duration − position của tập đang dở), không chỉ phim lẻ; nhãn nằm góc trên-phải, chừa chỗ cho nút ⋯ (Android `end = 46 dp`), không đè lên nhau.
 **Thẻ Xem tiếp hiện "còn lại" cho cả tập phim bộ (Cane 22/12)**: nhãn "Xg Yp còn lại" (thời lượng − vị trí, làm tròn phút, tối thiểu 1) hiện ở thẻ Xem tiếp cho mọi mục có duration (phim lẻ lẫn tập phim bộ), nằm cách nút ⋯ một khoảng để không bị đè (iOS: nhãn dịch trái/lên khỏi nút).
 
 ### 16.13 Apple TV (tvOS) – `Sources/OrboTV`, `project-tv.yml`, workflow `build-tvos.yml` (Cane 22/12)
