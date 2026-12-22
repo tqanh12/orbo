@@ -98,6 +98,7 @@ struct RootTV: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            Group {
             if tv.ui == nil && tv.phase != .boot { TVUIChooser() } else {
             switch tv.phase {
             case .boot: TVWordmark(size: 64 * 2)
@@ -106,6 +107,7 @@ struct RootTV: View {
             case .home: TVMain().id(tv.ui ?? "full")
             }
             }
+            }.ignoresSafeArea()   // full screen: no tvOS overscan inset (the pages keep their own side padding)
         }
         // Back never leaves the app, on any screen (screens that need Back handle it lower down)
         .onExitCommand { }

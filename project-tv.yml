@@ -30,6 +30,7 @@ targets:
         includes:
           - Models.swift
           - FocusImage.swift
+          - LogoTone.swift
           - AddonClient.swift
           - Backend.swift
           - Devices.swift

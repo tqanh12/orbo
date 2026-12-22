@@ -55,7 +55,7 @@ struct TVDetail: View {
                     if let c = m.cast, !c.isEmpty { Text(tv.tr("Diễn viên: ", "Cast: ") + c.prefix(4).joined(separator: ", ")).font(.system(size: 15 * U)).foregroundColor(.white.opacity(0.7)).lineLimit(1).frame(maxWidth: 560 * U, alignment: .leading) }
                     if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 16 * U)).lineSpacing(4 * U).foregroundColor(.white.opacity(0.9)).lineLimit(4).frame(maxWidth: 560 * U, alignment: .leading) }
                     HStack(spacing: 12 * U) {
-                        Button { start(nil) } label: { HStack(spacing: 8 * U) { Image(systemName: "play.fill"); Text(busy ? "…" : (history != nil ? tv.tr("Tiếp tục", "Resume") : tv.t("play"))) } }
+                        Button { start(nil) } label: { HStack(spacing: 8 * U) { Image(systemName: "play.fill"); Text(history != nil ? tv.tr("Tiếp tục", "Resume") : tv.t("play")) } }
                             .buttonStyle(TVPillStyle(primary: true)).focused($focus, equals: .play)
                         if history != nil { Button { start(nil, fromStart: true) } label: { Text(tv.tr("Xem từ đầu", "Start over")) }.buttonStyle(TVPillStyle()).focused($focus, equals: .restart) }
                         if trailerURL != nil { Button { TVTrailers.shared.stop(); trailerOpen = true } label: { HStack(spacing: 8 * U) { Image(systemName: "film"); Text("Trailer") } }.buttonStyle(TVPillStyle()).focused($focus, equals: .trailer) }

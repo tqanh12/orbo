@@ -198,6 +198,7 @@ extension TmdbDetail {
         struct L: Decodable { var file_path: String?; var iso_639_1: String?; var vote_average: Double?; var width: Int? }
         var logos: [L]?
         var posters: [L]?
+        var backdrops: [L]?
     }
     /// Title logos from TMDB, best first: the profile's language, then English, then language-less. Other languages are dropped.
     static func logos(imdb: String, series: Bool, lang: String) async -> [String] {
@@ -211,6 +212,19 @@ extension TmdbDetail {
             logos.filter { $0.iso_639_1 == code && $0.file_path != nil }.sorted { ($0.vote_average ?? 0) > ($1.vote_average ?? 0) }.compactMap { $0.file_path }
         }
         return (all(lang) + all("en") + all(nil)).map { "https://image.tmdb.org/t/p/w500" + $0 }
+    }
+
+    /// Best landscape backdrop without any text (language-less), so a title logo drawn over it is not doubled. nil when TMDB has none.
+    static func textlessBackdrop(imdb: String, series: Bool) async -> String? {
+        guard !Config.tmdbKey.isEmpty, let fd = await Tmdb.get("/find/\(imdb)", ["external_source=imdb_id"]),
+              let f = try? JSONDecoder().decode(Find.self, from: fd),
+              let tid = (series ? f.tv_results : f.movie_results)?.first?.id ?? (series ? f.movie_results : f.tv_results)?.first?.id else { return nil }
+        let kind = (series ? f.tv_results : f.movie_results)?.first != nil ? (series ? "tv" : "movie") : (series ? "movie" : "tv")
+        guard let d = await Tmdb.get("/\(kind)/\(tid)/images", ["include_image_language=null"]),
+              let r = try? JSONDecoder().decode(Imgs.self, from: d) else { return nil }
+        let best = (r.backdrops ?? []).filter { $0.iso_639_1 == nil && $0.file_path != nil }
+            .sorted { ($0.vote_average ?? 0) != ($1.vote_average ?? 0) ? ($0.vote_average ?? 0) > ($1.vote_average ?? 0) : ($0.width ?? 0) > ($1.width ?? 0) }.first
+        return best?.file_path.map { "https://image.tmdb.org/t/p/w1280" + $0 }
     }
 
     /// Best portrait poster without any text (language-less), for the Glass hero and detail art. nil when TMDB has none.

@@ -15,14 +15,14 @@ final class TVTrailers: ObservableObject {
     private static var cache: [String: URL?] = [:]
     static var on: Bool { UserDefaults.standard.object(forKey: "tvTrailers") as? Bool ?? true }
 
-    /// A title got focus: after 0.25 s (so passing through loads nothing) its trailer starts loading hidden; it shows once it really plays.
+    /// A title got focus: after 1.3 s (the logo shows first, passing through loads nothing) its trailer starts loading hidden; it shows once it really plays.
     func focus(_ m: Meta?) {
         guard let m, Self.on, m.imdbID.hasPrefix("tt") else { stop(); return }
         if forID == m.id { return }
         stop()
         forID = m.id
         job = Task {
-            try? await Task.sleep(nanoseconds: 250_000_000)
+            try? await Task.sleep(nanoseconds: 1_300_000_000)   // the title logo is seen for ~1 s before its trailer starts (Cane 22/12)
             guard !Task.isCancelled else { return }
             let u: URL?
             if let c = Self.cache[m.imdbID] { u = c } else { u = await Self.resolve(m); Self.cache[m.imdbID] = .some(u) }
