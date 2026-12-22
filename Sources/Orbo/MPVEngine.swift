@@ -18,8 +18,8 @@ final class MPVMetalLayer: CAMetalLayer {
             if Thread.isMainThread { super.wantsExtendedDynamicRangeContent = newValue }
             else { DispatchQueue.main.async { super.wantsExtendedDynamicRangeContent = newValue } }   // sync would deadlock with the vo thread
         }
-        #endif
-}
+    }
+    #endif
 }
 
 final class MPVHostView: UIView {
