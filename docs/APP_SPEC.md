@@ -923,3 +923,12 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 **Android – tải nhanh (Cane 22/12, theo iOS)**: màn chọn hồ sơ hiện ngay khi poster đầu + logo đầu giải mã xong, các poster sau tải ở nền rồi nhập vào slideshow. Home: slide hero đầu tiên (meta đầy đủ) lên màn hình trước, 7 slide còn lại tải sau; các hàng bên dưới chỉ bắt đầu tải khi hero đầu đã có (hoặc sau 2,5 s).
 - (22/12, mọi nền tảng) **Thẻ Xem tiếp**: nhãn "X còn lại" hiện cho cả phim lẻ và tập phim bộ (có thời lượng), nằm bên trái nút ⋯ và không bao giờ đè lên nó.
 
+
+**Thẻ Xem tiếp hiện "còn lại" cho cả tập phim bộ (Cane 22/12)**: nhãn "Xg Yp còn lại" (thời lượng − vị trí, làm tròn phút, tối thiểu 1) hiện ở thẻ Xem tiếp cho mọi mục có duration (phim lẻ lẫn tập phim bộ), nằm cách nút ⋯ một khoảng để không bị đè (iOS: nhãn dịch trái/lên khỏi nút).
+
+### 16.13 Apple TV (tvOS) – `Sources/OrboTV`, `project-tv.yml`, workflow `build-tvos.yml` (Cane 22/12)
+- Giao diện = Android TV "Orbo Cinema" (mục 16.2-16.5), cỡ viết theo dp x2 (hằng `U` trong `TVCore.swift`). Logic dùng chung file Swift của iOS (Models, AddonClient, Backend, Cinesense, Tmdb, TmdbDetail, Filters, KidFilter, Mascot, Loc*); Top 10 = cùng snapshot `/api/app/top10` (`TVTop10`, bản sao `SharedTop10`).
+- Focus: một `@FocusState<TVFocus?>` cho cả màn chính (enum `TVFocus`): mỗi tab nhớ focus riêng (`memo`), đi xuống từ thanh bar vào đúng ô đã nhớ / điểm vào cố định (Phát, phím đầu bàn phím, ô đầu lưới), đi lên từ trang luôn về **tab đang mở**, Back (`onExitCommand`) = về tab đang mở, không bao giờ thoát app; mở trang chi tiết lưu `lastFocus` và khi đóng thì trả focus đúng ô poster đó. Hàng: `ScrollViewReader.scrollTo(anchor: .leading)` để ô focus đứng yên ở mép trái, hàng trượt.
+- Đã có: đăng nhập QR (`/api/tv/start`, poll, `/auth/v1/verify` magiclink) + email/mật khẩu, chọn hồ sơ (cột dọc, ảnh nền Top 10 xoay 9 s, PIN), thanh bar có xem trước tab, hero, hàng (Tiếp tục xem, Top 10 số rỗng, catalog add-on) với thẻ ngang khi focus + dòng thông tin cố định dưới hàng, Tìm kiếm (bàn phím lưới, thể loại/tiên đoán, định tuyến ASCII -> Cinemeta / có dấu -> Cinesense), Danh sách, Chi tiết (mùa/tập, Nguồn, Danh sách, Tương tự), Cài đặt rút gọn, player AVPlayer (MP4/HLS, tốc độ 0.25-4x).
+- Chưa có (làm sau): trailer trong thẻ, MKV (mpv), ghi tiến độ xem / lịch sử về Cinesense, sửa hồ sơ + tạo hồ sơ mới, đánh giá, Cast, ảnh nền theo từng hồ sơ + tìm mặt người, Netflix Top 10, ngôn ngữ phụ đề.
+- Build: IPA không ký `OrboTV.ipa` -> release `latest-tv` (ký bằng TVSign).
