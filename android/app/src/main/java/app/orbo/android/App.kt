@@ -265,6 +265,7 @@ object App {
     // ---- library / history
     fun toggleWatchlist(m: Meta) {
         Haptic.tap()
+        current?.let { p -> val adding = !inWatchlist(m); scope.launch { runCatching { Trackers.watchlist(m, adding, p) } } }
         mutate { p -> val l = p.watchlist; p.watchlist = if (l.any { it.id == m.id }) l.filter { it.id != m.id } else listOf(Saved(m.id, m.type, m.name, m.poster)) + l }
     }
     fun inWatchlist(m: Meta) = current?.watchlist?.any { it.id == m.id } ?: false

@@ -56,7 +56,7 @@ function login(code: string) {
 }
 
 function b64url(b: Uint8Array) { return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-const traktRedirect = () => location.origin + '/';   // the redirect registered for Orbo's Trakt app; index.html sends it back here
+const traktRedirect = () => location.origin + '/trakt/callback';   // the one https redirect registered for Orbo's Trakt app; trakt/callback/index.html sends it back to the root
 
 async function trakt(code: string, p: Pair) {
   const back = q.get('code') && q.get('state') ? { c: q.get('code')!, s: q.get('state')! } : null;
