@@ -150,6 +150,11 @@ struct ProfileBackdrop: View {
 
     private func load() async {
         let lang = app.lang
+        // first picture + logo go on screen the moment they are ready, the rest follow in the background (Cane 22/12)
+        let progress: @MainActor (Slide) -> Void = { s in
+            if slides.isEmpty { t0 = Date() }
+            slides.append(s)
+        }
         // the profile last used on this device gets its own set: what it watched lately / My List + related titles (Cane 18/12)
         if let pid = UserDefaults.standard.string(forKey: "lastProfileID"), let p = app.profiles.first(where: { $0.id.uuidString == pid }) {
             let plang = p.language.isEmpty ? lang : p.language   // the profile's own language (Cane 18/12)
@@ -163,10 +168,11 @@ struct ProfileBackdrop: View {
             }
             if disk == nil || Self.age(key) > 12 * 3600 {
                 let sl = app.t("series"), fl = app.t("films")
-                let mine = await Self.buildFor(p, lang: plang, seriesLabel: sl, filmLabel: fl)
+                let mine = await Self.buildFor(p, lang: plang, seriesLabel: sl, filmLabel: fl, progress: slides.isEmpty ? progress : nil)
                 if !mine.isEmpty {
                     Self.saveDisk(mine, lang: plang, name: key)
-                    if slides.isEmpty { Self.cachedFor[pid + plang] = mine; slides = mine; t0 = Date() }
+                    Self.cachedFor[pid + plang] = mine
+                    if slides.isEmpty { slides = mine; t0 = Date() }
                 }
             }
             if !slides.isEmpty { return }
@@ -179,44 +185,57 @@ struct ProfileBackdrop: View {
             Task { let next = await Self.buildSet(lang: lang, seriesLabel: sl, filmLabel: fl); Self.saveDisk(next, lang: lang) }
             return
         }
-        let list = await Self.buildSet(lang: lang, seriesLabel: app.t("series"), filmLabel: app.t("films"))
-        if list.isEmpty { failed = true; return }
+        let list = await Self.buildSet(lang: lang, seriesLabel: app.t("series"), filmLabel: app.t("films"), progress: slides.isEmpty ? progress : nil)
+        if list.isEmpty { if slides.isEmpty { failed = true }; return }
         Self.cached = list
-        slides = list
-        t0 = Date()
+        if slides.isEmpty { slides = list; t0 = Date() }
         Self.saveDisk(list, lang: lang)
     }
 
+    /// Builds the slides: the first one alone (it gets the whole connection, so it appears as early as possible), then the others together.
+    /// `progress` is called for every slide as soon as it is ready; a slow one is dropped after 8 s once at least 2 are ready.
+    private static func collect(_ jobs: [@Sendable () async -> Slide?], accept: (Slide) -> Bool = { _ in true },
+                                progress: (@MainActor (Slide) -> Void)?) async -> [Slide] {
+        var out: [Int: Slide] = [:]
+        var start = 0
+        while start < jobs.count && out.isEmpty {
+            if let s = await jobs[start](), accept(s) { out[start] = s; if let progress { await progress(s) } }
+            start += 1
+        }
+        if start < jobs.count {
+            await withTaskGroup(of: (Int, Slide?).self) { g in
+                for i in start..<jobs.count { let j = jobs[i]; g.addTask { (i, await j()) } }
+                g.addTask { try? await Task.sleep(nanoseconds: 8_000_000_000); return (-1, nil) }
+                var late = false
+                for await (i, s) in g {
+                    if i == -1 { late = true } else if let s, accept(s) { out[i] = s; if let progress { await progress(s) } }
+                    if late && out.count >= 2 { g.cancelAll(); break }
+                }
+            }
+        }
+        return out.keys.sorted().compactMap { out[$0] }
+    }
+
     /// Picks a few trending titles and fetches every slide (image decoded + subject found + logo) so a cross-fade never meets an unloaded image.
-    private static func buildSet(lang: String, seriesLabel: String, filmLabel: String) async -> [Slide] {
+    private static func buildSet(lang: String, seriesLabel: String, filmLabel: String, progress: (@MainActor (Slide) -> Void)? = nil) async -> [Slide] {
         guard let d = await Tmdb.get("/trending/all/week", ["language=\(lang)"]),
               let t = try? JSONDecoder().decode(Trend.self, from: d) else { return [] }
         // never horror in the generic set (genre 27; Cane 18/12)
         let items = Array(t.results.filter { ($0.media_type == "movie" || $0.media_type == "tv") && !($0.genre_ids ?? []).contains(27) }.prefix(12).shuffled().prefix(6))   // 6: one spare for titles hidden on a profile
         let wide = UIDevice.current.userInterfaceIdiom == .pad
-        var out: [Int: Slide] = [:]
-        await withTaskGroup(of: (Int, Slide?).self) { g in
-            for (i, it) in items.enumerated() {
-                g.addTask { (i, await Self.makeSlide(it.id, name: it.title ?? it.name ?? "", it.media_type ?? "movie", lang: lang, wide: wide,
-                                                     year: String((it.release_date ?? it.first_air_date ?? "").prefix(4)), tv: it.media_type == "tv",
-                                                     seriesLabel: seriesLabel, filmLabel: filmLabel)) }
-            }
-            // the picker must not wait for the slowest title: after 3.5 s it starts with what is ready (at least 2 pictures)
-            g.addTask { try? await Task.sleep(nanoseconds: 3_500_000_000); return (-1, nil) }
-            var late = false
-            for await (i, s) in g {
-                if i == -1 { late = true } else if let s { out[i] = s }
-                if late && out.count >= 2 { g.cancelAll(); break }
-            }
+        let jobs: [@Sendable () async -> Slide?] = items.map { it in
+            { await Self.makeSlide(it.id, name: it.title ?? it.name ?? "", it.media_type ?? "movie", lang: lang, wide: wide,
+                                   year: String((it.release_date ?? it.first_air_date ?? "").prefix(4)), tv: it.media_type == "tv",
+                                   seriesLabel: seriesLabel, filmLabel: filmLabel) }
         }
-        return out.keys.sorted().compactMap { out[$0] }
+        return await collect(jobs, progress: progress)
     }
 
     private struct Found: Decodable { struct R: Decodable { var id: Int }; var movie_results: [R]?; var tv_results: [R]? }
 
     /// Per-profile set (APP_SPEC 3.6): up to 4 titles it watched lately / saved in My List + TMDB recommendations of the 2 most recent.
     /// Fewer than 3 usable titles -> the generic set. TMDB only (no Orbo server); saved per profile, rebuilt after 12 h.
-    private static func buildFor(_ p: Profile, lang: String, seriesLabel: String, filmLabel: String) async -> [Slide] {
+    private static func buildFor(_ p: Profile, lang: String, seriesLabel: String, filmLabel: String, progress: (@MainActor (Slide) -> Void)? = nil) async -> [Slide] {
         let hid = Set(p.hidden.map(\.id))
         var seen = Set<String>()
         let seeds = (p.history.sorted { $0.watchedAt > $1.watchedAt }.map(\.imdb) + p.watchlist.map(\.id))
@@ -233,23 +252,13 @@ struct ProfileBackdrop: View {
         }
         var ids = Set<Int>(); var pool: [(String, Int)] = []
         for x in Array(found.prefix(4)) + Array(related.filter { r in !found.contains { $0.1 == r.1 } }.prefix(4)) where ids.insert(x.1).inserted { pool.append(x) }
-        if pool.count < 3 { return await buildSet(lang: lang, seriesLabel: seriesLabel, filmLabel: filmLabel) }
+        if pool.count < 3 { return await buildSet(lang: lang, seriesLabel: seriesLabel, filmLabel: filmLabel, progress: progress) }
         let wide = UIDevice.current.userInterfaceIdiom == .pad
-        var out: [Int: Slide] = [:]
-        let shuffled = pool.shuffled()
-        await withTaskGroup(of: (Int, Slide?).self) { g in
-            for (i, x) in shuffled.enumerated() {
-                g.addTask { (i, await Self.makeSlide(x.1, name: "", x.0, lang: lang, wide: wide, year: "", tv: x.0 == "tv", seriesLabel: seriesLabel, filmLabel: filmLabel)) }
-            }
-            g.addTask { try? await Task.sleep(nanoseconds: 3_500_000_000); return (-1, nil) }   // start with what is ready after 3.5 s (2+ pictures)
-            var late = false
-            for await (i, s) in g {
-                if i == -1 { late = true } else if let s, !s.ids.contains(where: { hid.contains($0) }) { out[i] = s }
-                if late && out.count >= 2 { g.cancelAll(); break }
-            }
+        let jobs: [@Sendable () async -> Slide?] = pool.shuffled().map { x in
+            { await Self.makeSlide(x.1, name: "", x.0, lang: lang, wide: wide, year: "", tv: x.0 == "tv", seriesLabel: seriesLabel, filmLabel: filmLabel) }
         }
-        let list = out.keys.sorted().compactMap { out[$0] }
-        return list.isEmpty ? await buildSet(lang: lang, seriesLabel: seriesLabel, filmLabel: filmLabel) : list
+        let list = await collect(jobs, accept: { s in !s.ids.contains(where: { hid.contains($0) }) }, progress: progress)
+        return list.isEmpty ? await buildSet(lang: lang, seriesLabel: seriesLabel, filmLabel: filmLabel, progress: progress) : list
     }
 
     // MARK: saved set (Application Support)
