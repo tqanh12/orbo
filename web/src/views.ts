@@ -15,7 +15,7 @@ import * as cine from './cinesense';
 import * as sb from './supabase';
 import { openDevices, openChangePassword } from './devices';
 import { CINESENSE, TMDB_KEY, DESKTOP } from './config';
-import { desktopPlayers, playIn, fetchSub } from './desktop';
+import { desktopPlayers, playIn, playHere, fetchSub } from './desktop';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
 import { isCineRank, arrangedKeys, catKey, catalogRows, syncRows, searchCats, needsCine, searchLang, type HomeRow } from './rows';
@@ -464,6 +464,8 @@ const ANDROID = /android/i.test(navigator.userAgent);
 export const PLAYERS: [string, string][] = DESKTOP ? desktopPlayers : ANDROID
   ? [['intent', 'Android'], ['browser', 'Browser']]
   : [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
+/** Switches of the desktop app's own player, shared with the phones and TVs. */
+const OWN = ['autoNext', 'autoSkipIntro', 'downmixStereo'];
 export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
 
 export function applyPosterScale() { applyUi(); document.body.classList.toggle('stitles', pref('showTitles', false)); const sc = state.current?.posterScale ?? 1.2; document.documentElement.style.setProperty('--poster', innerWidth >= 900 ? `${Math.round(170 * sc / 1.2 * (document.documentElement.classList.contains('desk') ? 1.25 : 1))}px` : `${Math.round(100 * sc)}px`); }
@@ -497,7 +499,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <h3 class="sec">${esc(t('language'))}</h3><div class="list">
       <div class="item"><span>${esc(t('language'))}</span><select class="field" id="lg">${LANGS.map((l) => `<option value="${l.code}" ${l.code === p.language ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
       </div><div data-g="playback" ${show('playback')}><h3 class="sec">${esc(t('externalPlayer'))}</h3><div class="list">
-      <button class="item" id="plrow"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')} ›</span></button></div>
+      <button class="item" id="plrow"><span>${esc(t('externalPlayer'))}<small>${esc(t('externalHint'))}</small></span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')} ›</span></button></div>${DESKTOP && getPlayer() === 'orbo' ? `<h3 class="sec">Orbo</h3><div class="list">${OWN.map((k) => `<button class="item" data-own="${k}"><span>${esc(k === 'downmixStereo' ? tr('Trộn âm thanh về stereo', 'Mix audio down to stereo') : t(k))}</span>${sw(pref(k, false))}</button>`).join('')}</div>` : ''}
       <h3 class="sec">${esc(tr('Nguồn', 'Sources'))}</h3><div class="list"><button class="item" id="odb"><span>${esc(tr('Chỉ hiện link debrid', 'Only debrid links'))}<small>${esc(tr('Bật: danh sách nguồn chỉ giữ link qua dịch vụ debrid (TorBox, Real-Debrid...). Tắt: hiện mọi nguồn.', 'On: the stream list keeps only links that go through a debrid service (TorBox, Real-Debrid…). Off: show every source.'))}</small></span>${sw(p.stream?.onlyDebrid === true)}</button></div>
       <h3 class="sec">${esc(tr('Phụ đề', 'Subtitles'))}</h3><div class="list"><button class="item" id="hss"><span>${esc(tr('Ẩn file phụ đề khỏi danh sách luồng', 'Hide subtitle files from the stream list'))}<small>${esc(tr('Một số addon trả cả file .srt như một luồng. Bật: ẩn chúng (vẫn dùng làm phụ đề).', 'Some addons return .srt files as streams. On: hide them (still used as subtitles).'))}</small></span>${sw(pref('hideSubStreams', true))}</button><button class="item" id="ask"><span>${esc(tr('Đề xuất phụ đề khi phát phim', 'Suggest subtitles when playing'))}<small>${esc(tr('Tự động tải file phụ đề về để chọn trong trình phát.', 'Downloads the subtitle file so you can pick it in the player.'))}<br>${esc(tr('* Với VLC: tự phát kèm phụ đề, không cần tải.', '* With VLC: plays with the subtitle automatically, no download needed.'))}</small></span>${sw(localStorage.getItem('orbo.askSub') !== '0')}</button></div>
       <h3 class="sec">${esc(t('subPriority'))}</h3><p class="note">${esc(t('subOrderDesc'))}</p><div class="list" id="slist">${subPrio().map((c, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${i + 1}  ${esc(LANGS.find((l) => l.code === c)?.name ?? c)}</span><span class="acts"><button data-sx="${i}" class="v">✕</button></span></div>`).join('')}<div class="item"><span>${esc(t('addLanguage'))}</span><select class="field" id="sadd" style="width:0;height:0;opacity:0;position:absolute;pointer-events:none"><option value=""></option>${LANGS.filter((l) => !subPrio().includes(l.code)).map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('')}</select></div></div>
@@ -580,6 +582,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     bindNotify(el, draw);
     const kage = $('#kage', el) as HTMLSelectElement | null; if (kage) kage.onchange = () => { const v = +kage.value; edit((x) => { x.kidMaxAge = v; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: v }) }).catch(() => {}); }); clearCache(); void clearRowCache(); draw(); };
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { const c = (e.target as HTMLSelectElement).value; await changeLanguage(c, () => { clearCache(); draw(); }); toast(t('done')); };
+    el.querySelectorAll<HTMLElement>('[data-own]').forEach((b) => (b.onclick = () => { setPref(b.dataset.own!, !pref(b.dataset.own!, false)); draw(); }));
     $('#plrow', el)!.onclick = () => {
       const s = sheet(`<div class="pickl">${PLAYERS.map(([k, n]) => `<button class="item" data-pk="${k}"><span>${esc(n)}</span>${k === getPlayer() ? '<span class="v">✓</span>' : ''}</button>`).join('')}</div>`);
       s.querySelectorAll<HTMLElement>('[data-pk]').forEach((b) => b.onclick = () => { localStorage.setItem('orbo.player', b.dataset.pk!); (s as any).close(); draw(); });
@@ -925,7 +928,9 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       await prepare(o);
     }));
   };
-  const choose = (st: A.Stream) => { if (['vlc', 'outplayer', 'infuse', 'mpv', 'iina', 'potplayer'].includes(getPlayer())) void pickSub(st); else launch(st); };
+  /** Desktop's own player finds subtitles, saves the place and remembers the source itself. */
+  const here = (st: A.Stream) => { const h = (state.current?.history ?? []).find((x) => x.videoID === videoID); (s as any).close(); void playHere({ meta: m, vid: videoID, url: st.url!, start: h && h.duration > 0 && h.position / h.duration < 0.95 ? h.position : 0, streams: playable.filter((x) => x.playable), stream: st, fallback: state.current?.stream?.fallback !== false }); };
+  const choose = (st: A.Stream) => { if (DESKTOP && getPlayer() === 'orbo') here(st); else if (['vlc', 'outplayer', 'infuse', 'mpv', 'iina', 'potplayer'].includes(getPlayer())) void pickSub(st); else launch(st); };
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(t('streams'))}</h3>

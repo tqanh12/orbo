@@ -1,0 +1,26 @@
+// The built-in player's page: the film screen of the TV apps (tv-common/src/playerui.ts) with libmpv as engine.
+// It runs in a frame of the app page and uses that page's own modules (same account, same lists), so nothing is kept twice.
+import { readFileSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
+import type { Plugin } from 'vite';
+const WEB = resolve(__dirname, '../../web'), TV = resolve(__dirname, '../../tv-common/src'), ID = '\0orbo-web:';
+
+/** `@web/x` = the module the app page already runs (window.__orbo of web/src/desktop.ts). */
+const appModules = (): Plugin => ({
+  name: 'orbo-app-modules', enforce: 'pre',
+  resolveId(id) { if (id.startsWith('@web/')) return ID + id.slice(5); if (id === './player') return this.resolve(resolve(__dirname, 'engine.ts').replaceAll('\\', '/')); /* same spelling as in main.ts, else it would run twice */ return null; },
+  load(id) {
+    if (!id.startsWith(ID)) return null; const n = id.slice(ID.length); if (!new RegExp(`__orbo \\?\\?= \\{[^}]*\\b${n}\\b`).test(readFileSync(resolve(WEB, 'src/desktop.ts'), 'utf8'))) this.error(`add ${n} to window.__orbo in web/src/desktop.ts`); const src = readFileSync(resolve(WEB, 'src', n + '.ts'), 'utf8'), names = [...src.matchAll(/^export (?:async )?(?:function\*?|const|let|class) (\w+)/gm)].map((m) => m[1]);
+    return `const M = parent.__orbo[${JSON.stringify(n)}];\nexport const { ${names.join(', ')} } = M;`;
+  },
+});
+/** Two places where the TV code asks something only a TV needs. The build stops when that code changed, so nobody forgets this file. */
+const PATCHES: Record<string, [string, string][]> = {
+  'data.ts': [['function playableHere(s: Stream): boolean {', 'function playableHere(s: Stream): boolean { if (s) return true;   // mpv opens every format\n']],
+  'playerui.ts': [['syncing = true; player.setText(e.id);', 'syncing = true; player.setText(e.id, true);']],   // listening only: never draw a picture subtitle for it
+};
+const patches = (): Plugin => ({
+  name: 'orbo-tv-patches', enforce: 'pre',
+  transform(code, id) { const p = resolve(id).startsWith(TV) && PATCHES[basename(id)]; if (!p) return null; for (const [a, b] of p) { if (!code.includes(a)) this.error(`${basename(id)} changed: update PATCHES in desktop/player/vite.config.ts`); code = code.replace(a, b); } return code; },
+});
+export default { root: __dirname, base: './', publicDir: false as const, plugins: [appModules(), patches()], build: { target: 'chrome120', modulePreload: false as const, assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 } };

@@ -7,13 +7,14 @@ import { trending } from './person';
 import { t, lang } from './i18n';
 import { sheet, sw } from './ui';
 import { $, esc } from './util';
+import { DESKTOP } from './config';
 
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en), DAY = 86400_000, EVERY = 3 * 3600_000;
 interface Entry { title: string; body: string; at: number; href?: string }
 // kept in this browser, like on the phones: the permission belongs to the device, not to the account
 const read = <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem('orbo.' + k) ?? 'null') ?? d; } catch { return d; } }, write = (k: string, v: unknown) => localStorage.setItem('orbo.' + k, JSON.stringify(v));
 const pid = () => state.current?.id ?? '', log = () => read<Entry[]>('notifLog.' + pid(), []);
-const supported = 'Notification' in window, allowed = () => supported && Notification.permission === 'granted';
+const supported = DESKTOP || 'Notification' in window, allowed = () => supported && Notification.permission === 'granted';
 const libOn = () => read('notifEnabled', true), hotOn = () => read('notifHot', false);
 export const unseen = () => (log()[0]?.at ?? 0) > read('notifSeen.' + pid(), 0);
 
