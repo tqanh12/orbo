@@ -142,6 +142,7 @@ final class AppState: ObservableObject {
         Task {
             await ResponseCache.shared.clear()
             URLCache.shared.removeAllCachedResponses()
+            ProfileBackdrop.resetForLanguage()
             await refreshAddons(); syncCatalogRows()
             reloadTick += 1; langTick += 1
         }
@@ -347,6 +348,7 @@ final class AppState: ObservableObject {
             }
             await ResponseCache.shared.clear()
             URLCache.shared.removeAllCachedResponses()
+            ProfileBackdrop.resetForLanguage()
             if id == currentID { await refreshAddons() }
             reloadTick += 1
             if id == currentID { langTick += 1 }
