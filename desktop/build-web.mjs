@@ -1,0 +1,15 @@
+// Builds web/ for the desktop app into desktop/dist (VITE_PLATFORM=desktop switches on web/src/desktop.ts).
+// ORBO_TEST=http://127.0.0.1:PORT (test/run.mjs only): every service is answered by tv-common/test/server.mjs, output in desktop/dist-test.
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+const web = resolve(import.meta.dirname, '../web'), bin = (p) => join(web, 'node_modules', p), test = process.env.ORBO_TEST, out = resolve(import.meta.dirname, test ? 'dist-test' : 'dist');
+if (!existsSync(bin('vite'))) { console.error('Run `npm ci` in web/ first.'); process.exit(1); }
+const env = { ...process.env, VITE_PLATFORM: 'desktop', ...(test ? { VITE_SUPABASE_URL: test, VITE_SUPABASE_ANON_KEY: 'test', VITE_TMDB_KEY: 'test' } : {}) };
+for (const a of [[bin('typescript/bin/tsc'), '--noEmit'], [bin('vite/bin/vite.js'), 'build', '--outDir', out, '--emptyOutDir']]) { const r = spawnSync(process.execPath, a, { cwd: web, stdio: 'inherit', env }); if (r.status) process.exit(r.status ?? 1); }
+if (test) {
+  const js = join(out, 'assets'), hosts = /https:\/\/(cinesense-eta\.vercel\.app|v3-cinemeta\.strem\.io|opensubtitles-v3\.strem\.io|api\.themoviedb\.org|image\.tmdb\.org|images\.metahub\.space|wsrv\.nl)/g;
+  for (const f of readdirSync(js).filter((f) => f.endsWith('.js'))) writeFileSync(join(js, f), readFileSync(join(js, f), 'utf8').replace(hosts, `${test}/x/$1`).replaceAll('/^http:/', '/^nohttps:/'));
+  // the Mac smoke test cannot be driven from outside: the page drives itself
+  if (process.env.ORBO_SELFTEST) { copyFileSync(resolve(import.meta.dirname, 'test/selftest.js'), join(out, 'selftest.js')); const h = join(out, 'index.html'); writeFileSync(h, readFileSync(h, 'utf8').replace('</body>', `<script src="/selftest.js" data-o="${test}"></script></body>`)); }
+}

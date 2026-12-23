@@ -6,6 +6,7 @@ import { $, esc, haptic, trimMemory } from './util';
 import { boot, state, pull, select, refreshOnForeground } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
+import { DESKTOP } from './config';
 import { pendingTrakt } from './tracking';
 import { pullTrackers } from './trackers';
 import { personView } from './person';
@@ -205,6 +206,7 @@ addEventListener('touchstart', (e) => {
 }, { passive: true });
 
 async function start() {
+  if (DESKTOP) await (await import('./desktop')).initDesktop();
   await boot();
   if (import.meta.env.DEV && location.search.includes('demo')) { // dev-only: skip auth, local profile (not shipped in production builds)
     const { OPENSUBTITLES } = await import('./addons');
@@ -259,7 +261,7 @@ if (import.meta.env.PROD) document.addEventListener('visibilitychange', async ()
   if (document.visibilityState !== 'visible') return;
   try { const r = await fetch('/version.json?' + Date.now(), { cache: 'no-store' }); const j = await r.json(); if (j.build && j.build !== __BUILD__) location.reload(); } catch {}
 });
-if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+if ('serviceWorker' in navigator && import.meta.env.PROD && !DESKTOP) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 
 // long-press / right-click on any poster opens the 3-option menu
 {

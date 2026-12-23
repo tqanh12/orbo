@@ -1,8 +1,8 @@
 import * as sb from './supabase';
 import { esc, $, getJSON, cached } from './util';
 import { t } from './i18n';
-import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID, CINESENSE } from './config';
-import { avatarUrl, askPin, sheet, sw, isAdmin, ADMIN_AVATAR } from './ui';
+import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID, CINESENSE, DESKTOP } from './config';
+import { avatarUrl, askPin, confirmBox, sheet, sw, isAdmin, ADMIN_AVATAR } from './ui';
 import { state, createProfile, select, MAX_PROFILES, edit, changeLanguage, deleteProfile } from './store';
 import { warmHome, warmProfile } from './views';
 import { tone } from './logo';
@@ -186,8 +186,8 @@ export function loginView(root: HTMLElement, done: () => void) {
       <button type="button" class="link" id="sw">${esc(mode === 'in' ? t('noAccount') : t('haveAccount'))}</button>
     </form>`;
     const f = $('form', wrap) as HTMLFormElement, err = $('#err', wrap)!;
-    $('#g', wrap)!.onclick = () => sb.googleSignIn(); // fallback: redirect through Supabase (shows its address on Google's screen)
-    if (GOOGLE_WEB_CLIENT_ID) void mountGoogle($('#g', wrap)!, (e) => { err.textContent = e ? errText(e) : ''; }, () => { bg.stop(); done(); });
+    $('#g', wrap)!.onclick = () => { if (DESKTOP) void import('./desktop').then((d) => d.googleInBrowser()); else sb.googleSignIn(); }; // fallback: redirect through Supabase (shows its address on Google's screen)
+    if (GOOGLE_WEB_CLIENT_ID && !DESKTOP) void mountGoogle($('#g', wrap)!, (e) => { err.textContent = e ? errText(e) : ''; }, () => { bg.stop(); done(); });
     $('#eye', wrap)!.onclick = () => { const i = f.elements.namedItem('password') as HTMLInputElement; i.type = i.type === 'password' ? 'text' : 'password'; };
     $('#sw', wrap)!.onclick = () => { mode = mode === 'in' ? 'up' : 'in'; draw(); };
     const fp = $('#fp', wrap); if (fp) fp.onclick = async () => { const em = (f.elements.namedItem('email') as HTMLInputElement).value; if (!em) return; try { await sb.resetPassword(em); err.textContent = t('resetSent'); } catch (e) { err.textContent = errText(e); } };
@@ -362,7 +362,7 @@ async function editProfile(id: string, redraw: () => void) {
     ($('#epl', root) as HTMLSelectElement).onchange = async (e) => { await changeLanguage((e.target as HTMLSelectElement).value, draw); draw(); };
     $('#epk', root)!.onclick = () => { edit((x) => { x.kid = !x.kid; sendAge(x); }); draw(); };
     root.querySelectorAll<HTMLElement>('[data-age]').forEach((b) => (b.onclick = () => { edit((x) => { x.kidMaxAge = +b.dataset.age!; sendAge(x); }); draw(); }));
-    $('#epx', root)!.onclick = async () => { if (!confirm(t('deleteProfile') + '?')) return; root.remove(); await deleteProfile(id); state.currentID = prev === id ? '' : prev; redraw(); };
+    $('#epx', root)!.onclick = async () => { if (!await confirmBox(t('deleteProfile') + '?')) return; root.remove(); await deleteProfile(id); state.currentID = prev === id ? '' : prev; redraw(); };
   };
   draw();
 }
