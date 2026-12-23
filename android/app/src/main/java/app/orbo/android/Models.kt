@@ -16,6 +16,8 @@ data class Meta(
     val imdbID get() = id.substringBefore(":")
     val isSeries get() = type == "series"
     val yearText get() = year ?: releaseInfo
+    /** First 4-digit year of [yearText] (stream filter, movies only). */
+    val yearInt: Int? get() = yearText?.let { Regex("(19|20)\\d{2}").find(it)?.value?.toInt() }
 
     fun merged(o: Meta): Meta {
         var m = this

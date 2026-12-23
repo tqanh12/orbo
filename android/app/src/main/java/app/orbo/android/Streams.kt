@@ -72,6 +72,55 @@ object StreamPicker {
     }
 }
 
+/** Smart stream filter + merge (APP_SPEC 5.6d; same rules as iOS StreamFilter and web). Never returns an empty list when the input was not empty. */
+object StreamFilter {
+    private val epRx = Regex("(?i)\\bs(\\d{1,2})\\s?e(\\d{1,3})\\b")
+    private val seasonRx = Regex("(?i)\\bs(\\d{1,2})\\b(?!\\s?e\\d)")
+    private val yearRx = Regex("(?i)(?<!\\d)(?<!\\d[.,])(19\\d{2}|20\\d{2})(?!\\d)(?!\\s?(?:kbps|mbps|mb|gb|hz|p\\b|k\\b))")
+    private fun texts(s: StreamItem) = listOf(s.filename ?: "") + s.detail.split("\n") + listOf(s.name)
+
+    fun wrongEpisode(s: StreamItem, season: Int, episode: Int): Boolean {
+        val eps = mutableListOf<Pair<Int, Int>>(); val seasons = mutableListOf<Int>()
+        for (t in texts(s)) { if (t.isEmpty()) continue
+            epRx.findAll(t).forEach { m -> eps += m.groupValues[1].toInt() to m.groupValues[2].toInt() }
+            seasonRx.findAll(t).forEach { m -> seasons += m.groupValues[1].toInt() } }
+        if (eps.isEmpty() && seasons.isEmpty()) return false
+        return eps.none { it.first == season && it.second == episode } && season !in seasons
+    }
+    fun wrongYear(s: StreamItem, year: Int, title: String?): Boolean {
+        val tl = (title ?: "").lowercase(); val ys = mutableSetOf<Int>()
+        for (t in texts(s)) { if (t.isEmpty()) continue; yearRx.findAll(t).forEach { m -> val y = m.groupValues[1].toInt(); if (!tl.contains(y.toString())) ys += y } }
+        return ys.isNotEmpty() && ys.none { Math.abs(it - year) <= 1 }
+    }
+    fun clean(list: List<StreamItem>, type: String, id: String, year: Int?, title: String?): List<StreamItem> {
+        if (list.size < 2) return list
+        var kept = list
+        val parts = id.split(":")
+        if (type == "series" && parts.size >= 3 && parts[parts.size - 2].toIntOrNull() != null && parts.last().toIntOrNull() != null) {
+            val se = parts[parts.size - 2].toInt(); val ep = parts.last().toInt()
+            kept = kept.filter { !wrongEpisode(it, se, ep) }
+        } else if (type == "movie" && year != null && year > 1900) kept = kept.filter { !wrongYear(it, year, title) }
+        if (kept.isEmpty()) kept = list
+        val out = ArrayList<StreamItem>(); val index = HashMap<String, Int>()
+        for (s in kept) {
+            val keys = mutableListOf<String>()
+            if (s.url != null) keys += "u:" + s.url else if (!s.infoHash.isNullOrEmpty()) keys += "h:" + s.infoHash.lowercase()
+            val f = s.filename?.lowercase(); val z = s.videoSize
+            if (!f.isNullOrEmpty() && z != null) keys += "f:$f|$z|" + (s.url?.let { runCatching { java.net.URI(it).host }.getOrNull() } ?: "")
+            val i = keys.firstNotNullOfOrNull { index[it] }
+            if (i != null) {
+                var m = out[i]
+                m = m.copy(filename = m.filename ?: s.filename, videoSize = m.videoSize ?: s.videoSize, videoHash = m.videoHash ?: s.videoHash,
+                    subs = m.subs + s.subs.filter { x -> m.subs.none { it.url == x.url } })
+                if (s.addon != m.addon && !m.detail.contains("＋ " + s.addon)) m = m.copy(detail = m.detail + (if (m.detail.isEmpty()) "" else "\n") + "＋ " + s.addon)
+                out[i] = m
+                keys.forEach { index[it] = i }
+            } else { keys.forEach { index[it] = out.size }; out += s }
+        }
+        return out
+    }
+}
+
 object StreamMemo {
     private val m = ConcurrentHashMap<String, Pair<Long, List<StreamItem>>>()
     fun get(k: String): List<StreamItem>? = m[k]?.takeIf { System.currentTimeMillis() - it.first < 600_000 && it.second.isNotEmpty() }?.second
@@ -83,7 +132,7 @@ object StreamMemo {
 fun debridOnly(items: List<StreamItem>): List<StreamItem> = if (App.current?.stream?.onlyDebrid == true) items.filter { it.isDebrid } else items
 
 /** Collect streams from the addons; returns after `wait` seconds if at least one is in, else keeps waiting (max 25 s). */
-suspend fun collectStreams(addons: List<Addon>, type: String, id: String, wait: Double): List<StreamItem> = coroutineScope {
+suspend fun collectStreams(addons: List<Addon>, type: String, id: String, wait: Double, year: Int? = null, title: String? = null): List<StreamItem> = coroutineScope {
     val list = addons.filter { it.has("stream") }
     if (list.isEmpty()) return@coroutineScope emptyList()
     val key = list.joinToString(",") { it.base } + "|$type|$id"
@@ -95,7 +144,7 @@ suspend fun collectStreams(addons: List<Addon>, type: String, id: String, wait: 
         delay(150)
         val items = results.entries.sortedBy { it.key }.flatMap { it.value }
         val el = (System.currentTimeMillis() - start) / 1000.0
-        if (results.size == list.size || (el >= wait && items.isNotEmpty()) || el > 25) { val full = Debrid.expand(items); StreamMemo.set(key, full); coroutineContext.cancelChildren(); return@coroutineScope debridOnly(full) }
+        if (results.size == list.size || (el >= wait && items.isNotEmpty()) || el > 25) { val full = StreamFilter.clean(Debrid.expand(items), type, id, year, title); StreamMemo.set(key, full); coroutineContext.cancelChildren(); return@coroutineScope debridOnly(full) }
     }
     @Suppress("UNREACHABLE_CODE") emptyList()
 }

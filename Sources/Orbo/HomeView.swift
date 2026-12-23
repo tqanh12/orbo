@@ -429,7 +429,7 @@ enum Resume {
         }
         let prefs = app.current?.stream ?? StreamPrefs()
         let list = addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
-        let all = await AddonClient.collectStreams(list, type: base.type, id: vid, wait: prefs.timeout)
+        let all = await AddonClient.collectStreams(list, type: base.type, id: vid, wait: prefs.timeout, year: meta.yearInt, title: meta.name)
         let ranked = StreamPicker.order(all, prefs, pick: app.seriesPick(base))   // same source as last episode (APP_SPEC)
         guard let first = ranked.first, let u = first.url else { return nil }
         return PlayRequest(meta: meta, videoID: vid, title: base.name, url: u, start: start, streams: ranked, fallback: prefs.fallback, extraSubs: first.subs, chosen: first)

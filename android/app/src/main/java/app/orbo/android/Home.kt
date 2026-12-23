@@ -511,7 +511,7 @@ suspend fun launchContinue(h: HistItem, base: Meta) {
     p.lastLinks[vid]?.let { link -> startPlay(PlayRequest(meta, vid, base.name, link, start, emptyList(), true)); return }
     val prefs = p.stream
     val list = addons.filter { prefs.allowedAddons.isEmpty() || it.id in prefs.allowedAddons }
-    val all = withContext(Dispatchers.IO) { collectStreams(list, base.type, vid, prefs.timeout) }
+    val all = withContext(Dispatchers.IO) { collectStreams(list, base.type, vid, prefs.timeout, meta.yearInt, meta.name) }
     val ranked = StreamPicker.order(all, prefs, App.seriesPick(meta))
     val first = ranked.firstOrNull()
     if (first?.url != null) startPlay(PlayRequest(meta, vid, base.name, first.url, start, ranked, prefs.fallback, first.subs, first)) else Nav.open(base)
