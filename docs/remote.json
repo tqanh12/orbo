@@ -2,7 +2,7 @@
   "stable": {
     "version": "1.0.0",
     "build": 1003,
-    "notes": "Bản chính thức đầu tiên của Orbo: giao diện Glass (Liquid Glass), hồ sơ, addon, Top 10, theo dõi Trakt/Simkl, tải xuống, trình phát ngoài.",
+    "notes": "First official release of Orbo: Liquid Glass design, profiles, addons, Top 10, Trakt/Simkl tracking, downloads and external players.",
     "url": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa"
   },
   "minBuild": 0,
