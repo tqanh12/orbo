@@ -1022,15 +1022,16 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Logic, tài khoản giống
 - **Thông báo** (chuông, 8.2): dùng thông báo của hệ điều hành qua lệnh `notify`, vì WebView từ chối (Windows) hoặc không có (Mac). Tắt tới khi người dùng bật trong Cài đặt. Bấm vào thông báo chưa mở đúng phim, xem lại ở chuông.
 - **Content policy chặt**: mã nội tuyến (`onload="…"`) bị chặn; `pictureHandlers()` làm thay cho ảnh. Thêm thuộc tính kiểu này ở web thì phải thêm ở đó.
 - F11 toàn màn hình (Windows), nhớ cỡ và chỗ cửa sổ, nhỏ nhất 900×600, chỉ một cửa sổ.
-- Chưa có: player nhúng trên Mac, tự cập nhật, chữ ký trả phí (Windows cảnh báo SmartScreen, Mac phải bấm Open).
+- Chưa có: tự cập nhật, chữ ký trả phí (Windows cảnh báo SmartScreen, Mac phải bấm Open).
 
-- **Player trong app (chỉ Windows)**: mục 19.3; đứng đầu danh sách player, tên "Orbo", là mặc định.
+- **Player trong app**: mục 19.3; đứng đầu danh sách player, tên "Orbo", là mặc định.
 
 ### 19.2 Kiểm tra
 `node desktop/test/player.mjs` thử player trong app: phim MKV thật nằm dưới trang, tua, chuột, bảng phụ đề/tiếng, nguồn hỏng, tập tiếp theo, vị trí xem dở. `node desktop/test/run.mjs` (Windows) lái bản build thật với máy chủ giả của `tv-common/test`. CI (`build-desktop.yml`) build cả hai hệ và cho bản Mac tự đi qua kịch bản ngắn trên máy Mac của GitHub (`test/mac.mjs`).
 
-### 19.3 Player trong app (Windows)
-- **Cách dựng**: libmpv (LGPL) vẽ phim trong một cửa sổ con nằm **dưới** trang; khi phát, trang trong suốt và vẽ nút, phụ đề lên trên (`desktop/src-tauri/src/mpv.rs`). Cửa sổ của trang phải có `WS_EX_TRANSPARENT`, không thì Windows bỏ luôn phần phim bị che.
+### 19.3 Player trong app
+- **Trên Mac**: libmpv vẽ qua OpenGL vào lớp `OrboFilmLayer` của một view nằm **dưới** trang (`mpv_mac.rs`); trang vốn trong suốt nên không phải đổi gì. Khi phim đang chạy, màn hình không tự tắt. Thư viện nằm trong `Orbo.app/Contents/Frameworks` (LGPL, cả chip Intel và Apple); app ký tạm nên tắt hardened runtime, không thì macOS không cho nạp. HDR được đổi về SDR.
+- **Trên Windows**: libmpv (LGPL) vẽ phim trong một cửa sổ con nằm **dưới** trang; khi phát, trang trong suốt và vẽ nút, phụ đề lên trên (`desktop/src-tauri/src/mpv.rs`). Cửa sổ của trang phải có `WS_EX_TRANSPARENT`, không thì Windows bỏ luôn phần phim bị che.
 - **Màn phim là của bản TV** (`tv-common/src/playerui.ts`, 16.6): vào thẳng phim, nút tự ẩn sau 4 giây, bỏ qua intro, tập tiếp theo, nguồn hỏng tự sang nguồn khác, hướng dẫn phụ huynh, tự khớp phụ đề, song ngữ, tốc độ 0.25–4×. Sửa ở TV là desktop có theo. `desktop/player/vite.config.ts` thay hai chỗ chỉ TV cần (định dạng máy đọc được, nghe phụ đề nhúng) và dừng build nếu hai chỗ đó bị đổi.
 - **Thêm cho máy tính**: rê chuột hiện nút, bấm phim = dừng, bấm đúp hoặc F / F11 = toàn màn hình, Esc thoát toàn màn hình trước rồi mới tới nút và phim, kéo thanh tua, lăn chuột hoặc + − = âm lượng (nhớ trên máy), M = tắt tiếng, nút quay lại. Cửa sổ không phải 16:9: màn 1920×1080 giữ tỉ lệ và được nới thêm, không bị kéo méo.
 - **Phụ đề**: Orbo tự vẽ phụ đề rời và track chữ trong file (kể cả ASS, chỉ lấy chữ như bản TV). Phụ đề dạng hình (PGS, DVD) do mpv vẽ, không chỉnh được cỡ và vị trí.

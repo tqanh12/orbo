@@ -15,6 +15,15 @@
     await step('home', async () => { await wait(1000); $('.pf[data-id=P1]').click(); await until(() => location.hash === '#/home'); await wait(3000); });
     await step('layout', () => { const s = $('#side').getBoundingClientRect(), v = $('#view').getBoundingClientRect(); if (s.width < 60 || v.left < s.right - 1 || $('#tabs')?.offsetWidth) throw new Error(`side ${s.right} view ${v.left}`); return `side ${s.width}, ${innerWidth}x${innerHeight}`; });
     await step('players', async () => JSON.stringify(await window.__TAURI__.core.invoke('players')));
+    await step('orbo-player', async () => {
+      const d = () => $('#orbo-player')?.contentDocument, q = (s) => d()?.querySelector(s), secs = () => { const m = /^(?:(\d+):)?(\d+):(\d+)/.exec(q('.pl .tm')?.textContent || ''); return m ? +(m[1] || 0) * 3600 + +m[2] * 60 + +m[3] : -1; };
+      const key = (k) => d().dispatchEvent(new (d().defaultView.KeyboardEvent)('keydown', { key: k, code: k, bubbles: true, cancelable: true }));
+      localStorage.setItem('orbo.volume', '0'); location.hash = '#/title/movie/tt9900012'; (await until(() => byText('#dcard button', /Play/))).click();
+      await until(() => q('.pl') && q('.pl .load')?.style.display === 'none', 40000); await until(() => q('.pl .subs')?.innerText.trim(), 20000); await wait(2500); await say('film', true, q('.pl .subs')?.innerText); await wait(2500);   // the runner takes a picture of the screen
+      key('ArrowUp'); await wait(500); const a = secs(); await wait(3000); key('ArrowUp'); const b = secs(); if (!(b > a)) throw new Error(`the film does not run: ${a} ${b}`); await say('film-controls', true, a + ' -> ' + b); await wait(1500);
+      for (let i = 0; i < 4 && $('html').classList.contains('playing'); i++) { key('Escape'); await wait(700); } if ($('html').classList.contains('playing')) throw new Error('Esc does not close the film'); return 'closed';
+    });
+    await step('choose-vlc', async () => { location.hash = '#/settings/playback'; const s = await until(() => [...document.querySelectorAll('#view .item')].find((x) => /^Player/.test(x.textContent.trim()))?.querySelector('select')); if (s.value !== 'orbo') throw new Error('player is ' + s.value); s.value = 'vlc'; s.dispatchEvent(new Event('change', { bubbles: true })); await wait(800); });
     await step('play', async () => {
       location.hash = '#/title/movie/tt9900012'; (await until(() => byText('#dcard button', /Play/))).click();   // the source is picked by itself, as on the phone
       (await until(() => byText('.sheet [data-gh]', /English/))).click(); (await until(() => $('.sheet .gl:not([hidden]) [data-o]'))).click();

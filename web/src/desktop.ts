@@ -24,7 +24,7 @@ export const openLink = (url: string) => { void invoke('open_link', { url }).cat
 export async function playIn(player: string, url: string, sub: string | undefined, start: number, title: string) {
   try { await invoke('play', { player, url, sub, start: Math.round(start), title }); } catch (e) { toast(tr('Không mở được player: ', 'Could not open the player: ') + e); }
 }
-/** The built-in player (Windows, desktop/player): a see-through frame over the film that libmpv draws in the window. It uses this page's modules, so account and lists exist once. */
+/** The built-in player (desktop/player): a see-through frame over the film that libmpv draws in the window. It uses this page's modules, so account and lists exist once. */
 let frame: Promise<HTMLIFrameElement> | null = null;
 /** What the film screen's code (tv-common) also knows: asking the add-ons, ranking sources, debrid. */
 export interface PlayerTools {
