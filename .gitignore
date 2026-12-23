@@ -21,3 +21,6 @@ tv-tizen/signed/
 desktop/dist/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+desktop/dist-test/
+desktop/test/app/
+desktop/test/fail.png

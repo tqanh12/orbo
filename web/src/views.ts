@@ -5,7 +5,7 @@ import { $, esc, getJSON, toast, haptic, clearCache, clearRowCache, idbGet, idbS
 import { t, lang, LANGS } from './i18n';
 import { isLinked } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
-import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
+import { makeSortable, confirmBox, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
 import { rememberExternal, runtimeSecs } from './extresume';
 import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
 import * as A from './addons';
@@ -588,7 +588,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     $('#rel', el)!.onclick = () => { edit((x) => { x.onlyReleased = x.onlyReleased !== true; if (x.cinesenseToken) cine.saveFlags(x.cinesenseToken, x.onlyReleased); }); draw(); };
     const rl = $('#relink', el); if (rl) rl.onclick = async () => { await ensureLink(p); draw(); };
     $('#cc', el)!.onclick = () => { clearCache(); toast(t('done')); };
-    $('#del', el)!.onclick = async () => { if (!confirm(t('deleteProfile') + '?')) return; await deleteProfile(p.id); location.hash = '#/'; location.reload(); };
+    $('#del', el)!.onclick = async () => { if (!await confirmBox(t('deleteProfile') + '?')) return; await deleteProfile(p.id); location.hash = '#/'; location.reload(); };
   };
   draw();
 }
@@ -844,7 +844,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       p.seriesPicks = all;
     });
     if (getPlayer() !== 'browser') { const rtm = rtLookup(videoID); rememberExternal(m, videoID, rtm > 0 ? rtm * 60 : runtimeSecs(m.runtime, m.type === 'series')); }
-    if (DESKTOP && getPlayer() !== 'browser') { void playIn(getPlayer(), st.url!, sub, startSecs, m.name); return; }
+    if (DESKTOP && getPlayer() !== 'browser') { (s as any).close(); void playIn(getPlayer(), st.url!, sub, startSecs, m.name); return; }
     const url = playerURL(getPlayer(), st.url!, sub, startSecs);
     if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url;
   };

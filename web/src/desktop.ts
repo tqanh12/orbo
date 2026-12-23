@@ -19,6 +19,9 @@ export async function playIn(player: string, url: string, sub: string | undefine
 /** Subtitle file on disk for the player; '' = could not be fetched. */
 export const fetchSub = (url: string, name: string, keepBold: boolean) => invoke<string>('fetch_sub', { url, name, keepBold }).catch(() => '');
 
+/** An add-on without CORS headers: the app asks for the page (web: functions/px.ts). */
+export const fetchJson = (url: string) => invoke<unknown>('fetch_json', { url }).catch(() => null);
+
 // ---- Google sign-in in the system browser (Google refuses embedded windows); the browser comes back with orbo://auth?code=…
 const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const PKCE = 'orbo.desk.pkce';
