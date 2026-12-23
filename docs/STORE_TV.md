@@ -49,7 +49,8 @@ certified by TMDB. Available in all regions; what can be played depends only on 
 | `.ipk` | ✅ | release `latest-webos` |
 | Full scenario in LG's simulator | ✅ | webOS TV 26 and 22; pictures in `docs/tv-shots/webos/` |
 | Magic Remote pointer and D-pad together | ✅ | hovering moves the focus, a click presses, the seek bar can be clicked |
-| Icons 80 and 130, splash 1920×1080 | ✅ | `tv-webos/` |
+| Icons 80 and 130, splash 1920×1080 | ✅ | `tv-webos/`. Solid background `#10154A` = tile colour. The form wants its own icon of 400×400 or more: `tv-webos/store/icon-400.png` |
+| Back on the first page | ✅ | the TV asks (LG's rule), checked in the webOS 26 simulator |
 | Installed on a real LG TV | ❌ | the simulator runs the app folder, not the `.ipk`, and does not have the TV's video decoders |
 
 ## Samsung Seller Office
