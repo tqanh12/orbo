@@ -21,6 +21,7 @@ p.on('pageerror', (e) => errors.push(e.stack ?? e.message));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), go = async (h, ms = 1500) => { await p.evaluate((x) => { location.hash = x; }, h); await wait(ms); };
 const pages = {
   downloads: () => go('#/downloads', 1200), storage: () => go('#/settings/advanced', 900),
+  homeMid: async () => { await go('#/home', 1500); await p.mouse.move(W / 2, H / 2); await p.mouse.wheel(0, H * 0.45); await wait(900); }, person: () => go('#/person/1', 2000),
   home: () => go('#/home', 2200), homeDown: async () => { await go('#/home', 1500); await p.mouse.move(W / 2, H / 2); await p.mouse.wheel(0, H * 0.9); await wait(900); },
   detail: () => go('#/title/movie/tt9900012', 2500), series: () => go('#/title/series/tt9910003', 2500), seriesDown: async () => { await go('#/title/series/tt9910003', 2000); await p.mouse.move(W / 2, H / 2); await p.mouse.wheel(0, H * 0.7); await wait(900); },
   search: () => go('#/search'), results: async () => { await go('#/search', 800); await p.locator('input:visible').first().fill('test'); await wait(1800); }, library: () => go('#/library'), profile: () => go('#/profile'), settings: () => go('#/settings'), playback: () => go('#/settings/playback'), content: () => go('#/settings/content'), appearance: () => go('#/settings/appearance'), addons: () => go('#/addons'), tracking: () => go('#/settings/tracking'),
