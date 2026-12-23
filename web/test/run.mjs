@@ -1,0 +1,47 @@
+// Website checks in a real browser against ../tv-common/test/server.mjs (no real service is called): node test/run.mjs [--shots=folder]
+// ORBO_BROWSER = msedge | chrome | empty (Playwright's own Chromium).
+import { spawnSync } from 'node:child_process';
+import { join, dirname, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { tmpdir } from 'node:os';
+import { serve } from '../../tv-common/test/server.mjs';
+const root = resolve(import.meta.dirname, '..'), APP = join(tmpdir(), 'orbo-web-test'), PORT = 5401, o = `http://localhost:${PORT}`, shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
+const tv = createRequire(resolve(root, '../tv-common/package.json')), { chromium } = await import(process.env.ORBO_PLAYWRIGHT || pathToFileURL(tv.resolve('playwright')).href).then((m) => m.default ?? m);
+const built = spawnSync(process.execPath, [join(dirname(createRequire(join(root, 'package.json')).resolve('vite/package.json')), 'bin/vite.js'), 'build', '--logLevel', 'error', '--outDir', APP, '--emptyOutDir', '--base', '/app/'], { cwd: root, stdio: 'inherit', env: { ...process.env, VITE_SUPABASE_URL: o, VITE_SUPABASE_ANON_KEY: 'test', VITE_TMDB_KEY: 'test' } }); if (built.status) process.exit(1);
+const s = await serve({ port: PORT, app: APP, opt: {} }), browser = await chromium.launch({ channel: process.env.ORBO_BROWSER || undefined, headless: true }), errors = [];
+const token = JSON.stringify({ access: ['{"alg":"none"}', JSON.stringify({ exp: 4000000000 }), 'x'].map((x) => Buffer.from(x).toString('base64url')).join('.'), refresh: 'r', exp: 4000000000000, email: 'web@test.local' });
+const ok = (v, what) => { if (!v) throw new Error(what); }, set = (q) => fetch(`${o}/test/opt?${q}`), state = async () => (await fetch(o + '/test/state')).json(), until = async (f, what, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error(what); await new Promise((r) => setTimeout(r, 100)); } };
+const ctx = await browser.newContext({ viewport: { width: 430, height: 930 }, serviceWorkers: 'block', locale: 'en-US' }), p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => errors.push(e.stack || e.message));
+await ctx.route(/^https:\/\//, (r) => { const q = r.request(); return fetch(`${o}/x/${q.url().slice(8)}`, { method: q.method(), headers: { ...q.headers(), host: '' }, body: q.postData() ?? undefined }).then(async (a) => r.fulfill({ status: a.status, headers: { 'content-type': a.headers.get('content-type') ?? '', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: Buffer.from(await a.arrayBuffer()) })).catch(() => r.abort().catch(() => {})); });
+await p.addInitScript((t) => { if (!localStorage.getItem('orbo.session')) localStorage.setItem('orbo.session', t); }, token);
+await p.addInitScript(() => { window.shown = []; window.Notification = class { static permission = localStorage.getItem('perm') ?? 'default'; static async requestPermission() { localStorage.setItem('perm', 'granted'); return (Notification.permission = 'granted'); } constructor(t, o) { window.shown.push(t + '|' + o.body); } close() {} }; });
+const out = async () => (await state()).out, shot = (n) => shots && p.screenshot({ path: join(shots, n + '.png') });
+const go = (h) => p.evaluate((x) => { location.hash = x; }, h), T = {
+  /** Logins of Trakt & co. travel with the account in both directions (APP_SPEC 8.3). */
+  async trackers() {
+    await set('services=1'); await p.goto(o + '/app/'); await p.getByText('Alex', { exact: true }).first().click(); await p.waitForFunction(() => location.hash.startsWith('#/home'));
+    await until(async () => (await state()).profiles[0].trackerSecrets?.trakt?.token === 'test-fresh', 'an expired Trakt login from the phone is renewed and goes back to the account');
+    await until(async () => (await state()).profiles[0].history.some((h) => h.imdb === 'tt9900009'), 'something paused in another app is in the history');
+    await p.evaluate(() => { location.hash = '#/settings/tracking'; }); await p.getByText(/Connected · tester/).waitFor(); await shot('web-tracking');
+    await p.evaluate(() => { location.hash = '#/title/movie/tt9900012'; }); await p.locator('#rate').click(); await p.locator('.ratepop [data-r="3"]').click();
+    const r = await until(async () => (await out()).find((x) => x[1] === 'api.trakt.tv/sync/ratings'), 'a rating goes to Trakt'); ok(JSON.parse(r[2]).movies[0].rating === 10, 'Love this! = 10'); ok((await out()).filter((x) => x[1] === 'api.trakt.tv/sync/history' && x[0] === 'POST').length === 1, 'and the film once as watched');
+    await p.evaluate(() => { location.hash = '#/settings/tracking'; }); await p.locator('.trk[data-s=trakt] [data-a=off]').click(); await until(async () => !(await state()).profiles[0].trackerSecrets?.trakt, 'disconnecting removes the login from the account');
+  },
+  /** A new episode with a source is announced once, only after the person allowed it (APP_SPEC 8.2). */
+  async notices() {
+    await set('services=0&fresh=1'); await go('#/settings/notifications'); await p.locator('#nnew').waitFor(); ok(!(await p.locator('#nnew .sw.on').count()), 'off until the browser allows it'); await p.locator('#nnew').click(); await p.locator('#nnew .sw.on').waitFor(); await shot('web-notices-set');
+    const seen = await until(async () => { const l = await p.evaluate(() => window.shown); return l.length ? l : null; }, 'the new episode is announced', 20000); ok(/S1E8/.test(seen[0]), 'wrong episode: ' + seen[0]); await p.locator('#nscan').click(); await p.getByText('Checked', { exact: false }).or(p.locator('#nst', { hasText: /\w/ })).first().waitFor(); await p.waitForTimeout(1500); ok((await p.evaluate(() => window.shown.length)) === 1, 'announced only once');
+    await go('#/home'); await p.locator('.bell.new').waitFor(); await p.waitForTimeout(500); await shot('web-bell'); await p.locator('.bell').click(); await p.locator('.ntc').first().waitFor(); await p.waitForTimeout(500); await shot('web-notices'); ok(!(await p.locator('.bell.new').count()), 'the dot goes once read'); await p.locator('.ntc').first().click(); await p.locator('#play').waitFor();
+  },
+  /** Title page > actor > a film of theirs, back again; company page; reviews (APP_SPEC 5.4, 5.5). */
+  async people() {
+    await go('#/home'); await go('#/title/movie/tt9900014'); await p.getByText('Some doors open twice.').waitFor(); const rv = p.locator('[data-row=rev] .grev'); await rv.first().scrollIntoViewIfNeeded(); await shot('web-title'); ok((await rv.count()) === 2, 'two reviews'); await rv.first().click(); await p.locator('.sheet .grev.open').waitFor(); await p.mouse.click(10, 10);
+    await p.locator('.gperson', { hasText: 'Ada Vale' }).click(); await p.locator('.ppbio').waitFor(); await p.locator('.ppgrid .card-p').first().waitFor(); await p.locator('.spin').waitFor({ state: 'detached' }); await shot('web-person'); ok((await p.locator('.ppk .card-p, .ppgrid .card-p').count()) === 20, 'every acting role once, none as themselves'); ok(/16 .*6 /.test(await p.locator('.pphead small').innerText()), 'numbers of films and series');
+    await p.locator('.ppmore').click(); await p.locator('.ppbio.open').waitFor(); await p.locator('.ppk .card-p').first().click(); await p.locator('#play').waitFor(); await p.goBack(); await p.locator('.ppbio').waitFor(); await p.locator('#bk').click(); await p.locator('#play').waitFor();
+    await p.locator('.gcomp').click(); await p.getByRole('heading', { name: 'Lantern Works' }).waitFor(); await p.locator('.ppk').first().waitFor(); await shot('web-company');
+    await p.setViewportSize({ width: 1440, height: 900 }); await go('#/person/5'); await p.locator('.ppgrid .card-p').first().waitFor(); await p.waitForTimeout(400); await shot('web-person-wide'); await go('#/home'); await p.waitForTimeout(700); await shot('web-home-wide'); await p.setViewportSize({ width: 430, height: 930 });
+  },
+};
+let bad = 0; for (const [n, f] of Object.entries(T)) { errors.length = 0; try { await f(); ok(!errors.length, 'script errors: ' + errors.join('\n')); console.log('ok   ', n); } catch (e) { bad++; console.log('FAIL ', n, String(e.message).slice(0, 900)); await p.screenshot({ path: join(tmpdir(), `orbo-web-fail-${n}.png`) }); } }
+await browser.close(); s.close(); process.exit(bad ? 1 : 0);

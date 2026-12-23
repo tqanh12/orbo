@@ -21,3 +21,8 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(e.request).catch(() => caches.match('/')));
   }
 });
+// a tapped notification opens its title in Orbo (web/src/notifier.ts)
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close(); const to = '/' + (e.notification.data?.href ?? '');
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (l) => { const w = l[0]; if (!w) return self.clients.openWindow(to); await w.focus(); return w.navigate(to).catch(() => {}); }));
+});
