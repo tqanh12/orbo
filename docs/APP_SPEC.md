@@ -1003,3 +1003,22 @@ Giống Android TV (khác web, vì app đóng gói gọi thẳng được các d
 
 ### 18.4 Kiểm tra
 `npm test` trong `tv-common/`: máy chủ giả (`test/server.mjs`: tài khoản, add-on, ảnh tự vẽ, không có tên phim thật) + trình duyệt thật bấm phím remote theo kịch bản. Sau mỗi lần bấm, bài thử kiểm có đúng một mục đang chọn, mục đó và viền của nó nằm trọn trên màn hình. Bản test build với `ORBO_TEST`; bản phát hành không chứa phần này.
+
+## 19. Windows và macOS – `desktop/` (23/12)
+Bản web (`web/`) chạy trong cửa sổ Tauri v2. Giao diện, logic, tài khoản giống hệt web: sửa ở web là desktop có theo. `VITE_PLATFORM=desktop` bật `web/src/desktop.ts`; phần gốc (Rust) ở `desktop/src-tauri/src`.
+
+### 19.1 Khác web, và lý do
+- **Player**: mở player cài trên máy, tự dò: VLC, mpv, PotPlayer (Windows); VLC, IINA, mpv (Mac); cuối danh sách là trình duyệt. Web dùng URL scheme vì trình duyệt không mở được chương trình. Chỉ link http/https được chuyển cho player.
+- **Vị trí xem dở** gửi cho mọi player (`--start-time`, `--start`, `/seek`). Player đóng là hỏi ngay "đã xem xong chưa" (luật 8 giây như web), không cần chờ quay lại cửa sổ.
+- **Phụ đề**: app tự tải file về thư mục tạm rồi đưa cho player, vì `/s` là máy chủ của bản web. VLC vẫn bỏ thẻ in đậm (srt, vtt).
+- **Add-on không gửi CORS**: app hỏi thay trang (web: `/px`).
+- **Google**: mở trình duyệt của máy, quay lại bằng `orbo://auth` với mã một lần (PKCE). Link không do app này bắt đầu trong 15 phút gần nhất thì bỏ qua. Cần `orbo://auth` trong Redirect URLs của Supabase.
+- **Trakt**: dùng đường chuyển giao của TV (16.2), mở trong trình duyệt của máy.
+- **Trailer trên Mac** mở trong trình duyệt: YouTube từ chối trang có địa chỉ `tauri://`. Windows phát trong app.
+- **Hộp hỏi Có/Không** (xoá hồ sơ, đăng xuất thiết bị) do app tự vẽ: WebView của Mac không có `confirm()`.
+- **Content policy chặt**: mã nội tuyến (`onload="…"`) bị chặn; `pictureHandlers()` làm thay cho ảnh. Thêm thuộc tính kiểu này ở web thì phải thêm ở đó.
+- F11 toàn màn hình (Windows), nhớ cỡ và chỗ cửa sổ, nhỏ nhất 900×600, chỉ một cửa sổ.
+- Chưa có: player nhúng, tự cập nhật, chữ ký trả phí (Windows cảnh báo SmartScreen, Mac phải bấm Open).
+
+### 19.2 Kiểm tra
+`node desktop/test/run.mjs` (Windows) lái bản build thật với máy chủ giả của `tv-common/test`. CI (`build-desktop.yml`) build cả hai hệ và cho bản Mac tự đi qua kịch bản ngắn trên máy Mac của GitHub (`test/mac.mjs`).

@@ -76,6 +76,10 @@ export async function startTrakt(): Promise<void> {
   sessionStorage.setItem('orbo.trakt.pkce', JSON.stringify({ verifier, state: state_ }));
   location.href = `https://trakt.tv/oauth/authorize?response_type=code&client_id=${k.traktClientId}&redirect_uri=${encodeURIComponent(traktRedirect())}&state=${state_}&code_challenge=${challenge}&code_challenge_method=S256`;
 }
+export async function linkTraktDesktop(): Promise<void> {
+  const k = await trackingKeys(); if (!k?.traktClientId) throw new Error('Trakt is not configured');
+  const r = await (await import('./desktop')).traktInBrowser(k.traktClientId, state.current?.name ?? ''); save('trakt', { access: r.access, refresh: r.refresh, user: r.user });
+}
 /** Captured once at load: a Trakt redirect brings ?code=&state= back to the site root. */
 export const pendingTrakt: { code: string; state: string } | null = (() => {
   const q = new URLSearchParams(location.search), code = q.get('code'), st = q.get('state');

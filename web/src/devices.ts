@@ -1,7 +1,7 @@
 // Account → signed-in devices + change password (APP_SPEC 9.10). Same RPCs and rules as iOS/Android; loaded on demand, no polling.
 import { esc, toast } from './util';
 import { lang } from './i18n';
-import { sheet } from './ui';
+import { sheet, confirmBox } from './ui';
 import * as sb from './supabase';
 import { errText } from './auth-views';
 
@@ -35,11 +35,11 @@ export function openDevices() {
     <div class="list"><button class="item danger" id="dvall"><span>${esc(tr('Đăng xuất mọi thiết bị', 'Sign out of all devices'))}</span></button></div>`;
     box.querySelectorAll<HTMLElement>('[data-out]').forEach((b) => (b.onclick = async () => {
       const d = list.find((x) => x.session_id === b.dataset.out); if (!d) return;
-      if (!confirm(tr('Đăng xuất ', 'Sign out ') + (d.name || sb.deviceGuess(d.user_agent)) + '?')) return;
+      if (!await confirmBox(tr('Đăng xuất ', 'Sign out ') + (d.name || sb.deviceGuess(d.user_agent)) + '?')) return;
       try { await sb.deviceLogout(d.session_id); draw(list.filter((x) => x !== d)); toast('✓'); } catch (e) { toast(msg(e)); }
     }));
     (box.querySelector('#dvall') as HTMLElement).onclick = async () => {
-      if (!confirm(tr('Đăng xuất mọi thiết bị, kể cả thiết bị này?', 'Sign out of every device, this one included?'))) return;
+      if (!await confirmBox(tr('Đăng xuất mọi thiết bị, kể cả thiết bị này?', 'Sign out of every device, this one included?'))) return;
       try { await sb.signOutScope('global'); signedOut(); } catch (e) { toast(msg(e)); }
     };
   };

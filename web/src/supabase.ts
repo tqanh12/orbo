@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_ANON, PLATFORM } from './config';
+import { SUPABASE_URL, SUPABASE_ANON, PLATFORM, SITE } from './config';
 
 export type AuthError = 'invalid' | 'notConfirmed' | 'exists' | 'weak' | 'rate' | 'network' | 'other';
 export class AuthFail extends Error { constructor(public kind: AuthError, msg = '') { super(msg || kind); } }
@@ -83,12 +83,12 @@ export async function signIn(emailAddr: string, password: string) {
 }
 /** true = signed in, false = email confirmation required. */
 export async function signUp(emailAddr: string, password: string): Promise<boolean> {
-  const { code, data } = await raw('POST', '/auth/v1/signup?redirect_to=' + encodeURIComponent(location.origin + '/'), { email: emailAddr, password }, null);
+  const { code, data } = await raw('POST', '/auth/v1/signup?redirect_to=' + encodeURIComponent(SITE + '/'), { email: emailAddr, password }, null);
   if (code >= 300) throw failure(code, data);
   return apply(data);
 }
 export async function resetPassword(emailAddr: string) {
-  const { code, data } = await raw('POST', '/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + '/'), { email: emailAddr }, null);
+  const { code, data } = await raw('POST', '/auth/v1/recover?redirect_to=' + encodeURIComponent(SITE + '/'), { email: emailAddr }, null);
   if (code >= 300) throw failure(code, data);
 }
 /** Google Identity Services credential (an ID token) -> Supabase session. `nonce` is the RAW nonce; Google got its SHA-256. */
@@ -99,6 +99,12 @@ export async function googleIdSignIn(idToken: string, nonce: string) {
 /** One-time token from the phone (TV sign-in by QR, APP_SPEC 16.2): the server minted a session of its own for this device. */
 export async function tokenHashSignIn(hash: string) {
   const { code, data } = await raw('POST', '/auth/v1/verify', { type: 'magiclink', token_hash: hash }, null);
+  if (code !== 200 || !apply(data)) throw failure(code, data);
+}
+/** Desktop app: sign-in in the system browser; it returns a one-time code that only this app's verifier can redeem. */
+export const googlePkceUrl = (redirect: string, challenge: string) => `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}&code_challenge=${challenge}&code_challenge_method=s256`;
+export async function pkceSignIn(authCode: string, verifier: string) {
+  const { code, data } = await raw('POST', '/auth/v1/token?grant_type=pkce', { auth_code: authCode, code_verifier: verifier }, null);
   if (code !== 200 || !apply(data)) throw failure(code, data);
 }
 export function googleSignIn() {

@@ -18,3 +18,9 @@ tv-common/test/film.mp4
 tv-common/test/fail-*.png
 tv-common/test/shots/
 tv-tizen/signed/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/dist-test/
+desktop/test/app/
+desktop/test/fail.png
