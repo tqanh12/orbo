@@ -2,7 +2,7 @@
 export type Dir = 'left' | 'right' | 'up' | 'down';
 export type Key = Dir | 'ok' | 'back' | 'play' | 'pause' | 'playpause' | 'stop' | 'ff' | 'rew' | 'next' | 'prev' | 'del' | 'space' | 'char' | 'other';
 export interface KeyInfo { key: Key; char: string; repeat: number; up: boolean; ev: KeyboardEvent }
-interface Item { ok?: () => void; focus?: () => void; blur?: () => void }
+interface Item { ok?: () => void; /** What a click does where it is not the same as OK (the seek bar). */ click?: (e: MouseEvent) => void; focus?: () => void; blur?: () => void }
 export interface Group {
   /** Element that gets the focus when it comes in from outside (fixed entry points). null = this group refuses. */
   enter?: (dir: Dir | null) => HTMLElement | null | undefined;
@@ -120,11 +120,11 @@ export function initKeys(stage: HTMLElement) {
     else if (k.key === 'back' || (k.key === 'del' && !/Tizen|Web0S/i.test(navigator.userAgent))) { if (!k.repeat) l.back?.(); }
   });
   addEventListener('keyup', (ev) => { const k = info(ev, true); if (!typing()) topLayer()?.key?.(k); });
-  // LG Magic Remote / mouse: pointing selects, a click is OK, the wheel is ▲ ▼
-  const target = (e: Event) => { const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.f'); return el && topLayer()?.el.contains(el) ? el : null; };
+  // LG Magic Remote / mouse: pointing selects, a click is OK unless the item has its own `click`, a click beside an open panel is Back, the wheel is ▲ ▼
+  const target = (e: Event) => { const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.f'); const l = topLayer(); return el && l && (l.scope?.() ?? l.el).contains(el) ? el : null; };
   let mx = -1, my = -1;
   stage.addEventListener('mousemove', (e) => { if (Math.abs(e.clientX - mx) + Math.abs(e.clientY - my) < 4) return; mx = e.clientX; my = e.clientY; const el = target(e); if (el && el !== cur) focus(el, false); });
-  stage.addEventListener('click', (e) => { const el = target(e); if (el) { focus(el, false); press(); } });
+  stage.addEventListener('click', (e) => { const el = target(e); if (el) { focus(el, false); const c = items.get(el)?.click; if (c) c(e); else press(); } else if (/\b(shd|scrim)\b/.test((e.target as HTMLElement).className)) topLayer()?.back?.(); });
   let wheelAt = 0; stage.addEventListener('wheel', (e) => { if (Date.now() - wheelAt < 160) return; wheelAt = Date.now(); const k: Dir = e.deltaY > 0 ? 'down' : 'up'; if (!topLayer()?.key?.({ key: k, char: '', repeat: 0, up: false, ev: e as any })) move(k); }, { passive: true });
 }
 export function press() { if (!cur) return; const e = cur; e.classList.add('dn'); clearTimeout(okTimer); okTimer = window.setTimeout(() => e.classList.remove('dn'), 140); items.get(e)?.ok?.(); }
