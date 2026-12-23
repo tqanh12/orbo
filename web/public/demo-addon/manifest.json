@@ -1,8 +1,8 @@
 {
   "id": "app.orbo.demo",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Orbo demo (open films)",
-  "description": "Four open films by the Blender Foundation, free to watch and share under Creative Commons Attribution. For trying the player and for store review.",
+  "description": "Seven open films by the Blender Foundation, free to watch and share under Creative Commons Attribution. For trying the player and for store review.",
   "types": [
     "movie"
   ],
@@ -26,6 +26,9 @@
     "tt1254207",
     "tt1727587",
     "tt2285752",
-    "tt0807840"
+    "tt0807840",
+    "tt4957236",
+    "tt9249278",
+    "tt3434172"
   ]
 }

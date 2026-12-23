@@ -1,4 +1,4 @@
-# Demo add-on: static files answer the search for its four films (no server code)
+# Demo add-on: static files answer the search for its seven films (no server code)
 /demo-addon/catalog/movie/open/search=big* /demo-addon/catalog/movie/found/tt1254207.json 200
 /demo-addon/catalog/movie/open/search=Big* /demo-addon/catalog/movie/found/tt1254207.json 200
 /demo-addon/catalog/movie/open/search=sin* /demo-addon/catalog/movie/found/tt1727587.json 200
@@ -7,4 +7,10 @@
 /demo-addon/catalog/movie/open/search=Tea* /demo-addon/catalog/movie/found/tt2285752.json 200
 /demo-addon/catalog/movie/open/search=ele* /demo-addon/catalog/movie/found/tt0807840.json 200
 /demo-addon/catalog/movie/open/search=Ele* /demo-addon/catalog/movie/found/tt0807840.json 200
+/demo-addon/catalog/movie/open/search=cos* /demo-addon/catalog/movie/found/tt4957236.json 200
+/demo-addon/catalog/movie/open/search=Cos* /demo-addon/catalog/movie/found/tt4957236.json 200
+/demo-addon/catalog/movie/open/search=spr* /demo-addon/catalog/movie/found/tt9249278.json 200
+/demo-addon/catalog/movie/open/search=Spr* /demo-addon/catalog/movie/found/tt9249278.json 200
+/demo-addon/catalog/movie/open/search=cam* /demo-addon/catalog/movie/found/tt3434172.json 200
+/demo-addon/catalog/movie/open/search=Cam* /demo-addon/catalog/movie/found/tt3434172.json 200
 /demo-addon/catalog/movie/open/* /demo-addon/catalog/movie/found/none.json 200
