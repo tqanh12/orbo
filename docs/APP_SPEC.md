@@ -972,3 +972,29 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 - (22/12) **AltStore source**: `scripts/altsource.py` ghi thêm `description` (hiện ở mục About của source), `website`, `tintColor`, `featuredApps` và mô tả app dài; `docs/source.json` 1.0.0 đã vá tại chỗ (không phát hành lại).
 - (23/12, mọi nền tảng; đã rà iOS, tvOS, Android, Android TV, web: tvOS/Android đã xoá cache, web nay xoá trong `changeLanguage` cho mọi chỗ gọi) **Đổi ngôn ngữ hồ sơ**: xoá bộ nhớ đệm phản hồi + ảnh nền màn chọn hồ sơ (iOS `ProfileBackdrop.resetForLanguage`), tải lại mọi hàng. Server Cinesense nay lưu ngôn ngữ lúc dựng hàng cá nhân (`recs.lang`, RECS_V 4) và dịch lại trang catalog theo `?lang=` khi khác, nên "Vì bạn đã xem…" không còn giữ poster/tên bản cũ trong lúc dựng lại. Web/Android dùng chung server nên được sửa theo; phần xoá cache cục bộ phía client vẫn phải làm giống.
 - (23/12, mọi nền tảng) **Phiên đăng nhập Supabase**: refresh token xoay vòng nên chỉ được có MỘT lần refresh chạy tại một thời điểm (iOS `SupabaseBackend.restore` dùng chung một Task; Android `Backend.restore` dùng Mutex, PR 384). Chỉ coi là đăng xuất khi GoTrue từ chối thật (400-403/422); lỗi mạng/5xx/429 thì thử lại 3 lần rồi giữ tài khoản đã lưu (email lưu `sb.email`), không hiện màn đăng nhập. Request cần đăng nhập gặp 401 thì refresh một lần rồi gửi lại (iOS thêm cho đọc/ghi/xoá hồ sơ). Web đã có phát hiện token chết riêng (`supabase.ts`).
+
+## 18. Samsung TV (Tizen) và LG TV (webOS) – `tv-common/`, `tv-tizen/`, `tv-webos/` (23/12)
+Một app web viết riêng cho remote, dùng chung cho hai hãng. `tv-common/` là toàn bộ app (TypeScript, không framework); `tv-tizen/` và `tv-webos/` chỉ có file khai báo, icon và chỗ chứa bản build. Dữ liệu và luật (tài khoản, hồ sơ, add-on, lọc trẻ em, Top 10, hàng, dịch) import thẳng từ `web/src` (`@web/*`): sửa ở web là TV có theo.
+
+### 18.1 Giao diện và điều khiển
+- Giao diện = **Orbo Spotlight** của Android TV (16.11), sân khấu 1920×1080 (1 dp = 2 px) co theo màn hình. Các màn: intro, đăng nhập QR / email (16.2), chọn hồ sơ + PIN (16.3), menu trái, Trang chủ / Phim / Series, Tìm kiếm, Danh sách, trang phim, Cài đặt, trình phát. Một cỡ poster, chữ nhỏ nhất 28 px, lề an toàn 5 %.
+- Focus: `src/focus.ts`. Mỗi vùng là một nhóm nhớ chỗ; mỗi lớp (trang phim, bảng, hộp hỏi) nhớ focus của lớp dưới. Back đóng bảng → lớp → về menu → hộp hỏi thoát; không bao giờ thoát thẳng. Chuột / Magic Remote: rê = focus, bấm = OK, cuộn = ▲▼.
+- Phím: mũi tên, OK, Back (10009 Tizen, 461 webOS), phím media, số cho PIN và ô tìm.
+- Trình phát (16.6): vào thẳng phim, ẩn hết nút, chỉ hiện cảnh báo nội dung; ◀▶ 10 giây, giữ = tua nhanh dần; quay lại từ app khác = đứng yên chỗ cũ, không tải lại; nguồn lỗi hoặc 20 giây không chạy → nguồn kế, giữ vị trí.
+- Phụ đề app tự vẽ (6.6): SRT/VTT/ASS, song ngữ, chỉnh lệch, tự đồng bộ, khớp đúng bản phát hành bằng hash.
+
+### 18.2 Trình phát theo hãng
+`src/player.ts` có một giao diện, hai lõi: Samsung = AVPlay (MKV, MP4, HLS, HDR, nhiều track), LG = thẻ `<video>` của webOS (bộ giải mã phần cứng). Trên máy tính (test) dùng `<video>`.
+
+### 18.3 Khác các bản kia, và lý do
+- **Tốc độ trên Samsung chỉ 1×, 2×, 4×**: AVPlay `setSpeed` chỉ nhận số nguyên. LG có đủ các mức.
+- **HTTP header của nguồn**: AVPlay chỉ cho đặt User-Agent và Cookie; `<video>` không cho đặt. Nguồn cần header khác có thể lỗi và app chuyển nguồn kế.
+- **Key debrid riêng của Orbo**: không có (web cũng không có); link debrid đến từ add-on.
+- **WeTrakr**: không có (web không có); có Trakt, Simkl, MDBList.
+- **Trailer**: chỉ file MP4 của IMDb; app đóng gói (`file://`) không nhúng được YouTube.
+- **Orbo Cinema, bảo vệ màn hình**: chưa có, một giao diện Spotlight.
+- **Xoá / sắp xếp add-on, hàng trang chủ**: làm trên điện thoại, TV nhận qua tài khoản.
+- Đời máy: Tizen 5.5 (2020) và webOS 5 (2020) trở lên; mã biên dịch cho Chromium 68.
+
+### 18.4 Kiểm tra
+`npm test` trong `tv-common/`: máy chủ giả (`test/server.mjs`: tài khoản, add-on, ảnh tự vẽ, không có tên phim thật) + trình duyệt thật bấm phím remote theo kịch bản. Bản test build với `ORBO_TEST`; bản phát hành không chứa phần này.

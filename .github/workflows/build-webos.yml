@@ -1,0 +1,40 @@
+name: Build LG TV app
+on:
+  pull_request:
+    paths: ['tv-webos/**', 'tv-common/**', 'web/src/**', '.github/workflows/build-webos.yml']
+  push:
+    branches: [main]
+    paths: ['tv-webos/**', 'tv-common/**', 'web/src/**', '.github/workflows/build-webos.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-webos-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: tv-common/package-lock.json }
+      - run: npm ci --ignore-scripts
+        working-directory: tv-common
+      - run: npm run build:webos
+        working-directory: tv-common
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          VITE_TMDB_KEY: ${{ secrets.TMDB_KEY }}
+      - run: |
+          npx --yes -p @webos-tools/cli@3.2.6 ares-package tv-webos/build -o out
+          mv out/*.ipk Orbo-webos.ipk && ls -l Orbo-webos.ipk
+      - uses: actions/upload-artifact@v4
+        with: { name: Orbo-webos, path: Orbo-webos.ipk }
+      - name: Publish latest-webos
+        if: github.event_name != 'pull_request'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete latest-webos --cleanup-tag --yes || true
+          gh release create latest-webos Orbo-webos.ipk --target "$GITHUB_SHA" --prerelease --title "Orbo for LG TV (latest)" --notes "Install on a TV in Developer Mode: ares-install --device TV Orbo-webos.ipk"

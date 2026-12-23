@@ -1,0 +1,36 @@
+name: Check TV app
+on:
+  pull_request:
+    paths: ['tv-common/**', 'web/src/**', '.github/workflows/check-tv.yml']
+  push:
+    branches: [main]
+    paths: ['tv-common/**', 'web/src/**', '.github/workflows/check-tv.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-tv-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: tv-common/package-lock.json }
+      - uses: actions/cache@v4
+        with: { path: tv-common/test/film.mp4, key: test-film-1 }
+      - run: npm ci --ignore-scripts
+        working-directory: tv-common
+      - run: npx tsc --noEmit
+        working-directory: tv-common
+      # "Sintel" trailer, Blender Foundation, CC BY 3.0
+      - run: test -s film.mp4 || curl -fL --retry 4 -o film.mp4 https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4
+        working-directory: tv-common/test
+      - run: npm test -- --shots=test/shots
+        working-directory: tv-common
+        env: { ORBO_BROWSER: chrome }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: tv-screens, path: tv-common/test, if-no-files-found: ignore }

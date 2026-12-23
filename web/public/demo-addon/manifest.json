@@ -1,0 +1,19 @@
+{
+  "id": "app.orbo.demo",
+  "version": "1.0.0",
+  "name": "Orbo demo (open films)",
+  "description": "Four open films by the Blender Foundation, free to watch and share under Creative Commons Attribution. For trying the player and for store review.",
+  "types": [
+    "movie"
+  ],
+  "catalogs": [],
+  "resources": [
+    "stream"
+  ],
+  "idPrefixes": [
+    "tt1254207",
+    "tt1727587",
+    "tt2285752",
+    "tt0807840"
+  ]
+}
