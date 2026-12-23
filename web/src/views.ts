@@ -8,6 +8,8 @@ import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, confirmBox, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
 import { rememberExternal, runtimeSecs } from './extresume';
 import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
+import { notifyHtml, bindNotify } from './notifier';
+import { reviewsOf, companiesOf } from './person';
 import * as A from './addons';
 import * as cine from './cinesense';
 import * as sb from './supabase';
@@ -525,7 +527,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <p class="note">${esc(t('catalogsHeader'))}</p><div class="list" id="rowlist">${syncRows(p).map((r, i, all) => { const c = catalogRows().find((x) => x.key === r.key); const lbl = r.key === 'continue' ? t('history') : r.key === 'topMovies' ? t('top10MoviesToday') : r.key === 'topSeries' ? t('top10SeriesToday') : r.key.startsWith('cat:') ? (c ? catTitle(c.a, c.c) + ' · ' + c.a.name : r.key) : r.key.startsWith('prov:') || r.key.startsWith('netflix') ? '' : r.key; return lbl ? `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(lbl)}</span><span class="acts">${r.key.startsWith('cat:') || r.key === 'topMovies' || r.key === 'topSeries' ? `<button data-hero="${esc(r.key)}" class="v" style="color:${((p.heroKeys ?? []).length ? (p.heroKeys ?? []).includes(r.key) : r.key.startsWith('top')) ? '#ffd60a' : '#888'}">${((p.heroKeys ?? []).length ? (p.heroKeys ?? []).includes(r.key) : r.key.startsWith('top')) ? '★' : '☆'}</button>` : ''}<button data-ron="${i}">${sw(r.on)}</button></span></div>` : ''; }).join('')}</div>
       <p class="note">${esc(t('heroNote'))}</p>
       </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list" id="qlist">${searchCats(p).map((x, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(x.a.name)}<small>${esc(x.c.type)} · ${esc(x.c.name ?? x.c.id)}</small></span><span class="acts"><button data-qon="${i}">${sw(x.on)}</button></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
-      </div><div data-g="tracking" ${show('tracking')}>${trackingHtml()}</div><div data-g="notifications" ${show('notifications')}><div class="empty" style="padding:30px 16px">${esc(tr('Thông báo đẩy chưa có trên bản web.', 'Push notifications are not available on the web version.'))}</div>
+      </div><div data-g="tracking" ${show('tracking')}>${trackingHtml()}</div><div data-g="notifications" ${show('notifications')}>${notifyHtml()}
       </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo</span><span class="v">web (${BUILD_ID})</span></div><div class="item"><span>${esc(t('player'))}</span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}</span></div><a class="item" href="https://github.com/tqanh12/orbo" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span>GitHub</span><span class="v">›</span></a></div></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
@@ -575,6 +577,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     $('#kid', el)!.onclick = () => { edit((x) => { x.kid = !x.kid; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: x.kid ? x.kidMaxAge : null }) }).catch(() => {}); }); clearCache(); draw(); };
     el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); void clearRowCache(); draw(); }));
     if (sub === 'tracking') void bindTracking(el, draw);
+    bindNotify(el, draw);
     const kage = $('#kage', el) as HTMLSelectElement | null; if (kage) kage.onchange = () => { const v = +kage.value; edit((x) => { x.kidMaxAge = v; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: v }) }).catch(() => {}); }); clearCache(); void clearRowCache(); draw(); };
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { const c = (e.target as HTMLSelectElement).value; await changeLanguage(c, () => { clearCache(); draw(); }); toast(t('done')); };
     $('#plrow', el)!.onclick = () => {
@@ -649,7 +652,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   let season = nextUnwatched?.season ?? seasons[0] ?? 1;
   let more = false;
   let tab = isSeries && seasons.length ? 'episodes' : 'details';
-  let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[] } | null = hit?.info ?? null;
+  let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[]; companies?: any[]; reviews?: any[] } | null = hit?.info ?? null;
   const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d:' + ck, v); };
   const tabsList = (): [string, string][] => {
     const o: [string, string][] = [];
@@ -668,14 +671,15 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       const f: any = await getJSON(`https://api.themoviedb.org/3/find/${m.id.split(':')[0]}?external_source=imdb_id${key}`, 24 * 3600_000, hdr);
       const hit = isSeries ? f?.tv_results?.[0] : f?.movie_results?.[0]; const kind = isSeries ? 'tv' : 'movie';
       if (!hit) { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; save(); if (!quiet) draw(); return; }
-      const [d, rec] = await Promise.all([g(`/${kind}/${hit.id}`, `&append_to_response=credits,videos&include_video_language=${lang()},en,null`), g(`/${kind}/${hit.id}/recommendations`)]);
+      const [d, rec] = await Promise.all([g(`/${kind}/${hit.id}`, `&append_to_response=credits,videos,reviews&include_video_language=${lang()},en,null`), g(`/${kind}/${hit.id}/recommendations`)]);
       const img = (x: string | null) => (x ? 'https://image.tmdb.org/t/p/w185' + x : '');
       const sim = await Promise.all(((rec?.results ?? []) as any[]).slice(0, 18).map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${key.slice(1)}`, 7 * 24 * 3600_000, hdr); return e?.imdb_id && x.poster_path ? { id: e.imdb_id, type: isSeries ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path } : null; }));
       info = {
         tagline: d?.tagline ?? '', genres: (d?.genres ?? []).map((x: any) => x.name),
-        cast: (d?.credits?.cast ?? []).slice(0, 15).map((c: any) => ({ name: c.name, role: c.character ?? '', photo: img(c.profile_path) })),
-        crew: (d?.credits?.crew ?? []).filter((c: any) => ['Director', 'Writer', 'Screenplay', 'Creator'].includes(c.job)).slice(0, 8).map((c: any) => ({ name: c.name, role: c.job, photo: img(c.profile_path) })),
-        trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 6).map((v: any) => ({ key: v.key, name: v.name, official: !!v.official })),
+        cast: (d?.credits?.cast ?? []).slice(0, 24).map((c: any) => ({ id: c.id, name: c.name, role: c.character ?? '', photo: img(c.profile_path) })),
+        crew: (d?.credits?.crew ?? []).filter((c: any) => ['Director', 'Writer', 'Screenplay', 'Creator'].includes(c.job)).slice(0, 8).map((c: any) => ({ id: c.id, name: c.name, role: c.job, photo: img(c.profile_path) })),
+        trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.key).sort((a: any, b: any) => +(a.type !== 'Trailer') - +(b.type !== 'Trailer')).slice(0, 10).map((v: any) => ({ key: v.key, name: v.name, official: !!v.official })),
+        companies: companiesOf(d), reviews: reviewsOf(d),
         similar: (p.kid ? await kidFilter(sim.filter(Boolean) as any, p.kidMaxAge ?? 12) : sim.filter(Boolean)).filter((x: any) => !isHidden(hiddenIds(), x.id)),
       };
     } catch { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; }
@@ -793,7 +797,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   // cached: refresh meta + info for next time without redrawing what is on screen (no jump)
   void (async () => {
     const fm = await A.meta(state.addons, type, id);
-    await loadInfo(!!hit.info); // fresh TMDB info into the cache; redraw only if the cache had none yet
+    await loadInfo(!!hit.info?.reviews); // fresh TMDB info into the cache; redraw only if the cache had none yet
     if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d:' + ck, v); } // fresh meta for next open
   })();
 }
