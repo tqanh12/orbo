@@ -58,7 +58,7 @@ certified by TMDB. Available in all regions; what can be played depends only on 
 |---|---|---|
 | `.wgt` | 🟡 | release `latest-tizen`, not signed. Sign it with the seller's own Samsung certificate (`tv-tizen/README.md`) |
 | Full scenario on the TV emulator | ✅ | Tizen 6.5; pictures in `docs/tv-shots/tizen/` |
-| Runs on Tizen 5.5 and newer | 🟡 | `required_version` 5.5 (TVs from 2020) |
+| Runs on Tizen 5.5 and newer | 🟡 | `required_version` 5.5 (TVs from 2020). On the 5.5 emulator everything up to the title page works; films could not be tried, it shows no picture |
 | Samsung certificate (author + distributor) | 👤 | needs a Samsung account; also asked for by TVs and by the Tizen 10 emulator |
 | Remote keys, Back and Exit | ✅ | media keys registered, Exit handled by the TV |
 | Icon 512×512 | ✅ | `tv-tizen/icon.png`; the store form also asks for its own icon and background sizes |
