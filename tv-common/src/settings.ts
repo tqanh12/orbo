@@ -6,7 +6,7 @@ import { CINESENSE } from '@web/config';
 import { loadAddon } from '@web/addons';
 import { syncRows } from '@web/rows';
 import { trackingKeys } from '@web/tracking';
-import { TRACKERS, login, trackerLinked, setLogin, syncLogins, startDevice, importTracker, pullTrackers, type Svc } from './trackers';
+import { TRACKERS, login, trackerLinked, setLogin, startDevice, importTracker, pullTrackers, type Svc } from '@web/trackers';
 import { SERVICES, debridKey, setDebridKey, verifyKey } from './debrid';
 import { t, LANGS } from '@web/i18n';
 import type { Meta } from '@web/addons';
@@ -43,7 +43,7 @@ export class Settings implements Page {
 
   private account() {
     this.row('Email', sb.email(), null, () => {}); this.row(t('switchProfile'), state.current?.name ?? null, null, () => switchProfile());
-    this.row(tr('Đồng bộ lại từ tài khoản', 'Sync from account now'), null, null, async () => { flush(); try { await pull(); syncLogins(); await pullTrackers(true); toast('✓ ' + t('synced')); } catch { toast(t('errNetwork')); } });
+    this.row(tr('Đồng bộ lại từ tài khoản', 'Sync from account now'), null, null, async () => { flush(); try { await pull(); await pullTrackers(true); toast('✓ ' + t('synced')); } catch { toast(t('errNetwork')); } });
     this.row(t('signOut'), null, null, async () => { flush(); await sb.signOut(); location.reload(); }); this.note(tr('Hồ sơ, danh sách, lịch sử, add-on và key được đồng bộ với điện thoại qua tài khoản Orbo.', 'Profiles, lists, history, add-ons and keys sync with your phone through the Orbo account.'));
   }
   private profile() {
