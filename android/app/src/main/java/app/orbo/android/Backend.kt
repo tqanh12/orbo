@@ -1,5 +1,6 @@
 package app.orbo.android
 
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -57,7 +58,12 @@ object Backend {
         return email
     }
 
-    suspend fun restore(): String? {
+    /** One refresh at a time (23/12): refresh tokens rotate, so two parallel refreshes (boot retry + a 401 retry + foreground refresh) made the second one use an
+     *  already-used token, get refused and wipe the saved session: the TV signed itself out. The second caller now waits and refreshes with the new token. */
+    private val restoreLock = kotlinx.coroutines.sync.Mutex()
+    suspend fun restore(): String? = restoreLock.withLock { restoreOnce() }
+
+    private suspend fun restoreOnce(): String? {
         val rt = secureGet("sb.refresh") ?: return null
         val (c, b) = Net.send("POST", "$url/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", rt).toString(), headers(null), 20)
         if (c == 0) return email ?: Net.ctx.getSharedPreferences("orbo", 0).getString("email", null)
