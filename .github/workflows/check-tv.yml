@@ -21,7 +21,7 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: tv-common/package-lock.json }
       - uses: actions/cache@v4
         with: { path: tv-common/test/film.mp4, key: test-film-1 }
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: tv-common
       - run: npx tsc --noEmit
         working-directory: tv-common
