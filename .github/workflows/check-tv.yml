@@ -1,10 +1,10 @@
 name: Check TV app
 on:
   pull_request:
-    paths: ['tv-common/**', 'web/src/**', '.github/workflows/check-tv.yml']
+    paths: ['tv-common/**', 'web/src/**', 'web/test/**', '.github/workflows/check-tv.yml']
   push:
     branches: [main]
-    paths: ['tv-common/**', 'web/src/**', '.github/workflows/check-tv.yml']
+    paths: ['tv-common/**', 'web/src/**', 'web/test/**', '.github/workflows/check-tv.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +30,9 @@ jobs:
         working-directory: tv-common/test
       - run: npm test -- --shots=test/shots
         working-directory: tv-common
+        env: { ORBO_BROWSER: chrome }
+      - run: npm ci --ignore-scripts && node test/run.mjs
+        working-directory: web
         env: { ORBO_BROWSER: chrome }
       - uses: actions/upload-artifact@v4
         if: always()

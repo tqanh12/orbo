@@ -1,7 +1,6 @@
 // Intro, sign-in and profile picker (APP_SPEC 3.x, 16.2, 16.3).
 import * as sb from '@web/supabase';
 import { AuthFail } from '@web/supabase';
-import { syncLogins } from './trackers';
 import { state, pull, select, createProfile, deleteProfile, changeLanguage, persist, MAX_PROFILES, type Profile } from '@web/store';
 import { t, lang, setLang, deviceLang, LANGS } from '@web/i18n';
 import { snapshot } from '@web/top10';
@@ -138,7 +137,7 @@ export function pickLanguage(cur: string, ok: (code: string) => void) {
 export async function loadAccount(early?: Promise<unknown> | null): Promise<boolean> {
   const el = h('div.layer.bg', h('div.center', spinner())), layer: Layer = { el, back: confirmExit }; stage().appendChild(el); pushLayer(layer);
   for (let i = 0; ; i++) {
-    try { await (!i && early ? early : pull()); syncLogins(); void snapshot(); void sb.deviceHello(); popLayer(layer); return true; }
+    try { await (!i && early ? early : pull()); void snapshot(); void sb.deviceHello(); popLayer(layer); return true; }
     catch (e) {
       if (!sb.signedIn()) { popLayer(layer); return false; }
       if (i === 1) { const c = el.firstChild as HTMLElement; clear(c); c.appendChild(h('div', t('errNetwork'))); const b = button(tr('Thử lại', 'Try again'), null, () => { wake(); }); c.appendChild(b); focus(b); }
