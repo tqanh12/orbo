@@ -8,7 +8,7 @@ import Foundation
 /// Left out on purpose: the external player (apps differ per platform), notifications (OS permission per device),
 /// download/storage settings and TV-only layout switches.
 enum SettingsSync {
-    static let bools = ["autoNext", "autoSkipIntro", "showTitles", "hideSubStreams", "askDownloadSubs", "sub_autoSync", "sub_stripSDH",
+    static let bools = ["autoNext", "autoSkipIntro", "downmixStereo", "showTitles", "hideSubStreams", "askDownloadSubs", "sub_autoSync", "sub_stripSDH",
                         "sub_forced", "sub_bold", "sub_outline", "sub_shadow", "sub2_bold", "sub2_italic", "bilingual"]
     static let nums = ["subSize", "subPos", "sub2_size", "sub_textOp", "sub_bgOp"]
     static let ints = ["sub_syncTol"]

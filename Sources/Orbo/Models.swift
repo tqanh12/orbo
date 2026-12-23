@@ -82,6 +82,8 @@ struct Meta: Decodable, Hashable, Identifiable {
     var imdbID: String { String(id.split(separator: ":").first ?? Substring(id)) }
     var isSeries: Bool { type == "series" }
     var yearText: String? { year ?? releaseInfo }
+    /// First 4-digit year of `yearText` (for the stream filter; movies only).
+    var yearInt: Int? { yearText.flatMap { t in t.range(of: "(19|20)\\d{2}", options: .regularExpression).flatMap { Int(t[$0]) } } }
 
     /// Fill gaps with data from other addons' metadata for the same title.
     func merged(with o: Meta) -> Meta {
@@ -173,6 +175,7 @@ struct SubItem: Identifiable, Hashable {
     var headers: [String: String]? = nil
     var stream = false   // delivered by the stream addon itself -> shown as "Unknown", always first
     var bitmap = false   // picture subtitle muxed in the file (PGS / VobSub)
+    var ass = false      // ASS/SSA track muxed in the file: mpv (libass) draws it with its own styles, fonts and positions
     var forced = false   // forced-narrative track muxed in the file
 }
 
