@@ -6,6 +6,7 @@ import { sheet } from './ui';
 import { $, esc } from './util';
 import { toast } from './util';
 import { lang } from './i18n';
+import { DESKTOP } from './config';
 
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 const NAMES: Record<T.Service, string> = { trakt: 'Trakt', simkl: 'Simkl', mdblist: 'MDBList' };
@@ -37,7 +38,8 @@ export async function bindTracking(el: HTMLElement, redraw: () => void) {
     c.querySelector<HTMLElement>('[data-a="off"]')?.addEventListener('click', () => { T.unlink(s); redraw(); });
     c.querySelector<HTMLElement>('[data-a="on"]')?.addEventListener('click', (e) => {
       const btn = e.currentTarget as HTMLElement;
-      if (s === 'trakt') void run(s, () => T.startTrakt(), btn);
+      if (s === 'trakt' && DESKTOP) void run(s, async () => { await T.linkTraktDesktop(); return T.importOnce('trakt'); }, btn);
+      else if (s === 'trakt') void run(s, () => T.startTrakt(), btn);
       else if (s === 'mdblist') {
         const sh = sheet(`<h3>MDBList</h3><input class="field" id="mk" placeholder="API key" autocapitalize="none" autocorrect="off"><button class="btn" id="mgo" style="margin-top:12px;width:100%">${esc(tr('Kết nối', 'Connect'))}</button>`);
         $('#mgo', sh)!.onclick = () => { const v = ($('#mk', sh) as HTMLInputElement).value.trim(); if (!v) return; (sh as any).close(); void run(s, async () => { await T.linkMdblist(v); return T.importOnce('mdblist'); }); };

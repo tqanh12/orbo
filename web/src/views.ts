@@ -12,7 +12,8 @@ import * as A from './addons';
 import * as cine from './cinesense';
 import * as sb from './supabase';
 import { openDevices, openChangePassword } from './devices';
-import { CINESENSE, TMDB_KEY } from './config';
+import { CINESENSE, TMDB_KEY, DESKTOP } from './config';
+import { desktopPlayers, playIn, fetchSub } from './desktop';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
 import { isCineRank, arrangedKeys, catKey, catalogRows, syncRows, searchCats, needsCine, searchLang, type HomeRow } from './rows';
@@ -458,7 +459,7 @@ export function profileView(el: HTMLElement, params: string[] = []) {
 
 const ANDROID = /android/i.test(navigator.userAgent);
 // iOS apps use URL schemes; on Android a VIEW intent opens the system chooser (VLC, MX Player, Just Player, ...).
-export const PLAYERS: [string, string][] = ANDROID
+export const PLAYERS: [string, string][] = DESKTOP ? desktopPlayers : ANDROID
   ? [['intent', 'Android'], ['browser', 'Browser']]
   : [['outplayer', 'Outplayer'], ['vlc', 'VLC'], ['infuse', 'Infuse'], ['browser', 'Browser']];
 export const getPlayer = () => { const v = localStorage.getItem('orbo.player'); return v && PLAYERS.some(([k]) => k === v) ? v : PLAYERS[0][0]; };
@@ -843,6 +844,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       p.seriesPicks = all;
     });
     if (getPlayer() !== 'browser') { const rtm = rtLookup(videoID); rememberExternal(m, videoID, rtm > 0 ? rtm * 60 : runtimeSecs(m.runtime, m.type === 'series')); }
+    if (DESKTOP && getPlayer() !== 'browser') { void playIn(getPlayer(), st.url!, sub, startSecs, m.name); return; }
     const url = playerURL(getPlayer(), st.url!, sub, startSecs);
     if (getPlayer() === 'browser') window.open(url, '_blank', 'noopener'); else location.href = url;
   };
@@ -854,10 +856,10 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     const loose = A.looseSubs(list, st);
     const prepare = async (o: Opt) => {
       sheetEl.innerHTML = `<h3>${esc(tr('Đang chuẩn bị sub…', 'Preparing subtitle…'))}</h3><div class="spin"></div>`;
-      let link = '';
-      try { const r = await fetch('/s', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ u: o.url, name: o.name, raw: getPlayer() !== 'vlc' }) }); if (r.ok) link = (await r.json()).url; } catch { /* fall through */ }
+      let link = DESKTOP ? await fetchSub(o.url, o.name, getPlayer() !== 'vlc') : '';
+      if (!DESKTOP) try { const r = await fetch('/s', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ u: o.url, name: o.name, raw: getPlayer() !== 'vlc' }) }); if (r.ok) link = (await r.json()).url; } catch { /* fall through */ }
       if (!link) { toast(tr('Không tải được sub, phát không kèm sub', 'Could not fetch the subtitle, playing without it')); launch(st); return; }
-      if (getPlayer() === 'vlc') { launch(st, link); return; }
+      if (DESKTOP || getPlayer() === 'vlc') { launch(st, link); return; }
       // Outplayer / Infuse cannot take a subtitle link: hand the (cleaned) file to iOS first, then open the player right away
       const base = (A.fileNameOf(st) || o.label || 'subtitle').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'subtitle';
       const ext = (link.match(/\.(srt|vtt|ass|ssa|sub)$/i)?.[1] ?? 'srt').toLowerCase();
@@ -879,7 +881,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       launch(st);
     };
     if (localStorage.getItem('orbo.askSub') === '0') {
-      if (getPlayer() === 'vlc' && loose.length && (loose.length === 1 || (loose[0].match ?? 0) > 0)) void prepare({ label: '', sub: '', url: loose[0].url, name: 'sub_1' });
+      if ((DESKTOP || getPlayer() === 'vlc') && loose.length && (loose.length === 1 || (loose[0].match ?? 0) > 0)) void prepare({ label: '', sub: '', url: loose[0].url, name: 'sub_1' });
       else launch(st);
       return;
     }
@@ -919,7 +921,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       await prepare(o);
     }));
   };
-  const choose = (st: A.Stream) => { if (['vlc', 'outplayer', 'infuse'].includes(getPlayer())) void pickSub(st); else launch(st); };
+  const choose = (st: A.Stream) => { if (['vlc', 'outplayer', 'infuse', 'mpv', 'iina', 'potplayer'].includes(getPlayer())) void pickSub(st); else launch(st); };
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(t('streams'))}</h3>
