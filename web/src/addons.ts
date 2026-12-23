@@ -1,11 +1,11 @@
-import { CINESENSE, CINEMETA } from './config';
+import { CINESENSE, CINEMETA, PLATFORM } from './config';
 import { getJSON } from './util';
 
 export interface CatalogDef { type: string; id: string; name?: string; searchable: boolean; searchOnly: boolean; requiresExtra: boolean }
 export interface Addon { id: string; name: string; base: string; catalogs: CatalogDef[]; provides: string[]; builtin?: boolean; disabled?: boolean | null; about?: string; logo?: string }
 export interface Meta { id: string; type: string; name: string; poster?: string; background?: string; logo?: string; description?: string; releaseInfo?: string; imdbRating?: string; runtime?: string; year?: string; genres?: string[]; cast?: string[]; videos?: Video[]; fromCinesense?: boolean; logoDark?: boolean }
 export interface Video { id: string; season?: number; episode?: number; title?: string; released?: string; thumbnail?: string; overview?: string }
-export interface Stream { addon: string; name: string; detail: string; url?: string; infoHash?: string; filename?: string; playable: boolean; lines?: string[]; urlName?: string; videoSize?: number; videoHash?: string; headers?: Record<string, string>; subs?: { url: string; lang: string; id?: string }[] }
+export interface Stream { addon: string; name: string; detail: string; url?: string; infoHash?: string; filename?: string; playable: boolean; nzbUrl?: string; lines?: string[]; urlName?: string; videoSize?: number; videoHash?: string; headers?: Record<string, string>; subs?: { url: string; lang: string; id?: string }[] }
 
 export const OPENSUBTITLES: Addon = { id: 'org.stremio.opensubtitlesv3', name: 'OpenSubtitles', base: 'https://opensubtitles-v3.strem.io', catalogs: [], provides: ['subtitles'], builtin: true };
 export const CINEMETA_ADDON: Addon = {
@@ -164,7 +164,7 @@ export function cleanStreams(list: Stream[], type: string, id: string, year?: nu
   const out: Stream[] = [], index = new Map<string, number>();
   for (const s of kept) {
     const keys: string[] = [];
-    if (s.url) keys.push('u:' + s.url); else if (s.infoHash) keys.push('h:' + s.infoHash.toLowerCase());
+    if (s.url) keys.push('u:' + s.url); else if (s.infoHash) keys.push('h:' + s.infoHash.toLowerCase()); else if (s.nzbUrl) keys.push('n:' + s.nzbUrl);
     if (s.filename && s.videoSize) { let host = ''; try { host = s.url ? new URL(s.url).host : ''; } catch { /* */ } keys.push(`f:${s.filename.toLowerCase()}|${s.videoSize}|${host}`); }
     const hit = keys.map((k) => index.get(k)).find((i) => i !== undefined);
     if (hit !== undefined) {
@@ -177,13 +177,14 @@ export function cleanStreams(list: Stream[], type: string, id: string, year?: nu
   return out;
 }
 
+const TV = PLATFORM === 'tizen' || PLATFORM === 'webos';   // TorBox Usenet sources: only the TV apps can open them (tv-common/src/debrid.ts)
 export async function streams(addons: Addon[], type: string, id: string, year?: number | null, title?: string): Promise<Stream[]> {
   const list = addons.filter((a) => a.provides.includes('stream'));
   const res = await Promise.all(list.map(async (a) => {
     const d: any = await getJSON(`${a.base}/stream/${type}/${enc(id)}.json`, 5 * 60_000);
-    return ((d?.streams ?? []) as any[]).filter((s) => s && (s.url || s.infoHash)).map((s): Stream => ({
+    return ((d?.streams ?? []) as any[]).filter((s) => s && (s.url || s.infoHash || (TV && s.nzbUrl))).map((s): Stream => ({
       addon: a.name, name: String(s.name ?? a.name).replace(/\n/g, ' '), detail: String(s.title ?? s.description ?? ''),
-      url: s.url, infoHash: s.infoHash, filename: s.behaviorHints?.filename,
+      url: s.url, infoHash: s.infoHash, nzbUrl: s.nzbUrl, filename: s.behaviorHints?.filename,
       videoSize: s.behaviorHints?.videoSize, videoHash: s.behaviorHints?.videoHash,
       headers: s.behaviorHints?.proxyHeaders?.request, subs: Array.isArray(s.subtitles) ? s.subtitles.filter((x: any) => x?.url) : undefined,   // used by the apps with their own player
       lines: [s.name, s.title, s.description].filter(Boolean).flatMap((x: string) => String(x).split('\n')).map((x: string) => x.trim()),
