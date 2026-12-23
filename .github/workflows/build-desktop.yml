@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-15-intel]   # Intel: GitHub often has no free Apple-chip Mac; the app is built for both chips
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults: { run: { shell: bash, working-directory: desktop } }
@@ -56,9 +56,10 @@ jobs:
       - name: Try the app on this Mac
         if: runner.os == 'macOS'
         run: |
+          HOST=$(rustc -vV | sed -n "s/^host: //p")
           curl -fL --retry 4 -o "$RUNNER_TEMP/film.mp4" https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4
-          ORBO_TEST=http://127.0.0.1:5411 ORBO_SELFTEST=1 npm run build -- --target aarch64-apple-darwin --bundles app --config '{"identifier":"app.orbo.desktop.test","build":{"frontendDist":"../dist-test"}}'
-          ORBO_FILM="$RUNNER_TEMP/film.mp4" node test/mac.mjs src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Orbo.app test/app/mac
+          ORBO_TEST=http://127.0.0.1:5411 ORBO_SELFTEST=1 npm run build -- --target "$HOST" --bundles app --config '{"identifier":"app.orbo.desktop.test","build":{"frontendDist":"../dist-test"}}'
+          ORBO_FILM="$RUNNER_TEMP/film.mp4" node test/mac.mjs src-tauri/target/$HOST/release/bundle/macos/Orbo.app test/app/mac
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'macOS'
         with: { name: mac-screens, path: desktop/test/app/mac, if-no-files-found: ignore }
