@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "web": "node build-web.mjs",
+    "mpv": "node get-mpv.mjs",
     "dev": "tauri dev",
     "build": "tauri build",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml"
