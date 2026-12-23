@@ -134,10 +134,11 @@ export function pickLanguage(cur: string, ok: (code: string) => void) {
   stage().appendChild(el); pushLayer(layer); focus(start ?? firstIn(box));
 }
 /** Profiles of the account; keeps asking while the network is down instead of showing an empty picker. */
-export async function loadAccount(): Promise<boolean> {
+/** `early` = the account was already asked for while the intro played. */
+export async function loadAccount(early?: Promise<unknown> | null): Promise<boolean> {
   const el = h('div.layer.bg', h('div.center', spinner())), layer: Layer = { el, back: confirmExit }; stage().appendChild(el); pushLayer(layer);
   for (let i = 0; ; i++) {
-    try { await pull(); syncLogins(); void snapshot(); void sb.deviceHello(); popLayer(layer); return true; }
+    try { await (!i && early ? early : pull()); syncLogins(); void snapshot(); void sb.deviceHello(); popLayer(layer); return true; }
     catch (e) {
       if (!sb.signedIn()) { popLayer(layer); return false; }
       if (i === 1) { const c = el.firstChild as HTMLElement; clear(c); c.appendChild(h('div', t('errNetwork'))); const b = button(tr('Thử lại', 'Try again'), null, () => { wake(); }); c.appendChild(b); focus(b); }
