@@ -1,7 +1,7 @@
 import { TMDB_KEY } from '@web/config';
 import { getJSON } from '@web/util';
 import { lang } from '@web/i18n';
-import type { Meta, Video } from '@web/addons';
+import { CINEMETA_ADDON, catalog, type Meta, type Video } from '@web/addons';
 const bearer = TMDB_KEY.startsWith('eyJ');
 export const hasTmdb = !!TMDB_KEY;
 export function tmdb(path: string, q: string[] = [], ttl = 24 * 3600_000): Promise<any> {
@@ -55,4 +55,25 @@ export function trailerURL(imdb: string): Promise<string | null> {
     } catch { return null; }
   })());
   return trailers.get(imdb)!;
+}
+
+/** Home rows "Top 10 on …" (Android: Tmdb.topOn): the most popular films and series of a streaming service in this TV's region. */
+export const PROVIDERS: Record<string, string> = { 337: 'Disney+', 9: 'Prime Video', 1899: 'Max', 350: 'Apple TV+' };
+export async function topOn(id: string): Promise<Meta[]> {
+  const region = /-([A-Z]{2})$/.exec(navigator.language || '')?.[1] ?? 'US', kinds = ['movie', 'tv'] as const;
+  const all = (await Promise.all(kinds.map(async (k) => (((await tmdb(`/discover/${k}`, [`language=${lang()}`, 'sort_by=popularity.desc', 'watch_region=' + region, 'with_watch_providers=' + id, 'with_watch_monetization_types=flatrate'], 12 * 3600_000))?.results ?? []) as any[]).slice(0, 10).map((x) => ({ k, x }))))).flat();
+  const out = await Promise.all(all.sort((a, b) => b.x.popularity - a.x.popularity).filter((y) => y.x.poster_path).slice(0, 14).map(async ({ k, x }) => {
+    const e = await tmdb(`/${k}/${x.id}/external_ids`, [], 30 * 86400_000); if (!e?.imdb_id) return null; const f = await find(e.imdb_id, k === 'tv'); if (f?.id !== x.id) return null;   // the IMDb id must lead back to this title (APP_SPEC 5.6)
+    return { id: e.imdb_id, type: k === 'tv' ? 'series' : 'movie', name: x.title ?? x.name, poster: im(x.poster_path, 'w342'), background: im(x.backdrop_path, 'w1280'), year: (x.release_date ?? x.first_air_date ?? '').slice(0, 4) || undefined } as Meta; }));
+  return out.filter((x): x is Meta => !!x).slice(0, 10);
+}
+/** Weekly worldwide list (Android: Top10.load). A packaged TV app may read it directly; a browser may not, then the row stays out. */
+let week: Promise<string> | null = null;
+export async function weekTop(series: boolean): Promise<Meta[]> {
+  week ??= (async () => { for (const u of ['https://www.netflix.com/tudum/top10/data/all-weeks-global.tsv', 'https://top10.netflix.com/data/all-weeks-global.tsv']) { const r = await fetch(u).catch(() => null); if (r?.ok) return r.text(); } week = null; return ''; })();
+  const rows = (await week).split('\n').filter(Boolean).map((l) => l.split('\t')), hd = (rows.shift() ?? []).map((x) => x.trim()), at = (n: string) => hd.indexOf(n), w = at('week'), ti = at('show_title'), c = at('category'); if (w < 0 || ti < 0 || c < 0) return [];
+  const last = rows.reduce((a, r) => (r[w] > a ? r[w] : a), ''), val = (r: string[]) => +(r[at('weekly_views')] || 0) || +(r[at('weekly_hours_viewed')] || 0) || 1000 - +(r[at('weekly_rank')] || 0);
+  const top = rows.filter((r) => r[w] === last && r[c].startsWith('TV') === series).sort((a, b) => val(b) - val(a)).slice(0, 14).map((r) => r[ti].split(' // ')[0].replace(/:\s*(Season|Limited Series|Part|Volume|Chapter)\b.*$/i, '').trim());
+  const cat = CINEMETA_ADDON.catalogs[series ? 1 : 0], got = await Promise.all(top.map(async (q) => { const l = await catalog(CINEMETA_ADDON, cat, { search: q }).catch(() => [] as Meta[]); return l.find((m) => m.name.toLowerCase() === q.toLowerCase()) ?? l[0]; }));
+  return got.filter((m, i, a): m is Meta => !!m && a.findIndex((x) => x?.id === m.id) === i);
 }

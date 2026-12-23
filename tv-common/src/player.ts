@@ -71,7 +71,7 @@ class AvPlayer implements TvPlayer {
       this.a.setListener({
         onbufferingstart: mine(() => { this.wait = true; this.on({ type: 'state' }); }), onbufferingcomplete: mine(() => { this.wait = false; this.on({ type: 'state' }); }),
         oncurrentplaytime: mine((ms: number) => { if (!this.seeking) this.pos = ms / 1000; }), onstreamcompleted: mine(() => this.on({ type: 'ended' })),
-        onerror: mine(fail), onerrormsg: undefined, onevent: mine(() => {}),
+        onerror: mine(fail), onevent: mine(() => {}),
         onsubtitlechange: mine((ms: number, text: string) => { this.on({ type: 'cue', text: String(text ?? '').replace(/<br\s*\/?>/gi, '\n') }); clearTimeout(this.cueT); this.cueT = window.setTimeout(mine(() => this.on({ type: 'cue', text: '' })), Math.max(500, +ms || 0)); }),
       });
       const hd = o.headers ?? {}, pick = (n: string) => Object.entries(hd).find(([k]) => k.toLowerCase() === n)?.[1];
