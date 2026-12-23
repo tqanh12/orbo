@@ -21,6 +21,8 @@ object Debrid {
     val services = listOf("torbox" to "TorBox", "rd" to "Real-Debrid", "ad" to "AllDebrid", "pm" to "Premiumize")
     private val resolved = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
 
+    /** The most recently resolved debrid link that is still valid (sample file for the speed test, APP_SPEC 6.14), null if none. */
+    fun latestResolved(): String? { val now = System.currentTimeMillis(); return resolved.values.filter { now - it.first < 3 * 3600_000L }.maxByOrNull { it.first }?.second }
     fun key(svc: String): String? = Backend.secureGet("debrid.$svc")?.takeIf { it.isNotBlank() }
     fun setKey(svc: String, k: String) { Backend.securePut("debrid.$svc", k.trim().ifEmpty { null }); StreamMemo.clear(); resolved.clear(); rev++; Sync.pushDebrid(svc, k.trim()) }
     val hasKeys get() = services.any { key(it.first) != null }
