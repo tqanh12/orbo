@@ -284,6 +284,14 @@ struct ProfileBackdrop: View {
         return d.map { Date().timeIntervalSince($0) } ?? .infinity
     }
     /// Loads the saved picture set into memory ahead of time (called during the intro).
+    /// Language switch: the saved/in-memory sets are in the old language; they are dropped so the next picker visit rebuilds them.
+    static func resetForLanguage() {
+        cached = []; cachedFor = [:]
+        let fm = FileManager.default
+        if let items = try? fm.contentsOfDirectory(at: dir("orbo-backdrop").deletingLastPathComponent(), includingPropertiesForKeys: nil) {
+            for u in items where u.lastPathComponent.hasPrefix("orbo-backdrop") { try? fm.removeItem(at: u) }
+        }
+    }
     static func prewarm(lang: String) async {
         guard cached.isEmpty, let d = loadDisk(lang: lang) else { return }
         cached = d

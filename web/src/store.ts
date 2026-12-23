@@ -172,6 +172,7 @@ export async function changeLanguage(code: string, onReady?: () => void) {
   const p = state.current; if (!p) return;
   p.language = code; await setLang(code); setCineLang(code);
   localStorage.setItem('orbo.dataLang:' + p.id, code);
+  clearCache(); // every caller (settings, profile editor): nothing fetched in the old language may stay (rows, metas, logos)
   onReady?.(); // redraw with the new texts right away; the network refresh below must not delay it
   if (p.cinesenseToken) await cine.saveLang(p.cinesenseToken, code);
   // the Cinesense manifest follows ?lang=: refresh its catalog names
