@@ -27,7 +27,8 @@ html.glass .rows section { margin-bottom:4px; }
 html.glass .strip:has(.tk) { padding-bottom:8px; margin-bottom:0; }
 
 /* ---------- Orbo Glass: home hero ---------- */
-html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height:470px; max-height:none; overflow:visible; clip-path:inset(-60vh 0 0 0); touch-action:pan-y; }
+/* clipped 2px early: the height is rarely a whole pixel, and the slower picture showed as a thin line under the shade once the page scrolled */
+html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height:470px; max-height:none; overflow:visible; clip-path:inset(-60vh 0 2px 0); touch-action:pan-y; }
 .ghero::after { display:none; }
 .ghero .gpics { position:absolute; inset:0; overflow:hidden; will-change:transform; }
 .ghero .gart { position:absolute; inset:0; background-size:cover; background-position:center 30%; background-color:#111; overflow:hidden; will-change:transform,opacity; }
