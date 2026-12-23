@@ -22,7 +22,7 @@ import { isCineRank, arrangedKeys, catKey, catalogRows, syncRows, searchCats, ne
 export { isCineRank, catKey, catalogRows, syncRows, searchCats, needsCine, searchLang } from './rows';
 export type { HomeRow } from './rows';
 import { withLogo } from './logo';
-import { isGlass, glassSkeleton, applyUi, glassHero, makeDots, glassDetail, maybeChooseUi, gIcon, RATE_SOURCES, mdbKey, uiSettingsHTML, bindUiSettings } from './glass';
+import { isGlass, glassSkeleton, applyUi, glassHero, makeDots, glassDetail, maybeChooseUi, gIcon, RATE_SOURCES, rateLabel, mdbKey, uiSettingsHTML, bindUiSettings } from './glass';
 const kidAge = (p: any): number | null => (p?.kid ? (p.kidMaxAge ?? 12) : null);
 
 type Params = string[];
@@ -523,7 +523,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
         <button class="item" id="sts"><span>${esc(t('showType'))}</span>${sw(!!p.showTypeSuffix)}</button></div>
       <h3 class="sec">${esc(t('ratingsShown'))}</h3><div class="list"><button class="item" data-rt="imdb"><span>IMDb</span>${sw(pref('rate_imdb', true))}</button></div>
       <h3 class="sec">${esc(tr('Nguồn cần key MDBList', 'Sources that need an MDBList key'))}</h3><div class="list"><div class="item"><input class="field" id="mdbk" type="password" autocomplete="off" value="${esc(mdbKey())}" placeholder="MDBList API key" autocapitalize="none" autocorrect="off" style="flex:1;min-width:0"><span id="mdbs" class="v"></span></div>
-      ${RATE_SOURCES.map(([k, n]) => `<button class="item" data-rt="${k}" style="${mdbKey() ? "" : "opacity:.4"}"><span>${esc(n)}</span>${sw(pref('rate_' + k, false))}</button>`).join('')}</div>
+      ${RATE_SOURCES.map(([k, n]) => `<button class="item" data-rt="${k}" style="${mdbKey() ? "" : "opacity:.4"}">${rateLabel(k, n)}${sw(pref('rate_' + k, false))}</button>`).join('')}</div>
       <p class="note">${esc(tr('Các nguồn này cần API key MDBList miễn phí của bạn (mdblist.com). Không có key thì ẩn.', 'These sources need your free MDBList API key (mdblist.com). Without a key they stay hidden.'))}</p>
       </div><div data-g="catalogs" ${show('catalogs')}>
       <p class="note">${esc(t('catalogsHeader'))}</p><div class="list" id="rowlist">${syncRows(p).map((r, i, all) => { const c = catalogRows().find((x) => x.key === r.key); const lbl = r.key === 'continue' ? t('history') : r.key === 'topMovies' ? t('top10MoviesToday') : r.key === 'topSeries' ? t('top10SeriesToday') : r.key.startsWith('cat:') ? (c ? catTitle(c.a, c.c) + ' · ' + c.a.name : r.key) : r.key.startsWith('prov:') || r.key.startsWith('netflix') ? '' : r.key; return lbl ? `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(lbl)}</span><span class="acts">${r.key.startsWith('cat:') || r.key === 'topMovies' || r.key === 'topSeries' ? `<button data-hero="${esc(r.key)}" class="v" style="color:${((p.heroKeys ?? []).length ? (p.heroKeys ?? []).includes(r.key) : r.key.startsWith('top')) ? '#ffd60a' : '#888'}">${((p.heroKeys ?? []).length ? (p.heroKeys ?? []).includes(r.key) : r.key.startsWith('top')) ? '★' : '☆'}</button>` : ''}<button data-ron="${i}">${sw(r.on)}</button></span></div>` : ''; }).join('')}</div>
