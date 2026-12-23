@@ -1,6 +1,18 @@
 {
   "streams": [
     {
+      "name": "Open film 1080p",
+      "title": "Sintel\n(c) Blender Foundation, CC BY",
+      "url": "https://archive.org/download/Sintel/sintel-2048-stereo.mp4",
+      "subtitles": [
+        {
+          "id": "en",
+          "lang": "en",
+          "url": "https://orbo-tv.pages.dev/demo-addon/sintel.en.srt"
+        }
+      ]
+    },
+    {
       "name": "Open film",
       "title": "Sintel\n(c) Blender Foundation, CC BY",
       "url": "https://archive.org/download/Sintel/sintel-2048-stereo_512kb.mp4",

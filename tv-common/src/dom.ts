@@ -1,6 +1,8 @@
 import { lang } from '@web/i18n';
 import { ICONS } from './icons';
-export const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
+import { DE } from './de';
+/** Texts outside the shared tables. German comes from de.ts; texts with a value in them pass it themselves. Other languages read English. */
+export const tr = (vi: string, en: string, de?: string) => { const l = lang(); return l === 'vi' ? vi : l === 'de' ? de ?? DE[en] ?? en : en; };
 type Kid = Node | string | null | undefined | false;
 /** h('div.a.b', 'text', child…) */
 export function h(sel: string, ...kids: Kid[]): HTMLElement {
