@@ -1,0 +1,10 @@
+# Demo add-on: static files answer the search for its four films (no server code)
+/demo-addon/catalog/movie/open/search=big* /demo-addon/catalog/movie/found/tt1254207.json 200
+/demo-addon/catalog/movie/open/search=Big* /demo-addon/catalog/movie/found/tt1254207.json 200
+/demo-addon/catalog/movie/open/search=sin* /demo-addon/catalog/movie/found/tt1727587.json 200
+/demo-addon/catalog/movie/open/search=Sin* /demo-addon/catalog/movie/found/tt1727587.json 200
+/demo-addon/catalog/movie/open/search=tea* /demo-addon/catalog/movie/found/tt2285752.json 200
+/demo-addon/catalog/movie/open/search=Tea* /demo-addon/catalog/movie/found/tt2285752.json 200
+/demo-addon/catalog/movie/open/search=ele* /demo-addon/catalog/movie/found/tt0807840.json 200
+/demo-addon/catalog/movie/open/search=Ele* /demo-addon/catalog/movie/found/tt0807840.json 200
+/demo-addon/catalog/movie/open/* /demo-addon/catalog/movie/found/none.json 200
