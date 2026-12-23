@@ -78,7 +78,14 @@ function pictureHandlers() {
 
 const CSS = `#orbo-player { position:fixed; inset:0; width:100%; height:100%; border:0; z-index:2147483000; display:none; background:transparent; }
 html.playing, html.playing body { background:transparent !important; } html.playing body > * { visibility:hidden !important; } html.playing body > #orbo-player { display:block; visibility:visible !important; }`;
+/** The web view refuses page notifications (Windows) or has none (Mac): the same interface over the system's own. Off until the person turns it on, as in a browser. */
+class Notice {
+  static get permission() { return localStorage.getItem('orbo.desk.notify') === '1' ? 'granted' : 'default'; }
+  static async requestPermission() { localStorage.setItem('orbo.desk.notify', '1'); return 'granted'; }
+  onclick: unknown = null; constructor(title: string, o?: { body?: string }) { void invoke('notify', { title, body: o?.body ?? '' }).catch((e) => console.warn('[orbo] notify', e)); } close() { /* the system removes it */ }
+}
 export async function initDesktop() {
+  Object.defineProperty(window, 'Notification', { value: Notice, configurable: true });
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
   pictureHandlers();
   document.documentElement.classList.add('app-desktop');
