@@ -23,3 +23,9 @@
 2. **LG:** mở tài khoản Seller Lounge.
 3. **Cả hai:** tạo tài khoản thử cho người duyệt và chỉ điền vào form của store. Nội dung còn lại có sẵn trong `docs/STORE_TV.md`.
 4. **Nếu có TV thật:** thử đổi tiếng, HDR/HEVC, và rời app giữa phim rồi quay lại.
+
+## LG: hồ sơ nộp app (23/12, 23:45)
+- Con trỏ (Magic Remote): bấm thanh tua chỉ tua, không dừng phim (PR 400).
+- Nút Back ở trang đầu và icon theo quy định LG (PR 401).
+- Addon thử có hàng "Open films" và tìm được bốn phim mẫu (PR 402).
+- Hồ sơ nằm ở `Downloads/Orbo-LG-store`. Còn thiếu: 17 mục của bảng tự kiểm phải thử trên TV LG thật, và tài khoản thử.
