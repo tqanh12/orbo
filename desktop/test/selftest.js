@@ -1,0 +1,25 @@
+// Test builds only (ORBO_SELFTEST): walks through the app and reports each step to the mock server as GET /selftest/<step>/<ok|fail>/<detail>.
+(() => {
+  const o = document.currentScript.dataset.o, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const say = (step, ok, d) => fetch(`${o}/selftest/${step}/${ok ? 'ok' : 'fail'}/${encodeURIComponent(String(d ?? '').slice(0, 300))}`).catch(() => {});
+  const until = async (f, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(150)) { const v = await f(); if (v) return v; } throw new Error('timeout: ' + f); };
+  const $ = (s) => document.querySelector(s), byText = (s, re) => [...document.querySelectorAll(s)].find((x) => re.test(x.textContent) && x.offsetWidth);
+  const step = async (name, f) => { try { await say(name, true, await f()); } catch (e) { await say(name, false, e.message || e); throw e; } };
+  addEventListener('error', (e) => void say('page-error', false, e.message)); addEventListener('unhandledrejection', (e) => void say('page-error', false, e.reason));
+  const again = localStorage.getItem('selftest');
+  (async () => {
+    if (again) { await step('reload-signed-in', async () => { await until(() => $('.pf[data-id=P1]') || (location.hash === '#/home' && /Continue watching/.test(document.body.innerText))); return location.hash;   // the profile in use is remembered, so Home may open at once
+      }); await say('done', true); return; }
+    await step('secure', () => { if (!crypto.subtle) throw new Error('no crypto.subtle'); return location.origin + ' ' + navigator.userAgent; });
+    await step('login', async () => { await until(() => $('form.card')); $('[name=email]').value = 'tv@test.local'; $('[name=password]').value = 'test-only-1234'; $('#go').click(); await until(() => $('.pf[data-id=P1]')); });
+    await step('home', async () => { await wait(1000); $('.pf[data-id=P1]').click(); await until(() => location.hash === '#/home'); await wait(3000); });
+    await step('players', async () => JSON.stringify(await window.__TAURI__.core.invoke('players')));
+    await step('play', async () => {
+      location.hash = '#/title/movie/tt9900012'; (await until(() => byText('#dcard button', /Play/))).click(); (await until(() => $('.sheet [data-i="0"]'))).click();
+      (await until(() => byText('.sheet [data-gh]', /English/))).click(); (await until(() => $('.sheet .gl:not([hidden]) [data-o]'))).click();
+    });
+    await wait(9000); await step('closed', async () => { await until(() => $('#ext-yes')); $('#ext-yes').click(); });
+    localStorage.setItem('selftest', '1'); localStorage.setItem('orbo.desk.pkce', JSON.stringify({ verifier: 'v', at: Date.now() })); await say('want-link', true);   // the runner now opens orbo://auth?code=…
+    await wait(20000); await say('link', false, 'orbo://auth did not arrive');
+  })().catch(() => say('done', false));
+})();

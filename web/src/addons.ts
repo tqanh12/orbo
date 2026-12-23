@@ -1,4 +1,4 @@
-import { CINESENSE, CINEMETA, PLATFORM } from './config';
+import { CINESENSE, CINEMETA, PLATFORM, DESKTOP } from './config';
 import { getJSON } from './util';
 
 export interface CatalogDef { type: string; id: string; name?: string; searchable: boolean; searchOnly: boolean; requiresExtra: boolean }
@@ -260,7 +260,7 @@ export async function subtitles(addons: Addon[], type: string, id: string, extra
   const res = await Promise.all(addons.filter((a) => a.provides.includes('subtitles')).map(async (a) => {
     const url = `${a.base}/subtitles/${type}/${enc(id)}${ex ? '/' + ex : ''}.json`;
     let d: any = await getJSON(url, 30 * 60_000);
-    if (!d) d = await getJSON(`/px?u=${encodeURIComponent(url)}`, 30 * 60_000); // addon without CORS headers: ask through our own server
+    if (!d) d = DESKTOP ? await (await import('./desktop')).fetchJson(url) : await getJSON(`/px?u=${encodeURIComponent(url)}`, 30 * 60_000); // addon without CORS headers: ask through our own server
     const out = ((d?.subtitles ?? []) as any[]).filter((x) => x?.url && x?.lang).map((x): Sub => ({ url: x.url, lang: String(x.lang), addon: a.name }));
     subStatus.push({ addon: a.name, ok: !!d, n: out.length });
     return out;

@@ -1,6 +1,7 @@
 import { esc } from './util';
 import { t } from './i18n';
 import type { Meta } from './addons';
+import { DESKTOP } from './config';
 
 const svg = (p: string) => `<svg viewBox="0 0 24 24">${p}</svg>`;
 export const I = {
@@ -55,6 +56,15 @@ export function sheet(html: string, onClose?: () => void): HTMLElement {
   s.addEventListener('click', (e) => { if (e.target === s) close(); });
   (s as any).close = close;
   document.body.appendChild(s); return s;
+}
+/** Yes/no question. The desktop app draws it itself: the Mac's web view has no confirm() and would always answer "no". */
+export function confirmBox(q: string): Promise<boolean> {
+  if (!DESKTOP) return Promise.resolve(confirm(q));
+  return new Promise((res) => {
+    const s = sheet(`<h3>${esc(q)}</h3><div class="extbtns"><button class="cbtn full" id="cb-no">${esc(t('cancel'))}</button><button class="cbtn white full" id="cb-yes">OK</button></div>`, () => res(false));
+    s.style.zIndex = '200';
+    (s.querySelector('#cb-no') as HTMLElement).onclick = () => (s as any).close(); (s.querySelector('#cb-yes') as HTMLElement).onclick = () => { s.remove(); res(true); };
+  });
 }
 export function askPin(expected: string): Promise<boolean> {
   return new Promise((res) => {
