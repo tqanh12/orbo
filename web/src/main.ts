@@ -9,6 +9,7 @@ import { I, sheet } from './ui';
 import { pendingTrakt } from './tracking';
 import { pullTrackers } from './trackers';
 import { personView } from './person';
+import { scan, openNotices, unseen } from './notifier';
 import { loginView, pickerView, preloadArt } from './auth-views';
 import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, setMenuAt, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView, catalogView } from './views';
 
@@ -71,8 +72,9 @@ function route(): Route {
 }
 
 function shell() {
-  app.innerHTML = `<div class="shell"><div class="barglass" id="bglass"></div><span class="brandfix" id="bf">ORBO</span><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand" style="visibility:hidden">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main><div id="dview"></div>
+  app.innerHTML = `<div class="shell"><div class="barglass" id="bglass"></div><span class="brandfix" id="bf">ORBO</span><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand" style="visibility:hidden">ORBO</span><nav class="desknav" id="dn"></nav></div><button class="bell" id="bell" aria-label="${esc(t('notifications'))}">${I.bell}</button></div><div class="pills" id="pills"></div></header><main id="view"></main><div id="dview"></div>
     <nav class="tabs" id="tabs">${[['home', I.home, 'home'], ['library', I.lib, 'library'], ['search', I.search, 'search'], ['profile', I.user, 'profile']].map(([k, ic, l]) => `<a class="tab" data-k="${k}" href="#/${k}">${ic}<span>${t(l)}</span></a>`).join('')}</nav></div>`;
+  $('#bell')!.onclick = openNotices; $('#bell')!.classList.toggle('new', unseen());
   $('#dn')!.innerHTML = ['home', 'library', 'search', 'profile'].map((k) => `<a data-k="${k}" href="#/${k}">${t(k)}</a>`).join('');
 }
 
@@ -231,12 +233,13 @@ async function start() {
     shell(); bindScroll(); setTabTop();
     if (pendingTrakt) location.hash = '#/settings/tracking'; else if (!location.hash || location.hash === '#/') location.hash = '#/home';
     addEventListener('hashchange', onHash); render();
-    void syncTrackers();
+    void syncTrackers(); setTimeout(() => void scan(), 8000);
   };
   if (!ok) loginView(app, afterLogin); else { void linkType; await gate(); }
 }
 start();
 
+addEventListener('orbo-notif', () => $('#bell')?.classList.toggle('new', unseen()));
 /** Trakt / Simkl -> Continue watching (throttled 15 min per service); Home redraws only when history changed. */
 // the detail page is built only after the poster zoom has finished (smooth zoom; its data is prefetched on touchstart)
 function onHash() { if (document.querySelector('.zghost')) setTimeout(render, 380); else render(); }   // nothing heavy runs on the main thread while the poster zoom (380 ms, compositor only) is playing
@@ -247,7 +250,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
   // changes made on another device (add-on order, settings…) show without a reload (APP_SPEC 9.11)
   if (state.current && state.current.id !== 'DEMO' && await refreshOnForeground().catch(() => false)) { applyPosterScale(); dispatchEvent(new HashChangeEvent('hashchange')); }
-  void syncTrackers();
+  void syncTrackers(); setTimeout(() => void scan(), 8000);
 });
 
 declare const __BUILD__: string;
