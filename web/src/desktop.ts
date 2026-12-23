@@ -50,7 +50,18 @@ export async function traktInBrowser(clientId: string, profile: string): Promise
   throw new Error(tr('Hết thời gian chờ Trakt', 'Trakt did not answer in time'));
 }
 
+/** The app's content policy refuses onload="…" / onerror="…" in the page (nothing an add-on sends may run as code), so pictures would stay hidden: do what those attributes say here. (On document: a picture's load event never reaches window.) */
+function pictureHandlers() {
+  document.addEventListener('load', (e) => { const i = e.target; if (!(i instanceof HTMLImageElement)) return; const a = i.getAttribute('onload'); if (!a) return; i.classList.add('ld'); if (a.includes("'has'")) i.parentElement?.classList.add('has'); }, true);
+  document.addEventListener('error', (e) => {
+    const i = e.target; if (!(i instanceof HTMLImageElement)) return; const a = i.getAttribute('onerror'); if (!a) return;
+    if (a.includes('replaceWith')) { i.replaceWith(Object.assign(document.createElement('span'), { className: 'alogo aph', textContent: i.dataset.l ?? '' })); return; }
+    const next = /this\.src='([^']+)'/.exec(a)?.[1]; if (next && !i.dataset.fb && i.src !== next) { i.dataset.fb = '1'; i.src = next; } else if (a.includes('remove()')) i.remove();
+  }, true);
+}
+
 export async function initDesktop() {
+  pictureHandlers();
   document.documentElement.classList.add('app-desktop');
   addEventListener('keydown', (e) => { if (e.key === 'F11') { e.preventDefault(); void invoke('toggle_fullscreen'); } });
   addEventListener('contextmenu', (e) => { if (!(e.target as HTMLElement).closest?.('input,textarea')) e.preventDefault(); });   // no browser menu (Reload, Save as…)

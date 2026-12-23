@@ -35,7 +35,7 @@ jobs:
             desktop/src-tauri/target
           key: desktop-${{ matrix.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
       - run: npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix ../web
-      - run: npm test -- --locked
+      - run: npm run web && npm test -- --locked
 
       - name: Windows installers
         if: runner.os == 'Windows'
