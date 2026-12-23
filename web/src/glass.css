@@ -126,9 +126,10 @@ html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height
 .gperson small { font-size:12px; color:rgba(255,255,255,.55); line-height:1.2; }
 .gtrlscrim .sheet { padding:12px; }
 .gtrlplay iframe { display:block; width:100%; aspect-ratio:16/9; border:0; border-radius:12px; }
-html.glass #dview { overscroll-behavior-y:auto; overflow-x:hidden; }
+html.glass #dview { overscroll-behavior-y:contain; overflow-x:hidden; -webkit-overflow-scrolling:touch; }   /* a pull-down at the top of the detail page stays inside it: it must not chain to the page behind (the page then froze) */
 .gd { overflow-x:clip; }
-html.glass #dcard { overscroll-behavior-y:auto; }
+html.glass #dcard { overscroll-behavior-y:contain; }
+.gdart, .gdart * { touch-action:pan-y; }
 @media (min-width:700px) {
   html.glass #dcard .gdart { height:min(70dvh,640px); }
   html.glass #dcard .gdhead { margin-top:min(-30dvh,-280px); }
