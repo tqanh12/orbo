@@ -119,7 +119,70 @@ object SubParser {
         val n = p.mapNotNull { it.toDoubleOrNull() }; if (n.size != p.size) return null
         return n.fold(0.0) { a, b -> a * 60 + b }
     }
+    /** ASS/SSA (APP_SPEC 6.6a): Dialogue lines with the style's and the inline bold / italic / underline / colour; typeset signs (\pos, \move, \p drawings) and Comment lines are dropped.
+     *  Android has no libass: this is a text subset (iOS mpv draws ASS with libass). */
+    private fun assColor(v: String): String? {   // &HAABBGGRR (or &HBBGGRR&) -> RRGGBB
+        val h = v.trim().trim('&').removePrefix("H").removePrefix("h").takeLast(6).padStart(6, '0')
+        if (!Regex("[0-9A-Fa-f]{6}").matches(h)) return null
+        return h.substring(4, 6) + h.substring(2, 4) + h.substring(0, 2)
+    }
+    fun parseAss(raw: String): List<Cue> {
+        class St(val b: Boolean, val i: Boolean, val c: String?)
+        val styles = HashMap<String, St>(); var sFmt = listOf<String>(); var eFmt = listOf<String>(); var sect = ""
+        val out = mutableListOf<Cue>()
+        for (l0 in raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")) {
+            val l = l0.trim()
+            if (l.startsWith("[")) { sect = l.lowercase(); continue }
+            if (sect.startsWith("[v4") && l.startsWith("Format:")) sFmt = l.substringAfter(":").split(",").map { it.trim().lowercase() }
+            else if (sect.startsWith("[v4") && l.startsWith("Style:")) {
+                val v = l.substringAfter(":").split(",").map { it.trim() }
+                fun f(k: String) = sFmt.indexOf(k).let { if (it >= 0) v.getOrNull(it) else null }
+                f("name")?.let { styles[it] = St(f("bold") in listOf("-1", "1"), f("italic") in listOf("-1", "1"), f("primarycolour")?.let { c -> assColor(c) }) }
+            } else if (sect == "[events]" && l.startsWith("Format:")) eFmt = l.substringAfter(":").split(",").map { it.trim().lowercase() }
+            else if (sect == "[events]" && l.startsWith("Dialogue:") && eFmt.isNotEmpty()) {
+                val v = l.substringAfter(":").trimStart().split(",", limit = eFmt.size)
+                fun f(k: String) = eFmt.indexOf(k).let { if (it >= 0) v.getOrNull(it) else null }
+                val st = time(f("start") ?: continue) ?: continue; val en = time(f("end") ?: continue) ?: continue
+                val body = f("text") ?: continue
+                if (Regex("\\\\(pos|move|p[1-9]|clip|iclip|org)\\b").containsMatchIn(body)) continue   // typeset sign / drawing
+                val sty = styles[f("style")]; var b = sty?.b == true; var i = sty?.i == true; var u = false; var col: String? = sty?.c
+                val sb = StringBuilder(); var ob = false; var oi = false; var ou = false; var oc: String? = null
+                fun sync() {   // open / close tags so the output matches the state
+                    if (oc != col) { if (oc != null) sb.append("</c>"); if (col != null) sb.append("<c#$col>"); oc = col }
+                    if (ob != b) { sb.append(if (b) "<b>" else "</b>"); ob = b }
+                    if (oi != i) { sb.append(if (i) "<i>" else "</i>"); oi = i }
+                    if (ou != u) { sb.append(if (u) "<u>" else "</u>"); ou = u }
+                }
+                var pos = 0
+                for (m in Regex("\\{([^}]*)\\}").findAll(body)) {
+                    sb.append(body.substring(pos, m.range.first).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")); pos = m.range.last + 1
+                    for (t in Regex("\\\\(\\w+)([^\\\\]*)").findAll(m.groupValues[1])) {
+                        val k = t.groupValues[1].lowercase(); val a = t.groupValues[2]
+                        when {
+                            k == "b" -> b = a.trim().let { it == "1" || it.startsWith("7") || it == "-1" }
+                            k == "i" -> i = a.trim() == "1"
+                            k == "u" -> u = a.trim() == "1"
+                            k == "c" || k == "1c" -> col = assColor(a) ?: col
+                            k == "r" -> { b = sty?.b == true; i = sty?.i == true; u = false; col = sty?.c }
+                        }
+                    }
+                    sync()
+                }
+                sb.append(body.substring(pos).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " "))
+                if (oc != null) sb.append("</c>"); if (ob) sb.append("</b>"); if (oi) sb.append("</i>"); if (ou) sb.append("</u>")
+                var txt = sb.toString().trim()
+                // the style's own state at the start still has to open
+                if (txt.isNotEmpty() && Regex("<[^>]*>").replace(txt, "").isNotBlank()) {
+                    if (sty != null && !txt.startsWith("<") ) { val pre = StringBuilder(); if (sty.c != null) pre.append("<c#${sty.c}>"); if (sty.b) pre.append("<b>"); if (sty.i) pre.append("<i>")
+                        val post = StringBuilder(); if (sty.i) post.append("</i>"); if (sty.b) post.append("</b>"); if (sty.c != null) post.append("</c>"); txt = pre.toString() + txt + post }
+                    out += Cue(st, en, txt)
+                }
+            }
+        }
+        return out.sortedBy { it.start }
+    }
     fun parse(raw: String): List<Cue> {
+        if (raw.contains("[Events]", true) && raw.contains("Dialogue:")) return parseAss(raw)
         val text = raw.replace("\r\n", "\n").replace("\r", "\n").replace(Regex("\n[ \t]+\n"), "\n\n")
         val out = mutableListOf<Cue>()
         for (block in text.split("\n\n")) {
@@ -147,12 +210,15 @@ object SubParser {
     fun styled(raw: String, bold: Boolean, italic: Boolean, fill: Boolean): AnnotatedString = buildAnnotatedString {
         var b = false; var i = false; var u = false
         var rest = raw
-        val re = Regex("<[/]?[biuBIU]>")
+        val re = Regex("</?[biuBIU]>|<c#[0-9A-Fa-f]{6}>|</c>")
+        var col: Color? = null
         fun add(t: String) { if (t.isEmpty()) return
-            withStyle(SpanStyle(fontWeight = if (b || bold) FontWeight.ExtraBold else FontWeight.SemiBold, fontStyle = if (i || italic) FontStyle.Italic else FontStyle.Normal, textDecoration = if (u) TextDecoration.Underline else null)) { append(t) } }
+            withStyle(SpanStyle(color = col ?: Color.Unspecified, fontWeight = if (b || bold) FontWeight.ExtraBold else FontWeight.SemiBold, fontStyle = if (i || italic) FontStyle.Italic else FontStyle.Normal, textDecoration = if (u) TextDecoration.Underline else null)) { append(t) } }
         while (true) { val m = re.find(rest) ?: break
             add(rest.substring(0, m.range.first)); val tag = m.value.lowercase(); val on = !tag.startsWith("</")
-            if (tag.contains("b")) b = on else if (tag.contains("i")) i = on else u = on
+            if (tag.startsWith("<c#")) col = runCatching { Color(android.graphics.Color.parseColor("#" + tag.substring(3, 9))) }.getOrNull()
+            else if (tag == "</c>") col = null
+            else if (tag.contains("b")) b = on else if (tag.contains("i")) i = on else u = on
             rest = rest.substring(m.range.last + 1) }
         add(rest)
     }
@@ -223,7 +289,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var swapped by remember { mutableStateOf(false) }
     val player: Player = remember(vlc) {
         // decoder fallback: a 4K HDR / Dolby Vision track the first decoder refuses is tried on the next one (DV falls back to its HDR10/HEVC base layer)
-        val p: Player = (if (vlc) Flavor.vlcPlayer(ctx) else null) ?: ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing()
+        val p: Player = (if (vlc) Flavor.vlcPlayer(ctx) else null) ?: ExoPlayer.Builder(ctx, StereoDownmix.factory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing()
             // TV, Settings > Playback "Dolby Vision as HDR10": no device DV decoder, so media3 falls back to the HEVC decoder (HDR10 base layer of profile 8 files)
             if (Flavor.tv && App.prefs.getBoolean("tvNoDV", false)) setMediaCodecSelector { mime, secure, tunnel -> if (mime == MimeTypes.VIDEO_DOLBY_VISION) emptyList() else androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel) } }).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl())
             .apply { if (Flavor.tv && App.prefs.getBoolean("tvTunnel", false)) setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(ctx).apply { parameters = buildUponParameters().setTunnelingEnabled(true).build() }) }.build()
@@ -320,6 +386,15 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         subsOn = first != null; choose(first, null)
     }
 
+    /** Hands the link to ExoPlayer; a debrid link goes through the local parallel-range proxy when the speed test found a clear gain (APP_SPEC 6.14). */
+    fun openMedia(u: String, seek: Double, debrid: Boolean) {
+        val tune = DebridTune.active
+        if (tune == null || !DebridTune.looksDebrid(u, debrid)) { player.setMediaItem(MediaItem.fromUri(u), (seek * 1000).toLong()); player.prepare(); player.playWhenReady = true; return }
+        scope.launch {
+            val local = withContext(Dispatchers.IO) { runCatching { RangeProxy.wrap(u, null, tune) }.getOrNull() }
+            player.setMediaItem(MediaItem.fromUri(local ?: u), (seek * 1000).toLong()); player.prepare(); player.playWhenReady = true
+        }
+    }
     fun load(url: String, seek: Double) {
         ready = false; failed = null
         if (url.startsWith("orbo-debrid://")) {
@@ -329,9 +404,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                     errors += "Debrid: file not available"; triedSources += url
                     val next = sources.filter { it.playable && it.url !in triedSources }.firstOrNull()
                     if (cur.fallback && next != null) { App.showToast(tr("Nguồn lỗi, thử nguồn khác", "Source failed, trying another")); val u = next.url!!; cur = cur.copy(url = u, extraSubs = next.subs, chosen = next); App.rememberLink(videoID, u); load(u, seek) } else failed = "Debrid: file not available"
-                } else { player.setMediaItem(MediaItem.fromUri(real), (seek * 1000).toLong()); player.prepare(); player.playWhenReady = true }
+                } else openMedia(real, seek, true)
             }
-        } else { player.setMediaItem(MediaItem.fromUri(url), (seek * 1000).toLong()); player.prepare(); player.playWhenReady = true }
+        } else openMedia(url, seek, cur.chosen?.isDebrid == true)
     }
     // the engine was swapped (no picture): start the same video at the same position on the new player
     LaunchedEffect(player) { if (swapped) { swapped = false; load(cur.url, time) } }

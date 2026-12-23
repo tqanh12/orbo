@@ -172,6 +172,11 @@ enum Debrid {
         guard let (u, t) = resolved[ck], Date().timeIntervalSince(t) < 3 * 3600 else { return nil }
         return u
     }
+    /// The most recently resolved debrid link that is still valid (sample file for the speed test, APP_SPEC 6.14), nil if none.
+    static func latestResolved() -> URL? {
+        resolvedLock.lock(); defer { resolvedLock.unlock() }
+        return resolved.values.filter { Date().timeIntervalSince($0.1) < 3 * 3600 }.max { $0.1 < $1.1 }?.0
+    }
     private static func remember(_ ck: String, _ u: URL) {
         resolvedLock.lock(); defer { resolvedLock.unlock() }
         resolved = resolved.filter { Date().timeIntervalSince($0.value.1) < 3 * 3600 }   // expired links are dropped (long sessions)
