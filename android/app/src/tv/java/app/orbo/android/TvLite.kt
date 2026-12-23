@@ -92,7 +92,7 @@ fun TvLiteMain(cine: Boolean = false) {
     val tabFr = remember { List(liteTabs.size) { FocusRequester() } }
     val p = App.current ?: return
     LaunchedEffect(App.currentID) { withContext(Dispatchers.IO) { App.syncCatalogRows() } }
-    BackHandler(TvNav.stack.isEmpty() && !menu) { if (!menuFocus) runCatching { tabFr[tab].requestFocus() } }
+    BackHandler(TvNav.stack.isEmpty() && !menu && !menuFocus) { runCatching { tabFr[tab].requestFocus() } }   // bar already focused: Back goes on to the exit dialog
     CastInbox()
     LaunchedEffect(DeepLink.open) { DeepLink.open?.let { DeepLink.open = null; tvOpenLink(it) } }
     LaunchedEffect(DeepLink.search) { if (DeepLink.search != null) { TvNav.stack.clear(); tab = 0 } }
