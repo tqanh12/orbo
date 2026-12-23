@@ -174,8 +174,9 @@ export function loginView(root: HTMLElement, done: () => void) {
   const bg = posterWall(); root.appendChild(bg.el);
   const wrap = document.createElement('div'); wrap.className = 'center'; root.appendChild(wrap);
   const draw = () => {
+    let lost = ''; try { const l = JSON.parse(localStorage.getItem('orbo.sessionLost') || 'null'); if (l && Date.now() - l.t < 24 * 3600_000) lost = `<p style="margin:0 0 10px;font-size:11px;opacity:.5;text-align:center">${l.dead ? 'Session ended by the server' : 'Session kept after a refresh error'}: ${esc(String(l.why))}</p>`; } catch { /* ignore */ }
     wrap.innerHTML = `<form class="card" autocomplete="on">
-      <h1>ORBO</h1>
+      <h1>ORBO</h1>${lost}
       <input class="field" type="email" name="email" autocomplete="email" placeholder="${esc(t('email'))}" required>
       <div class="pw"><input class="field" type="password" name="password" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" placeholder="${esc(t('password'))}" required minlength="6"><button type="button" id="eye" aria-label="show"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       <div class="err" id="err"></div>
