@@ -1,7 +1,7 @@
 // D-pad tests of the TV app in a real browser against test/server.mjs: node test/run.mjs [scenario…] [--shots=folder]
 // ORBO_FILM = any MP4 of 45 s or more (default: test/film.mp4). ORBO_BROWSER = msedge | chrome | empty (Playwright's own Chromium).
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { serve } from './server.mjs';
@@ -80,6 +80,15 @@ const S = {
     await x.home(); await x.p.evaluate(() => { window.asked = 0; window.PalmSystem = { platformBack() { window.asked++; } }; }); await x.k('Escape'); await x.is(/^mi sel/, 'the menu first'); await x.k('Escape');
     x.ok(await x.p.evaluate(() => window.asked === 1 && !document.querySelector('.dialog')), 'LG: the TV asks, once'); await x.p.evaluate(() => { delete window.PalmSystem; }); await x.k('Escape'); await x.is(/^btn.*\|Cancel/, 'others: the app asks'); await x.k('Escape'); await x.is(/^mi sel/, 'Back = Cancel');
   },
+  /** German: every text of the TV app has one, and the pages show it. */
+  async german(x) {
+    const src = join(root, 'src'), de = readFileSync(join(src, 'de.ts'), 'utf8'), has = (k) => de.includes(`'${k.replace(/'/g, "\\'")}': `) || de.includes(`"${k}": `), miss = [];
+    for (const f of readdirSync(src).filter((n) => /\.ts$/.test(n) && n !== 'de.ts')) for (const m of readFileSync(join(src, f), 'utf8').matchAll(/\btr\((?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"), (?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")\)/g)) { const en = (m[3] ?? m[4]).replace(/\\(.)/g, '$1'); if (!has(en)) miss.push(f + ': ' + en); }
+    x.ok(!miss.length, 'no German for ' + miss.join(' / '));
+    await x.p.goto(x.o + '/app/'); await x.is(/^pav/, 'profile picker', 15000); await x.k('Enter'); await x.is(/^btn( pill)?\|Abspielen/, 'Home in German', 8000); await x.w(1200); await x.shot('de-home'); await x.k('ArrowLeft'); await x.k('ArrowUp'); await x.k('Enter'); await x.w(900); await x.shot('de-search'); await x.k('ArrowLeft'); await x.k('ArrowDown', 5); await x.k('Enter'); await x.is(/Konto/, 'settings');
+    for (let i = 0; i < 8; i++) { await x.w(350); await x.shot('de-set' + i); const t = await x.p.innerText('.set'); x.ok(!/\b(Off|Connect|Account|Sign|your|phone|Add(?!-on)|Remove|Subtitles|Try)\b/.test(t), 'English left in settings ' + i + ': ' + t.replace(/\s+/g, ' ').slice(0, 400)); if (i < 7) await x.k('ArrowDown'); }
+    const cut = await x.p.evaluate(() => [...document.querySelectorAll('.set .c, .set .f')].filter((e) => e.scrollWidth > e.clientWidth + 2).map((e) => e.innerText)); x.ok(!cut.length, 'does not fit: ' + cut.join(' / '));
+  },
   async resume(x) { await x.home(); await x.k('ArrowDown'); await x.is(/^card/, 'Continue watching'); await x.k('Enter'); await x.until((v) => v && !v.load && v.t >= 12 && v.t < 17, 'goes on where it was'); await x.p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await x.until((v) => v.paused, 'paused in the background'); const a = await x.video(); await x.p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await x.w(500); const b = await x.video(); x.ok(b.paused && !b.load && Math.abs(a.t - b.t) < 1, 'same place, no reload'); await x.k('Escape', 2); await x.is(/^card/, 'back on the card'); },
   async fallback(x) { await x.set('badFirst=1'); await x.home(); await x.k('ArrowDown', 2); await x.k('Enter'); await x.is(/^btn( pill)?\|Play/, 'title page'); await x.k('Enter'); await x.until((v) => v && !v.load && v.t > 0.3, 'dead source: the next one plays', 12000); },
   /** Debrid keys and trackers: what the phone linked works here, what is linked here reaches the account. */
@@ -106,5 +115,5 @@ const walk = (seed, n, jump) => async (x) => {
 };
 S.walk1 = walk(11, 260); S.walk2 = walk(29, 260); S.walk3 = walk(47, 220, async (x) => { await x.k('ArrowDown', 3); await x.k('Enter'); await x.w(700); }); S.walk4 = walk(83, 220, async (x) => { await x.k('ArrowLeft'); await x.k('ArrowUp'); await x.k('Enter'); }); S.walk5 = walk(101, 220, async (x) => { await x.k('ArrowLeft'); await x.k('ArrowDown', 4); await x.k('Enter'); });
 const want = args.filter((a) => !a.startsWith('-')), names = want.length ? want : Object.keys(S); let port = 5410, bad = 0; const queue = names.map((n) => [n, port++]);
-await Promise.all(Array.from({ length: +(process.env.ORBO_JOBS || 5) }, async () => { for (let j; (j = queue.shift()); ) { const [n, at] = j, t0 = Date.now(), x = await open(at, {}, n !== 'login' && n !== 'pair'); try { await S[n](x); if (x.errors.length) throw new Error('script error: ' + x.errors[0]); console.log(`ok    ${n}  ${((Date.now() - t0) / 1000).toFixed(1)} s`); } catch (e) { bad++; console.log(`FAIL  ${n}: ${e.message}`); await x.p.screenshot({ path: join(here, `fail-${n}.png`) }).catch(() => {}); } await x.close(); } }));
+await Promise.all(Array.from({ length: +(process.env.ORBO_JOBS || 5) }, async () => { for (let j; (j = queue.shift()); ) { const [n, at] = j, t0 = Date.now(), x = await open(at, n === 'german' ? { lang: 'de' } : {}, n !== 'login' && n !== 'pair'); try { await S[n](x); if (x.errors.length) throw new Error('script error: ' + x.errors[0]); console.log(`ok    ${n}  ${((Date.now() - t0) / 1000).toFixed(1)} s`); } catch (e) { bad++; console.log(`FAIL  ${n}: ${e.message}`); await x.p.screenshot({ path: join(here, `fail-${n}.png`) }).catch(() => {}); } await x.close(); } }));
 await browser.close(); console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);
