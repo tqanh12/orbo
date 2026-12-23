@@ -1,7 +1,8 @@
 /* Orbo TV (Orbo Spotlight). Designed on a 1920x1080 stage that is scaled to the TV; 1 dp of Android TV = 2 px here. Sizes follow the Android TV app one to one.
    No flex "gap", "inset" or "aspect-ratio": LG TVs from 2020 run Chromium 68. */
-@font-face { font-family: OrboThin; src: url("./orbo-thin.woff2") format("woff2"); }
-@font-face { font-family: Rank; src: url("./cinesence.otf") format("opentype"); }
+/* The iPhone app draws the wordmark and the Top 10 digits in SF Pro, which may only be used on Apple devices. Here: Inter Display (tv-common/fonts, OFL), sized so the letters are as tall. */
+@font-face { font-family: OrboThin; src: url("./wordmark.woff2") format("woff2"); }
+@font-face { font-family: Rank; src: url("./rank.woff2") format("woff2"); }
 *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 :root * { font-family: inherit; }   /* webOS puts its own font on every element */
 html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; cursor: default; }
@@ -26,10 +27,10 @@ input { font: inherit; color: inherit; }
 .intro .o { position: absolute; left: 50%; top: 50%; width: 280px; height: 280px; margin: -140px; border-radius: 50%; }
 .orb { background: radial-gradient(circle at 50% 50%, #05061A 0, #10165A 55%, #4658F0 86%, #CFE0FF 100%); border: 2px solid rgba(207,224,255,.6); transform: scale(.03); opacity: 0; }
 .halo { background: radial-gradient(circle, rgba(106,123,255,.55), rgba(106,123,255,0) 70%); transform: scale(1.9); opacity: 0; } .ripple { border: 3px solid #8FA6FF; opacity: 0; }
-.intro .w { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 100 176px OrboThin, sans-serif; color: #DFE6FF; letter-spacing: 32px; white-space: nowrap; } .intro .w span { opacity: 0; display: inline-block; transform: translateX(-28px); }
+.intro .w { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 100 171px OrboThin, sans-serif; color: #DFE6FF; letter-spacing: 32px; white-space: nowrap; } .intro .w span { opacity: 0; display: inline-block; transform: translateX(-28px); }
 
 /* gate */
-.brand { font: 100 88px OrboThin, sans-serif; letter-spacing: 16px; line-height: 1; }
+.brand { font: 100 85px OrboThin, sans-serif; letter-spacing: 16px; line-height: 1; }
 .wall { display: flex; flex-wrap: wrap; width: 2100px; position: absolute; left: -60px; top: -80px; transform: rotate(-4deg); } .wall img { width: 220px; height: 330px; margin: 8px; border-radius: 14px; object-fit: cover; opacity: 0; transition: opacity .6s; } .wall img.ld { opacity: 1; }
 .shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; } .login .shade { background: linear-gradient(90deg, #000, rgba(0,0,0,.92) 55%, rgba(0,0,0,.75)); }
 .login .l { position: absolute; left: 160px; top: 0; height: 1080px; width: 900px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; } .login .step + .btn { margin-top: 56px; } .login h1 { font-size: 60px; font-weight: 700; margin: 36px 0; line-height: 72px; } .login.mail .r { display: none; } .login.mail .l { left: 500px; width: 920px; align-items: center; } .login.mail h1 { font-size: 64px; margin: 0 0 32px; } .login.mail .l > .btn { width: 100%; margin-top: 28px; } .login.mail .field { margin: 0; } .login.mail .field + .field { margin-top: 28px; } .login.mail .err { margin-top: 28px; }
@@ -73,7 +74,7 @@ input { font: inherit; color: inherit; }
 .row { height: 417px; position: relative; } .row h3 { margin: 0; height: 76px; padding: 14px 0 0 80px; font-size: 32px; font-weight: 600; } .row .track { display: flex; padding: 16px 80px 0; transition: transform .24s cubic-bezier(.2,.7,.2,1); will-change: transform; width: max-content; } .row:not(.near) .track { display: none; }
 .card { position: relative; width: 206px; height: 309px; border-radius: 16px; background: #1c1c20; flex: none; transition: transform .16s; overflow: hidden; } .card + .card, .rk + .rk { margin-left: 22px; } .card .nm { position: absolute; left: 12px; top: 12px; right: 12px; font-size: 26px; color: #fff; } .card img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s; } .card img.ld { opacity: 1; }
 .card.foc { transform: scale(1.1); z-index: 2; } .card.foc::after { content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 6px solid #fff; border-radius: 16px; } .card .bdg { position: absolute; left: 12px; top: 12px; background: rgba(0,0,0,.6); border-radius: 8px; padding: 4px 12px; font-size: 22px; font-weight: 700; } .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: rgba(255,255,255,.25); overflow: hidden; } .bar i { display: block; height: 100%; background: linear-gradient(90deg, #4658F0, #8A4DFF); } .card .busy { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; }
-.rk { position: relative; display: flex; } .rk + .rk { margin-left: 10px; } .rk .n { height: 309px; position: relative; flex: none; } .rk .n span { position: absolute; left: 0; bottom: -29px; font: 190px/1 Rank, Impact, sans-serif; color: #000; -webkit-text-stroke: 5px #fff; white-space: nowrap; } .rk.two .n span { letter-spacing: -.09em; }
+.rk { position: relative; display: flex; } .rk + .rk { margin-left: 10px; } .rk .n { height: 309px; position: relative; flex: none; } .rk .n span { position: absolute; left: 0; bottom: -29px; font: 183px/1 Rank, Impact, sans-serif; color: #000; -webkit-text-stroke: 5px #fff; white-space: nowrap; } .rk.two .n span { letter-spacing: -.09em; }
 
 /* grids, search */
 .grid { display: flex; flex-wrap: wrap; } .grid .card { margin: 0 32px 32px 0; } .grid .card.foc { transform: scale(1.07); } .grid .card + .card { margin-left: 0; }

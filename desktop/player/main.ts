@@ -10,7 +10,15 @@ import * as debrid from '../../tv-common/src/debrid';
 
 const T = (parent as any).__TAURI__, stage = document.getElementById('stage')!, root = document.documentElement;
 /** The 1920x1080 stage keeps its proportions; what a wider or taller window has more is added to the stage. */
-const fit = () => { const k = Math.min(innerWidth / 1920, innerHeight / 1080) || 1; stage.style.transform = `scale(${k})`; root.style.setProperty('--w', innerWidth / k + 'px'); root.style.setProperty('--h', innerHeight / k + 'px'); };
+const fit = () => { const k = Math.min(innerWidth / 1920, innerHeight / 1080) || 1; stage.style.transform = `scale(${k})`; root.style.setProperty('--w', innerWidth / k + 'px'); root.style.setProperty('--h', innerHeight / k + 'px'); root.style.setProperty('--pz', String(0.55 / Math.min(1, k))); place(); };   // --pz: popups keep their size in a small window
+/** The panels of the TV screen are small popups here, above the button that opened them. */
+const POPUP = '.speedp,.panel,.subp'; let opener: HTMLElement | null = null;
+function place() {
+  const p = document.querySelector<HTMLElement>(POPUP), b = opener?.isConnected ? opener.getBoundingClientRect() : null; if (!p || !b) return;
+  const r = p.getBoundingClientRect(), gap = Math.max(12, innerWidth * 0.02), x = Math.max(gap, Math.min(innerWidth - gap - r.width, b.left + b.width / 2 - r.width / 2));
+  p.style.left = x * (p.offsetWidth / r.width) + 'px';   // real pixels -> those of the scaled popup
+}
+new MutationObserver((l) => { if (l.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && (n.matches(POPUP) || n.querySelector(POPUP))))) place(); }).observe(stage, { childList: true, subtree: true });
 addEventListener('resize', fit); fit();
 
 /** Subtitle hosts and film servers rarely let a page read them: ask the app when the page itself may not. */
@@ -44,27 +52,33 @@ function deskBar() {
   const v = h('div.vol', bar, volB); v.addEventListener('click', (e) => e.stopPropagation());
   pl.appendChild(h('div.dk', b(h('div.db.bk', svg('M20 11H7.800l5.600-5.600L12 4l-8 8 8 8 1.400-1.400L7.800 13H20v-2z')), 'Esc', () => leave()), v, fsB)); draw();
 }
-/** The bar: the TV screen seeks on a click; a mouse may also drag, which is a row of such clicks. */
+/** The film bar and the speed line: they take a click; a mouse may also drag, which is a row of such clicks. */
 let drag: HTMLElement | null = null, dragAt = 0;
 const seekTo = (x: number) => drag!.dispatchEvent(new MouseEvent('click', { clientX: Math.max(drag!.getBoundingClientRect().left, Math.min(drag!.getBoundingClientRect().right, x)), bubbles: true }));
-addEventListener('mousedown', (e) => { drag = e.button ? null : (e.target as HTMLElement).closest('.seek'); if (drag) e.preventDefault(); });
+addEventListener('mousedown', (e) => { drag = e.button ? null : (e.target as HTMLElement).closest('.seek, .speedp .ln'); if (drag) e.preventDefault(); });
 addEventListener('mousemove', (e) => { if (drag && Date.now() - dragAt > 120) { dragAt = Date.now(); seekTo(e.clientX); } });
 addEventListener('mouseup', (e) => { if (!drag) return; seekTo(e.clientX); drag = null; const stop = (c: Event) => c.stopPropagation(); addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, true)); });
 const leave = () => { const base = layerCount(); for (let i = 0; i < 6 && layerCount() >= base && document.querySelector('.pl'); i++) topLayer()?.back?.(); };
 
 let timer = 0;
 stage.addEventListener('click', (e) => {   // on the film itself: once = pause, twice = full screen (the TV screen, which only knows the first, must not see it)
-  const el = e.target as HTMLElement, pl = el.closest('.pl'); if (!pl || el.closest('.f,.dk,.seek,.skip,.panel,.subp,.speedp,.pmenu')) return; e.stopPropagation();
-  if (pl.querySelector('.shd,.subp')) { topLayer()?.back?.(); return; } if ((pl.querySelector('.load') as HTMLElement).style.display !== 'none') return;
+  const el = e.target as HTMLElement, pl = el.closest('.pl'), btn = el.closest<HTMLElement>('.ib .i');
+  if (pl?.querySelector(POPUP)) {   // beside a popup: it closes, and another button or the bar works at once
+    if (el.closest(POPUP)) return; const same = btn === opener; topLayer()?.back?.(); if (same || !el.closest('.ib .i, .seek, .dk')) e.stopPropagation(); else if (btn) opener = btn; return;
+  }
+  if (btn) opener = btn;
+  if (!pl || el.closest('.f,.dk,.seek,.skip,.panel,.subp,.speedp,.pmenu')) return; e.stopPropagation();
+  if ((pl.querySelector('.load') as HTMLElement).style.display !== 'none') return;
   if (timer) { clearTimeout(timer); timer = 0; fullscreen(); return; } timer = window.setTimeout(() => { timer = 0; const p = engine(); if (p) { if (p.playing()) p.pause(); else p.play(); } }, 230);
 }, true);
 addEventListener('keydown', (e) => {
+  if (!document.querySelector(POPUP)) opener = document.querySelector<HTMLElement>('.ib .i.foc');
   if (e.key === 'F11' || (e.key.toLowerCase() === 'f' && !e.ctrlKey)) { e.preventDefault(); if (!e.repeat) fullscreen(); } else if (e.key.toLowerCase() === 'm') mute(); else if (e.key === '+' || e.key === '=') setVol(vol + 5, true); else if (e.key === '-') setVol(vol - 5, true);
   else if (e.key === 'Escape' && full && !document.querySelector('.shd,.subp')) { e.preventDefault(); e.stopImmediatePropagation(); fullscreen(); }   // Esc leaves full screen first, as everywhere on a computer
 }, true);
 addEventListener('contextmenu', (e) => e.preventDefault());
 // the wheel scrolls a list, and is the volume over the film
-stage.addEventListener('wheel', (e) => { e.stopImmediatePropagation(); const list = (e.target as HTMLElement).closest<HTMLElement>('.scroll'); if (list) list.scrollTop += e.deltaY; else if (!document.querySelector('.shd,.subp')) setVol(vol + (e.deltaY < 0 ? 5 : -5), true); }, { capture: true, passive: true });
+stage.addEventListener('wheel', (e) => { e.stopImmediatePropagation(); if (!document.querySelector('.shd,.subp')) setVol(vol + (e.deltaY < 0 ? 5 : -5), true); }, { capture: true, passive: true });
 initKeys(stage);
 
 (window as any).orboPlay = (req: PlayReq, isFull: boolean, closed: () => void) => {
