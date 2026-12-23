@@ -61,6 +61,10 @@ try {
   await p.evaluate(() => { const r = document.querySelector('#ext-r'); r.value = '1800'; r.dispatchEvent(new Event('input')); }); await p.click('#ext-save');
   await until(() => s.db.cur.profiles[0].history.find((h) => h.videoID === 'tt9900012' && h.position === 1800), 'place saved to the account');
 
+  console.log('notices'); await p.evaluate(() => { location.hash = '#/home'; }); await p.waitForSelector('#bell'); await wait(600); ok(await p.evaluate(() => { const r = document.querySelector('#bell').getBoundingClientRect(); return r.width > 20 && r.right <= innerWidth && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#bell'); }), 'the bell is free to click'); await shot('08-bell');
+  console.log('  ' + JSON.stringify(await p.evaluate(async () => ({ has: 'Notification' in window, now: Notification.permission, sw: !!(await navigator.serviceWorker?.getRegistration().catch(() => null)) }))));
+  await p.click('#bell'); await p.waitForSelector('.sheet h3'); await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelector('.sheet')?.parentElement?.click()); await wait(500);
+
   console.log('window'); await p.keyboard.press('F11'); await until(() => p.evaluate(() => innerWidth === screen.width && innerHeight === screen.height), 'F11 fills the screen'); await wait(500);
   await p.keyboard.press('F11'); await until(() => p.evaluate(() => innerHeight < screen.height), 'F11 again leaves it');
   await p.evaluate(() => { location.hash = '#/home'; }); size(916, 639); await wait(900); ok(await noSideScroll(), 'no sideways scroll at 900'); await shot('08-small');

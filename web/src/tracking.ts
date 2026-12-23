@@ -78,7 +78,7 @@ export async function startTrakt(): Promise<void> {
 }
 export async function linkTraktDesktop(): Promise<void> {
   const k = await trackingKeys(); if (!k?.traktClientId) throw new Error('Trakt is not configured');
-  const r = await (await import('./desktop')).traktInBrowser(k.traktClientId, state.current?.name ?? ''); const l = links(); l.trakt = { access: r.access, refresh: r.refresh, user: r.user } as typeof l.trakt; saveLinks(l);
+  const r = await (await import('./desktop')).traktInBrowser(k.traktClientId, state.current?.name ?? ''); save('trakt', { access: r.access, refresh: r.refresh, user: r.user });
 }
 /** Captured once at load: a Trakt redirect brings ?code=&state= back to the site root. */
 export const pendingTrakt: { code: string; state: string } | null = (() => {
