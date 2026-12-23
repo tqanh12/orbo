@@ -163,12 +163,12 @@ object TvFocusMemo {
     /** Focus the exact poster that was focused; if it was rebuilt meanwhile, retry for ~2 s and then use the same title wherever it is now (never the Home tab). */
     /** True while the remembered poster really holds focus (requestFocus alone can "succeed" and the bar still ends up with it, Cane 21/12). */
     var held = false
-    suspend fun restore() {
+    suspend fun restore(force: Boolean = false) {
         val k = lastKey
         var stable = 0
         for (i in 0 until 30) {
             val r = last ?: return
-            if (TvBarPreview.menu || TvBarPreview.active) return
+            if (!force && (TvBarPreview.menu || TvBarPreview.active)) return
             if (held) { if (++stable >= 3) return } else {
                 stable = 0
                 if (runCatching { r.requestFocus() }.isFailure) byKey[k]?.takeIf { it !== r }?.let { if (runCatching { it.requestFocus() }.isSuccess) last = it }
@@ -224,7 +224,11 @@ fun TvMain() {
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(pending) { val i = pending ?: return@LaunchedEffect; delay(300); if (i != tab) { TvBarPreview.active = true; TvFocusMemo.last = null; tab = i } }
-    fun open(i: Int) { pending = null; TvBarPreview.active = false; if (i != tab) { TvFocusMemo.last = null; tab = i }; scope.launch { delay(120); fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) } }
+    fun open(i: Int) {
+        val same = i == tab && TvFocusMemo.last != null && !TvBarPreview.active   // the page already open: back to where it was left (Cane 23/12)
+        pending = null; TvBarPreview.active = false; if (i != tab) { TvFocusMemo.last = null; tab = i }
+        scope.launch { delay(120); if (same) TvFocusMemo.restore(force = true) else fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+    }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->   // the remote's search key opens Search
         if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) { TvNav.stack.clear(); tab = 0; true } else false }) {
         val glowA by animateFloatAsState(if (TvGlow.on && tab in 1..3 && TvNav.stack.isEmpty()) 1f else 0f, tween(600), label = "glow")
