@@ -1018,7 +1018,19 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Giao diện, logic, tài kh
 - **Hộp hỏi Có/Không** (xoá hồ sơ, đăng xuất thiết bị) do app tự vẽ: WebView của Mac không có `confirm()`.
 - **Content policy chặt**: mã nội tuyến (`onload="…"`) bị chặn; `pictureHandlers()` làm thay cho ảnh. Thêm thuộc tính kiểu này ở web thì phải thêm ở đó.
 - F11 toàn màn hình (Windows), nhớ cỡ và chỗ cửa sổ, nhỏ nhất 900×600, chỉ một cửa sổ.
-- Chưa có: player nhúng, tự cập nhật, chữ ký trả phí (Windows cảnh báo SmartScreen, Mac phải bấm Open).
+- Chưa có: player nhúng trên Mac, tự cập nhật, chữ ký trả phí (Windows cảnh báo SmartScreen, Mac phải bấm Open).
+
+- **Player trong app (chỉ Windows)**: mục 19.3; đứng đầu danh sách player, tên "Orbo", là mặc định.
 
 ### 19.2 Kiểm tra
-`node desktop/test/run.mjs` (Windows) lái bản build thật với máy chủ giả của `tv-common/test`. CI (`build-desktop.yml`) build cả hai hệ và cho bản Mac tự đi qua kịch bản ngắn trên máy Mac của GitHub (`test/mac.mjs`).
+`node desktop/test/player.mjs` thử player trong app: phim MKV thật nằm dưới trang, tua, chuột, bảng phụ đề/tiếng, nguồn hỏng, tập tiếp theo, vị trí xem dở. `node desktop/test/run.mjs` (Windows) lái bản build thật với máy chủ giả của `tv-common/test`. CI (`build-desktop.yml`) build cả hai hệ và cho bản Mac tự đi qua kịch bản ngắn trên máy Mac của GitHub (`test/mac.mjs`).
+
+### 19.3 Player trong app (Windows)
+- **Cách dựng**: libmpv (LGPL) vẽ phim trong một cửa sổ con nằm **dưới** trang; khi phát, trang trong suốt và vẽ nút, phụ đề lên trên (`desktop/src-tauri/src/mpv.rs`). Cửa sổ của trang phải có `WS_EX_TRANSPARENT`, không thì Windows bỏ luôn phần phim bị che.
+- **Màn phim là của bản TV** (`tv-common/src/playerui.ts`, 16.6): vào thẳng phim, nút tự ẩn sau 4 giây, bỏ qua intro, tập tiếp theo, nguồn hỏng tự sang nguồn khác, hướng dẫn phụ huynh, tự khớp phụ đề, song ngữ, tốc độ 0.25–4×. Sửa ở TV là desktop có theo. `desktop/player/vite.config.ts` thay hai chỗ chỉ TV cần (định dạng máy đọc được, nghe phụ đề nhúng) và dừng build nếu hai chỗ đó bị đổi.
+- **Thêm cho máy tính**: rê chuột hiện nút, bấm phim = dừng, bấm đúp hoặc F / F11 = toàn màn hình, Esc thoát toàn màn hình trước rồi mới tới nút và phim, kéo thanh tua, lăn chuột hoặc + − = âm lượng (nhớ trên máy), M = tắt tiếng, nút quay lại. Cửa sổ không phải 16:9: màn 1920×1080 giữ tỉ lệ và được nới thêm, không bị kéo méo.
+- **Phụ đề**: Orbo tự vẽ phụ đề rời và track chữ trong file (kể cả ASS, chỉ lấy chữ như bản TV). Phụ đề dạng hình (PGS, DVD) do mpv vẽ, không chỉnh được cỡ và vị trí.
+- **Đệm** giống iOS mpv (6.10) nhưng chỉ dùng RAM: 256 MiB trước, 32 MiB sau.
+- **Cài đặt** (Phát lại, khi chọn player Orbo): tự phát tập sau, tự bỏ qua intro, trộn âm thanh về stereo (6.13, `audio-channels=stereo`). Cùng khoá với điện thoại và TV.
+- **An toàn**: chỉ nhận link http/https; mpv không đọc cấu hình, script hay yt-dlp trên máy; trang chỉ đổi được các thuộc tính trong `MAY_SET`.
+- **libmpv** không nằm trong git: `npm run mpv` tải bản đã khoá SHA-256; mỗi bản phát hành mang theo file nén để lần build sau dùng lại.

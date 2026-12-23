@@ -35,13 +35,15 @@ jobs:
             desktop/src-tauri/target
           key: desktop-${{ matrix.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
       - run: npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix ../web
+      - run: npm run mpv
+        env: { GH_TOKEN: "${{ github.token }}" }
       - run: npm run web && npm test -- --locked
 
       - name: Windows installers
         if: runner.os == 'Windows'
         run: |
           npm run build
-          mkdir -p ../out && cp src-tauri/target/release/bundle/nsis/*.exe ../out/Orbo-windows-setup.exe && cp src-tauri/target/release/bundle/msi/*.msi ../out/Orbo-windows.msi
+          mkdir -p ../out && cp src-tauri/target/release/bundle/nsis/*.exe ../out/Orbo-windows-setup.exe && cp src-tauri/target/release/bundle/msi/*.msi ../out/Orbo-windows.msi && cp src-tauri/mpv/*.7z ../out/   # kept for the next build: get-mpv.mjs
 
       # one app for Apple and Intel chips; signed only "ad hoc" (no Apple developer account)
       - name: Mac app

@@ -1,4 +1,4 @@
-// Runs the built Windows app against the mock services of tv-common/test/server.mjs: node test/run.mjs [--no-build] [--shots=folder]
+// Runs the built Windows app against the mock services of tv-common/test/server.mjs: node test/run.mjs --screen [--no-build] [--shots=folder]
 // ORBO_FILM = an MP4 of 45 s or more. No real account, no real title. VLC must be installed for the playback part.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -6,13 +6,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import http from 'node:http';
+import { testConfig } from './quiet.mjs';
 import { art, freshDB, serve } from '../../tv-common/test/server.mjs';
 
+if (!process.argv.includes('--screen')) { console.error('This test opens windows (the app, VLC) on the screen for about a minute. Say so to whoever uses the computer, then add --screen.'); process.exit(2); }
 const root = resolve(import.meta.dirname, '..'), args = process.argv.slice(2), shots = args.find((a) => a.startsWith('--shots='))?.slice(8);
 const PORT = 5411, CDP = 9571, O = `http://127.0.0.1:${PORT}`, EXE = join(root, 'test', 'app', 'orbo-desktop.exe'), FILM = process.env.ORBO_FILM;
 if (!FILM || !existsSync(FILM)) { console.error('Set ORBO_FILM to an MP4'); process.exit(2); }
 if (!args.includes('--no-build')) {
-  const conf = JSON.stringify({ identifier: 'app.orbo.desktop.test', build: { frontendDist: '../dist-test' } });
+  const conf = testConfig();
   const r = spawnSync(process.execPath, [join(root, 'node_modules/@tauri-apps/cli/tauri.js'), 'build', '--no-bundle', '--config', conf], { cwd: root, stdio: 'inherit', env: { ...process.env, ORBO_TEST: O } }); if (r.status) process.exit(r.status);
   mkdirSync(join(root, 'test', 'app'), { recursive: true }); cpSync(join(root, 'src-tauri/target/release/orbo-desktop.exe'), EXE);
 }
