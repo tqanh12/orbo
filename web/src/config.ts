@@ -8,3 +8,6 @@ export const CINESENSE = 'https://cinesense-eta.vercel.app';
 export const CINEMETA = 'https://v3-cinemeta.strem.io';
 /** Which build this is: 'web' (default), or the apps built from this code: 'tizen' | 'webos' | 'desktop' (set with VITE_PLATFORM at build time). */
 export const PLATFORM: string = String(import.meta.env.VITE_PLATFORM ?? '').trim() || 'web';
+export const DESKTOP = import.meta.env.VITE_PLATFORM === 'desktop';
+/** Where e-mail links and hand-overs lead: this site, or the live one for the desktop app (its own address only exists inside the app). */
+export const SITE: string = DESKTOP ? 'https://orbo-tv.pages.dev' : location.origin;
