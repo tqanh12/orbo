@@ -4,7 +4,7 @@ import { state, toggleList, inList, rate } from '@web/store';
 import { t, lang } from '@web/i18n';
 import type { Meta, Video } from '@web/addons';
 import { h, clear, icon, img, clock, tr } from './dom';
-import { pushLayer, popLayer, focus, focused, focusable, group, scrollBox, topLayer, type Layer } from './focus';
+import { pushLayer, popLayer, focus, focused, focusable, group, reveal, topLayer, type Layer } from './focus';
 import { button, card, logoBox, setLogo, Rail } from './widgets';
 import { full, withEpisodes, playTarget, progress, sortedEps, unhidden, imdbOf } from './data';
 import { similar, trailerURL } from './tmdb';
@@ -17,14 +17,15 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
   const bg = h('div.dbg'), top = h('div.top'), logo = logoBox(), ml = h('div.ml'), gen = h('div.gen'), desc = h('div.desc'), cast = h('div.cast.one'), pbar = h('div.pb'), btns = h('div.btns'), seasons = h('div.chips'), eps = h('div'), sim = h('div.sim');
   const box = h('div.scroll', top, seasons, eps, sim, h('div.end')), el = h('div.layer.bg.det', bg, h('div.shade'), box); box.dataset.pad = '60'; for (const x of [logo, ml, gen, desc, cast, pbar, btns]) top.appendChild(x);
   const layer: Layer = { el, back: () => { if (rating) { unrate(); return; } alive = false; popLayer(layer); }, resumed: () => { const s = layer.saved, away = !!s && s.isConnected && !btns.contains(s); drawButtons(!away); marks.forEach((f) => f()); if (away) focus(s!); } }; let marks: (() => void)[] = []; document.getElementById('stage')!.appendChild(el); pushLayer(layer);
-  let playB: HTMLElement, rateB: HTMLElement, rating = false, at = 0; const unrate = () => { rating = false; drawButtons(); focus(rateB); }; const toTop = () => { scrollBox(box, 0); at = Math.max(0, Array.from(btns.querySelectorAll('.f')).indexOf(focused() as any)); };
+  let playB: HTMLElement, rateB: HTMLElement, rating = false, at = 0; const unrate = () => { rating = false; drawButtons(); focus(rateB); }; /** Same scrolling as the Android TV page: the buttons sit at 30 % of the height once there is enough below them. */
+  const settle = () => { const f = focused(); if (f && btns.contains(f)) reveal(f); }, noteAt = () => { at = Math.max(0, Array.from(btns.querySelectorAll('.f')).indexOf(focused() as any)); };
   group(btns, { enter: () => playB, move: (d, cur) => { if (rating) { const o = Array.from(btns.querySelectorAll<HTMLElement>('.o')), k = o.indexOf(cur); if (d === 'right') return o[k + 1] ?? true; if (d === 'left' && k > 0) return o[k - 1]; unrate(); cur = rateB; }   // ◀ past the first choice, ▲ and ▼ close the choices and move on; ▶ past the last stays
-    const l = Array.from(btns.querySelectorAll<HTMLElement>('.f')), i = l.indexOf(cur); if (d === 'left' || d === 'right') return l[i + (d === 'right' ? 1 : -1)] ?? true; if (d === 'up') { toTop(); return true; } return undefined; } });
+    const l = Array.from(btns.querySelectorAll<HTMLElement>('.f')), i = l.indexOf(cur); if (d === 'left' || d === 'right') return l[i + (d === 'right' ? 1 : -1)] ?? true; if (d === 'up') return true; return undefined; } });
   const play = async (vid: string, start?: number) => { if (busyPlay) return; busyPlay = true; drawButtons(); await startPick(m, vid, false, start, () => alive && topLayer() === layer); busyPlay = false; if (alive) drawButtons(); };
   function drawButtons(take = true) {
     const had = Array.from(btns.querySelectorAll('.f')).indexOf(focused() as any), inside = take && (had >= 0 || !focused()), keep = at; clear(btns); const x = playTarget(m), n = x.ep, label = busyPlay ? t('findingSources') : x.resume ? (m.type === 'series' && n ? tr(`Tiếp tục S${n.season} E${n.episode}`, `Resume S${n.season} E${n.episode}`) : tr('Tiếp tục · ', 'Resume · ') + clock(x.hist!.position)) : m.type === 'series' && n && (n.season !== 1 || n.episode !== 1) ? `${t('play')} S${n.season} E${n.episode}` : t('play');
     pbar.style.display = x.resume ? '' : 'none'; clear(pbar); if (x.resume) { const i = document.createElement('i'); i.style.width = progress(x.hist) * 100 + '%'; pbar.appendChild(i); }
-    const f = { focus: toTop }; playB = button(label, 'play', () => void play(x.vid), f); btns.appendChild(playB); if (x.resume) btns.appendChild(button(tr('Xem từ đầu', 'From the start'), 'restart', () => void play(x.vid, 0), f));
+    const f = { focus: noteAt }; playB = button(label, 'play', () => void play(x.vid), f); btns.appendChild(playB); if (x.resume) btns.appendChild(button(tr('Xem từ đầu', 'From the start'), 'restart', () => void play(x.vid, 0), f));
     if (hasTrailer) btns.appendChild(button('Trailer', 'trailer', () => openTrailer(hasTrailer!), f));
     const on = inList(state.current?.watchlist, m.id); btns.appendChild(button(t('myList'), on ? 'check' : 'plus', () => { toggleList('watchlist', m as any); drawButtons(); }, f)); const r = state.current?.ratings?.[m.id] ?? 0, ICN = ['up', 'thumbDown', 'thumb', 'heart'] as const;
     if (rating) { const lb = ['', tr('Không hợp', 'Not for me'), tr('Thích', 'I like this'), tr('Rất thích', 'I love this')], opt = [1, 2, 3].map((k) => focusable(h('div.o' + (k === r ? '.cur' : ''), icon(ICN[k]), h('span', lb[k])), { ok: () => { rate(m as any, r === k ? 0 : k); void pushRating(m, r === k ? 0 : k); rating = false; drawButtons(); focus(rateB); }, ...f })); btns.appendChild(h('div.rate3', ...opt)); focus(opt[(r || 2) - 1]); return; }
@@ -39,7 +40,7 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
   function drawSeasons() {
     const all = sortedEps(m), list = [...new Set(all.map((v) => v.season ?? 0))]; if (!all.length) return; if (season === null || !list.includes(season)) { const cur = playTarget(m).ep?.season; season = cur !== undefined && list.includes(cur) ? cur : list.find((s) => s > 0) ?? list[0]; }
     clear(seasons); const chips = list.map((s) => focusable(h('div.chip' + (s === season ? '.sel' : ''), s > 0 ? `${t('season')} ${s}` : t('specials')), { ok: () => {}, focus: () => { const i = list.indexOf(s); if (season !== s) { season = s; chips.forEach((c, k) => c.classList.toggle('sel', k === i)); drawEpisodes(all); } slide(i); } }));
-    const slide = (i: number) => { const over = chips[i].offsetLeft + chips[i].offsetWidth - 1560; seasons.style.transform = over > 0 ? `translateX(${-over}px)` : ''; }; chips.forEach((c) => seasons.appendChild(c)); group(seasons, { enter: () => chips[list.indexOf(season!)], move: (d, cur) => (d === 'left' || d === 'right' ? chips[chips.indexOf(cur) + (d === 'right' ? 1 : -1)] ?? true : undefined) }); drawEpisodes(all);
+    const slide = (i: number) => { const over = chips[i].offsetLeft + chips[i].offsetWidth - 1560; seasons.style.transform = over > 0 ? `translateX(${-over}px)` : ''; }; chips.forEach((c) => seasons.appendChild(c)); group(seasons, { enter: () => chips[list.indexOf(season!)], move: (d, cur) => (d === 'left' || d === 'right' ? chips[chips.indexOf(cur) + (d === 'right' ? 1 : -1)] ?? true : undefined) }); drawEpisodes(all); settle();
   }
   function drawEpisodes(all: Video[]) {
     clear(eps); marks = []; const list = all.filter((v) => (v.season ?? 0) === season); const cells = list.map((v) => {
@@ -51,7 +52,7 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
   void full(base).then(async (f) => {
     if (!alive) return; m = { ...f, id: base.id, type: base.type }; text(true); art(); drawButtons(); drawSeasons(); if (o.autoPlay && topLayer() === layer) void play(playTarget(m).vid);
     void trailerURL(imdbOf(m.id)).then((u) => { if (alive && u) { hasTrailer = u; if (!rating) drawButtons(); } });
-    void similar(m).then(async (l) => { l = unhidden(l); const p = state.current!; if (p.kid) l = await kidFilter(l, p.kidMaxAge ?? 12); if (!alive || !l.length) return; sim.appendChild(h('h3', t('moreLikeThis'))); const cs: HTMLElement[] = l.slice(0, 20).map((x) => { const c: HTMLElement = card(x, { ok: () => openDetail(x), focus: () => r.touch(c) }); return c; }), r = new Rail('div.rail', cs, cs, 120, 8, true); sim.appendChild(r.el); });
+    void similar(m).then(async (l) => { l = unhidden(l); const p = state.current!; if (p.kid) l = await kidFilter(l, p.kidMaxAge ?? 12); if (!alive || !l.length) return; sim.appendChild(h('h3', t('moreLikeThis'))); const cs: HTMLElement[] = l.slice(0, 20).map((x) => { const c: HTMLElement = card(x, { ok: () => openDetail(x), focus: () => r.touch(c) }); return c; }), r = new Rail('div.rail', cs, cs, 120, 8, true); sim.appendChild(r.el); settle(); });
     const w = await withEpisodes(m); if (alive && w !== m) { const inEps = focused() && (eps.contains(focused()) || seasons.contains(focused())), idx = inEps ? Array.from(eps.querySelectorAll('.ep')).indexOf(focused() as any) : -1; m = w; drawSeasons(); if (inEps) focus((eps.querySelectorAll<HTMLElement>('.ep')[idx]) ?? seasons.querySelector<HTMLElement>('.sel')); }
   });
 }
