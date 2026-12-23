@@ -205,7 +205,7 @@ fun TvMain() {
     var barFocus by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     LaunchedEffect(App.currentID) { withContext(Dispatchers.IO) { App.syncCatalogRows() } }
-    BackHandler(TvNav.stack.isEmpty() && !menu) { if (!barFocus) runCatching { tabFr[tab].requestFocus() } }
+    BackHandler(TvNav.stack.isEmpty() && !menu && !barFocus) { runCatching { tabFr[tab].requestFocus() } }   // bar already focused: Back goes on to the exit dialog
     CastInbox()
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {   // no trailer sound once the app leaves the screen
