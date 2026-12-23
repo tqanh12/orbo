@@ -1,6 +1,7 @@
 // The computer layout of the Windows / Mac app: sidebar, settings in two panes, mouse and keyboard. Loaded by desktop.ts only; the website never sees it. docs/APP_SPEC.md 19.4
 import './desk-ui.css';
 import './desk-settings';
+import { active, initDownloads } from './desk-downloads';
 import { lang, t } from './i18n';
 import { inList, state, toggleList } from './store';
 import { openNotices, unseen } from './notifier';
@@ -11,6 +12,7 @@ import * as sb from './supabase';
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en), MAC = /Mac/.test(navigator.userAgent), CTRL = MAC ? '⌘' : 'Ctrl+';
 const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
+  down: ic('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
   bolt: ic('<path d="M13 3 5 13.500h6L10 21l8-10.500h-6z"/>'), text: ic('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h4M14 11h3M7 15h7M17 15h.1"/>'),
   clock: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), puzzle: ic('<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>'),
   sync: ic('<path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 13a8 8 0 0 0 14 4.5l2-2.5M4 4v5h5M20 20v-5h-5"/>'), side: ic('<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9 4.5v15"/>'), eyeoff: ic('<path d="M3 3l18 18M10.6 6.2A9 9 0 0 1 12 6c5 0 8.5 4.5 9.5 6a14 14 0 0 1-3 3.3M6.5 7.6A14 14 0 0 0 2.5 12C3.5 13.5 7 18 12 18c1.4 0 2.6-.3 3.7-.8"/>'),
@@ -40,7 +42,7 @@ function draw() {
   const a = ([k, icon, name]: Item, hint = '', on = under === k) => `<a class="si ${on ? 'on' : ''}" href="#/${k}" title="${esc(name)}">${icon}<span>${esc(name)}</span>${hint ? `<kbd>${hint}</kbd>` : ''}</a>`;
   side.innerHTML = `<div class="sbrand"><b>ORBO</b><button id="sfold" title="${esc(tr('Thu gọn', 'Collapse'))} (${CTRL}B)">${IC.side}</button></div>
     <nav>${a(['home', I.home, t('home')], CTRL + '1')}${a(['search', I.search, t('search')], CTRL + 'F')}${a(['library', I.lib, t('myList')], CTRL + '3')}</nav>
-    ${p.kid ? '' : `<nav>${a(['profile/history', IC.clock, tr('Lịch sử xem', 'Watch history')])}${a(['addons', IC.puzzle, t('addons')])}</nav>`}
+    ${p.kid ? '' : `<nav>${a(['profile/history', IC.clock, tr('Lịch sử xem', 'Watch history')])}${a(['downloads', IC.down, tr('Tải xuống', 'Downloads')], active() ? String(active()) : '')}${a(['addons', IC.puzzle, t('addons')])}</nav>`}
     <div class="sgrow"></div>
     <nav>${p.kid ? '' : `<button class="si ${unseen() ? 'new' : ''}" id="sbell" title="${esc(t('notifications'))}">${I.bell}<span>${esc(t('notifications'))}</span></button>${a(['settings/playback', I.gear, t('settings')], CTRL + ',', isSettings(under) && !['profile/history', 'addons'].includes(under))}`}</nav>
     <button class="sme" id="sme" title="${esc(p.name)}"><img src="${avatarUrl(p.avatar)}" alt=""><span><b>${esc(p.name)}</b><small>${esc(p.kid ? t('kidProfile') : sb.email())}</small></span></button>`;
@@ -88,7 +90,7 @@ function posterButtons() {
 /** Arrow keys walk over whatever can be opened, by place on the screen. */
 function arrows(e: KeyboardEvent) {
   const dir = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[e.key]; if (!dir) return;
-  const root = $('#dview.on') ?? $('#view')!, all = [...root.querySelectorAll<HTMLElement>('.card-p[data-id],.gep[data-v],.gplay,.gplus,.recitem,.gperson[href],.gtrlcard')].filter((x) => x.offsetParent && getComputedStyle(x.closest('.ginfo') ?? x).opacity !== '0');
+  const root = $('#dview.on') ?? $('#view')!, all = [...root.querySelectorAll<HTMLElement>('.card-p[data-id],.gep[data-v],.gplay,.gplus,.dlp:not(:disabled),.recitem,.gperson[href],.gtrlcard')].filter((x) => x.offsetParent && getComputedStyle(x.closest('.ginfo') ?? x).opacity !== '0');
   const cur = all.find((x) => x === document.activeElement), mid = (r: DOMRect) => [r.left + r.width / 2, r.top + r.height / 2]; let to: HTMLElement | undefined;
   if (!cur) to = all.find((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) ?? all[0];
   else { const [x, y] = mid(cur.getBoundingClientRect()); let best = Infinity; for (const o of all) { if (o === cur) continue; const [a, b] = mid(o.getBoundingClientRect()), along = (a - x) * dir[0] + (b - y) * dir[1], off = Math.abs((a - x) * dir[1]) + Math.abs((b - y) * dir[0]); if (along < 8 || (dir[0] && off > 60)) continue; const s = along + off * (dir[0] ? 4 : 0.6); if (s < best) { best = s; to = o; } } }
@@ -110,7 +112,7 @@ export function initDeskUi() {
   const root = document.documentElement; if (localStorage.getItem('orbo.desk.rail') === '1') root.classList.add('rail');
   const narrow = matchMedia('(max-width:1099px)'), fit = () => root.classList.toggle('narrow', narrow.matches); fit(); narrow.addEventListener('change', fit);
   addEventListener('hashchange', () => { if (/^(settings|profile)\/?$/.test(path()) && !state.current?.kid) { history.replaceState(null, '', '#/settings/account'); } draw(); }, true);
-  addEventListener('orbo-notif', draw); addEventListener('keydown', keys, true); posterButtons(); popups();
+  addEventListener('orbo-notif', draw); addEventListener('keydown', keys, true); posterButtons(); popups(); void initDownloads(draw).catch((e) => console.warn('[orbo] downloads', e));
   new MutationObserver(() => { if ($('.shell') && !$('#side')) draw(); }).observe(document.getElementById('app') ?? document.body, { childList: true, subtree: true });
   document.addEventListener('change', () => setTimeout(draw, 60));   // a new name, picture or language shows at once
 }

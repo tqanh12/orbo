@@ -1054,3 +1054,10 @@ Chỉ có trong app Windows / Mac: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-se
 - **Debrid**: key nằm trong hồ sơ; app gọi dịch vụ thay trang (`fetch_api`, chỉ bốn dịch vụ này) vì họ không cho trang web gọi.
 - **Bỏ, có lý do**: công tắc P2P (trên iOS cũng không làm gì), thử tốc độ debrid (dành cho AVPlayer; mpv tự đệm 256 MiB), widget, rung, vuốt.
 - Ảnh từng trang, không mở cửa sổ: `node desktop/test/pages.mjs`.
+
+### 19.5 Tải xuống (`desktop/src-tauri/src/downloads.rs`, `web/src/desk-downloads.ts`)
+- Giống iOS 8.1, 5.7, 17.4: nút tròn ở trang phim và từng tập, trang Tải xuống (thanh bên), hỏi phụ đề khi tải (`askDownloadSubs`), tải thông minh (`smartDownloads`, tắt sẵn), xoá có hỏi lại.
+- **Khác iOS**: file có tên đọc được (`Tên phim (2024).mkv`, phụ đề `Tên phim (2024).vi.srt`) trong thư mục **Videos/Orbo** (Mac: Movies/Orbo), đổi được; tắt app giữa chừng thì lần mở sau **tự tải tiếp**; tối đa 3 file một lúc; bấm Phát ở phim đã tải thì phát file đó; tải thông minh không cần Wi-Fi.
+- Link debrid hết hạn: bấm tiếp tục thì hỏi lại dịch vụ. Trang web, `.m3u8` và `.mpd` không phải một file nên báo lỗi.
+- **An toàn**: trang chỉ gọi bằng id; đường dẫn do app tự đặt và tự nhớ (`downloads.json`), địa chỉ trong player là `orbo-file://dl/<id>`.
+- Thử: `node desktop/test/downloads.mjs` (file thật: tạm dừng, tắt app, tải tiếp, so từng byte, phát, tải thông minh, xoá).

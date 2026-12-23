@@ -14,9 +14,10 @@ import { askExternalResume } from './extresume';
 import { lang } from './i18n';
 import { toast } from './util';
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
-interface Tauri { core: { invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> }; event: { listen(name: string, f: () => void): Promise<unknown> } }
+interface Tauri { core: { invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> }; event: { listen(name: string, f: (e: { payload: any }) => void): Promise<unknown> } }
 const T = () => (window as unknown as { __TAURI__: Tauri }).__TAURI__;
-const invoke = <R>(cmd: string, args?: Record<string, unknown>) => T().core.invoke<R>(cmd, args);
+export const listen = <R>(name: string, f: (x: R) => void) => T().event.listen(name, (e) => f(e.payload as R));
+export const invoke = <R>(cmd: string, args?: Record<string, unknown>) => T().core.invoke<R>(cmd, args);
 
 /** Players found on this computer, then the browser. Filled before the first screen. */
 export const desktopPlayers: [string, string][] = [['browser', 'Browser']];
@@ -34,13 +35,15 @@ export interface PlayerTools {
 export const playerTools = async (): Promise<PlayerTools> => ((await playerFrame()).contentWindow as any).orboTools;
 /** Settings pages only the desktop app has (desk-settings.ts). */
 export const deskPages: Record<string, (el: HTMLElement) => void> = {};
+/** What the title page and the player tell the downloads (desk-downloads.ts). */
+export const deskHooks: { decorate?(el: HTMLElement, vid: string, start: (vid: string) => void): void; download?(m: addons.Meta, vid: string, st: addons.Stream): void; saved?(m: addons.Meta, vid: string): boolean; playing?(m: addons.Meta): void } = {};
 function playerFrame() {
   const w = window as any; w.__orbo ??= { addons, cinesense, config, i18n, logo, store, supabase: sb, trackers, util };
   frame ??= new Promise((ok) => { const f = document.createElement('iframe'); f.id = 'orbo-player'; w.__orboPlayerReady = () => ok(f); f.src = '/player/index.html'; document.body.appendChild(f); });
   return frame;
 }
 export async function playHere(req: { meta: addons.Meta; vid: string; url: string; start: number; streams: addons.Stream[]; stream: addons.Stream | null; fallback: boolean }) {
-  document.documentElement.classList.add('playing'); const f = await playerFrame();
+  deskHooks.playing?.(req.meta); document.documentElement.classList.add('playing'); const f = await playerFrame();
   (f.contentWindow as any).orboPlay(req, innerWidth === screen.width && innerHeight === screen.height, () => { document.documentElement.classList.remove('playing'); window.focus(); setTimeout(() => window.dispatchEvent(new Event('orbo-hist')), 50); });
 }
 /** Subtitle file on disk for the player; '' = could not be fetched. */
