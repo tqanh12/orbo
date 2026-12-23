@@ -4,6 +4,11 @@
       "name": "Open film",
       "title": "Big Buck Bunny\n(c) Blender Foundation, CC BY",
       "url": "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"
+    },
+    {
+      "name": "Test file, Ultra HD picture (3840 x 2160, 60 frames)",
+      "title": "Big Buck Bunny\n(c) Blender Foundation, CC BY",
+      "url": "https://archive.org/download/bbb_sunflower_2160p_60fps_normal/bbb_sunflower_2160p_60fps_normal.mp4"
     }
   ]
 }
