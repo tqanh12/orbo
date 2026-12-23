@@ -132,7 +132,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         if (!manual && !download && prefs.mode != "manual") {
             resolving = true
             scope.launch {
-                val all = withContext(Dispatchers.IO) { collectStreams(addons, meta.type, videoID, prefs.timeout) }
+                val all = withContext(Dispatchers.IO) { collectStreams(addons, meta.type, videoID, prefs.timeout, meta.yearInt, meta.name) }
                 resolving = false
                 val ranked = StreamPicker.order(all, prefs, App.seriesPick(meta))
                 val first = ranked.firstOrNull()
@@ -142,14 +142,14 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         } else if (download) {
             resolving = true
             scope.launch {
-                val all = withContext(Dispatchers.IO) { collectStreams(addons, meta.type, videoID, 25.0) }
+                val all = withContext(Dispatchers.IO) { collectStreams(addons, meta.type, videoID, 25.0, meta.yearInt, meta.name) }
                 resolving = false
                 val ok = all.filter { it.playable }
                 if (ok.size == 1) Downloads.begin(meta, videoID, title, ok[0]) else { streams = all; loadingStreams = false; pickVideo = videoID }
             }
         } else {
             pickVideo = videoID; streams = emptyList(); loadingStreams = true
-            scope.launch { streams = withContext(Dispatchers.IO) { collectStreams(addons, meta.type, videoID, 25.0) }; loadingStreams = false }
+            scope.launch { streams = withContext(Dispatchers.IO) { collectStreams(addons, meta.type, videoID, 25.0, meta.yearInt, meta.name) }; loadingStreams = false }
         }
     }
     LaunchedEffect(autoDownload) { if (autoDownload) startPick(meta.id, meta.name, false, true) }

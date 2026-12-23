@@ -142,6 +142,7 @@ extension Strings {
         "preferLoose": ["en": "Prefer external subtitle files", "vi": "Ưu tiên phụ đề rời", "de": "Externe Untertitel bevorzugen"],
         "preferLooseDesc": ["en": "Some addons provide subtitle files. When on, they are picked automatically, even if the first language in your list is another one.", "vi": "Một số addon cung cấp sẵn file phụ đề. Bật để tự động chọn chúng, dù ngôn ngữ đầu danh sách ưu tiên là ngôn ngữ khác.", "de": "Manche Addons liefern Untertiteldateien. Wenn aktiv, werden sie automatisch gewählt."],
         "autoNext": ["en": "Auto-play next episode (countdown)", "vi": "Tự phát tập tiếp (đếm ngược)", "de": "Nächste Folge automatisch (Countdown)"],
+        "downmixStereo": ["en": "Stereo downmix (5.1/7.1 to 2 channels)", "vi": "Trộn âm thanh về stereo (5.1/7.1 → 2 kênh)", "de": "Stereo-Downmix (5.1/7.1 auf 2 Kanäle)"],
         "autoSkipIntro": ["en": "Auto-skip intro", "vi": "Tự động bỏ qua phần mở đầu", "de": "Intro automatisch überspringen"],
         "audioLang": ["en": "Audio language (when available)", "vi": "Ngôn ngữ âm thanh (khi có)", "de": "Audiosprache (wenn verfügbar)"],
         "audioOriginal": ["en": "Original language of the video", "vi": "Ngôn ngữ gốc của phim", "de": "Originalsprache"],
