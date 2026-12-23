@@ -383,6 +383,6 @@ html.glass .grid .card-p, html.glass .grid.sim .card-p { width:var(--poster); }
 .gdhead .gblur { top:62px; -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 24%); mask-image:linear-gradient(to bottom, transparent 0, #000 24%); }
 
 /* hero smoothness: a lighter backdrop blur (it is re-blurred on every frame while slides move) on its own GPU layer, painting contained */
-.ghero { contain:layout paint; }
+/* (no paint containment: the hero picture stretches above the hero box while the page bounces at the top) */
 .ghero > .gblur { -webkit-backdrop-filter:blur(14px) saturate(1.2); backdrop-filter:blur(14px) saturate(1.2); transform:translateZ(0); }
 .ghero .gtxt, .ghero .ginfo { will-change:transform,opacity; }
