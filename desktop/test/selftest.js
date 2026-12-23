@@ -8,7 +8,8 @@
   addEventListener('error', (e) => void say('page-error', false, e.message)); addEventListener('unhandledrejection', (e) => void say('page-error', false, e.reason));
   const again = localStorage.getItem('selftest');
   (async () => {
-    if (again) { await step('reload-signed-in', async () => { await until(() => $('.pf[data-id=P1]')); return again; }); await say('done', true); return; }
+    if (again) { await step('reload-signed-in', async () => { await until(() => $('.pf[data-id=P1]') || (location.hash === '#/home' && /Continue watching/.test(document.body.innerText))); return location.hash;   // the profile in use is remembered, so Home may open at once
+      }); await say('done', true); return; }
     await step('secure', () => { if (!crypto.subtle) throw new Error('no crypto.subtle'); return location.origin + ' ' + navigator.userAgent; });
     await step('login', async () => { await until(() => $('form.card')); $('[name=email]').value = 'tv@test.local'; $('[name=password]').value = 'test-only-1234'; $('#go').click(); await until(() => $('.pf[data-id=P1]')); });
     await step('home', async () => { await wait(1000); $('.pf[data-id=P1]').click(); await until(() => location.hash === '#/home'); await wait(3000); });
