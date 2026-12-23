@@ -84,7 +84,9 @@ export function move(dir: Dir, repeat = 0): boolean {
     if (r !== false) { const n = nearest(from, all(g).filter((e) => e !== cur && !scope.contains(e)), dir); if (n) return enter(n, g, dir); }
     scope = g; g = groupOf(g, l.el);
   }
-  const n = nearest(from, all(l.el).filter((e) => !scope.contains(e)), dir); return n ? enter(n, l.el, dir) : false;
+  const rest = all(l.el).filter((e) => !scope.contains(e));
+  // ◀ from the first card while its row still slides: the card is measured left of the menu, so ask for the menu itself
+  const n = nearest(from, rest, dir) ?? (dir === 'left' ? rest.find((e) => e.closest('.menu')) : null); return n ? enter(n, l.el, dir) : false;
 }
 /** Coming into groups from outside: the outermost new group decides where the focus lands. */
 function enter(n: HTMLElement, root: HTMLElement, dir: Dir): boolean {

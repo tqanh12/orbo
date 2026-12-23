@@ -1,0 +1,20 @@
+{
+  "id": "app.orbo.tv",
+  "version": "1.0.0",
+  "vendor": "Orbo",
+  "type": "web",
+  "main": "index.html",
+  "title": "Orbo",
+  "appDescription": "Films and series from your own add-ons",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgImage": "bg.png",
+  "splashBackground": "splash.png",
+  "bgColor": "#000000",
+  "iconColor": "#000000",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "handlesRelaunch": false,
+  "supportTouchMode": "none",
+  "requiredACG": []
+}
