@@ -394,3 +394,6 @@ html.glass .grid .card-p, html.glass .grid.sim .card-p { width:var(--poster); }
 html.glass .page:has(.ghero)::before { content:''; position:fixed; z-index:29; left:0; right:0; top:0; height:calc(var(--safe-t, 0px) + 90px); background:linear-gradient(rgba(0,0,0,.42), rgba(0,0,0,0)); pointer-events:none; }
 /* the poster-zoom skeleton has no backdrop blurs (they are re-blurred every frame while it grows) */
 .zsk, .zsk * { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+
+/* while a poster zoom runs, the page underneath stands still: no CSS animation re-composites it (dot fill width, shimmer) */
+html.zooming *, html.zooming *::before, html.zooming *::after { animation-play-state:paused !important; }

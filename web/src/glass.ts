@@ -97,6 +97,7 @@ addEventListener('hashchange', () => {
   // everything animated here is transform / opacity only (compositor): a grey box scales from the poster to the full screen, the grey page layout fades in on top of it
   // lightest possible zoom: ONE full-screen grey layer, rasterised once, scaled up from the poster's rectangle (transform only, no border-radius, no
   // animated children); the real grey page layout is faded in only when the zoom has finished, and nothing else runs on the main thread meanwhile
+  document.documentElement.classList.add('zooming');   // pauses every CSS animation of the page underneath (dot fill, shimmer...) while the zoom runs
   const page = document.createElement('div');
   page.style.cssText = 'position:fixed;z-index:199;left:0;top:0;width:100vw;height:100vh;background:#202024;pointer-events:none;transform-origin:0 0;will-change:transform;backface-visibility:hidden;';
   const sk = document.createElement('div');
@@ -113,7 +114,7 @@ addEventListener('hashchange', () => {
   page.animate(out, oo); sk.animate(out, { ...oo, composite: 'replace' });
   g.style.zIndex = '200';
   g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
-  setTimeout(() => { z.el.style.visibility = ''; g.remove(); page.remove(); sk.remove(); }, D + 420);
+  setTimeout(() => { z.el.style.visibility = ''; g.remove(); page.remove(); sk.remove(); document.documentElement.classList.remove('zooming'); }, D + 420);
 });
 /** Back button: the page darkens into the poster picture, which shrinks back into its own spot on the page below. */
 function zoomBack(done: () => void) {
