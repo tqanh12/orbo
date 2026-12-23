@@ -37,7 +37,7 @@ struct TVDetail: View {
     private var m: Meta { full ?? meta }
     private var inList: Bool { tv.inWatchlist(meta) }
     private var videos: [Video] { (m.videos ?? []).filter { $0.season != nil && $0.episode != nil }.sorted { ($0.season!, $0.episode!) < ($1.season!, $1.episode!) } }
-    private var history: HistItem? { tv.current?.history.filter { $0.imdb == meta.imdbID && !$0.completed && $0.progress < 0.95 }.max { $0.watchedAt < $1.watchedAt } }
+    private var history: HistItem? { guard m.isSeries else { return tv.current?.history.filter { $0.imdb == meta.imdbID && !$0.completed && $0.progress < 0.95 }.max { $0.watchedAt < $1.watchedAt } }; let id = targetVideoID(nil); return tv.current?.history.first { $0.videoID == id && !$0.completed && $0.progress < 0.95 } }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -133,8 +133,11 @@ struct TVDetail: View {
     private func targetVideoID(_ explicit: String?) -> String {
         if let e = explicit { return e }
         guard m.isSeries else { return meta.imdbID }
-        if let h = history { return h.videoID }
-        return videos.first { ($0.season ?? 0) > 0 }?.id ?? videos.first?.id ?? meta.imdbID
+        // last watched episode: resume it if unfinished, else the episode after it (spec 5.1.4); no history = S1E1
+        let mains = videos.filter { ($0.season ?? 0) > 0 }
+        guard let h = tv.current?.history.filter({ $0.imdb == meta.imdbID && $0.videoID != meta.imdbID }).max(by: { $0.watchedAt < $1.watchedAt }) else { return mains.first?.id ?? videos.first?.id ?? meta.imdbID }
+        guard let i = mains.firstIndex(where: { $0.id == h.videoID }) else { return h.videoID }
+        return h.completed && i + 1 < mains.count ? mains[i + 1].id : h.videoID
     }
 
     private func pickSource() {
