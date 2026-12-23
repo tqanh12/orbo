@@ -8,6 +8,7 @@ import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
 import { rememberExternal, runtimeSecs } from './extresume';
 import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
+import { reviewsOf, companiesOf } from './person';
 import * as A from './addons';
 import * as cine from './cinesense';
 import * as sb from './supabase';
@@ -648,7 +649,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   let season = nextUnwatched?.season ?? seasons[0] ?? 1;
   let more = false;
   let tab = isSeries && seasons.length ? 'episodes' : 'details';
-  let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[] } | null = hit?.info ?? null;
+  let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[]; companies?: any[]; reviews?: any[] } | null = hit?.info ?? null;
   const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d:' + ck, v); };
   const tabsList = (): [string, string][] => {
     const o: [string, string][] = [];
@@ -667,14 +668,15 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       const f: any = await getJSON(`https://api.themoviedb.org/3/find/${m.id.split(':')[0]}?external_source=imdb_id${key}`, 24 * 3600_000, hdr);
       const hit = isSeries ? f?.tv_results?.[0] : f?.movie_results?.[0]; const kind = isSeries ? 'tv' : 'movie';
       if (!hit) { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; save(); if (!quiet) draw(); return; }
-      const [d, rec] = await Promise.all([g(`/${kind}/${hit.id}`, `&append_to_response=credits,videos&include_video_language=${lang()},en,null`), g(`/${kind}/${hit.id}/recommendations`)]);
+      const [d, rec] = await Promise.all([g(`/${kind}/${hit.id}`, `&append_to_response=credits,videos,reviews&include_video_language=${lang()},en,null`), g(`/${kind}/${hit.id}/recommendations`)]);
       const img = (x: string | null) => (x ? 'https://image.tmdb.org/t/p/w185' + x : '');
       const sim = await Promise.all(((rec?.results ?? []) as any[]).slice(0, 18).map(async (x) => { const e: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${x.id}/external_ids?${key.slice(1)}`, 7 * 24 * 3600_000, hdr); return e?.imdb_id && x.poster_path ? { id: e.imdb_id, type: isSeries ? 'series' : 'movie', name: x.title ?? x.name, poster: 'https://image.tmdb.org/t/p/w342' + x.poster_path } : null; }));
       info = {
         tagline: d?.tagline ?? '', genres: (d?.genres ?? []).map((x: any) => x.name),
-        cast: (d?.credits?.cast ?? []).slice(0, 15).map((c: any) => ({ name: c.name, role: c.character ?? '', photo: img(c.profile_path) })),
-        crew: (d?.credits?.crew ?? []).filter((c: any) => ['Director', 'Writer', 'Screenplay', 'Creator'].includes(c.job)).slice(0, 8).map((c: any) => ({ name: c.name, role: c.job, photo: img(c.profile_path) })),
-        trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 6).map((v: any) => ({ key: v.key, name: v.name, official: !!v.official })),
+        cast: (d?.credits?.cast ?? []).slice(0, 24).map((c: any) => ({ id: c.id, name: c.name, role: c.character ?? '', photo: img(c.profile_path) })),
+        crew: (d?.credits?.crew ?? []).filter((c: any) => ['Director', 'Writer', 'Screenplay', 'Creator'].includes(c.job)).slice(0, 8).map((c: any) => ({ id: c.id, name: c.name, role: c.job, photo: img(c.profile_path) })),
+        trailers: (d?.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.key).sort((a: any, b: any) => +(a.type !== 'Trailer') - +(b.type !== 'Trailer')).slice(0, 10).map((v: any) => ({ key: v.key, name: v.name, official: !!v.official })),
+        companies: companiesOf(d), reviews: reviewsOf(d),
         similar: (p.kid ? await kidFilter(sim.filter(Boolean) as any, p.kidMaxAge ?? 12) : sim.filter(Boolean)).filter((x: any) => !isHidden(hiddenIds(), x.id)),
       };
     } catch { info = { tagline: '', genres: [], cast: [], crew: [], trailers: [], similar: [] }; }
@@ -792,7 +794,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   // cached: refresh meta + info for next time without redrawing what is on screen (no jump)
   void (async () => {
     const fm = await A.meta(state.addons, type, id);
-    await loadInfo(!!hit.info); // fresh TMDB info into the cache; redraw only if the cache had none yet
+    await loadInfo(!!hit.info?.reviews); // fresh TMDB info into the cache; redraw only if the cache had none yet
     if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d:' + ck, v); } // fresh meta for next open
   })();
 }
