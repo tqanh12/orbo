@@ -6,7 +6,7 @@ import { pushLayer, popLayer, focus, focusable, focused, group, resetLayers, top
 import { confirmExit } from './app';
 import { exitApp } from './platform';
 import { flush } from '@web/store';
-import { pullTrackers } from './trackers';
+import { pullTrackers } from '@web/trackers';
 import { flushHistory } from './data';
 import { Home } from './home';
 import { Search } from './search';
