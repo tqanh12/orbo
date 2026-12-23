@@ -37,10 +37,13 @@ certified by TMDB. Available in all regions; what can be played depends only on 
 
 ### Notes for reviewers (EN, paste into the form)
 
-> Orbo contains no content. To test playback, open Settings → Add-ons on the TV and add
-> `https://orbo-tv.pages.dev/demo-addon/manifest.json`. It is our own add-on with four open films by the Blender Foundation (Creative
-> Commons Attribution). Then search for "Big Buck Bunny", "Sintel", "Tears of Steel" or "Elephants Dream", press OK and Play. Sintel also
-> has an English subtitle file. Back closes panels and pages; Back on Home asks before leaving the app.
+> Orbo contains no content of its own. Please sign in with the test account ("Sign in with email and password"). It already contains our own
+> add-on "Orbo demo (open films)" with four open films by the Blender Foundation (Creative Commons Attribution): Big Buck Bunny, Sintel,
+> Tears of Steel, Elephants Dream. They are in the row "Open films" on Home, and Search finds them too. Open one and press Play. Sintel also
+> has English subtitles. Other titles have no source in the test account.
+
+Before submitting: add `https://orbo-tv.pages.dev/demo-addon/manifest.json` to the test account (Orbo web, Add-ons). On the TV an add-on can only
+be added through a phone.
 
 ## LG Seller Lounge
 
@@ -52,6 +55,9 @@ certified by TMDB. Available in all regions; what can be played depends only on 
 | Icons 80 and 130, splash 1920×1080 | ✅ | `tv-webos/`. Solid background `#10154A` = tile colour. The form wants its own icon of 400×400 or more: `tv-webos/store/icon-400.png` |
 | Back on the first page | ✅ | the TV asks (LG's rule), checked in the webOS 26 simulator |
 | Installed on a real LG TV | ❌ | the simulator runs the app folder, not the `.ipk`, and does not have the TV's video decoders |
+
+LG's own forms (scenario document 4.3, self-checklist 5.0) come from https://webostv.developer.lge.com/distribute/app-self-checklist. LG wants
+"Pass" or "NA" for every item. 17 items can only be judged on a TV: 1, 3, 8, 13, 17, 20, 26, 27, 28, 30, 36, 38, 42, 43, 50, 51, 53.
 
 ## Samsung Seller Office
 
