@@ -1,10 +1,13 @@
-// Trakt, Simkl, MDBList and WeTrakr beyond what the website does (ports of Sync.kt, TrackerPull.kt, Trackers.kt; APP_SPEC 8.3):
-// logins travel with the account, what was watched in other apps comes in, ratings go out, WeTrakr can be linked.
-import { state, edit, persist, HIST_CAP, type Hist, type Profile } from '@web/store';
-import { links, trackingKeys, importOnce as webImport, startSimkl, type Pin } from '@web/tracking';
+// Trakt, Simkl, MDBList and WeTrakr on the website and the TV apps (ports of Sync.kt, TrackerPull.kt, Trackers.kt; APP_SPEC 8.3):
+// logins travel with the account, what was watched in other apps comes in, ratings go out. WeTrakr can only be linked in the TV apps: its server refuses requests from web pages.
+import { state, edit, persist, HIST_CAP, type Hist, type Profile } from './store';
+import { links, trackingKeys, importOnce as webImport, startSimkl, type Pin } from './tracking';
 import { metas } from './metas';
-import * as cine from '@web/cinesense';
+import * as cine from './cinesense';
+import { PLATFORM } from './config';
 
+/** The TV apps send finished titles to Cinesense themselves (`pending`); the website has no player and sends them at once. */
+const QUEUED = PLATFORM === 'tizen' || PLATFORM === 'webos';
 export type Svc = 'trakt' | 'simkl' | 'mdblist' | 'wetrakr';
 export const TRACKERS: [Svc, string][] = [['trakt', 'Trakt'], ['simkl', 'Simkl'], ['mdblist', 'MDBList'], ['wetrakr', 'WeTrakr']];
 interface Login { access: string; refresh?: string; user?: string; reauth?: boolean }
@@ -82,13 +85,13 @@ export async function importTracker(p: Profile, s: Svc): Promise<number> {
 // ---- out: watched titles and ratings
 const doneIds = (id: string): string[] => { const l = read(DONE(id)); return Array.isArray(l) ? l : []; }, markDone = (id: string, l: string[]) => write(DONE(id), [...new Set([...doneIds(id), ...l])].slice(-1500));
 export async function pushWatched(p: Profile, items: Hist[]) {
-  const done = new Set(doneIds(p.id)), l = items.filter((h) => h.completed && h.imdb && !done.has(h.videoID)); if (!l.length) return; markDone(p.id, l.map((h) => h.videoID));
+  const done = new Set(doneIds(p.id)), l = items.filter((h) => h.completed && h.imdb && (h.type === 'movie' || h.videoID.split(':').length > 2) && !done.has(h.videoID)); if (!l.length) return; markDone(p.id, l.map((h) => h.videoID));
   const body = (w: boolean) => { const at = (h: Hist) => (w ? { status: 'watched', tracked_at: iso(h.watchedAt) } : { watched_at: iso(h.watchedAt) }), movies: any[] = [], shows = new Map<string, Map<number, any[]>>();
     for (const h of l) { if (h.type === 'movie') { movies.push({ ids: { imdb: h.imdb }, ...at(h) }); continue; } const v = h.videoID.split(':'); if (v.length < 3) continue; const s = +v[v.length - 2], n = +v[v.length - 1]; if (!shows.has(h.imdb)) shows.set(h.imdb, new Map()); const m = shows.get(h.imdb)!; if (!m.has(s)) m.set(s, []); m.get(s)!.push({ number: n, ...at(h) }); }
     return { movies, shows: [...shows].map(([imdb, m]) => ({ ids: { imdb }, seasons: [...m].map(([number, episodes]) => ({ number, episodes })) })) }; };
   for (const [s] of TRACKERS) await api(p, s, s === 'wetrakr' ? '/sync/tracking' : '/sync/history', body(s === 'wetrakr'));
 }
-/** 1 / 2 / 3 = 1 / 8 / 10 out of ten, 0 removes the rating. The website's own code already reports the title as watched. */
+/** 1 / 2 / 3 = 1 / 8 / 10 out of ten, 0 removes the rating. */
 export async function pushRating(m: { id: string; type: string }, r: number) {
   const p = state.current, imdb = m.id.split(':')[0]; if (!p || !imdb.startsWith('tt')) return; const o = [{ ids: { imdb }, ...(r ? { rating: [0, 1, 8, 10][r] } : {}) }], b = m.type === 'movie' ? { movies: o, shows: [] } : { movies: [], shows: o };
   for (const [s] of TRACKERS) await api(p, s, r ? '/sync/ratings' : '/sync/ratings/remove', b);
@@ -130,6 +133,8 @@ export async function pullTrackers(force = false): Promise<boolean> {
     const fresh = [...best.values()].filter((r) => { const h = (cur.history ?? []).find((x) => x.videoID === r.vid); return (!h || h.watchedAt + 60_000 < r.at) && !((cur.histDel ?? {})[r.vid] >= r.at); }).sort((a, b) => b.at - a.at); if (!fresh.length) return false;
     const info = await metas(cur, [...new Map(fresh.map((r) => [r.imdb, r.type]))].slice(0, 50)), items = fresh.map((r): Hist => { const m = info.get(r.imdb), done = r.done || r.progress >= 0.9, dur = r.secs || runtimeSecs(m?.runtime) || (r.type === 'movie' ? 6000 : 2700); return { videoID: r.vid, imdb: r.imdb, type: r.type, name: m?.name || r.name, poster: m?.poster ?? `https://images.metahub.space/poster/medium/${r.imdb}/img`, watchedAt: r.at, position: done ? dur : dur * r.progress, duration: dur, completed: done }; });
     markDone(p.id, items.filter((h) => h.completed).map((h) => h.videoID));   // never sent back as a new play
-    edit((x) => { const n = new Set(items.map((h) => h.videoID)); x.history = [...items, ...(x.history ?? []).filter((h) => !n.has(h.videoID))].sort((a, b) => b.watchedAt - a.watchedAt).slice(0, HIST_CAP); x.pending = [...(x.pending ?? []), ...items]; }); return true;
+    edit((x) => { const n = new Set(items.map((h) => h.videoID)); x.history = [...items, ...(x.history ?? []).filter((h) => !n.has(h.videoID))].sort((a, b) => b.watchedAt - a.watchedAt).slice(0, HIST_CAP); if (QUEUED) x.pending = [...(x.pending ?? []), ...items]; });
+    const done = items.filter((h) => h.completed); if (!QUEUED && done.length && p.cinesenseToken && p.appKey) void cine.postHistory(p.cinesenseToken, p.appKey, done.map((h) => { const v = h.videoID.split(':'), e: cine.HistEvent = { imdb: h.imdb, type: h.type, watchedAt: h.watchedAt, progress: 1, completed: true }; if (v.length > 2) { e.season = +v[v.length - 2]; e.episode = +v[v.length - 1]; } return e; }));
+    return true;
   } finally { pulling = false; }
 }

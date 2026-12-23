@@ -1,5 +1,4 @@
 // Title page (APP_SPEC 5, 16.4).
-import { pushRating } from './trackers';
 import { state, toggleList, inList, rate } from '@web/store';
 import { t, lang } from '@web/i18n';
 import type { Meta, Video } from '@web/addons';
@@ -29,7 +28,7 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
     const f = { focus: noteAt }; playB = button(label, 'play', () => void play(x.vid), f); btns.appendChild(playB); if (x.resume) btns.appendChild(button(tr('Xem từ đầu', 'From the start'), 'restart', () => void play(x.vid, 0), f));
     if (hasTrailer) btns.appendChild(button('Trailer', 'trailer', () => openTrailer(hasTrailer!), f));
     const on = inList(state.current?.watchlist, m.id); btns.appendChild(button(t('myList'), on ? 'check' : 'plus', () => { toggleList('watchlist', m as any); drawButtons(); }, f)); const r = state.current?.ratings?.[m.id] ?? 0, ICN = ['up', 'thumbDown', 'thumb', 'heart'] as const;
-    if (rating) { const lb = ['', tr('Không hợp', 'Not for me'), tr('Thích', 'I like this'), tr('Rất thích', 'I love this')], opt = [1, 2, 3].map((k) => focusable(h('div.o' + (k === r ? '.cur' : ''), icon(ICN[k]), h('span', lb[k])), { ok: () => { rate(m as any, r === k ? 0 : k); void pushRating(m, r === k ? 0 : k); rating = false; drawButtons(); focus(rateB); }, ...f })); btns.appendChild(h('div.rate3', ...opt)); focus(opt[(r || 2) - 1]); return; }
+    if (rating) { const lb = ['', tr('Không hợp', 'Not for me'), tr('Thích', 'I like this'), tr('Rất thích', 'I love this')], opt = [1, 2, 3].map((k) => focusable(h('div.o' + (k === r ? '.cur' : ''), icon(ICN[k]), h('span', lb[k])), { ok: () => { rate(m as any, r === k ? 0 : k); rating = false; drawButtons(); focus(rateB); }, ...f })); btns.appendChild(h('div.rate3', ...opt)); focus(opt[(r || 2) - 1]); return; }
     rateB = button('', ICN[r], () => { rating = true; drawButtons(); }, f); btns.appendChild(rateB); if (inside && topLayer() === layer) { const l = btns.querySelectorAll<HTMLElement>('.f'); focus(l[Math.min(had < 0 ? keep : had, l.length - 1)]); }
   }
   let hasTrailer: string | null = null;
