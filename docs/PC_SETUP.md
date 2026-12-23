@@ -1,6 +1,6 @@
 # Setting up a Windows PC for the TV apps
 
-Everything here is free and installs without admin rights. The desktop app (`desktop/`) has its own README.
+Everything here is free and installs without admin rights. The desktop app also needs Rust (rustup.rs) and the Visual Studio C++ build tools; everything else about it is in `desktop/README.md`.
 
 | Tool | Used for | Where |
 |---|---|---|
@@ -27,6 +27,8 @@ emulator reaches the PC at `10.0.2.2`. Never publish such a build.
 
 ## Things that cost time
 
+- Desktop app: a film window under a see-through web page stays black unless the page's window has `WS_EX_TRANSPARENT` (`desktop/src-tauri/src/mpv.rs`). Page screenshots never show the film, only pictures of the screen do (`desktop/test/screen.ps1`).
+- Tests of the desktop app open outside the screen, so the PC stays usable; only `--screen` runs take it over.
 - The LG simulator counts as hidden when another window covers it completely: animation and screenshots stop. Keep it in view.
 - Closing the LG simulator's window can leave copies running; the next start then opens behind them.
 - The Tizen 6.5 emulator accepts a public Tizen certificate. Tizen 10 and every real TV need a Samsung certificate (Samsung account).
