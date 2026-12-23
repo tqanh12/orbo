@@ -64,9 +64,13 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
         }
         loaded = true
     }
-    val hist = p?.history?.filter { it.imdb == meta.imdbID }?.maxByOrNull { it.watchedAt }
+    val lastHist = p?.history?.filter { it.imdb == meta.imdbID && it.videoID != meta.id }?.maxByOrNull { it.watchedAt } ?: p?.history?.filter { it.imdb == meta.imdbID }?.maxByOrNull { it.watchedAt }
     val today = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
     val eps = (meta.videos ?: emptyList()).filter { !(p?.onlyReleased ?: false) || it.released == null || it.released.take(10) <= today }
+    // play target (spec 5.1.4): last watched episode, resumed if unfinished, else the episode after it; no history = S1E1
+    val mainEps = eps.filter { it.season > 0 }.sortedWith(compareBy({ it.season }, { it.episode }))
+    val nextAfterDone = if (meta.isSeries && lastHist?.completed == true) mainEps.indexOfFirst { it.id == lastHist.videoID }.let { i -> if (i >= 0 && i + 1 < mainEps.size) mainEps[i + 1] else null } else null
+    val hist = if (nextAfterDone != null) (p?.history?.firstOrNull { it.videoID == nextAfterDone.id } ?: HistItem(videoID = nextAfterDone.id, imdb = meta.imdbID, type = meta.type, name = meta.name, poster = meta.poster, watchedAt = 0.0, position = 0.0, duration = 0.0, completed = false)) else lastHist
     val seasons = eps.map { it.season }.distinct().sortedWith(compareBy { if (it == 0) Int.MAX_VALUE else it })
     LaunchedEffect(seasons.size, hist?.videoID) {
         val s = hist?.videoID?.split(":")?.getOrNull(1)?.toIntOrNull()
