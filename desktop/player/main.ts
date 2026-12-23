@@ -21,9 +21,9 @@ window.fetch = async (input, init) => {
     const b = new Uint8Array(await T.core.invoke('fetch_api', { method: init?.method ?? 'GET', url, auth: new Headers(init?.headers).get('authorization') ?? '', body: String(init?.body ?? '') })), nl = b.indexOf(10);
     return new Response(b.subarray(nl + 1), { status: +new TextDecoder().decode(b.subarray(0, nl)) });
   }
-  const range = new Headers(init?.headers).get('range') ?? '';
-  try { if (range) throw new TypeError('range'); return await native(input, init); } catch (e) {   // Content-Range is hidden from a page even where it may read the file
-    if (!get || !/^https?:/i.test(url) || init?.signal?.aborted) throw e;
+  const own = /^orbo-file:/.test(url), range = new Headers(init?.headers).get('range') ?? '';
+  try { if (range || own) throw new TypeError('range'); return await native(input, init); } catch (e) {   // Content-Range is hidden from a page even where it may read the file
+    if (!get || !/^(https?|orbo-file):/i.test(url) || init?.signal?.aborted) throw e;
     const b = new Uint8Array(await T.core.invoke('fetch_part', { url, range })), nl = b.indexOf(10), [status, ...cr] = new TextDecoder().decode(b.subarray(0, nl)).split(' ');
     return new Response(b.subarray(nl + 1), { status: +status, headers: cr[0] ? { 'content-range': cr.join(' ') } : {} });
   }

@@ -91,9 +91,14 @@ pub fn installed() -> Vec<Player> {
 #[cfg(not(any(windows, target_os = "macos")))]
 pub fn installed() -> Vec<Player> { vec![] }
 
+/// Request headers a page may set for a film.
+pub fn header_ok(k: &str, v: &str) -> bool { !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !v.contains(['\r', '\n', '\0']) && !k.eq_ignore_ascii_case("range") && !k.eq_ignore_ascii_case("host") }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn headers() { assert!(header_ok("Referer", "https://a.test/")); assert!(!header_ok("X", "a\r\nHost: b")); assert!(!header_ok("X Y", "a")); assert!(!header_ok("Range", "bytes=0-")); }
     const U: &str = "https://a.test/film.mp4?x=1&y=2";
 
     #[test]
