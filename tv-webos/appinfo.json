@@ -11,7 +11,7 @@
   "bgImage": "bg.png",
   "splashBackground": "splash.png",
   "bgColor": "#000000",
-  "iconColor": "#000000",
+  "iconColor": "#10154A",
   "resolution": "1920x1080",
   "disableBackHistoryAPI": true,
   "handlesRelaunch": false,

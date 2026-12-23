@@ -25,9 +25,12 @@ export function initPlatform() {
 }
 export function exitApp() {
   if (isTizen) { try { tizen.application.getCurrentApplication().exit(); return; } catch { /* fall through */ } }
-  if (typeof webOS !== 'undefined' && webOS?.platformBack) { webOS.platformBack(); return; }   // LG: hands over to the TV's own Home
-  const ps = (window as any).PalmSystem; if (ps?.platformBack) { ps.platformBack(); return; }
-  window.close();
+  window.close();   // LG: the way out after the app's own choice; platformBack would ask a second time
+}
+/** LG's rule for Back on the first page: the TV answers itself (its own question from webOS 6, Home before that and on 23 to 25). False = the app has to ask. */
+export function systemBack() {
+  const p = [typeof webOS === 'undefined' ? null : webOS, (window as any).PalmSystem, (window as any).webOSSystem].find((x) => typeof x?.platformBack === 'function');
+  if (!p) return false; p.platformBack(); return true;
 }
 /** Keep the TV's screen saver away while a film plays. */
 export function keepAwake(on: boolean) {
