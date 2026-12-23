@@ -284,35 +284,37 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             val lp = act.window.attributes; lp.screenBrightness = origB; act.window.attributes = lp }
     }
 
-    // TV: libVLC is the second engine (APP_SPEC 16.12): a media3 Player too, so everything below is shared. Picked in Settings > Playback > Player or switched to below.
-    var vlc by remember { mutableStateOf(Flavor.vlcFirst()) }
+    // TV picture fallbacks (APP_SPEC 16.12): Exo on a SurfaceView first; no picture after ~5 s of playing -> Exo tunnelled (keeps HDR / Dolby Vision, fixes black screens on
+    // boxes like the Xiaomi Mi Box and is remembered for this TV); still nothing -> TextureView (SDR). Settings > Playback > Tunnelled playback: Auto / On / Off.
+    val tunnelPref = if (Flavor.tv) App.prefs.getString("tvTunnel2", "auto") ?: "auto" else "off"
+    var tunnel by remember { mutableStateOf(Flavor.tv && (tunnelPref == "on" || (tunnelPref == "auto" && App.prefs.getBoolean("tvTunnelAuto", false)))) }
+    val tunnelTried = remember { tunnel }   // tunnelling is already on at the start (saved or pinned): a black picture goes straight to the TextureView
     var swapped by remember { mutableStateOf(false) }
-    val player: Player = remember(vlc) {
+    val player: Player = remember(tunnel) {
         // decoder fallback: a 4K HDR / Dolby Vision track the first decoder refuses is tried on the next one (DV falls back to its HDR10/HEVC base layer)
-        val p: Player = (if (vlc) Flavor.vlcPlayer(ctx) else null) ?: ExoPlayer.Builder(ctx, StereoDownmix.factory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing()
-            // TV, Settings > Playback "Dolby Vision as HDR10": no device DV decoder, so media3 falls back to the HEVC decoder (HDR10 base layer of profile 8 files)
-            if (Flavor.tv && App.prefs.getBoolean("tvNoDV", false)) setMediaCodecSelector { mime, secure, tunnel -> if (mime == MimeTypes.VIDEO_DOLBY_VISION) emptyList() else androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel) } }).setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl())
-            .apply { if (Flavor.tv && App.prefs.getBoolean("tvTunnel", false)) setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(ctx).apply { parameters = buildUponParameters().setTunnelingEnabled(true).build() }) }.build()
+        val p: Player = ExoPlayer.Builder(ctx, StereoDownmix.factory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing() })
+            .setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl())
+            .apply { if (tunnel) setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(ctx).apply { parameters = buildUponParameters().setTunnelingEnabled(true).build() }) }.build()
         p.playWhenReady = true; p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         p
     }
     DisposableEffect(player) { onDispose { player.release() } }
-    // TV: sound but a black picture (some Amlogic boxes, e.g. Xiaomi TV Box 3S, with the default SurfaceView): when no frame was drawn 5 s into playback,
-    // draw on a TextureView instead and remember it (APP_SPEC 16.12)
-    // 21/12: the auto switch used to be saved for good, which kept every later video on a TextureView (no HDR / Dolby Vision, washed-out colours).
-    // Now it only lasts for this playback; the old saved value is cleared once. Settings > Playback still pins it by hand.
-    remember { if (!App.prefs.getBoolean("tvCompatMig1221", false)) App.prefs.edit().remove("tvCompat").putBoolean("tvCompatMig1221", true).apply() }
-    var compat by remember { mutableStateOf(Flavor.tv && App.prefs.getBoolean("tvCompat", false)) }
+    // TV: sound but a black picture. Only ever lasts for this playback (a TextureView has no HDR / Dolby Vision).
+    var compat by remember { mutableStateOf(false) }
     var firstFrame by remember { mutableStateOf(false) }
     DisposableEffect(player) {
+        firstFrame = false
         val l = object : Player.Listener { override fun onRenderedFirstFrame() { firstFrame = true } }
         player.addListener(l); onDispose { player.removeListener(l) }
     }
-    if (Flavor.tv && !compat && !vlc) LaunchedEffect(firstFrame) {
+    // a picture after the automatic switch: this TV needs tunnelling, start with it next time
+    LaunchedEffect(firstFrame) { if (firstFrame && tunnel && tunnelPref == "auto" && tunnelTried != tunnel) App.prefs.edit().putBoolean("tvTunnelAuto", true).apply() }
+    if (Flavor.tv && !compat) LaunchedEffect(player, firstFrame) {
         if (firstFrame) return@LaunchedEffect
         var n = 0
-        while (n < 8) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
-        compat = true
+        while (n < 5) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
+        if (!tunnel && tunnelPref != "off") { tunnel = true; swapped = true }                 // 1. tunnelled, same video at the same position
+        else { if (tunnel && tunnelPref == "auto") App.prefs.edit().putBoolean("tvTunnelAuto", false).apply(); val rebuild = tunnel; tunnel = false; compat = true; swapped = rebuild }   // 2. TextureView
     }
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
     // app in the background with the player open: pause (same as iOS). A player left running for hours keeps downloading and holding its buffer.
@@ -408,15 +410,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             }
         } else openMedia(url, seek, cur.chosen?.isDebrid == true)
     }
-    // the engine was swapped (no picture): start the same video at the same position on the new player
+    // the player was rebuilt (no picture): start the same video at the same position on the new player
     LaunchedEffect(player) { if (swapped) { swapped = false; load(cur.url, time) } }
-    // still no picture in the compatibility mode: the TV build switches to libVLC (Settings > Playback > Player can pin Exo)
-    if (Flavor.tv && compat && !vlc && Flavor.vlcAllowed()) LaunchedEffect(firstFrame) {
-        if (firstFrame) return@LaunchedEffect
-        var n = 0
-        while (n < 6) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
-        swapped = true; vlc = true
-    }
     var audioApplied by remember { mutableStateOf(false) }
     LaunchedEffect(ready) {
         if (!ready || audioApplied) return@LaunchedEffect
@@ -651,7 +646,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
 
     Box(Modifier.fillMaxSize().background(Color.Black).then(if (Flavor.tv) Modifier.onFocusChanged { tvFocused = it.hasFocus; tvRootFocused = it.isFocused }.focusRequester(rootFr).onPreviewKeyEvent { tvPreview(it) }.onKeyEvent { tvLeftover(it) }.focusable() else Modifier)) {
-        key(compat, vlc) { AndroidView({ c -> (if (compat && !vlc) android.view.LayoutInflater.from(c).inflate(R.layout.player_texture, null) as PlayerView else PlayerView(c)).apply { useController = false; if (vlc) setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
+        key(compat) { AndroidView({ c -> (if (compat) android.view.LayoutInflater.from(c).inflate(R.layout.player_texture, null) as PlayerView else PlayerView(c)).apply { useController = false; this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); subtitleView?.visibility = android.view.View.GONE; setKeepContentOnPlayerReset(true) } },
             Modifier.fillMaxSize(), update = { it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT }) }
 
         // subtitles
@@ -859,14 +854,6 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             }
         }
         if (switching || (!ready && failed == null)) LoadingView(cur.meta, if (switching) t("findingSources") else t("buildingPlayer"), onExit)
-        // TV: technical line for finding picture problems (Settings > Playback > "Show playback info")
-        if (Flavor.tv && App.prefs.getBoolean("tvDebug", false)) {
-            var info by remember { mutableStateOf("") }
-            LaunchedEffect(player) { while (true) { delay(1000)
-                val f = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }?.getTrackFormat(0)
-                info = "${if (vlc) "VLC" else "Exo"}${if (compat && !vlc) "+compat" else ""} · ${f?.sampleMimeType ?: "no video track"} ${f?.codecs ?: ""} ${f?.width ?: 0}x${f?.height ?: 0}${if (f?.colorInfo != null) " HDR/${f.colorInfo?.colorTransfer}" else ""} · frame=$firstFrame state=${player.playbackState} playing=${player.isPlaying} pos=${player.currentPosition / 1000}s${if (vlc) " · " + (Flavor.vlcInfo(player) ?: "") else ""}" } }
-            androidx.compose.material3.Text(info, color = Color.Yellow, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp))
-        }
         failed?.let { f -> Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(12.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("playerFailed"), color = Color.White, fontWeight = FontWeight.Bold); Text(errors.takeLast(3).joinToString("\n").ifEmpty { f }, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
             Text(t("back"), color = Theme.light, modifier = Modifier.tap { onExit() }) } }
