@@ -6,3 +6,5 @@ export const TMDB_KEY: string = String(import.meta.env.VITE_TMDB_KEY ?? '').trim
 export const GOOGLE_WEB_CLIENT_ID: string = String(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID ?? '').trim();
 export const CINESENSE = 'https://cinesense-eta.vercel.app';
 export const CINEMETA = 'https://v3-cinemeta.strem.io';
+/** Which build this is: 'web' (default), or the apps built from this code: 'tizen' | 'webos' | 'desktop' (set with VITE_PLATFORM at build time). */
+export const PLATFORM: string = String(import.meta.env.VITE_PLATFORM ?? '').trim() || 'web';

@@ -7,7 +7,7 @@ import { errText } from './auth-views';
 
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 const msg = (e: unknown) => (e instanceof sb.AuthFail && e.message === 'unavailable' ? tr('Danh sách thiết bị chưa được bật trên máy chủ.', "The device list isn't enabled on the server yet.") : errText(e));
-const ICON: Record<string, string> = { tvos: '📺', androidtv: '📺', web: '🌐', ipados: '▭', android: '📱', ios: '📱' };
+const ICON: Record<string, string> = { tvos: '📺', androidtv: '📺', web: '🌐', ipados: '▭', android: '📱', ios: '📱', tizen: '📺', webos: '📺', desktop: '🖥' };
 
 function ago(iso: string | null): string {
   if (!iso) return '';
