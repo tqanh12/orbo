@@ -337,6 +337,7 @@ Tagline (italic callout), spinner khi đang tải; hàng ngang **Diễn viên** 
 
 ### 5.5 PersonView (diễn viên / đội ngũ / công ty)
 Nền đen. Ảnh 118×160 bo 14 + tên (largeTitle bold, co 0.6, 2 dòng) + bộ phận + số phim/series. Thẻ thông tin (nền trắng 7%, bo 16): Sinh (ngày dài theo ngôn ngữ + tuổi), Nơi sinh, Số tác phẩm · từ năm. **Tiểu sử** 4 dòng + nút "Xem thêm/Thu gọn" (>220 ký tự, có chevron). **Nổi tiếng với**: 10 poster 130 (kèm tên, vai, năm, ★ rating) rồi **Tất cả tác phẩm** lưới 100. Kid: lọc theo tuổi. Dữ liệu qua `TmdbDetail.person/known` (cache `/person/` 7 ngày). (Ghi chú dự án: bộ lọc trong trang diễn viên và gập mô tả đã được đưa vào yêu cầu.)
+**Web (23/12)**: có đủ như iOS (`web/src/person.ts`; địa chỉ `#/person/<id>`, `#/company/<id>`), mở đè lên trang phim, Back về đúng trang trước. Trang phim web có thêm tagline, hàng Sản xuất và Đánh giá; Diễn viên và Đội ngũ chung một hàng (kiểu Glass của web).
 
 ### 5.6 Chọn stream & tự động phát (`startPick`)
 Quy trình khi bấm Phát/tập:
