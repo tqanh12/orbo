@@ -95,22 +95,25 @@ addEventListener('hashchange', () => {
   const r = z.el.getBoundingClientRect();
   const D = 380;
   // everything animated here is transform / opacity only (compositor): a grey box scales from the poster to the full screen, the grey page layout fades in on top of it
+  // lightest possible zoom: ONE full-screen grey layer, rasterised once, scaled up from the poster's rectangle (transform only, no border-radius, no
+  // animated children); the real grey page layout is faded in only when the zoom has finished, and nothing else runs on the main thread meanwhile
   const page = document.createElement('div');
-  page.style.cssText = `position:fixed;z-index:199;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:14px;background:#202024;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;`;
+  page.style.cssText = 'position:fixed;z-index:199;left:0;top:0;width:100vw;height:100vh;background:#202024;pointer-events:none;transform-origin:0 0;will-change:transform;backface-visibility:hidden;';
   const sk = document.createElement('div');
-  sk.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;overflow:hidden;pointer-events:none;opacity:0;will-change:opacity;contain:strict;transform:translateZ(0);';
-  sk.className = 'zsk'; sk.innerHTML = glassSkeleton('', I.back);
+  sk.className = 'zsk';
+  sk.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;overflow:hidden;pointer-events:none;opacity:0;';
+  sk.innerHTML = glassSkeleton('', I.back);
   document.body.append(page, sk);
   const g = ghost(z.src, r);
   z.el.style.visibility = 'hidden';
-  const sx = innerWidth / r.width, sy = innerHeight / r.height;
-  page.animate([{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(${-r.left}px,${-r.top}px,0) scale(${sx.toFixed(4)},${sy.toFixed(4)})` }], { duration: D, easing: EASE, fill: 'forwards' });
-  sk.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: D * 0.6, easing: 'ease-out', fill: 'forwards' });
-  const out = [{ opacity: 1 }, { opacity: 0 }], oo = { duration: 200, delay: D + 40, easing: 'ease-out', fill: 'forwards' } as const;
+  const sx = r.width / innerWidth, sy = r.height / innerHeight;
+  page.animate([{ transform: `translate3d(${r.left}px,${r.top}px,0) scale(${sx.toFixed(4)},${sy.toFixed(4)})` }, { transform: 'translate3d(0,0,0) scale(1,1)' }], { duration: D, easing: EASE, fill: 'forwards' });
+  sk.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, delay: D - 40, easing: 'ease-out', fill: 'forwards' });
+  const out = [{ opacity: 1 }, { opacity: 0 }], oo = { duration: 200, delay: D + 120, easing: 'ease-out', fill: 'forwards' } as const;
   page.animate(out, oo); sk.animate(out, { ...oo, composite: 'replace' });
   g.style.zIndex = '200';
-  g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' });
-  setTimeout(() => { z.el.style.visibility = ''; g.remove(); page.remove(); sk.remove(); }, D + 320);
+  g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => { z.el.style.visibility = ''; g.remove(); page.remove(); sk.remove(); }, D + 420);
 });
 /** Back button: the page darkens into the poster picture, which shrinks back into its own spot on the page below. */
 function zoomBack(done: () => void) {
