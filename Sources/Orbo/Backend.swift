@@ -112,13 +112,44 @@ final class SupabaseBackend: Backend {
         guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let a = o["access_token"] as? String else { return nil }
         access = a
         refresh = o["refresh_token"] as? String
-        return (o["user"] as? [String: Any])?["email"] as? String ?? ""
+        let em = (o["user"] as? [String: Any])?["email"] as? String ?? ""
+        if !em.isEmpty { UserDefaults.standard.set(em, forKey: "sb.email") }
+        return em
     }
 
+    /// Refresh tokens rotate: two refreshes at once (launch + a 401 retry) make the second one fail and could wipe the session.
+    /// All callers share ONE in-flight refresh (Android TV had the same logout, PR 384).
+    private let restoreLock = NSLock()
+    private var restoring: Task<String?, Never>?
     func restore() async -> String? {
-        guard let rt = refresh, !rt.isEmpty,
-              let (c, d) = try? await call("POST", "/auth/v1/token?grant_type=refresh_token", body: ["refresh_token": rt], anonymous: true), c == 200 else { return nil }
-        return apply(d)
+        restoreLock.lock()
+        if let t = restoring { restoreLock.unlock(); return await t.value }
+        let t = Task { await self.doRestore() }
+        restoring = t
+        restoreLock.unlock()
+        let r = await t.value
+        restoreLock.lock(); restoring = nil; restoreLock.unlock()
+        return r
+    }
+    /// nil only when GoTrue really rejects the refresh token. A network hiccup / server error / rate limit (typical right after launch)
+    /// is retried, and if it still fails the saved account is kept: no login screen for a connection problem.
+    private func doRestore() async -> String? {
+        guard let rt = refresh, !rt.isEmpty else { return nil }
+        for attempt in 0..<3 {
+            if let (c, d) = try? await call("POST", "/auth/v1/token?grant_type=refresh_token", body: ["refresh_token": rt], anonymous: true) {
+                if c == 200, let e = apply(d) { UserDefaults.standard.set(e, forKey: "sb.email"); return e }
+                if (400...403).contains(c) || c == 422 { return nil }   // refresh token revoked / used: really signed out
+            }
+            if attempt < 2 { try? await Task.sleep(nanoseconds: UInt64(1_500_000_000 * (attempt + 1))) }
+        }
+        return UserDefaults.standard.string(forKey: "sb.email")   // still unreachable: stay signed in with the saved account, refresh on the next request
+    }
+
+    /// Authenticated request: an expired access token (401) refreshes once and retries (profile reads/saves used to just fail after an hour).
+    private func callAuthed(_ method: String, _ path: String, body: Any? = nil, extra: [String: String] = [:]) async throws -> (Int, Data) {
+        var r = try await call(method, path, body: body, extra: extra)
+        if r.0 == 401, await restore() != nil { r = try await call(method, path, body: body, extra: extra) }
+        return r
     }
 
     func signIn(email: String, password: String) async throws -> String {
@@ -161,13 +192,14 @@ final class SupabaseBackend: Backend {
     func signOut() async {
         _ = try? await call("POST", "/auth/v1/logout?scope=local")
         access = nil; refresh = nil
+        UserDefaults.standard.removeObject(forKey: "sb.email")
     }
 
     func signOut(scope: String) async throws {
         var (c, d) = try await call("POST", "/auth/v1/logout?scope=" + scope)
         if c == 401, await restore() != nil { (c, d) = try await call("POST", "/auth/v1/logout?scope=" + scope) }
         guard c < 300 else { throw failure(c, d) }
-        if scope == "global" { access = nil; refresh = nil }
+        if scope == "global" { access = nil; refresh = nil; UserDefaults.standard.removeObject(forKey: "sb.email") }
     }
 
     func rpc(_ fn: String, _ args: [String: Any]) async throws -> Any? {
@@ -185,7 +217,7 @@ final class SupabaseBackend: Backend {
     }
 
     func loadProfiles() async throws -> [Profile] {
-        let (c, d) = try await call("GET", "/rest/v1/profiles?select=data&order=updated_at.asc")
+        let (c, d) = try await callAuthed("GET", "/rest/v1/profiles?select=data&order=updated_at.asc")
         guard c == 200, let arr = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { throw AuthFailure.other("HTTP \(c)") }
         return arr.compactMap { row in
             guard let data = row["data"], let j = try? JSONSerialization.data(withJSONObject: data) else { return nil }
@@ -196,11 +228,11 @@ final class SupabaseBackend: Backend {
     func save(_ p: Profile) async throws {
         let j = try JSONSerialization.jsonObject(with: JSONEncoder().encode(p))
         let row: [String: Any] = ["id": p.id.uuidString.lowercased(), "data": j, "updated_at": ISO8601DateFormatter().string(from: Date())]
-        let (c, d) = try await call("POST", "/rest/v1/profiles", body: [row], extra: ["Prefer": "resolution=merge-duplicates,return=minimal"])
+        let (c, d) = try await callAuthed("POST", "/rest/v1/profiles", body: [row], extra: ["Prefer": "resolution=merge-duplicates,return=minimal"])
         guard c < 300 else { throw failure(c, d) }
     }
 
     func remove(_ id: UUID) async throws {
-        _ = try await call("DELETE", "/rest/v1/profiles?id=eq.\(id.uuidString.lowercased())")
+        _ = try await callAuthed("DELETE", "/rest/v1/profiles?id=eq.\(id.uuidString.lowercased())")
     }
 }
