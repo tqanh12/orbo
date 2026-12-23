@@ -2,7 +2,8 @@
    No flex "gap", "inset" or "aspect-ratio": LG TVs from 2020 run Chromium 68. */
 @font-face { font-family: OrboThin; src: url("./orbo-thin.woff2") format("woff2"); }
 @font-face { font-family: Rank; src: url("./cinesence.otf") format("opentype"); }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:root * { font-family: inherit; }   /* webOS puts its own font on every element */
 html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; cursor: default; }
 #video { position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: #000; }
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; color: #fff; letter-spacing: 1px; font: 400 32px/48px "Roboto Variable", Roboto, "SamsungOne", "LG Smart UI", "Segoe UI", "Noto Sans", Arial, sans-serif; -webkit-user-select: none; user-select: none; }
