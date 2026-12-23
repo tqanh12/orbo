@@ -1,0 +1,20 @@
+{
+  "name": "orbo-tv-common",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build:tizen": "node build.mjs tizen",
+    "build:webos": "node build.mjs webos",
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "qrcode-generator": "^1.4.4"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.0"
+  }
+}
