@@ -1,0 +1,86 @@
+/* Computer layout of the Windows / Mac app (desk-ui.ts). Everything sits under html.app-desktop. */
+html.app-desktop { --side:232px; --gut:40px; }
+html.app-desktop.rail, html.app-desktop.narrow { --side:76px; } html.app-desktop.narrow { --gut:28px; }
+html.app-desktop .brandfix, html.app-desktop .barglass, html.app-desktop .tabs, html.app-desktop .gnavbar { display:none !important; }
+/* of the top bar only the Series / Films choice stays, over the picture */
+html.app-desktop #bar { left:var(--side); right:auto; width:auto; background:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; padding:18px var(--gut) 0; pointer-events:none; } html.app-desktop #bar::before, html.app-desktop #bar::after, html.app-desktop #bar .row1 { display:none !important; } html.app-desktop #pills { pointer-events:auto; padding:0; }
+html.app-desktop #view { margin-left:var(--side); transition:margin-left .22s ease; } html.app-desktop .shell { padding-bottom:0; }
+html.app-desktop ::-webkit-scrollbar { width:10px; height:0; } html.app-desktop ::-webkit-scrollbar-thumb { background:rgba(255,255,255,.18); border-radius:9px; border:3px solid transparent; background-clip:padding-box; } html.app-desktop ::-webkit-scrollbar-thumb:hover { background-color:rgba(255,255,255,.34); }
+html.app-desktop, html.app-desktop body, html.app-desktop #dcard, html.app-desktop .sheet, html.app-desktop #setnav { scrollbar-width:auto; }
+html.app-desktop :focus-visible { outline:2px solid #4C8DFF; outline-offset:3px; } html.app-desktop input:focus-visible { outline:none; }
+
+/* sidebar */
+#side { position:fixed; z-index:55; left:0; top:0; bottom:0; width:var(--side); box-sizing:border-box; padding:18px 12px 12px; display:flex; flex-direction:column; gap:18px; background:#0b0b0d; border-right:1px solid rgba(255,255,255,.07); transition:width .22s ease; overflow:hidden; }
+#side nav, #setnav { display:flex; flex-direction:column; gap:2px; } .sgrow { flex:1; }
+.sbrand { display:flex; align-items:center; justify-content:space-between; height:36px; padding:0 4px 0 12px; } .sbrand b { font-family:OrboThin, inherit; font-weight:200; font-size:25px; letter-spacing:6px; }
+.sbrand button { width:34px; height:34px; border:0; border-radius:10px; background:none; color:rgba(255,255,255,.5); padding:7px; cursor:pointer; } .sbrand button:hover { background:rgba(255,255,255,.09); color:#fff; } .sbrand svg { width:20px; height:20px; display:block; }
+.si { display:flex; align-items:center; gap:13px; height:42px; padding:0 13px; border:0; border-radius:12px; background:none; color:rgba(255,255,255,.72); font:inherit; font-size:15px; text-align:left; text-decoration:none; cursor:pointer; white-space:nowrap; position:relative; transition:background .14s, color .14s; }
+.si > svg { width:21px; height:21px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .si span { overflow:hidden; text-overflow:ellipsis; }
+.si:hover { background:rgba(255,255,255,.07); color:#fff; } .si.on { background:rgba(255,255,255,.13); color:#fff; font-weight:600; } .si.on > svg { color:#4C8DFF; }
+.si kbd { margin-left:auto; font:inherit; font-size:11px; font-weight:400; color:rgba(255,255,255,.35); opacity:0; transition:opacity .14s; } #side:hover .si kbd { opacity:1; }
+.si.new::after { content:''; position:absolute; left:27px; top:9px; width:8px; height:8px; border-radius:50%; background:#4C8DFF; box-shadow:0 0 0 2px #0b0b0d; }
+.sme { display:flex; align-items:center; gap:11px; padding:8px; border:0; border-radius:14px; background:none; color:#fff; font:inherit; text-align:left; cursor:pointer; } .sme:hover { background:rgba(255,255,255,.07); } .sme img { width:36px; height:36px; border-radius:50%; flex:none; } .sme span { min-width:0; } .sme b, .sme small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .sme b { font-size:14px; } .sme small { font-size:12px; color:rgba(255,255,255,.5); }
+html.rail #side .si span, html.rail #side kbd, html.rail .sbrand b, html.rail .sme span, html.narrow #side .si span, html.narrow #side kbd, html.narrow .sbrand b, html.narrow .sme span { display:none; }
+html.rail #side .si, html.narrow #side .si { justify-content:center; padding:0; } html.rail .sbrand, html.narrow .sbrand { justify-content:center; padding:0; } html.narrow .sbrand button { visibility:hidden; } html.rail .sme, html.narrow .sme { justify-content:center; }
+.memenu .item svg { width:20px; height:20px; flex:none; } .memenu .sheet .item { justify-content:flex-start; gap:12px; }
+.keys { display:grid; grid-template-columns:auto 1fr; gap:10px 18px; align-items:center; padding:6px 4px 10px; } .keys kbd { font:inherit; font-size:13px; padding:4px 10px; border-radius:8px; background:rgba(255,255,255,.12); text-align:center; white-space:nowrap; } .keys h4 { grid-column:1/-1; margin:10px 0 0; font-size:14px; color:rgba(255,255,255,.55); }
+
+/* short lists open as a small popup beside what was clicked; the rest are small dialogs, not phone sheets */
+html.app-desktop .scrim .sheet { width:min(440px,92vw); border-radius:18px; padding:20px; } html.app-desktop .scrim:has(.stl, .streams) .sheet { width:min(620px,92vw); }
+html.app-desktop .scrim.pop { background:transparent; } html.app-desktop .scrim.pop .sheet { position:absolute; width:auto; min-width:220px; max-width:360px; max-height:min(420px, calc(100vh - 20px)); overflow-y:auto; margin:0; padding:6px; border-radius:14px; background:#232327; border:1px solid rgba(255,255,255,.1); box-shadow:0 18px 50px rgba(0,0,0,.6); animation:fade .12s; } html.app-desktop .scrim.pop .pickl { max-height:none; }
+html.app-desktop .scrim.pop .item, html.app-desktop .scrim.pop .gsm { min-height:0; padding:9px 12px; font-size:14.5px; border-radius:9px; } html.app-desktop .scrim.pop .item > span:first-child { font-size:14.5px; } html.app-desktop .scrim.pop .item::before { display:none; } html.app-desktop .scrim.pop .item:hover, html.app-desktop .scrim.pop .gsm:hover { background:rgba(255,255,255,.1); }
+
+/* one left edge for everything */
+html.app-desktop.glass .rowtitle, html.app-desktop.glass .strip, html.app-desktop .page:has(.searchbox) .strip, html.app-desktop .page:has(.searchbox) .rowtitle { padding-left:var(--gut); padding-right:var(--gut); scroll-padding-left:var(--gut); }
+html.app-desktop.glass .rowtitle { font-size:20px; margin-top:4px; } html.app-desktop.glass .strip { gap:16px; padding-top:8px; margin-top:-8px; padding-bottom:14px; }
+html.app-desktop .rarrow.l { left:6px; } html.app-desktop .rarrow.r { right:6px; }
+html.app-desktop .page { padding-top:34px; } html.app-desktop .page:has(.ghero) { padding-top:0; } html.app-desktop .page:has(.ghero)::before { display:none; }
+html.app-desktop .page .big, html.app-desktop .sbig, html.app-desktop .lib .big { padding-left:var(--gut); font-size:30px; } html.app-desktop .grid, html.app-desktop .sgrid, html.app-desktop .libgrid, html.app-desktop .libbar { padding-left:var(--gut); padding-right:var(--gut); }
+html.app-desktop .grid { gap:24px 18px; padding-bottom:40px; }
+
+/* home */
+html.app-desktop.glass .hero.ghero { height:min(calc(100vh - 210px), 760px); min-height:440px; clip-path:none; }
+html.app-desktop .ghero .gart { background-position:center 20%; } html.app-desktop .ghero > .gblur { display:none; }
+html.app-desktop .ghero > .gshade { background:linear-gradient(90deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.45) 34%, rgba(0,0,0,0) 62%), linear-gradient(to bottom, rgba(0,0,0,0) 55%, #000 100%); }
+html.app-desktop .ginfo { padding:0 var(--gut); bottom:64px; gap:14px; } html.app-desktop .ginfo .gbtns { margin-left:0; } html.app-desktop .gdesc { -webkit-line-clamp:3; max-width:560px; font-size:16px; line-height:1.45; } html.app-desktop .gmeta { font-size:15px; }
+html.app-desktop .gplay { height:48px; min-width:150px; font-size:16px; } html.app-desktop .gplus { width:48px; height:48px; } html.app-desktop .gplay:hover { background:#fff; transform:scale(1.03); } html.app-desktop .gplus:hover { background:rgba(255,255,255,.28); }
+html.app-desktop .ghero .pdots { left:auto; right:var(--gut); bottom:70px; }
+
+/* posters */
+html.app-desktop .card-p { transition:transform .16s ease, box-shadow .16s ease; } html.app-desktop .card-p:hover, html.app-desktop .card-p:focus-visible { transform:translateY(-4px) scale(1.03); z-index:3; box-shadow:0 16px 34px rgba(0,0,0,.6); }
+.hov { position:absolute; z-index:6; left:0; right:0; bottom:0; padding:44px 10px 10px; display:flex; justify-content:flex-end; gap:8px; border-radius:0 0 14px 14px; background:linear-gradient(transparent, rgba(0,0,0,.75)); animation:fade .15s; } .hov button { width:34px; height:34px; border:1px solid rgba(255,255,255,.2); border-radius:50%; padding:0; background:rgba(40,40,44,.75); color:#fff; font-size:11px; cursor:pointer; display:grid; place-items:center; } .hov button:hover { background:#fff; color:#000; } .hov svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+
+/* film page: the whole area beside the sidebar, text at the left, episodes in columns */
+html.app-desktop #dview.on { left:var(--side); background:#000; transition:left .22s ease; align-items:stretch; } html.app-desktop #dview.on ~ * { pointer-events:auto; }
+html.app-desktop.glass #dcard { width:100%; max-width:none; height:100vh; max-height:none; border-radius:0; box-shadow:none; }
+html.app-desktop.glass #dcard .gdart { height:min(78vh,780px); background-position:center 20%; -webkit-mask-image:linear-gradient(#000 45%, transparent); mask-image:linear-gradient(#000 45%, transparent); }
+html.app-desktop.glass #dcard .gdart::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(0,0,0,.85), rgba(0,0,0,.45) 38%, transparent 68%); }
+html.app-desktop.glass #dcard .gdhead { margin-top:calc(-1 * min(52vh,520px)); padding:0 0 26px; min-height:min(48vh,470px); display:flex; align-items:flex-end; } html.app-desktop .gdhead .gblur, html.app-desktop .gdhead::after { display:none; }
+html.app-desktop .gdin { align-items:flex-start; text-align:left; padding:0 var(--gut); max-width:680px; gap:14px; } html.app-desktop .gdin .logo { max-width:420px; max-height:150px; object-position:left bottom; } html.app-desktop .gdin h1 { font-size:48px; } html.app-desktop .gdin .gplay.wide { min-width:210px; }
+html.app-desktop .gdesc2 { line-height:24px; color:rgba(255,255,255,.86); } html.app-desktop .gdesc2:not(.open) span { -webkit-line-clamp:3; max-height:72px; }
+html.app-desktop.glass #dcard .gback { position:fixed; left:24px; top:20px; right:auto; z-index:8; } html.app-desktop #dview.on { transform:translateZ(0); } html.app-desktop .gdbody { padding-top:12px; }
+html.app-desktop .gsec { margin-bottom:34px; position:relative; } html.app-desktop .gsec h3 { margin:0 var(--gut) 14px; font-size:20px; } html.app-desktop .gstrip { padding:8px var(--gut) 12px; margin-top:-8px; scroll-padding-left:var(--gut); gap:16px; scroll-snap-type:none; }
+html.app-desktop .gtag { padding:0 var(--gut); }
+html.app-desktop .gelist { max-width:none; display:grid; grid-template-columns:repeat(auto-fill, minmax(290px,1fr)); gap:18px; padding:0 var(--gut); align-items:start; }
+html.app-desktop .gelist .gep { display:block; padding:0; border-radius:16px; overflow:hidden; transition:background .15s, transform .15s; } html.app-desktop .gelist .gep:hover { background:rgba(255,255,255,.13); transform:translateY(-3px); }
+html.app-desktop .gelist .gepimg { width:100%; aspect-ratio:16/9; border-radius:0; } html.app-desktop .gelist .geptx { padding:12px 14px 0; } html.app-desktop .gelist .geptx b { font-size:15.5px; } html.app-desktop .gelist .gepw { padding:6px 14px 14px; } html.app-desktop .gelist .gepov { font-size:13.5px; }
+html.app-desktop .gdbody .rarrow { top:calc(50% - 20px); }
+
+/* search */
+html.app-desktop.glass .page:has(.searchbox) > .searchbox { margin:0 var(--gut) 24px; max-width:640px; top:16px; } html.app-desktop .page:has(.searchbox) > .sbig { padding-left:var(--gut); } html.app-desktop.glass .page:has(.searchbox)::before { display:none; }
+html.app-desktop .page:has(.searchbox) #res > .sec, html.app-desktop .page:has(.searchbox) #res > .rec, html.app-desktop .page:has(.searchbox) .rec { padding-left:var(--gut); padding-right:var(--gut); }
+html.app-desktop .page:has(.searchbox) #res :is(.recl,#recl) { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px,1fr)); gap:12px; padding:0 var(--gut) 40px; } html.app-desktop .page:has(.searchbox) :is(.recl,#recl) .recitem { padding:10px; border-radius:16px; background:rgba(255,255,255,.05); min-width:0; } html.app-desktop :is(.recl,#recl) .recitem:hover { background:rgba(255,255,255,.12); }
+
+/* settings: list of topics, then the topic */
+#setnav { position:fixed; z-index:20; left:var(--side); top:0; bottom:0; width:262px; box-sizing:border-box; padding:30px 14px 24px; overflow-y:auto; border-right:1px solid rgba(255,255,255,.07); background:#050506; transition:left .22s ease; } #setnav h1 { margin:0 13px 16px; font-size:24px; } #setnav hr { width:calc(100% - 26px); margin:8px 13px; border:0; border-top:1px solid rgba(255,255,255,.08); }
+html.app-desktop #view.two { margin-left:calc(var(--side) + 262px); } #view.two::before { content:attr(data-title); display:block; padding:34px 44px 0; font-size:26px; font-weight:700; }
+html.app-desktop.glass #view.two .page { padding:22px 44px 60px; max-width:none; margin:0; min-height:0; } html.app-desktop #view.two .backlink, html.app-desktop #view.two .page > .sec:first-of-type { display:none; }
+html.app-desktop #view.two .page > *, html.app-desktop #view.two .page > div[data-g] > * { width:min(760px,100%) !important; max-width:none; margin-left:0 !important; margin-right:0 !important; box-sizing:border-box; } html.app-desktop #view.two .page > div[data-g] .list, html.app-desktop #view.two .list { margin-left:0; margin-right:0; max-width:760px; }
+html.app-desktop #view.two h3.sec { padding-left:4px; } html.app-desktop #view.two .note { padding-left:4px; padding-right:4px; } html.app-desktop #view.two .item:hover, html.app-desktop #view.two .srow:hover { background:rgba(255,255,255,.04); }
+@media (max-width:1099px) { #setnav { width:210px; } html.app-desktop #view.two { margin-left:calc(var(--side) + 210px); } html.app-desktop.glass #view.two .page { padding:20px 26px 50px; } #view.two::before { padding:30px 26px 0; } }
+
+/* desk-settings.ts */
+html.app-desktop .item.slide input[type=range] { flex:1; max-width:300px; margin:0 14px 0 auto; accent-color:#4C8DFF; } html.app-desktop .item.slide .v { min-width:58px; text-align:right; } html.app-desktop .item.slide > span:first-child { flex:none; }
+html.app-desktop .item input[type=color] { width:44px; height:28px; padding:0; border:1px solid rgba(255,255,255,.2); border-radius:8px; background:none; cursor:pointer; margin-left:auto; } html.app-desktop .item .rx { flex:1; min-width:0; max-width:340px; margin-left:auto; border:0; border-radius:9px; padding:9px 12px; background:rgba(255,255,255,.09); color:#fff; font:inherit; font-size:14px; outline:none; } html.app-desktop .item .rx.key { max-width:none; margin:0; } .kst { min-width:18px; color:rgba(255,255,255,.65); }
+.sprev { position:relative; height:220px; border-radius:16px; overflow:hidden; background:linear-gradient(135deg,#5b6470,#1b2733 60%,#3a2a2a); margin-bottom:8px; } .sprev > div { position:absolute; left:16px; right:16px; text-align:center; } .sprev span { padding:2px 10px; border-radius:7px; line-height:1.35; }
+.gsrc svg { width:20px; height:20px; }

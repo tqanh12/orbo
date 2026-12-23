@@ -17,7 +17,9 @@ const appModules = (): Plugin => ({
 /** Two places where the TV code asks something only a TV needs. The build stops when that code changed, so nobody forgets this file. */
 const PATCHES: Record<string, [string, string][]> = {
   'data.ts': [['function playableHere(s: Stream): boolean {', 'function playableHere(s: Stream): boolean { if (s) return true;   // mpv opens every format\n']],
-  'playerui.ts': [['syncing = true; player.setText(e.id);', 'syncing = true; player.setText(e.id, true);']],   // listening only: never draw a picture subtitle for it
+  'playerui.ts': [['syncing = true; player.setText(e.id);', 'syncing = true; player.setText(e.id, true);'],
+    // the subtitle look of iOS that the TV leaves out: text opacity, outline, shadow and background colour
+    ["${bg ? `background:rgba(0,0,0,${bg});` : ''}", "${sec || +pref('sub_textOp', 1) >= 1 ? '' : `color:${c}${Math.round(+pref('sub_textOp', 1) * 255).toString(16).padStart(2, '0')};`}${bg ? `background:${hex('sub_bg', '000000')}${Math.round(bg * 255).toString(16).padStart(2, '0')};` : ''}text-shadow:${[pref('sub_outline', true) ? '0 0 4px #000,0 0 4px #000,0 0 6px #000' : '', pref('sub_shadow', true) ? '2px 2px 6px rgba(0,0,0,.9)' : ''].filter(Boolean).join(',') || 'none'};"]],   // listening only: never draw a picture subtitle for it
 };
 const patches = (): Plugin => ({
   name: 'orbo-tv-patches', enforce: 'pre',

@@ -79,6 +79,20 @@ fn fetch_part(url: String, range: String) -> Result<tauri::ipc::Response, String
     Ok(tauri::ipc::Response::new([head.as_bytes(), b"\n", &body].concat()))
 }
 
+/// The user's own debrid service (their key, their account): these four answer apps, not pages. First line = status, then the body.
+#[tauri::command(async)]
+fn fetch_api(method: String, url: String, auth: String, body: String) -> Result<tauri::ipc::Response, String> {
+    if !["https://api.torbox.app/", "https://api.real-debrid.com/", "https://api.alldebrid.com/", "https://www.premiumize.me/"].iter().any(|h| url.starts_with(h)) { return Err("unknown service".into()); }
+    if !["GET", "POST", "DELETE"].contains(&method.as_str()) { return Err("bad method".into()); }
+    let mut r = ureq::AgentBuilder::new().timeout(Duration::from_secs(40)).build().request(&method, &url).set("user-agent", "Orbo");
+    if !auth.is_empty() { r = r.set("authorization", &auth); }
+    let r = if body.is_empty() { r.call() } else { r.set("content-type", "application/x-www-form-urlencoded").send_string(&body) };
+    let r = match r { Ok(r) | Err(ureq::Error::Status(_, r)) => r, Err(ureq::Error::Transport(e)) => return Err(e.kind().to_string()) };   // not the address: some services put the key in it
+    let mut out = format!("{}\n", r.status()).into_bytes();
+    r.into_reader().take(4_000_000).read_to_end(&mut out).map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(out))
+}
+
 /// An add-on answer for the page when the add-on sends no CORS headers (the web app asks its own server: web/functions/px.ts).
 #[tauri::command(async)]
 fn fetch_json(url: String) -> Result<serde_json::Value, String> {
@@ -133,7 +147,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Pending::default())
-        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, open_link, notify, toggle_fullscreen, take_auth,
+        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, fetch_api, open_link, notify, toggle_fullscreen, take_auth,
             #[cfg(windows)] mpv::mpv_open, #[cfg(windows)] mpv::mpv_set, #[cfg(windows)] mpv::mpv_seek, #[cfg(windows)] mpv::mpv_close])
         .setup(|app| {
             #[cfg(windows)]
