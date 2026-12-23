@@ -988,12 +988,14 @@ Một app web viết riêng cho remote, dùng chung cho hai hãng. `tv-common/` 
 ### 18.3 Khác các bản kia, và lý do
 - **Tốc độ trên Samsung chỉ 1×, 2×, 4×**: AVPlay `setSpeed` chỉ nhận số nguyên. LG có đủ các mức.
 - **HTTP header của nguồn**: AVPlay chỉ cho đặt User-Agent và Cookie; `<video>` không cho đặt. Nguồn cần header khác có thể lỗi và app chuyển nguồn kế.
-- **Key debrid riêng của Orbo**: không có (web cũng không có); link debrid đến từ add-on.
-- **WeTrakr**: không có (web không có); có Trakt, Simkl, MDBList.
 - **Trailer**: chỉ file MP4 của IMDb; app đóng gói (`file://`) không nhúng được YouTube.
-- **Orbo Cinema, bảo vệ màn hình**: chưa có, một giao diện Spotlight.
+- **Cỡ chữ đậm trong giả lập LG**: giả lập ép mọi chữ về nét thường (luật CSS do giả lập chèn); chưa kiểm được trên TV thật.
+- **Danh sách tiếng trên Samsung**: AVPlay luôn báo track đầu là track đang phát, nên app tự nhớ track người dùng chọn. Đổi track chỉ có tác dụng khi đang phát; chọn lúc tạm dừng thì áp dụng ngay khi phát tiếp.
+- **Bảo vệ màn hình, phát tunnelled, đo tốc độ debrid, tuỳ chọn xoá cache**: không có; TV tự lo hoặc trình duyệt của TV không cho app can thiệp.
 - **Xoá / sắp xếp add-on, hàng trang chủ**: làm trên điện thoại, TV nhận qua tài khoản.
 - Đời máy: Tizen 5.5 (2020) và webOS 5 (2020) trở lên; mã biên dịch cho Chromium 68.
 
+Giống Android TV (khác web, vì app đóng gói gọi thẳng được các dịch vụ này): key debrid riêng (TorBox, Real-Debrid, AllDebrid, Premiumize) theo hồ sơ, WeTrakr, đăng nhập tracker dùng chung qua tài khoản, phim xem dở từ Trakt/Simkl vào Xem tiếp, đánh giá gửi về tracker. Trang phim cuộn như Android: nút nằm ở 30 % chiều cao khi bên dưới đủ nội dung.
+
 ### 18.4 Kiểm tra
-`npm test` trong `tv-common/`: máy chủ giả (`test/server.mjs`: tài khoản, add-on, ảnh tự vẽ, không có tên phim thật) + trình duyệt thật bấm phím remote theo kịch bản. Bản test build với `ORBO_TEST`; bản phát hành không chứa phần này.
+`npm test` trong `tv-common/`: máy chủ giả (`test/server.mjs`: tài khoản, add-on, ảnh tự vẽ, không có tên phim thật) + trình duyệt thật bấm phím remote theo kịch bản. Sau mỗi lần bấm, bài thử kiểm có đúng một mục đang chọn, mục đó và viền của nó nằm trọn trên màn hình. Bản test build với `ORBO_TEST`; bản phát hành không chứa phần này.

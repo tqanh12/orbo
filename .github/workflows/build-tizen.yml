@@ -1,0 +1,40 @@
+name: Build Samsung TV app
+on:
+  pull_request:
+    paths: ['tv-tizen/**', 'tv-common/**', 'web/src/**', '.github/workflows/build-tizen.yml']
+  push:
+    branches: [main]
+    paths: ['tv-tizen/**', 'tv-common/**', 'web/src/**', '.github/workflows/build-tizen.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-tizen-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: tv-common/package-lock.json }
+      - run: npm ci --ignore-scripts
+        working-directory: tv-common
+      - run: npm run build:tizen
+        working-directory: tv-common
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          VITE_TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          VITE_WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+      # Not signed: Samsung certificates belong to one developer and list the TVs they are for (tv-tizen/README.md)
+      - run: node tv-tizen/pack.mjs && ls -l tv-tizen/Orbo-tizen.wgt
+      - uses: actions/upload-artifact@v4
+        with: { name: Orbo-tizen, path: tv-tizen/Orbo-tizen.wgt }
+      - name: Publish latest-tizen
+        if: github.event_name != 'pull_request'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete latest-tizen --cleanup-tag --yes || true
+          gh release create latest-tizen tv-tizen/Orbo-tizen.wgt --target "$GITHUB_SHA" --prerelease --title "Orbo for Samsung TV (latest)" --notes "Unsigned. Sign it with your own Samsung certificate before installing: see tv-tizen/README.md"
