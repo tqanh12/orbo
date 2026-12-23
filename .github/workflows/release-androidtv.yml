@@ -1,0 +1,42 @@
+name: Release official Android TV APK
+# Official TV release: run by hand only. Publishes to fixed tag `androidtv` (stable URL for Downloader code)
+# plus an archive tag androidtv-v<version>. Test builds keep going to `latest-androidtv` (build-android-tv.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 1.0.0'
+        required: true
+      notes:
+        description: 'What is new'
+        required: false
+        default: ''
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build TV release APK
+        working-directory: android
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+        run: gradle --no-daemon assembleTvRelease
+      - name: Publish official release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          cp android/app/build/outputs/apk/tv/release/app-tv-release.apk Orbo-androidtv.apk
+          gh release delete androidtv --cleanup-tag --yes || true
+          gh release create androidtv Orbo-androidtv.apk --target "$GITHUB_SHA" --latest=false --title "Orbo Android TV $VERSION" --notes "Official Android TV release $VERSION. ${NOTES}"
+          gh release create "androidtv-v$VERSION" Orbo-androidtv.apk --target "$GITHUB_SHA" --latest=false --title "Orbo Android TV $VERSION" --notes "Archive of official release $VERSION. ${NOTES}"
