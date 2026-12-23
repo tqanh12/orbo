@@ -1,7 +1,7 @@
 //! Orbo for Windows and macOS: the web app in a window, plus what a browser cannot do
 //! (open an installed player, fetch a subtitle file for it, come back from the Google sign-in).
 mod players;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod mpv;
 
 use std::{io::Read, path::PathBuf, process::Command, sync::Mutex, time::Duration};
@@ -18,7 +18,7 @@ struct PlayerInfo { id: &'static str, name: &'static str }
 #[tauri::command]
 fn players(app: AppHandle) -> Vec<PlayerInfo> {
     let mut l: Vec<PlayerInfo> = players::installed().into_iter().map(|p| PlayerInfo { id: p.id, name: p.name }).collect();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     if mpv::available(&app) { l.insert(0, PlayerInfo { id: "orbo", name: "Orbo" }); }
     let _ = &app;
     l
@@ -148,9 +148,9 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Pending::default())
         .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, fetch_api, open_link, notify, toggle_fullscreen, take_auth,
-            #[cfg(windows)] mpv::mpv_open, #[cfg(windows)] mpv::mpv_set, #[cfg(windows)] mpv::mpv_seek, #[cfg(windows)] mpv::mpv_close])
+            #[cfg(any(windows, target_os = "macos"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_close])
         .setup(|app| {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             app.manage(mpv::Mpv::default());
             #[cfg(all(windows, debug_assertions))]
             app.deep_link().register_all()?;
@@ -166,8 +166,8 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, e| {
-            #[cfg(windows)]
-            if matches!(e, tauri::WindowEvent::Resized(_)) { mpv::resized(w.app_handle()); }
+            #[cfg(any(windows, target_os = "macos"))]
+            if matches!(e, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }) { mpv::resized(w.app_handle()); }
             let _ = (w, e);
         })
         .run(tauri::generate_context!())

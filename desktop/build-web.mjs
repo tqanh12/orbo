@@ -7,7 +7,7 @@ const web = resolve(import.meta.dirname, '../web'), bin = (p) => join(web, 'node
 if (!existsSync(bin('vite'))) { console.error('Run `npm ci` in web/ first.'); process.exit(1); }
 const env = { ...process.env, VITE_PLATFORM: 'desktop', ...(test ? { VITE_SUPABASE_URL: test, VITE_SUPABASE_ANON_KEY: 'test', VITE_TMDB_KEY: 'test' } : {}) };
 for (const a of [[bin('typescript/bin/tsc'), '--noEmit'], [bin('vite/bin/vite.js'), 'build', '--outDir', out, '--emptyOutDir']]) { const r = spawnSync(process.execPath, a, { cwd: web, stdio: 'inherit', env }); if (r.status) process.exit(r.status ?? 1); }
-// the built-in player's page (Windows)
+// the built-in player's page
 { const r = spawnSync(process.execPath, [bin('vite/bin/vite.js'), 'build', '--config', resolve(import.meta.dirname, 'player/vite.config.ts'), '--outDir', join(out, 'player'), '--emptyOutDir'], { cwd: web, stdio: 'inherit', env }); if (r.status) process.exit(r.status ?? 1); }
 if (test) {
   const hosts = /https:\/\/(cinesense-eta\.vercel\.app|v3-cinemeta\.strem\.io|opensubtitles-v3\.strem\.io|api\.themoviedb\.org|image\.tmdb\.org|images\.metahub\.space|wsrv\.nl|api\.introdb\.app|api\.tiffara\.com|api\.graphql\.imdb\.com)/g;

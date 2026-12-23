@@ -52,8 +52,8 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           npm run build -- --target universal-apple-darwin
           B=src-tauri/target/universal-apple-darwin/release/bundle; mkdir -p ../out
-          cp $B/dmg/*.dmg ../out/Orbo-mac.dmg && ditto -c -k --keepParent $B/macos/Orbo.app ../out/Orbo-mac.app.zip
-          lipo -archs $B/macos/Orbo.app/Contents/MacOS/* && codesign --verify --deep --verbose $B/macos/Orbo.app && plutil -p $B/macos/Orbo.app/Contents/Info.plist
+          cp $B/dmg/*.dmg ../out/Orbo-mac.dmg && ditto -c -k --keepParent $B/macos/Orbo.app ../out/Orbo-mac.app.zip && cp src-tauri/mpv/*.tar.gz ../out/
+          lipo -archs $B/macos/Orbo.app/Contents/MacOS/* && codesign --verify --deep --verbose $B/macos/Orbo.app && plutil -p $B/macos/Orbo.app/Contents/Info.plist && ls -la $B/macos/Orbo.app/Contents/Frameworks
       # "Sintel" trailer, Blender Foundation, CC BY 3.0
       - name: Try the app on this Mac
         if: runner.os == 'macOS'
