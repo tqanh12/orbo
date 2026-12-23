@@ -59,7 +59,7 @@ export class Feature {
 
 interface Row { key: string; rail: Rail; metas: Meta[]; el: HTMLElement }
 export class Home implements Page {
-  el = h('div.page'); private feat = new Feature(); private inner = h('div.in'); private rows: Row[] = []; private r = -1; private keys: string[] = []; private at = 0; private loading = false; private dead = false; private hero: Meta | null = null; private playB: HTMLElement; private infoB: HTMLElement; private wantEnter = false; private spinner = h('div.center', h('div.spin'));
+  el = h('div.page'); private feat = new Feature(); private inner = h('div.in'); private rows: Row[] = []; private r = -1; private keys: string[] = []; private at = 0; private loading = false; private dead = false; private hero: Meta | null = null; private playB: HTMLElement; private infoB: HTMLElement; private wantEnter = false; private retry: HTMLElement | null = null; private spinner = h('div.center', h('div.spin'));
   constructor(private kind: Kind) {
     this.playB = button(t('play'), 'play', () => this.hero && openDetail(this.hero, { autoPlay: true }), { focus: () => this.toHero() }); this.infoB = button(tr('Thông tin', 'More info'), 'info', () => this.hero && openDetail(this.hero), { focus: () => this.toHero() });
     this.feat.hb.appendChild(this.playB); this.feat.hb.appendChild(this.infoB); const box = h('div.rows', this.inner); this.el.appendChild(this.feat.el); this.el.appendChild(box); this.el.appendChild(this.spinner);
@@ -81,7 +81,7 @@ export class Home implements Page {
     if (this.dead) return; if (this.hero) { heroMemo.set(hk, this.hero); this.feat.set(this.hero, true); this.spinner.remove(); if (this.wantEnter) this.enter(true); }
     await this.fill(4); if (this.dead) return; this.spinner.remove();
     if (!this.hero && this.rows[0]) { this.hero = this.rows[0].metas[0]; heroMemo.set(hk, this.hero); this.feat.set(this.hero, true); }
-    if (this.wantEnter) this.enter(true); if (!this.rows.length && !this.hero) this.el.appendChild(h('div.center.dim', t('errNetwork')));
+    if (this.wantEnter) this.enter(true); if (!this.rows.length && !this.hero) { const b = button(tr('Thử lại', 'Try again'), null, () => shell?.rebuild(true)); this.retry = b; this.el.appendChild(h('div.center', h('div', t('errNetwork')), b)); if (this.wantEnter) { this.wantEnter = false; if (!shell?.menuFocused()) focus(b); } }
   }
   /** Loads rows in order until `n` exist (3 requests at a time); short catalogs are left out. */
   private async fill(n: number) {
@@ -105,7 +105,7 @@ export class Home implements Page {
     row.rail = new Rail('div', cells, targets, 80); row.el = h('div.row', h('h3', title), row.rail.el); this.rows.push(row); this.inner.appendChild(row.el);
   }
   enter(top: boolean) {
-    if (!top && this.r >= 0 && this.rows[this.r]) { focus(this.cell(this.r)); return; } if (!this.hero && !this.rows.length) { this.wantEnter = true; return; } this.wantEnter = false;
+    if (!top && this.r >= 0 && this.rows[this.r]) { focus(this.cell(this.r)); return; } if (this.retry) { focus(this.retry); return; } if (!this.hero && !this.rows.length) { this.wantEnter = true; return; } this.wantEnter = false;
     if (top) this.rows.forEach((x) => { if (x.rail.idx) x.rail.go(0); }); if (shell?.menuFocused() || !focused() || top) { if (topLayer() === shell?.layer || !shell) focus(this.hero ? this.playB : this.cell(0)); }
   }
   pause() { this.feat.hush(); } resume() { this.feat.wake(); this.refreshContinue(); } destroy() { this.dead = true; this.feat.stop(); }
