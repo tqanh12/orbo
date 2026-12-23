@@ -398,3 +398,28 @@ html.glass .page:has(.ghero)::before { content:''; position:fixed; z-index:29; l
 
 /* while a poster zoom runs, the page underneath stands still: no CSS animation re-composites it (dot fill width, shimmer) */
 html.zooming *, html.zooming *::before, html.zooming *::after { animation-play-state:paused !important; }
+/* actor / company page, production and reviews rows (iOS PersonView, detailsTab) */
+a.gperson { color:inherit; text-decoration:none; }
+.gtag { margin:0 20px 24px; font-style:italic; color:rgba(255,255,255,.8); }
+.gcomp { display:flex; align-items:center; height:46px; padding:0 14px; border-radius:10px; background:rgba(255,255,255,.92); color:#000; font-size:13px; font-weight:600; text-decoration:none; }
+.gcomp img { width:64px; height:26px; object-fit:contain; }
+.grev { display:block; width:260px; padding:12px; border:0; border-radius:12px; background:rgba(255,255,255,.07); color:#fff; font:inherit; text-align:left; cursor:pointer; }
+.grev b { display:block; font-size:13px; } .grev b i { margin-left:8px; font-style:normal; font-weight:400; color:var(--light); }
+.grev span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; margin-top:4px; font-size:13px; line-height:1.4; color:rgba(255,255,255,.75); overflow-wrap:anywhere; }
+.grev.open { width:100%; margin-bottom:10px; cursor:default; } .grev.open span { display:block; white-space:pre-line; }
+.gall { margin-left:auto; border:0; background:none; color:var(--light); font:inherit; font-size:15px; font-weight:400; letter-spacing:0; cursor:pointer; }
+.ppage { min-height:100%; padding:calc(var(--safe-t) + 70px) 0 60px; }
+.pphead { display:flex; align-items:flex-end; gap:16px; margin:0 20px 18px; } .pphead h1 { margin:0; font-size:clamp(24px,7vw,34px); line-height:1.15; } .pphead p { margin:6px 0 0; color:rgba(255,255,255,.7); } .pphead small { display:block; margin-top:6px; font-size:15px; color:rgba(255,255,255,.6); }
+.ppic, .pplogo { flex:none; border-radius:14px; overflow:hidden; background:#1c1c20; } .ppic { width:118px; height:160px; } .ppic img { width:100%; height:100%; object-fit:cover; }
+.pplogo { box-sizing:border-box; width:150px; height:96px; padding:14px; background:rgba(255,255,255,.92); } .pplogo img { width:100%; height:100%; object-fit:contain; }
+.ppbox { margin:0 20px 18px; padding:16px; border-radius:16px; background:rgba(255,255,255,.07); font-size:15px; } .ppbox h3 { margin:0 0 10px; font-size:20px; }
+.ppfacts { display:grid; gap:12px; } .ppfacts div { display:flex; gap:12px; } .ppfacts span { flex:none; width:104px; color:rgba(255,255,255,.55); } .ppfacts b { font-weight:400; }
+.ppbio { margin:0; line-height:1.45; color:rgba(255,255,255,.75); white-space:pre-line; } .ppbio:not(.open) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }
+.ppmore { margin-top:10px; padding:8px 14px; border:0; border-radius:99px; background:rgba(255,255,255,.1); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+.ppk { width:var(--poster); } .ppk b, .ppk small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .ppk b { margin-top:8px; font-size:14px; font-weight:600; } .ppk small { margin-top:2px; font-size:12px; color:rgba(255,255,255,.6); } .ppk i { font-style:normal; color:#F5C518; }
+html.glass body.stitles .ppk .card-p::after { display:none; }
+html.glass .ppgrid { padding-left:20px; padding-right:20px; }
+/* bell on Home + the list behind it */
+.bell { position:relative; display:grid; place-items:center; width:36px; height:36px; margin:-7px 0; padding:0; border:0; border-radius:50%; background:rgba(255,255,255,.12); color:#fff; cursor:pointer; } .bell svg { width:19px; height:19px; }
+.bell.new::after { content:""; position:absolute; top:6px; right:7px; width:9px; height:9px; border-radius:50%; background:#ff453a; }
+.ntc span { display:block; min-width:0; text-align:left; } .ntc b, .ntc small { display:block; } .ntc small { margin-top:2px; color:rgba(255,255,255,.7); } .ntc .ntt { color:rgba(255,255,255,.4); font-size:12px; }
