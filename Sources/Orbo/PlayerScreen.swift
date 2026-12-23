@@ -95,6 +95,7 @@ final class PlayerModel: ObservableObject {
     @Published var sources: [StreamItem] = []
     @Published var subOffset = 0.0 { didSet { if primaryIsEmbedded { mpv.setSubDelay(subOffset) } } }
     @Published var embeddedText = ""
+    @Published var mpvDraws = false   // mpv draws the main subtitle itself (ASS/SSA or picture track): Orbo's own cue view stays empty
     var primaryIsEmbedded: Bool { primary?.url.hasPrefix("embedded:") == true }
     @Published var useMPV = false
     @Published var paused = false
@@ -301,7 +302,7 @@ final class PlayerModel: ObservableObject {
     private func reopenSame() {
         mark("reopen after background #\(reopenCount)")
         let at = time, u = playingURL ?? currentURL   // the real link (a debrid entry's currentURL is only its orbo-debrid:// id)
-        if useMPV { mpv.load(u, start: at, headers: headers(for: u), paused: true) }
+        if useMPV { mpvOpen(u, start: at, paused: true) }
         else if reopenCount == 1 { loadAV(u, seek: at, keepUI: true) }
         else { loadMPV(u, seek: at, keepUI: true) }
     }
@@ -316,6 +317,20 @@ final class PlayerModel: ObservableObject {
         time = s
     }
 
+    /// Opens `url` in mpv. A debrid link goes through the local parallel-range proxy when the speed test found a clear gain (APP_SPEC 6.14); anything else plays directly.
+    private func mpvOpen(_ url: URL, start: Double, paused: Bool) {
+        let h = headers(for: url)
+        guard let tune = DebridTune.active, DebridTune.looksDebrid(url, entry: currentURL.scheme == Debrid.scheme || request.chosen?.isDebrid == true) else {
+            mpv.load(url, start: start, headers: h, paused: paused); return
+        }
+        Task { @MainActor [weak self] in
+            let local = await RangeProxy.shared.wrap(url, headers: h, tune: tune)
+            guard let self else { return }
+            if let local { self.mark("mpv: debrid proxy \(tune.conns)×\(tune.chunkMB) MB"); self.mpv.load(local, start: start, headers: nil, paused: paused) }
+            else { self.mpv.load(url, start: start, headers: h, paused: paused) }
+        }
+    }
+
     private func loadMPV(_ url: URL, seek: Double, keepUI: Bool = false) {
         mpvTried.insert(url)
         mark("mpv: opening")
@@ -323,7 +338,7 @@ final class PlayerModel: ObservableObject {
         player.pause(); player.replaceCurrentItem(with: nil)
         useMPV = true; failed = false; if !keepUI { ready = false }
         playingURL = url
-        mpv.load(url, start: seek, headers: headers(for: url), paused: keepUI)
+        mpvOpen(url, start: seek, paused: keepUI)
         startWatch?.cancel()
         startWatch = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 20_000_000_000)
@@ -451,7 +466,7 @@ final class PlayerModel: ObservableObject {
         switchingEpisode = true
         let prefs = profile?.stream ?? StreamPrefs()
         let list = addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
-        let all = await AddonClient.collectStreams(list, type: request.meta.type, id: v.id, wait: max(prefs.timeout, 4))
+        let all = await AddonClient.collectStreams(list, type: request.meta.type, id: v.id, wait: max(prefs.timeout, 4), year: request.meta.yearInt, title: request.meta.name)
         let pick = request.meta.isSeries ? profile?.seriesPicks[request.meta.imdbID] : nil
         let ranked = StreamPicker.order(all, prefs, pick: pick)
         guard let first = ranked.first, let u = first.url else { switchingEpisode = false; failed = true; errors.append("No playable source for the next episode"); return }
@@ -459,7 +474,7 @@ final class PlayerModel: ObservableObject {
         audioApplied = false; skipped = []; nextCancelled = false; fireNext = false; nextCountdown = nil
         Task { await loadSegments() }
         extraSubs = first.subs
-        subs = []; primary = nil; secondary = nil; primaryCues = []; secondaryCues = []
+        subs = []; primary = nil; secondary = nil; primaryCues = []; secondaryCues = []; mpvDraws = false
         userPickedSub = false; subOffset = 0; time = 0; duration = 0; errors = []
         sources = ranked
         tried = []; mpvTried = []
@@ -494,8 +509,8 @@ final class PlayerModel: ObservableObject {
         let items = tracks.map { t -> SubItem in
             let lang = t.lang.isEmpty ? "und" : t.lang
             let base = t.title.isEmpty ? "#\(t.id)" : t.title
-            var it = SubItem(id: t.bitmap ? base + " · PGS" : base, url: "embedded:" + t.id, lang: lang, addon: "Built-in")
-            it.bitmap = t.bitmap
+            var it = SubItem(id: t.bitmap ? base + " · PGS" : (t.ass ? base + " · ASS" : base), url: "embedded:" + t.id, lang: lang, addon: "Built-in")
+            it.bitmap = t.bitmap; it.ass = t.ass
             it.forced = t.forced || t.title.lowercased().contains("forced")
             it.stream = t.lang.isEmpty || lang == "und"
             return it
@@ -561,15 +576,34 @@ final class PlayerModel: ObservableObject {
         await choose(primary: first, secondary: nil)
     }
 
+    static func isASS(_ s: SubItem) -> Bool {
+        let path = (s.url.split(separator: "?").first.map(String.init) ?? s.url).lowercased(), id = s.id.lowercased()
+        return [".ass", ".ssa"].contains { path.hasSuffix($0) || id.hasSuffix($0) }
+    }
+    /// An external subtitle as a local file (mpv's sub-add takes no HTTP headers).
+    static func localSubFile(_ url: String, headers: [String: String]?) async -> URL? {
+        guard let u = URL(string: url) else { return nil }
+        var r = URLRequest(url: u); headers?.forEach { r.setValue($1, forHTTPHeaderField: $0) }
+        guard let (d, _) = try? await URLSession.shared.data(for: r), d.count > 20 else { return nil }
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("sub-\(UInt(bitPattern: url.hashValue)).ass")
+        guard (try? d.write(to: f)) != nil else { return nil }
+        return f
+    }
+
     func choose(primary p: SubItem?, secondary s: SubItem?) async {
         primary = p; secondary = s
         if userPickedSub { subDirty = true }
         embeddedText = ""
+        // ASS/SSA (embedded, or an external .ass/.ssa file): mpv's libass draws it (styles, fonts, positions, karaoke); Orbo draws everything else
+        var draws = false, extASS = false
         if useMPV {
-            if let e = p, e.url.hasPrefix("embedded:") { mpv.setSub(String(e.url.dropFirst(9)), bitmap: e.bitmap); mpv.setSubDelay(subOffset) } else { mpv.setSub(nil) }
+            if let e = p, e.url.hasPrefix("embedded:") { draws = e.bitmap || e.ass; mpv.setSub(String(e.url.dropFirst(9)), bitmap: draws); mpv.setSubDelay(subOffset) }
+            else if let e = p, Self.isASS(e), let f = await Self.localSubFile(e.url, headers: e.headers) { mpv.setSub(nil); mpv.addSub(f.path); mpv.setSubDelay(subOffset); draws = true; extASS = true }
+            else { mpv.setSub(nil) }
         }
+        mpvDraws = draws
         let emb = p?.url.hasPrefix("embedded:") == true
-        primaryCues = (p == nil || emb) ? [] : await SubtitleParser.load(p!.url, headers: p!.headers)
+        primaryCues = (p == nil || emb || extASS) ? [] : await SubtitleParser.load(p!.url, headers: p!.headers)
         secondaryCues = (s == nil || s!.url.hasPrefix("embedded:")) ? [] : await SubtitleParser.load(s!.url, headers: s!.headers)
         startAutoSync()
     }
@@ -736,7 +770,8 @@ struct PlayerScreen: View {
             }
             VStack(spacing: 4) {
                 Spacer()
-                if model.primaryIsEmbedded { if let e = model.clean(model.embeddedText), !e.isEmpty { StyledCue(text: e, size: subSize) } }
+                if model.mpvDraws { EmptyView() }
+                else if model.primaryIsEmbedded { if let e = model.clean(model.embeddedText), !e.isEmpty { StyledCue(text: e, size: subSize) } }
                 else if let p = model.text(model.primaryCues) { StyledCue(text: p, size: subSize) }
                 if sub2Pos != "top", let s = model.text(model.secondaryCues) { StyledCue(text: s, size: sub2Size, secondary: true) }
             }
@@ -834,7 +869,7 @@ struct PlayerScreen: View {
                 try? await Task.sleep(nanoseconds: 4_000_000_000)   // don't compete with the stream that is being opened
                 let prefs = app.current?.stream ?? StreamPrefs()
                 let list = app.addons.filter { prefs.allowedAddons.isEmpty || prefs.allowedAddons.contains($0.id) }
-                let all = await AddonClient.collectStreams(list, type: request.meta.type, id: request.videoID, wait: 6)
+                let all = await AddonClient.collectStreams(list, type: request.meta.type, id: request.videoID, wait: 6, year: request.meta.yearInt, title: request.meta.name)
                 model.sources = StreamPicker.order(all, StreamPrefs())
                 model.fallback = prefs.fallback
             }

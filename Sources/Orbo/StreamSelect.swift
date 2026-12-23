@@ -168,6 +168,72 @@ enum StreamPicker {
     }
 }
 
+/// Smart stream filter + merge (APP_SPEC 5.6d; identical rules on Android and web). Never returns an empty list when the input was not empty.
+enum StreamFilter {
+    private static let epRx = try! NSRegularExpression(pattern: "(?i)\\bs(\\d{1,2})\\s?e(\\d{1,3})\\b")
+    private static let seasonRx = try! NSRegularExpression(pattern: "(?i)\\bs(\\d{1,2})\\b(?!\\s?e\\d)")
+    private static let yearRx = try! NSRegularExpression(pattern: "(?<!\\d)(?<!\\d[.,])(19\\d{2}|20\\d{2})(?!\\d)(?!\\s?(?:kbps|mbps|mb|gb|hz|p\\b|k\\b))", options: .caseInsensitive)
+
+    private static func texts(_ s: StreamItem) -> [String] { [s.filename ?? ""] + s.detail.components(separatedBy: .newlines) + [s.name] }
+    private static func ints(_ rx: NSRegularExpression, _ str: String, _ g: Int) -> [Int] {
+        rx.matches(in: str, range: NSRange(str.startIndex..., in: str)).compactMap { m in Range(m.range(at: g), in: str).flatMap { Int(str[$0]) } }
+    }
+
+    /// Wrong episode: the file name / text names an episode (S01E05) or season (S02) that is not the requested one.
+    static func wrongEpisode(_ s: StreamItem, season: Int, episode: Int) -> Bool {
+        var eps: [(Int, Int)] = [], seasons: [Int] = []
+        for t in texts(s) where !t.isEmpty {
+            for m in epRx.matches(in: t, range: NSRange(t.startIndex..., in: t)) {
+                if let a = Range(m.range(at: 1), in: t), let b = Range(m.range(at: 2), in: t), let x = Int(t[a]), let y = Int(t[b]) { eps.append((x, y)) }
+            }
+            seasons += ints(seasonRx, t, 1)
+        }
+        if eps.isEmpty && seasons.isEmpty { return false }
+        return !eps.contains { $0.0 == season && $0.1 == episode } && !seasons.contains(season)
+    }
+
+    /// Wrong year (movies): release years in the text that are all more than 1 year away from the movie's year (years that belong to the title itself are ignored).
+    static func wrongYear(_ s: StreamItem, year: Int, title: String?) -> Bool {
+        let tl = (title ?? "").lowercased()
+        var ys = Set<Int>()
+        for t in texts(s) where !t.isEmpty { for y in ints(yearRx, t, 1) where !tl.contains(String(y)) { ys.insert(y) } }
+        return !ys.isEmpty && !ys.contains { abs($0 - year) <= 1 }
+    }
+
+    static func clean(_ list: [StreamItem], type: String, id: String, year: Int?, title: String?) -> [StreamItem] {
+        guard list.count > 1 else { return list }
+        var kept = list
+        let parts = id.split(separator: ":")
+        if type == "series", parts.count >= 3, let se = Int(parts[parts.count - 2]), let ep = Int(parts[parts.count - 1]) {
+            kept = kept.filter { !wrongEpisode($0, season: se, episode: ep) }
+        } else if type == "movie", let y = year, y > 1900 {
+            kept = kept.filter { !wrongYear($0, year: y, title: title) }
+        }
+        if kept.isEmpty { kept = list }
+        // merge duplicates: same link, same torrent hash, or same file name + size on the same host; the first one stays and takes over what it lacks
+        var out: [StreamItem] = [], index: [String: Int] = [:]
+        for s in kept {
+            var keys: [String] = []
+            if let u = s.url { keys.append("u:" + u.absoluteString) } else if let h = s.infoHash?.lowercased(), !h.isEmpty { keys.append("h:" + h) }
+            if let f = s.filename?.lowercased(), !f.isEmpty, let z = s.videoSize { keys.append("f:\(f)|\(z)|\(s.url?.host ?? "")") }
+            if let i = keys.compactMap({ index[$0] }).first {
+                var m = out[i]
+                if m.filename == nil { m.filename = s.filename }
+                if m.videoSize == nil { m.videoSize = s.videoSize }
+                if m.videoHash == nil { m.videoHash = s.videoHash }
+                for x in s.subs where !m.subs.contains(where: { $0.url == x.url }) { m.subs.append(x) }
+                if s.addon != m.addon, !m.detail.contains("＋ " + s.addon) { m.detail += (m.detail.isEmpty ? "" : "\n") + "＋ " + s.addon }
+                out[i] = m
+                for k in keys { index[k] = i }
+            } else {
+                for k in keys { index[k] = out.count }
+                out.append(s)
+            }
+        }
+        return out
+    }
+}
+
 actor StreamCollector {
     private var items: [(Int, [StreamItem])] = []
     private var done = 0
@@ -189,7 +255,7 @@ actor StreamMemo {
 
 extension AddonClient {
     /// Collect streams from the addons; returns after `wait` seconds if at least one stream is in, else keeps waiting (max 25s).
-    static func collectStreams(_ addons: [Addon], type: String, id: String, wait: Double) async -> [StreamItem] {
+    static func collectStreams(_ addons: [Addon], type: String, id: String, wait: Double, year: Int? = nil, title: String? = nil) async -> [StreamItem] {
         let list = addons.filter { $0.has("stream") }
         guard !list.isEmpty else { return [] }
         let memoKey = list.map { $0.base }.joined(separator: ",") + "|" + type + "|" + id
@@ -204,7 +270,7 @@ extension AddonClient {
             let (items, done) = await col.snapshot()
             let el = Date().timeIntervalSince(start)
             if done == list.count || (el >= wait && !items.isEmpty) || el > 25 {
-                let out = await Debrid.expand(items)   // torrent streams -> debrid entries (only when a TorBox / Real-Debrid key is set)
+                let out = StreamFilter.clean(await Debrid.expand(items), type: type, id: id, year: year, title: title)   // torrent streams -> debrid entries (only when a TorBox / Real-Debrid key is set); then drop wrong episode/year, merge duplicates
                 await StreamMemo.shared.set(memoKey, out); return debridOnly(out)
             }
         }

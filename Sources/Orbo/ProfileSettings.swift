@@ -332,6 +332,7 @@ struct ProfileSettingsView: View {
         Section(footer: Text(app.t("audioLangDesc"))) {
             Toggle(app.t("autoNext"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "autoNext") }, set: { UserDefaults.standard.set($0, forKey: "autoNext") }))
             Toggle(app.t("autoSkipIntro"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "autoSkipIntro") }, set: { UserDefaults.standard.set($0, forKey: "autoSkipIntro") }))
+            Toggle(app.t("downmixStereo"), isOn: Binding(get: { UserDefaults.standard.bool(forKey: "downmixStereo") }, set: { UserDefaults.standard.set($0, forKey: "downmixStereo") }))
             Picker(app.t("audioLang"), selection: Binding(get: { UserDefaults.standard.string(forKey: "audioLang") ?? "original" }, set: { UserDefaults.standard.set($0, forKey: "audioLang") })) {
                 Text(app.t("audioOriginal")).tag("original")
                 ForEach(Langs.sorted) { Text($0.name).tag($0.code) }
