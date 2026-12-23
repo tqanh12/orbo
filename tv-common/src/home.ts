@@ -14,6 +14,7 @@ import { full, unhidden, yearOf, progress, epNum, imdbOf } from './data';
 import { hiddenIds } from '@web/store';
 import { trailerURL, topOn, weekTop, PROVIDERS } from './tmdb';
 import { openDetail } from './detail';
+import { trailersOn } from './platform';
 import { continueWatching } from './play';
 import { shell, type Page } from './shell';
 
@@ -44,7 +45,7 @@ export class Feature {
   }
   /** Trailer in the picture's place: asked for after 250 ms, never shown sooner than 1 s after the choice, summary gone 3.5 s later. */
   private arm(m: Meta) {
-    if (!pref('tvTrailers', true) || this.muted) return; const t0 = Date.now();
+    if (!trailersOn() || this.muted) return; const t0 = Date.now();
     this.at(250, () => { const s = this.seq; void trailerURL(imdbOf(m.id)).then((u) => {
       if (!u || s !== this.seq || this.muted) return; const v = document.createElement('video'), box = h('div.trl', v, h('div.fade')); this.video = box; v.preload = 'auto'; v.src = u;
       const end = () => { if (s !== this.seq) return; box.classList.remove('on'); this.el.classList.remove('playing', 'nodesc'); setTimeout(() => this.free(box, v), 700); };
