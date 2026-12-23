@@ -1,0 +1,42 @@
+name: Release official Android phone APK
+# Official phone release: run by hand only. Publishes to fixed tag `android` (stable URL for Downloader code)
+# plus an archive tag android-v<version>. Test builds keep going to `latest-android` (build-android.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 1.0.0'
+        required: true
+      notes:
+        description: 'What is new'
+        required: false
+        default: ''
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build phone APK (same debug-signed build as the test channel)
+        working-directory: android
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+        run: gradle --no-daemon assemblePhoneDebug
+      - name: Publish official release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          cp android/app/build/outputs/apk/phone/debug/app-phone-debug.apk Orbo-android.apk
+          gh release delete android --cleanup-tag --yes || true
+          gh release create android Orbo-android.apk --target "$GITHUB_SHA" --latest=false --title "Orbo Android $VERSION" --notes "Official Android release $VERSION. ${NOTES}"
+          gh release create "android-v$VERSION" Orbo-android.apk --target "$GITHUB_SHA" --latest=false --title "Orbo Android $VERSION" --notes "Archive of official release $VERSION. ${NOTES}"
