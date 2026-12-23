@@ -142,7 +142,7 @@ export function openPlayer(req: PlayReq) {
   const ccB = btn('cc', () => openPanel('subs', ccB)), auB = btn('audio', () => openPanel('audio', auB)), srcB = btn('cloud', () => openPanel('sources', srcB)), epB = btn('layers', () => openPanel('episodes', epB)); for (const b of [playB, nextB, ccB, auB, srcB, speedB, fillB, epB]) ib.appendChild(b); ib.appendChild(tm); if (!eps.length) epB.remove();
   let pi = ''; const playIcon = () => { const n = player.playing() ? 'pause' : 'play'; if (n === pi) return; pi = n; clear(playB); playB.appendChild(icon(n)); };
   function caption() { const v = epOf(vid); st.textContent = v ? `S${v.season} E${v.episode}${v.title ? ' • ' + v.title : ''}` : ''; nextB.style.display = nextOf() ? '' : 'none'; } caption();
-  focusable(seek, { focus: poke, blur: () => { barAt = null; seek.classList.remove('scrub'); }, ok: toggle }); let barAt: number | null = null;
+  focusable(seek, { focus: poke, blur: () => { barAt = null; seek.classList.remove('scrub'); }, ok: toggle, click: (e) => { const r = seek.getBoundingClientRect(); if (ready && dur) { go(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur); poke(); } } }); let barAt: number | null = null;
   group(ib, { enter: () => playB, move: (d, cur) => { const l = Array.from(ib.querySelectorAll<HTMLElement>('.i')).filter((x) => x.style.display !== 'none'); if (d === 'up') return seek; if (d === 'down') return true; return l[l.indexOf(cur) + (d === 'right' ? 1 : -1)] ?? true; } });
   const x01 = (v: number) => (dur > 0 ? Math.max(0, Math.min(1, v / dur)) : 0);
   function drawTime() { if (!showCtl) return; const v = barAt ?? last, p = x01(v) * 100 + '%'; seekI.style.width = p; kn.style.left = p; tt.style.left = p; tt.textContent = clock(v); tm.textContent = `${clock(last)} / ${clock(dur)}`; }
@@ -165,8 +165,9 @@ export function openPlayer(req: PlayReq) {
   }
   let barDown = false;
   function back() { if (panel) { closePanel(); return; } if (count !== null) { cancelled = true; count = null; drawSkip(); return; } if (showCtl && ready) { setCtl(false); return; } exit(); }
-  // pointer: moving shows the controls, a click on the bar seeks
-  el.addEventListener('mousemove', () => { if (ready && !showCtl && !panel) { showCtl = true; ctl.classList.add('on'); el.classList.add('c'); drawTime(); } poke(); }); seek.addEventListener('click', (e) => { const r = seek.getBoundingClientRect(); if (dur) go(((e.clientX - r.left) / r.width) * dur); }, true);
+  // pointer: moving shows the controls, a click on the picture is OK (pause / play); the bar has its own click, a panel is closed by a click beside it
+  let mx = -1, my = -1; el.addEventListener('mousemove', (e) => { if (e.clientX === mx && e.clientY === my) return; mx = e.clientX; my = e.clientY; if (ready && !failed && !showCtl && !panel) setCtl(true); poke(); });   // same place = something moved under a resting pointer
+  el.addEventListener('click', (e) => { if (!ready || failed || panel || (e.target as HTMLElement).closest('.f, .skip, .ctl .b')) return; toggle(); setCtl(true); });
 
   // ---- panels
   type Panel = 'subs' | 'audio' | 'sources' | 'episodes' | 'speed'; let panel: Panel | null = null, pel: HTMLElement | null = null, subLang = '', epSeason = 1; const popPanel = () => { pel?.remove(); pel = null; panel = null; };
