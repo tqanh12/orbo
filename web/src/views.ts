@@ -13,7 +13,7 @@ import * as cine from './cinesense';
 import * as sb from './supabase';
 import { openDevices, openChangePassword } from './devices';
 import { CINESENSE, TMDB_KEY, DESKTOP } from './config';
-import { desktopPlayers, playIn, fetchSub } from './desktop';
+import { desktopPlayers, playIn, playHere, fetchSub } from './desktop';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
 import { isCineRank, arrangedKeys, catKey, catalogRows, syncRows, searchCats, needsCine, searchLang, type HomeRow } from './rows';
@@ -921,7 +921,9 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
       await prepare(o);
     }));
   };
-  const choose = (st: A.Stream) => { if (['vlc', 'outplayer', 'infuse', 'mpv', 'iina', 'potplayer'].includes(getPlayer())) void pickSub(st); else launch(st); };
+  /** Desktop's own player finds subtitles, saves the place and remembers the source itself. */
+  const here = (st: A.Stream) => { const h = (state.current?.history ?? []).find((x) => x.videoID === videoID); (s as any).close(); void playHere({ meta: m, vid: videoID, url: st.url!, start: h && h.duration > 0 && h.position / h.duration < 0.95 ? h.position : 0, streams: playable.filter((x) => x.playable), stream: st, fallback: state.current?.stream?.fallback !== false }); };
+  const choose = (st: A.Stream) => { if (DESKTOP && getPlayer() === 'orbo') here(st); else if (['vlc', 'outplayer', 'infuse', 'mpv', 'iina', 'potplayer'].includes(getPlayer())) void pickSub(st); else launch(st); };
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(t('streams'))}</h3>

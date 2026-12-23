@@ -1,0 +1,13 @@
+/* On top of the TV screen: a stage of any shape, a mouse pointer, and the buttons a remote control has. */
+#video { display: none; }
+#stage { width: var(--w); height: var(--h); font-family: "Segoe UI Variable", "Segoe UI", Arial, sans-serif; }
+#stage > .layer, .pl > .layer { width: var(--w); height: var(--h); }
+.pl .panel { height: var(--h); } .subp .cols { height: calc(var(--h) - 188px); }
+.pl { cursor: none; } .pl.c, .pl:has(.shd), .pl:has(.subp), .pl:has(.load:not([style*="none"])) { cursor: default; }
+.pl .f, .pl .skip > * { cursor: pointer; }
+.dk { position: absolute; left: 0; right: 0; top: 0; padding: 36px 48px; display: flex; align-items: center; gap: 16px; opacity: 0; visibility: hidden; transition: opacity .2s; pointer-events: none; }
+.pl.c > .dk, .pl > .load:not([style*="none"]) ~ .dk { opacity: 1; visibility: visible; } .pl:has(.shd) > .dk, .pl:has(.subp) > .dk { visibility: hidden; }
+.dk > * { pointer-events: auto; } .db { width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; } .db:hover { background: rgba(255,255,255,.2); }
+.dk .bk { margin-right: auto; } .vol { display: flex; align-items: center; } .vol input { width: 0; opacity: 0; transition: .2s; appearance: none; height: 8px; border-radius: 4px; cursor: pointer; background: linear-gradient(90deg, #fff var(--v, 100%), rgba(255,255,255,.3) var(--v, 100%)); }
+.vol:hover input { width: 200px; opacity: 1; margin-right: 16px; } .vol input::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; }
+.pl.c .guide { top: 140px; }

@@ -1,6 +1,14 @@
 // The Windows / Mac app (desktop/): this web app in a Tauri window. Only loaded when VITE_PLATFORM=desktop.
 // Differences from the web and why: docs/APP_SPEC.md 19.
 import * as sb from './supabase';
+import * as addons from './addons';
+import * as cinesense from './cinesense';
+import * as config from './config';
+import * as i18n from './i18n';
+import * as logo from './logo';
+import * as store from './store';
+import * as tracking from './tracking';
+import * as util from './util';
 import { CINESENSE, SITE } from './config';
 import { askExternalResume } from './extresume';
 import { lang } from './i18n';
@@ -15,6 +23,14 @@ export const desktopPlayers: [string, string][] = [['browser', 'Browser']];
 export const openLink = (url: string) => { void invoke('open_link', { url }).catch((e) => toast(String(e))); };
 export async function playIn(player: string, url: string, sub: string | undefined, start: number, title: string) {
   try { await invoke('play', { player, url, sub, start: Math.round(start), title }); } catch (e) { toast(tr('Không mở được player: ', 'Could not open the player: ') + e); }
+}
+/** The built-in player (Windows, desktop/player): a see-through frame over the film that libmpv draws in the window. It uses this page's modules, so account and lists exist once. */
+let frame: Promise<HTMLIFrameElement> | null = null;
+export async function playHere(req: { meta: addons.Meta; vid: string; url: string; start: number; streams: addons.Stream[]; stream: addons.Stream; fallback: boolean }) {
+  const w = window as any; w.__orbo ??= { addons, cinesense, config, i18n, logo, store, supabase: sb, tracking, util };
+  frame ??= new Promise((ok) => { const f = document.createElement('iframe'); f.id = 'orbo-player'; w.__orboPlayerReady = () => ok(f); f.src = '/player/index.html'; document.body.appendChild(f); });
+  document.documentElement.classList.add('playing'); const f = await frame;
+  (f.contentWindow as any).orboPlay(req, innerWidth === screen.width && innerHeight === screen.height, () => { document.documentElement.classList.remove('playing'); window.focus(); setTimeout(() => window.dispatchEvent(new Event('orbo-hist')), 50); });
 }
 /** Subtitle file on disk for the player; '' = could not be fetched. */
 export const fetchSub = (url: string, name: string, keepBold: boolean) => invoke<string>('fetch_sub', { url, name, keepBold }).catch(() => '');
@@ -60,7 +76,10 @@ function pictureHandlers() {
   }, true);
 }
 
+const CSS = `#orbo-player { position:fixed; inset:0; width:100%; height:100%; border:0; z-index:2147483000; display:none; background:transparent; }
+html.playing, html.playing body { background:transparent !important; } html.playing body > * { visibility:hidden !important; } html.playing body > #orbo-player { display:block; visibility:visible !important; }`;
 export async function initDesktop() {
+  document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
   pictureHandlers();
   document.documentElement.classList.add('app-desktop');
   addEventListener('keydown', (e) => { if (e.key === 'F11') { e.preventDefault(); void invoke('toggle_fullscreen'); } });
