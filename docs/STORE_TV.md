@@ -9,7 +9,7 @@
 | Everything reachable with the remote | ✅ | `tv-common/test/run.mjs`, also in CI |
 | Back closes the panel, then the page; at Home it asks before leaving | ✅ | |
 | No network: message with **Try again**, no crash | ✅ | at start and in the lists |
-| Comes back from the background to the same place | 🟡 | logic is in place; needs a real TV |
+| Comes back from the background to the same place | ✅ | Samsung emulator: another app opened during a film; back in Orbo the film waits at the same second. LG: 🟡 needs a real TV |
 | Privacy policy at a public address | ✅ | `docs/privacy.html` on the landing site. It names email, profiles, watch history and where they are stored |
 | Test account for reviewers | 👤 | email: `<fill in>` · password: `<send only in the store form, never here>` |
 | Screenshots 1920×1080 without protected posters | ✅ | `docs/tv-shots/`: invented titles and drawn art; the film is Big Buck Bunny (© Blender Foundation, CC BY) |
@@ -52,3 +52,15 @@ certified by TMDB. Available in all regions; what can be played depends only on 
 | Icons 80 and 130, splash 1920×1080 | ✅ | `tv-webos/` |
 | Installed on a real LG TV | ❌ | the simulator runs the app folder, not the `.ipk`, and does not have the TV's video decoders |
 
+## Samsung Seller Office
+
+| Item | State | Notes |
+|---|---|---|
+| `.wgt` | 🟡 | release `latest-tizen`, not signed. Sign it with the seller's own Samsung certificate (`tv-tizen/README.md`) |
+| Full scenario on the TV emulator | ✅ | Tizen 6.5; pictures in `docs/tv-shots/tizen/` |
+| Runs on Tizen 5.5 and newer | 🟡 | `required_version` 5.5 (TVs from 2020) |
+| Samsung certificate (author + distributor) | 👤 | needs a Samsung account; also asked for by TVs and by the Tizen 10 emulator |
+| Remote keys, Back and Exit | ✅ | media keys registered, Exit handled by the TV |
+| Icon 512×512 | ✅ | `tv-tizen/icon.png`; the store form also asks for its own icon and background sizes |
+| Privileges | ✅ | internet, tv.inputdevice, network.public, avplay: nothing else |
+| Installed on a real Samsung TV | ❌ | HDR, HEVC, Dolby and changing the audio track can only be judged there |
