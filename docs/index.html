@@ -70,6 +70,7 @@ h2{font-size:clamp(28px,4.2vw,46px);font-weight:600;letter-spacing:-.02em;line-h
 .dev{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:20px}.dev span{border:1px solid #2a2f55;background:#10121b;border-radius:14px;padding:12px 18px;font-size:14px}.dev .soon2{border-style:dashed;color:var(--mut);background:none}
 .tk{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:auto;padding-top:20px}.tk div{border:1px solid var(--line);background:#10121b;border-radius:18px;padding:16px 8px;text-align:center}.tk img,.tk .we{width:44px;height:44px;border-radius:11px;margin:0 auto 10px}.tk .we{display:grid;place-items:center;border:1px solid var(--line);font-weight:700;color:var(--b)}.tk b{font-size:13px;font-weight:500}
 @media(max-width:520px){.tk{grid-template-columns:repeat(2,1fr)}}
+.tvs{display:grid;grid-template-columns:1fr 1fr;gap:16px}.tvs figure{background:var(--card);border:1px solid var(--line);border-radius:26px;overflow:hidden}.tvs img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}.tvs figcaption{padding:20px 24px 24px}.tvs figcaption b{display:block;font-size:18px;margin-bottom:4px}.tvs figcaption span{color:var(--mut);font-size:14px}.tvl{display:flex;flex-wrap:wrap;gap:8px;margin:-24px 0 28px}.tvl span{border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:13px;color:#cfd3ea}@media(max-width:860px){.tvs{grid-template-columns:1fr}}
 .orbit{margin:-4px auto 0;width:100%;max-width:340px}
 .logos{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:auto}
 .logos div{display:flex;align-items:center;gap:10px;font-size:14px;color:#dfe3f6}
@@ -111,6 +112,13 @@ footer a{margin:0 10px;color:var(--b)}
 <div class="c s3"><h3>Trackers in sync</h3><p>Link your accounts and keep Continue Watching up to date everywhere.</p>
 <div class="tk"><div><img src="img/trakt.png" width="44" height="44" alt=""><b>Trakt</b></div><div><img src="img/simkl.png" width="44" height="44" alt=""><b>Simkl</b></div><div><img src="img/mdblist.png" width="44" height="44" alt=""><b>MDBList</b></div><div><span class="we">W</span><b>WeTrakr</b></div></div></div>
 </div></div></section>
+
+<section id="tv" style="padding:40px 0"><div class="w">
+<div class="k">On the big screen</div><h2>Made for the living room.</h2><p class="sub">Orbo on TV is built for the remote. Pick the layout you like: a slim side rail, or a top bar with a wide focused card. Trailers start playing right where you focus, so you see the film before you press Play.</p>
+<div class="tvl"><span>Trailers in the hero and focused card</span><span>Focus remembered per row and tab</span><span>Remote hold to seek, faster the longer you hold</span><span>Sign in with a QR code</span></div>
+<div class="tvs"><figure><img src="img/tv-rail.webp" width="1200" height="675" alt="Orbo TV with side navigation and a trailer playing in the hero" loading="lazy"><figcaption><b>Side rail</b><span>Full-bleed trailer hero, titles at a glance.</span></figcaption></figure>
+<figure><img src="img/tv-top.webp" width="1200" height="675" alt="Orbo TV with top navigation and a trailer in the focused card" loading="lazy"><figcaption><b>Top bar</b><span>A wide card plays the trailer, details below.</span></figcaption></figure></div>
+</div></section>
 
 <section id="devices" style="padding:40px 0"><div class="w">
 <div class="k">Add-ons</div><h2>Bring your own sources.</h2><p class="sub">Orbo is the player and the interface. Install the catalog, stream and subtitle add-ons you already use, and keep full control. Orbo does not host or provide any content.</p><div class="chips" style="margin-top:-18px"><span>Catalogs</span><span>Streams</span><span>Subtitles</span><span>Metadata</span></div>
