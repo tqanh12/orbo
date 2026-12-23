@@ -97,7 +97,7 @@ setVh(); addEventListener('resize', setVh); addEventListener('orientationchange'
 let lastY = 0;
 /** Glass header + ORBO wordmark exist only on Home (phones/iPad portrait). Other tabs drop it and their page title moves up to the wordmark's spot. Applies at every width (from 700px the tabs are the floating capsule, the bar holds no navigation). */
 /** Desktop browser (wide + mouse): Netflix-PC layout, top navigation on every page. Never true on iPad/iPhone (touch = pointer:coarse). */
-const deskMq = matchMedia('(min-width:1280px) and (pointer:fine) and (hover:hover)');
+const deskMq = matchMedia(DESKTOP ? 'all' : '(min-width:1280px) and (pointer:fine) and (hover:hover)');
 const syncDesk = () => document.documentElement.classList.toggle('desk', deskMq.matches);
 syncDesk(); deskMq.addEventListener?.('change', () => { syncDesk(); setBarHidden(!barVisible()); });
 const barVisible = () => route().name === 'home' || deskMq.matches;
@@ -153,7 +153,7 @@ async function render() {
     if (key === underKey) { curKey = key; setBarHidden(!barVisible()); $('#tabs')!.classList.remove('hidden'); syncBar(); return; }
     kept.clear(); underKey = '';
   }
-  if (dview && OVER.has(r.name) && (overlayOpen || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
+  if (dview && OVER.has(r.name) && (overlayOpen || DESKTOP || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
     if (!overlayOpen) underKey = curKey;
     overlayOpen = true; curKey = key;
     dview.classList.add('on'); dview.scrollTop = 0; dview.innerHTML = '<div id="dcard"></div>';
@@ -298,7 +298,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && innerWidth >= 700
 /** Desktop (mouse) only: ‹ › buttons on every horizontal row, since scrollbars are hidden and a wheel only scrolls vertically. */
 function rowArrows() {
   if (!document.documentElement.classList.contains('desk')) return;
-  document.querySelectorAll<HTMLElement>('section > .strip').forEach((strip) => {
+  document.querySelectorAll<HTMLElement>(DESKTOP ? 'section > .strip, section > .gstrip' : 'section > .strip').forEach((strip) => {
     const sec = strip.parentElement as HTMLElement; if (sec.dataset.arrows) return; sec.dataset.arrows = '1';
     const mk = (cls: string, path: string) => { const b = document.createElement('button'); b.className = 'rarrow ' + cls; b.setAttribute('aria-label', cls === 'l' ? 'Previous' : 'Next'); b.innerHTML = `<svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`; sec.appendChild(b); return b; };
     const l = mk('l', 'M17 6 5 24l12 18'), r = mk('r', 'M7 6l12 18L7 42');
