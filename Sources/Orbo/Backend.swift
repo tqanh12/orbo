@@ -1,38 +1,3 @@
-    /// Refresh tokens rotate: two refreshes at once (launch + a 401 retry) make the second one fail and could wipe the session.
-    /// All callers share ONE in-flight refresh (Android TV had the same logout, PR 384).
-    private let restoreLock = NSLock()
-    private var restoring: Task<String?, Never>?
-    func restore() async -> String? {
-        restoreLock.lock()
-        if let t = restoring { restoreLock.unlock(); return await t.value }
-        let t = Task { await self.doRestore() }
-        restoring = t
-        restoreLock.unlock()
-        let r = await t.value
-        restoreLock.lock(); restoring = nil; restoreLock.unlock()
-        return r
-    }
-    /// nil only when GoTrue really rejects the refresh token. A network hiccup / server error / rate limit (typical right after launch)
-    /// is retried, and if it still fails the saved account is kept: no login screen for a connection problem.
-    private func doRestore() async -> String? {
-        guard let rt = refresh, !rt.isEmpty else { return nil }
-        for attempt in 0..<3 {
-            if let (c, d) = try? await call("POST", "/auth/v1/token?grant_type=refresh_token", body: ["refresh_token": rt], anonymous: true) {
-                if c == 200, let e = apply(d) { UserDefaults.standard.set(e, forKey: "sb.email"); return e }
-                if (400...403).contains(c) || c == 422 { return nil }   // refresh token revoked / used: really signed out
-            }
-            if attempt < 2 { try? await Task.sleep(nanoseconds: UInt64(1_500_000_000 * (attempt + 1))) }
-        }
-        return UserDefaults.standard.string(forKey: "sb.email")   // still unreachable: stay signed in with the saved account, refresh on the next request
-    }
-
-    /// Authenticated request: an expired access token (401) refreshes once and retries (profile reads/saves used to just fail after an hour).
-    private func callAuthed(_ method: String, _ path: String, body: Any? = nil, extra: [String: String] = [:]) async throws -> (Int, Data) {
-        var r = try await call(method, path, body: body, extra: extra)
-        if r.0 == 401, await restore() != nil { r = try await call(method, path, body: body, extra: extra) }
-        return r
-    }
-
 import Foundation
 import CryptoKit
 
@@ -152,10 +117,39 @@ final class SupabaseBackend: Backend {
         return em
     }
 
+    /// Refresh tokens rotate: two refreshes at once (launch + a 401 retry) make the second one fail and could wipe the session.
+    /// All callers share ONE in-flight refresh (Android TV had the same logout, PR 384).
+    private let restoreLock = NSLock()
+    private var restoring: Task<String?, Never>?
     func restore() async -> String? {
-        guard let rt = refresh, !rt.isEmpty,
-              let (c, d) = try? await call("POST", "/auth/v1/token?grant_type=refresh_token", body: ["refresh_token": rt], anonymous: true), c == 200 else { return nil }
-        return apply(d)
+        restoreLock.lock()
+        if let t = restoring { restoreLock.unlock(); return await t.value }
+        let t = Task { await self.doRestore() }
+        restoring = t
+        restoreLock.unlock()
+        let r = await t.value
+        restoreLock.lock(); restoring = nil; restoreLock.unlock()
+        return r
+    }
+    /// nil only when GoTrue really rejects the refresh token. A network hiccup / server error / rate limit (typical right after launch)
+    /// is retried, and if it still fails the saved account is kept: no login screen for a connection problem.
+    private func doRestore() async -> String? {
+        guard let rt = refresh, !rt.isEmpty else { return nil }
+        for attempt in 0..<3 {
+            if let (c, d) = try? await call("POST", "/auth/v1/token?grant_type=refresh_token", body: ["refresh_token": rt], anonymous: true) {
+                if c == 200, let e = apply(d) { UserDefaults.standard.set(e, forKey: "sb.email"); return e }
+                if (400...403).contains(c) || c == 422 { return nil }   // refresh token revoked / used: really signed out
+            }
+            if attempt < 2 { try? await Task.sleep(nanoseconds: UInt64(1_500_000_000 * (attempt + 1))) }
+        }
+        return UserDefaults.standard.string(forKey: "sb.email")   // still unreachable: stay signed in with the saved account, refresh on the next request
+    }
+
+    /// Authenticated request: an expired access token (401) refreshes once and retries (profile reads/saves used to just fail after an hour).
+    private func callAuthed(_ method: String, _ path: String, body: Any? = nil, extra: [String: String] = [:]) async throws -> (Int, Data) {
+        var r = try await call(method, path, body: body, extra: extra)
+        if r.0 == 401, await restore() != nil { r = try await call(method, path, body: body, extra: extra) }
+        return r
     }
 
     func signIn(email: String, password: String) async throws -> String {
