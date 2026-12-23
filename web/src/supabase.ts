@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_ANON } from './config';
+import { SUPABASE_URL, SUPABASE_ANON, PLATFORM } from './config';
 
 export type AuthError = 'invalid' | 'notConfirmed' | 'exists' | 'weak' | 'rate' | 'network' | 'other';
 export class AuthFail extends Error { constructor(public kind: AuthError, msg = '') { super(msg || kind); } }
@@ -96,6 +96,11 @@ export async function googleIdSignIn(idToken: string, nonce: string) {
   const { code, data } = await raw('POST', '/auth/v1/token?grant_type=id_token', { provider: 'google', id_token: idToken, nonce }, null);
   if (code !== 200 || !apply(data)) throw failure(code, data);
 }
+/** One-time token from the phone (TV sign-in by QR, APP_SPEC 16.2): the server minted a session of its own for this device. */
+export async function tokenHashSignIn(hash: string) {
+  const { code, data } = await raw('POST', '/auth/v1/verify', { type: 'magiclink', token_hash: hash }, null);
+  if (code !== 200 || !apply(data)) throw failure(code, data);
+}
 export function googleSignIn() {
   location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(location.origin + '/')}`;
 }
@@ -133,7 +138,7 @@ export async function rpc(fn: string, args: Record<string, unknown> = {}): Promi
   return r.data;
 }
 function sessionId(): string | null { try { return JSON.parse(atob(sess!.access.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).session_id ?? null; } catch { return null; } }
-function deviceId(): string { let v = localStorage.getItem('orbo.deviceID'); if (!v) { v = crypto.randomUUID(); localStorage.setItem('orbo.deviceID', v); } return v; }
+function deviceId(): string { let v = localStorage.getItem('orbo.deviceID'); if (!v) { v = crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => ((Math.random() * 16) | 0).toString(16)); localStorage.setItem('orbo.deviceID', v); } return v; }
 /** Same rules as iOS `Devices.guessPlatform` / Android. */
 export function guessPlatform(ua: string | null): string {
   const u = (ua ?? '').toLowerCase();
@@ -154,6 +159,8 @@ export function deviceGuess(ua: string | null): string {
   }
   return ({ tvos: 'Apple TV', androidtv: 'Android TV', android: 'Android', ipados: 'iPad', ios: 'iPhone / iPad' } as Record<string, string>)[guessPlatform(ua)] ?? '?';
 }
+/** Names in the device list for the apps built from this code (PLATFORM in config.ts); a browser is named after itself. */
+const APP_NAMES: Record<string, string> = { tizen: 'Samsung TV', webos: 'LG TV', desktop: navigator.userAgent.includes('Mac') ? 'Mac' : 'Windows PC' };
 /** Tie this browser to its current session: at most once per 6 h per session, at once after a new sign-in. */
 export async function deviceHello() {
   if (!sess) return;
@@ -162,7 +169,7 @@ export async function deviceHello() {
   try { const l = JSON.parse(localStorage.getItem('orbo.deviceHello') || 'null'); if (l?.s === sid && Date.now() - l.t < 6 * 3600_000) return; } catch { /* ignore */ }
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   try {
-    await rpc('orbo_device_hello', { p_device: deviceId(), p_name: deviceGuess(navigator.userAgent), p_platform: 'web', p_app: standalone ? 'Orbo web (app)' : 'Orbo web' });
+    await rpc('orbo_device_hello', { p_device: deviceId(), p_name: APP_NAMES[PLATFORM] ?? deviceGuess(navigator.userAgent), p_platform: PLATFORM, p_app: APP_NAMES[PLATFORM] ? 'Orbo' : standalone ? 'Orbo web (app)' : 'Orbo web' });
     localStorage.setItem('orbo.deviceHello', JSON.stringify({ s: sid, t: Date.now() }));
   } catch { /* function not installed yet / offline */ }
 }
