@@ -1,6 +1,7 @@
 // Intro, sign-in and profile picker (APP_SPEC 3.x, 16.2, 16.3).
 import * as sb from '@web/supabase';
 import { AuthFail } from '@web/supabase';
+import { syncLogins } from './trackers';
 import { state, pull, select, createProfile, deleteProfile, changeLanguage, persist, MAX_PROFILES, type Profile } from '@web/store';
 import { t, lang, setLang, deviceLang, LANGS } from '@web/i18n';
 import { snapshot } from '@web/top10';
@@ -38,7 +39,7 @@ export function login(done: () => void) {
   const layer: Layer = { el, back: () => (manual ? qrView() : confirmExit()) }; stage().appendChild(el); pushLayer(layer);
   const finish = () => { stop(); popLayer(layer); done(); };
   function qrView() {
-    manual = false; stop(); clear(left); clear(right);
+    manual = false; el.classList.remove('mail'); stop(); clear(left); clear(right);
     const steps = [tr('Quét mã QR bằng camera điện thoại.', 'Scan the QR code with your phone camera.'), tr('Đăng nhập (hoặc xác nhận) tài khoản Orbo trên điện thoại.', 'Sign in to (or confirm) your Orbo account on the phone.'), tr('TV tự đăng nhập, hồ sơ và cài đặt được đồng bộ.', 'The TV signs in by itself; profiles and settings sync.')];
     const b = button(tr('Đăng nhập bằng email và mật khẩu', 'Sign in with email and password'), null, formView);
     for (const x of [h('div.brand', 'ORBO'), h('h1', tr('Đăng nhập bằng điện thoại', 'Sign in with your phone')), ...steps.map((s, i) => h('div.step', h('b', String(i + 1)), h('div', s))), b]) left.appendChild(x);
@@ -49,22 +50,21 @@ export function login(done: () => void) {
     const field = (type: string, ph: string) => { const i = document.createElement('input'); i.className = 'field'; i.type = type; i.placeholder = ph; i.autocomplete = 'off'; return focusable(i, { ok: () => i.focus() }); };
     const em = field('email', t('email')), pw = field('password', t('password')); let running = false;
     const go = button(t('signIn'), null, async () => { if (running) return; if (!em.value.trim() || !pw.value) { focus(em.value.trim() ? pw : em); return; } running = true; err.textContent = '…'; try { await sb.signIn(em.value.trim(), pw.value); pw.value = ''; finish(); } catch (e) { err.textContent = errText(e); } running = false; });
-    const btns = group(h('div.btns', go, button(tr('Dùng mã QR', 'Use the QR code'), null, qrView)), { enter: () => go });
-    for (const x of [h('div.brand', 'ORBO'), h('h1', t('signIn')), h('div.form', em, pw, err, btns)]) left.appendChild(x); focus(em);
+    el.classList.add('mail'); for (const x of [h('h1', tr('Đăng nhập Orbo', 'Sign in to Orbo')), em, pw, go, button(tr('Dùng mã QR', 'Use QR code'), null, qrView), err]) left.appendChild(x); focus(em);
   }
   qrView();
 }
 
 /** PIN pad: number keys of the remote work too. Resolves the four digits, or null when Back closes it. */
-export function pinPad(title: string, check?: (pin: string) => string | null): Promise<string | null> {
+export function pinPad(title: string, check?: (pin: string) => string | null, who?: Profile): Promise<string | null> {
   return new Promise((res) => {
-    let v = ''; const dots = [0, 1, 2, 3].map(() => h('b')), err = h('div.err'), pad = h('div.pad');
-    const el = h('div.layer.scrim', h('div.center', h('div.t', title), h('div.pin', ...dots), err, pad)); (el.querySelector('.t') as HTMLElement).style.fontSize = '52px';
+    let v = ''; const dots = [0, 1, 2, 3].map(() => h('b')), pad = h('div.pad'), head = h('div.pt', title), say = (s: string) => { head.textContent = s || title; head.classList.toggle('bad', !!s); };
+    const el = h('div.layer.pinl', h('div.center', who && img(avatar(who.avatar), 'pa'), head, h('div.pin', ...dots), pad));
     const draw = () => dots.forEach((d, i) => d.classList.toggle('on', i < v.length)), end = (x: string | null) => { popLayer(layer); res(x); };
-    const type = (c: string) => { if (c === '⌫') v = v.slice(0, -1); else if (v.length < 4) v += c; err.textContent = ''; draw(); if (v.length === 4) setTimeout(() => { const bad = check?.(v); if (bad) { v = ''; draw(); err.textContent = bad; } else end(v); }, 120); };
-    for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']) { const e = h('div.k', k); if (k) focusable(e, { ok: () => type(k) }); else e.style.visibility = 'hidden'; pad.appendChild(e); }
+    const type = (c: string) => { if (c === '⌫') v = v.slice(0, -1); else if (v.length < 4) v += c; say(''); draw(); if (v.length === 4) setTimeout(() => { const bad = check?.(v); if (bad) { v = ''; draw(); say(bad); } else end(v); }, 120); };
+    for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']) { const e = h('div.k', k === '⌫' ? icon('back') : k); if (k) focusable(e, { ok: () => type(k) }); else e.style.visibility = 'hidden'; pad.appendChild(e); }
     const layer: Layer = { el, back: () => end(null), key: (k) => { if (!k.up && !k.repeat && /^\d$/.test(k.char)) { type(k.char); return true; } if (!k.up && k.key === 'del' && v) { type('⌫'); return true; } } };
-    stage().appendChild(el); pushLayer(layer); focus(pad.children[4] as HTMLElement);
+    stage().appendChild(el); pushLayer(layer); focus(pad.children[0] as HTMLElement);
   });
 }
 
@@ -79,23 +79,23 @@ export function picker(done: () => void) {
     const step = async () => {
       if (my !== seq || !on || !list.length) return; const m = list[i++ % list.length], bg = m.background ?? (await details(m))?.background; if (my !== seq || !on) return;
       if (bg) { const e = new Image(); e.onload = async () => { if (my !== seq) return; art.appendChild(e); requestAnimationFrame(() => requestAnimationFrame(() => e.classList.add('on'))); const old = Array.from(art.children).slice(0, -1); setTimeout(() => old.forEach((x) => x.remove()), 1500);
-        const l = await withLogo({ ...m }); if (my !== seq) return; clear(cap); if (l.logo) { const g = img(l.logo); if ((l as any).logoDark) g.style.filter = 'brightness(0) invert(1)'; cap.appendChild(g); } else cap.appendChild(h('b', m.name)); }; e.src = bg; }
+        const l = await withLogo({ ...m }); if (my !== seq) return; clear(cap); if (l.logo) { const g = img(l.logo); if ((l as any).logoDark) g.style.filter = 'brightness(0) invert(1)'; cap.appendChild(g); } else cap.appendChild(h('b', m.name)); const y = String(m.releaseInfo || m.year || '').slice(0, 4); cap.appendChild(h('small', [t(m.type === 'series' ? 'series' : 'films'), y].filter(Boolean).join(' • '))); }; e.src = bg; }
       timer = window.setTimeout(step, 9000);
     }; clearTimeout(timer); void step();
   }
   async function open(p: Profile) {
-    if (p.pin) { const ok = await pinPad(t('enterPin'), (x) => (x === p.pin ? null : t('wrongPin'))); if (!ok) return; }
+    if (p.pin) { const ok = await pinPad(t('enterPin'), (x) => (x === p.pin ? null : t('wrongPin')), p); if (!ok) return; }
     on = false; clearTimeout(timer); await select(p.id); popLayer(layer); done();
   }
   function draw(sel?: string) {
-    clear(col); col.appendChild(h('div.brand', 'ORBO')); col.appendChild(h('h2', t('whoIsWatching'))); const last = sel ?? localStorage.getItem('orbo.last') ?? '', tight = state.profiles.length >= 4; let start: HTMLElement | null = null; const avs: HTMLElement[] = [];
-    const list = group(h('div'), { move: (d, cur) => { const i = avs.indexOf(cur); if (cur.classList.contains('pen')) { const a = cur.nextElementSibling as HTMLElement; return d === 'right' ? a : true; } if (d === 'left') { const pen = cur.previousElementSibling as HTMLElement | null; return pen?.classList.contains('pen') ? pen : true; } if (d === 'right') return true; return avs[i + (d === 'down' ? 1 : -1)] ?? true; } });
+    clear(col); col.appendChild(h('div.top', h('div.brand', 'ORBO'), h('h2', t('whoIsWatching')))); const last = sel ?? localStorage.getItem('orbo.last') ?? '', active = (r: HTMLElement) => { list.querySelectorAll('.prow.on').forEach((x) => x !== r && x.classList.remove('on')); r.classList.add('on'); }; let start: HTMLElement | null = null; const avs: HTMLElement[] = [];
+    const list = group(h('div'), { move: (d, cur) => { const i = avs.indexOf(cur); if (cur.classList.contains('pen')) { return d === 'right' ? cur.closest('.prow')!.querySelector<HTMLElement>('.pav')! : true; } if (d === 'left') { return cur.closest('.prow')!.querySelector<HTMLElement>('.pen.f') ?? true; } if (d === 'right') return true; return avs[i + (d === 'down' ? 1 : -1)] ?? true; } });
     for (const p of state.profiles) {
-      const row = h('div.prow' + (tight ? '.s5' : '')), pen = focusable(icon('pencil', 'pen'), { ok: () => editor(p, () => draw(p.id)), focus: () => row.classList.add('on'), blur: () => row.classList.remove('on') });
-      const av = focusable(h('div.pav', img(avatar(p.avatar))), { ok: () => void open(p), focus: () => { row.classList.add('on'); void show(p); }, blur: () => row.classList.remove('on') });
-      for (const x of [pen, av, h('div.nm.one', p.name), p.pin ? icon('lock') : null]) if (x) row.appendChild(x); (row.lastChild as HTMLElement).style.marginLeft = p.pin ? '18px' : ''; list.appendChild(row); avs.push(av); if (p.id === last || !start) start = av;
+      const row = h('div.prow'), pen = focusable(icon('pencil', 'pen'), { ok: () => editor(p, () => draw(p.id)), focus: () => active(row) });
+      const av = focusable(h('div.pav', img(avatar(p.avatar))), { ok: () => void open(p), focus: () => { active(row); void show(p); } });
+      row.appendChild(h('div.pb', pen)); row.appendChild(h('div.ab', av)); row.appendChild(h('div.nm', h('span.one', p.name), p.pin ? icon('lock') : null)); list.appendChild(row); avs.push(av); if (p.id === last || !start) start = av;
     }
-    if (state.profiles.length < MAX_PROFILES) { const row = h('div.prow.s5'), av = focusable(h('div.pav', icon('plus')), { ok: () => create((p) => draw(p?.id)), focus: () => void show() }); (av.firstChild as HTMLElement).style.cssText = 'width:64px;height:64px'; const sp = icon('pencil', 'pen'); sp.style.visibility = 'hidden'; row.appendChild(sp); row.appendChild(av); row.appendChild(h('div.nm', t('addProfile'))); list.appendChild(row); avs.push(av); start ??= av; }
+    if (state.profiles.length < MAX_PROFILES) { const row = h('div.prow'), av = focusable(h('div.pav.add', icon('plus')), { ok: () => create((p) => draw(p?.id)), focus: () => { active(row); void show(); } }); row.appendChild(h('div.pb')); row.appendChild(h('div.ab', av)); row.appendChild(h('div.nm', h('span.one', t('addProfile')))); list.appendChild(row); avs.push(av); start ??= av; }
     col.appendChild(list); focus(start);
   }
   draw();
@@ -137,7 +137,7 @@ export function pickLanguage(cur: string, ok: (code: string) => void) {
 export async function loadAccount(): Promise<boolean> {
   const el = h('div.layer.bg', h('div.center', spinner())), layer: Layer = { el, back: confirmExit }; stage().appendChild(el); pushLayer(layer);
   for (let i = 0; ; i++) {
-    try { await pull(); void snapshot(); void sb.deviceHello(); popLayer(layer); return true; }
+    try { await pull(); syncLogins(); void snapshot(); void sb.deviceHello(); popLayer(layer); return true; }
     catch (e) {
       if (!sb.signedIn()) { popLayer(layer); return false; }
       if (i === 1) { const c = el.firstChild as HTMLElement; clear(c); c.appendChild(h('div', t('errNetwork'))); const b = button(tr('Thử lại', 'Try again'), null, () => { wake(); }); c.appendChild(b); focus(b); }
