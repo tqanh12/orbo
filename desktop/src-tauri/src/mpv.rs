@@ -136,16 +136,15 @@ fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
 /// Opens a film (or the next source in the same window). The number identifies its events.
 #[tauri::command(async)]
 pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: String, start_at: f64, headers: HashMap<String, String>, paused: bool, stereo: bool) -> Result<u32, String> {
-    if !crate::players::web_url(&url) { return Err("not a web link".into()); }
+    let url = if url.starts_with("orbo-file:") { crate::downloads::local(&app, &url).filter(|f| f.is_file()).ok_or("the file is gone")?.to_string_lossy().into_owned() } else if crate::players::web_url(&url) { url } else { return Err("not a web link".into()); };
     let mut g = st.run.lock().map_err(|e| e.to_string())?; if g.is_none() { *g = Some(start(&app, &window)?); } let r = g.as_ref().unwrap();
     let _ = r.cmd(&["stop"]); let n = st.gen.fetch_add(1, Ordering::Relaxed) + 1;
     r.cmd(&["change-list", "http-header-fields", "clr", ""])?; r.set("user-agent", &format!("Mozilla/5.0 ({AGENT}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"))?; r.set("referrer", "")?;
-    for (k, v) in &headers { if !header_ok(k, v) { continue; } match k.to_ascii_lowercase().as_str() { "user-agent" => r.set("user-agent", v)?, "referer" => r.set("referrer", v)?, _ => r.cmd(&["change-list", "http-header-fields", "append", &format!("{k}: {v}")])? } }
+    for (k, v) in &headers { if !crate::players::header_ok(k, v) { continue; } match k.to_ascii_lowercase().as_str() { "user-agent" => r.set("user-agent", v)?, "referer" => r.set("referrer", v)?, _ => r.cmd(&["change-list", "http-header-fields", "append", &format!("{k}: {v}")])? } }
     r.set("audio-channels", if stereo { "stereo" } else { "auto-safe" })?; r.set("audio-normalize-downmix", if stereo { "yes" } else { "no" })?;
     r.set("start", &format!("{:.2}", start_at.max(0.0)))?; r.set("pause", if paused { "yes" } else { "no" })?; r.set("aid", "auto")?; r.set("sid", "no")?; r.set("sub-visibility", "no")?;
     r.cmd(&["loadfile", &url, "replace"])?; Ok(n)
 }
-fn header_ok(k: &str, v: &str) -> bool { !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !v.contains(['\r', '\n', '\0']) && !k.eq_ignore_ascii_case("range") && !k.eq_ignore_ascii_case("host") }
 
 #[tauri::command(async)]
 pub fn mpv_set(st: State<Mpv>, name: String, value: String) -> Result<(), String> {
@@ -158,10 +157,4 @@ pub fn mpv_seek(st: State<Mpv>, to: f64) -> Result<(), String> { st.run.lock().m
 pub fn mpv_close(window: WebviewWindow, st: State<Mpv>) -> Result<(), String> {
     if let Some(r) = st.run.lock().map_err(|e| e.to_string())?.take() { let _ = r.cmd(&["quit"]); }
     if cfg!(windows) { let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 255))); } Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn headers() { use super::header_ok; assert!(header_ok("Referer", "https://a.test/")); assert!(!header_ok("X", "a\r\nHost: b")); assert!(!header_ok("X Y", "a")); assert!(!header_ok("Range", "bytes=0-")); }
 }
