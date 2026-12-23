@@ -1,4 +1,5 @@
 import './polyfill';
+import '@fontsource-variable/roboto';
 import './style.css';
 import { installTestHook } from './testhook';
 import * as sb from '@web/supabase';

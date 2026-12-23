@@ -2,7 +2,8 @@
 import * as A from '@web/addons';
 import { state, edit, HIST_CAP, type Hist, type Profile } from '@web/store';
 import * as cine from '@web/cinesense';
-import { scrobble } from '@web/tracking';
+import { pushWatched } from './trackers';
+import { expand } from './debrid';
 import { withLogo } from '@web/logo';
 import { hiddenIds, isHidden } from '@web/store';
 import { details, fillEpisodes, tmdb, find } from './tmdb';
@@ -71,11 +72,11 @@ const streamMemo = new Map<string, { at: number; list: Stream[] }>();
 /** Asks every stream add-on at once; ready when all answered, or after `wait` s with something, or after 25 s. */
 export function collect(m: Meta, vid: string, wait: number): Promise<Stream[]> {
   const pf = streamPrefs(), list = state.addons.filter((a) => a.provides.includes('stream') && (!pf.allowedAddons.length || pf.allowedAddons.includes(a.id))); if (!list.length) return Promise.resolve([]);
-  const deb = (l: Stream[]) => (pf.onlyDebrid ? l.filter((s) => A.isDebrid(s) || !s.playable) : l), key = list.map((a) => a.base).join() + m.type + vid, hit = streamMemo.get(key); if (hit && Date.now() - hit.at < 600_000) return Promise.resolve(deb(hit.list));
+  const deb = (l: Stream[]) => (pf.onlyDebrid ? l.filter((s) => A.isDebrid(s) || !s.playable) : l), key = list.map((a) => a.base).join() + JSON.stringify(state.current?.debridKeys ?? 0) + m.type + vid, hit = streamMemo.get(key); if (hit && Date.now() - hit.at < 600_000) return Promise.resolve(deb(hit.list));
   return new Promise((res) => {
     const got: (Stream[] | undefined)[] = list.map(() => undefined); let over = false; const t0 = Date.now();
     const finish = () => { if (over) return; const all = got.flatMap((x) => x ?? []), n = got.filter(Boolean).length, el = (Date.now() - t0) / 1000;
-      if (n === list.length || (el >= wait && all.length) || el > 25) { over = true; clearInterval(tm); const c = A.cleanStreams(all, m.type, vid, +yearOf(m) || null, m.name); if (c.length) streamMemo.set(key, { at: Date.now(), list: c }); if (streamMemo.size > 30) streamMemo.delete(streamMemo.keys().next().value!); res(deb(c)); } };
+      if (n === list.length || (el >= wait && all.length) || el > 25) { over = true; clearInterval(tm); void expand(all).then((full) => { const c = A.cleanStreams(full, m.type, vid, +yearOf(m) || null, m.name); if (c.length) streamMemo.set(key, { at: Date.now(), list: c }); if (streamMemo.size > 30) streamMemo.delete(streamMemo.keys().next().value!); res(deb(c)); }); } };
     const tm = window.setInterval(finish, 150); list.forEach((a, i) => A.streams([a], m.type, vid).catch(() => []).then((r) => { got[i] = r; finish(); }));
   });
 }
@@ -108,7 +109,7 @@ export async function flushHistory(p: Profile | undefined = state.current) {
   try {
     const ok = await cine.postHistory(p.cinesenseToken, p.appKey, sent.slice(0, 500).map((e) => { const n = e.type === 'series' ? epNum(e.videoID) : null;
       return { imdb: e.imdb, type: e.type, watchedAt: Math.round(e.watchedAt), progress: progress(e), completed: e.completed, ...(e.favorite != null ? { favorite: e.favorite } : {}), ...(e.rating != null ? { rating: e.rating } : {}), ...(e.secs ? { secs: Math.round(e.secs), dev: 'tv' } : {}), ...(e.day ? { day: e.day } : {}), ...(e.hour != null ? { hour: e.hour } : {}), ...(n ? { season: n[0], episode: n[1] } : {}) }; }));
-    if (!ok) return; for (const e of sent) if (e.completed) { const n = epNum(e.videoID); void scrobble(e.imdb, e.type, n?.[0], n?.[1], e.watchedAt); }
+    if (!ok) return; if (p) void pushWatched(p, sent);
     if (state.current === p) edit((c) => { c.pending = (c.pending ?? []).filter((x) => !sent.some((s) => s.imdb === x.imdb && s.watchedAt === x.watchedAt)); });
   } finally { flushing = false; }
 }
