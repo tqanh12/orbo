@@ -1,8 +1,9 @@
 // Settings of the desktop app that the website has no use for (it has no player): the same rows, texts and saved values as iOS ProfileSettings.swift. Loaded by desk-ui.ts. docs/APP_SPEC.md 19.4
 import { LANGS, lang, t } from './i18n';
-import { edit, pref, setPref, state } from './store';
-import { makeSortable, sw } from './ui';
-import { esc, toast } from './util';
+import { deleteProfile, edit, pref, setPref, state } from './store';
+import { syncRows } from './rows';
+import { confirmBox, makeSortable, sw } from './ui';
+import { clearCache, esc, toast } from './util';
 import { deskPages, playerTools } from './desktop';
 import { getPlayer, PLAYERS } from './views';
 
@@ -32,7 +33,7 @@ const langName = (c: string) => LANGS.find((l) => l.code === c)?.name ?? c;
 
 function playback(el: HTMLElement) {
   page(el, 'playback', () => {
-    const own = getPlayer() === 'orbo', s = stream(), p = prof(), mode = s.mode ?? 'highest', ask = localStorage.getItem('orbo.askSub') !== '0', sources = state.addons.filter((a) => a.provides.includes('stream')), allowed: string[] = s.allowedAddons ?? [];
+    const own = getPlayer() === 'orbo', s = stream(), mode = s.mode ?? 'highest', ask = localStorage.getItem('orbo.askSub') !== '0', sources = state.addons.filter((a) => a.provides.includes('stream')), allowed: string[] = s.allowedAddons ?? [];
     return sec(tr('Trình phát', 'Player')) + list(choice(tr('Trình phát', 'Player'), own ? '' : tr('App khác: không tự lưu chỗ đang xem, không dùng phụ đề và âm thanh của Orbo.', 'Another app: the place you stopped is not saved by itself, and Orbo\'s subtitles and sound settings are not used.'), PLAYERS, getPlayer(), (v) => localStorage.setItem('orbo.player', v)),
         own && ptog('autoNext', false, t('autoNext')), own && ptog('autoSkipIntro', false, t('autoSkipIntro')), own && ptog('downmixStereo', false, tr('Trộn âm thanh về stereo', 'Mix audio down to stereo')),
         own && choice(t('audioLang'), t('audioLangDesc'), [['original', t('audioOriginal')], ...LANGS.map((l): [string, string] => [l.code, l.name])], pref('audioLang', 'original'), (v) => setPref('audioLang', v)))
@@ -59,8 +60,7 @@ function playback(el: HTMLElement) {
         own && ptog('sub_forced', false, tr('Phụ đề forced', 'Forced subtitles'), tr('Khi tiếng trùng ngôn ngữ phụ đề: chỉ dùng track forced, không có thì tắt.', 'When audio matches the subtitle language: forced track only, else off.')),
         own && ptog('bilingual', false, t('bilingual')),
         own && link(tr('Giao diện phụ đề', 'Subtitle appearance'), tr('Phông chữ, cỡ, màu, nền, vị trí', 'Font, size, colours, background, position'), 'subtitles'),
-        !own && toggle(tr('Chọn phụ đề trước khi mở app khác', 'Pick subtitles before the other app opens'), '', () => ask, (v) => localStorage.setItem('orbo.askSub', v ? '1' : '0')))
-      + (p.kid ? '' : '');
+        !own && toggle(tr('Chọn phụ đề trước khi mở app khác', 'Pick subtitles before the other app opens'), '', () => ask, (v) => localStorage.setItem('orbo.askSub', v ? '1' : '0')));
   }, (root) => { const l = root.querySelector<HTMLElement>('#dprio'); if (l) makeSortable(l, '.item[data-i]', (o) => { const c = prio(); savePrio(o.map((i) => c[i])); }); });
 }
 
@@ -87,4 +87,10 @@ function debrid(el: HTMLElement) {
       const k = i.value.trim(); if (!k) { T.setDebridKey(id, ''); say.textContent = tr('Đã xoá key', 'Key removed'); return; } say.textContent = '…'; const who = await T.verifyKey(id, k); if (who) T.setDebridKey(id, k); say.textContent = who ? '✓ ' + who : tr('Key không đúng hoặc không kết nối được', 'Invalid key or no connection'); };
       b.onclick = () => void save(); i.onkeydown = (e) => { if (e.key === 'Enter') void save(); }; })}>${esc(tr('Lưu và kiểm tra', 'Save and test'))}</button><small class="kst">${T.debridKey(id) ? '✓' : ''}</small></div>`)).join('')));
 }
-Object.assign(deskPages, { playback, subtitles: subtitleLook, debrid });
+function storage(el: HTMLElement) {
+  const btn = (a: string, b: string, f: () => void, cls = '') => `<button class="item ${cls}" ${act((x) => { x.onclick = f; })}>${label(a, b)}</button>`;
+  page(el, 'advanced', () => list(btn(t('clearCache'), '', () => { clearCache(); toast(tr('Đã xoá bộ nhớ đệm', 'Cache cleared')); }),
+      btn(t('resetHomeRows'), '', () => { edit((p) => { p.homeRows = []; }); syncRows(prof()); clearCache(); toast(t('done')); }))
+    + sec(t('profile')) + list(btn(t('deleteProfile'), t('deleteProfileNote'), () => { void confirmBox(t('deleteProfile') + '?').then(async (yes) => { if (!yes) return; await deleteProfile(prof().id); location.hash = '#/'; location.reload(); }); }, 'danger')));
+}
+Object.assign(deskPages, { advanced: storage, playback, subtitles: subtitleLook, debrid });

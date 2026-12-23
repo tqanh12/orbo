@@ -1008,7 +1008,7 @@ Giống Android TV (khác web, vì app đóng gói gọi thẳng được các d
 `npm test` trong `tv-common/`: máy chủ giả (`test/server.mjs`: tài khoản, add-on, ảnh tự vẽ, không có tên phim thật) + trình duyệt thật bấm phím remote theo kịch bản. Sau mỗi lần bấm, bài thử kiểm có đúng một mục đang chọn, mục đó và viền của nó nằm trọn trên màn hình. Bản test build với `ORBO_TEST`; bản phát hành không chứa phần này.
 
 ## 19. Windows và macOS – `desktop/` (23/12)
-Bản web (`web/`) chạy trong cửa sổ Tauri v2. Giao diện, logic, tài khoản giống hệt web: sửa ở web là desktop có theo. `VITE_PLATFORM=desktop` bật `web/src/desktop.ts`; phần gốc (Rust) ở `desktop/src-tauri/src`.
+Bản web (`web/`) chạy trong cửa sổ Tauri v2. Logic, tài khoản giống hệt web: sửa ở web là desktop có theo. Bố cục riêng cho máy tính: mục 19.4. `VITE_PLATFORM=desktop` bật `web/src/desktop.ts`; phần gốc (Rust) ở `desktop/src-tauri/src`.
 
 ### 19.1 Khác web, và lý do
 - **Player**: mở player cài trên máy, tự dò: VLC, mpv, PotPlayer (Windows); VLC, IINA, mpv (Mac); cuối danh sách là trình duyệt. Web dùng URL scheme vì trình duyệt không mở được chương trình. Chỉ link http/https được chuyển cho player.
@@ -1035,6 +1035,19 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Giao diện, logic, tài kh
 - **Thêm cho máy tính**: rê chuột hiện nút, bấm phim = dừng, bấm đúp hoặc F / F11 = toàn màn hình, Esc thoát toàn màn hình trước rồi mới tới nút và phim, kéo thanh tua, lăn chuột hoặc + − = âm lượng (nhớ trên máy), M = tắt tiếng, nút quay lại. Cửa sổ không phải 16:9: màn 1920×1080 giữ tỉ lệ và được nới thêm, không bị kéo méo.
 - **Phụ đề**: Orbo tự vẽ phụ đề rời và track chữ trong file (kể cả ASS, chỉ lấy chữ như bản TV). Phụ đề dạng hình (PGS, DVD) do mpv vẽ, không chỉnh được cỡ và vị trí.
 - **Đệm** giống iOS mpv (6.10) nhưng chỉ dùng RAM: 256 MiB trước, 32 MiB sau.
-- **Cài đặt** (Phát lại, khi chọn player Orbo): tự phát tập sau, tự bỏ qua intro, trộn âm thanh về stereo (6.13, `audio-channels=stereo`). Cùng khoá với điện thoại và TV.
+- **Cài đặt**: mục 19.4.
 - **An toàn**: chỉ nhận link http/https; mpv không đọc cấu hình, script hay yt-dlp trên máy; trang chỉ đổi được các thuộc tính trong `MAY_SET`.
 - **libmpv** không nằm trong git: `npm run mpv` tải bản đã khoá SHA-256; mỗi bản phát hành mang theo file nén để lần build sau dùng lại.
+
+### 19.4 Bố cục máy tính và cài đặt
+Chỉ có trong app Windows / Mac: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-settings.ts`, nạp từ `desktop.ts`; mọi luật CSS nằm dưới `html.app-desktop`, website không đổi.
+- **Thanh bên trái** thay thanh trên và thanh tab: Trang chủ, Tìm kiếm, Danh sách, Lịch sử xem, Addon, chuông, Cài đặt, hồ sơ. Thu gọn bằng nút hoặc Ctrl+B; cửa sổ hẹp hơn 1100 px tự thu gọn.
+- **Trang phim** chiếm hết phần bên phải, chữ ở trái, tập phim xếp nhiều cột. Mở từ trang nào thì trang đó vẫn nằm dưới.
+- **Cài đặt hai cột**: danh mục bên trái (gộp Hồ sơ và Cài đặt của điện thoại), nội dung bên phải. Danh sách để chọn (player, ngôn ngữ, mùa) mở thành popup nhỏ cạnh chỗ bấm.
+- **Chuột**: rê vào poster hiện nút thêm vào danh sách và menu; bấm chuột phải mở menu.
+- **Phím**: Ctrl+F hoặc / tìm kiếm, Ctrl+1/2/3 trang, Ctrl+, cài đặt, Ctrl+B thanh bên, mũi tên + Enter chọn phim, Esc quay lại, ? xem danh sách phím. Mac dùng ⌘.
+- **Phát**: bấm Phát là app tự chọn nguồn như iOS (6.4: chế độ, phạm vi, thời gian chờ, addon được dùng, dùng lại link cũ, tự sang nguồn khác). Nút danh sách cạnh nút Phát mở bảng nguồn. Hỏi addon, xếp hạng và debrid dùng chung code của TV (`orboTools` trong `desktop/player/main.ts`).
+- **Cài đặt Phát video, Giao diện phụ đề, Debrid**: cùng mục, cùng khoá với iOS (9.11), đồng bộ theo hồ sơ. Chọn player khác Orbo thì các mục chỉ player Orbo làm được sẽ ẩn.
+- **Debrid**: key nằm trong hồ sơ; app gọi dịch vụ thay trang (`fetch_api`, chỉ bốn dịch vụ này) vì họ không cho trang web gọi.
+- **Bỏ, có lý do**: công tắc P2P (trên iOS cũng không làm gì), thử tốc độ debrid (dành cho AVPlayer; mpv tự đệm 256 MiB), widget, rung, vuốt.
+- Ảnh từng trang, không mở cửa sổ: `node desktop/test/pages.mjs`.
