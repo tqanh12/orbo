@@ -81,7 +81,7 @@ object Sync {
  *  profile's values back when a profile is picked or the account is pulled. Same keys as iOS UserDefaults and web.
  *  Not synced: external player, notifications, downloads/storage, TV-only layout switches. */
 object SettingsSync {
-    val bools = setOf("autoNext", "autoSkipIntro", "showTitles", "hideSubStreams", "askDownloadSubs", "sub_autoSync", "sub_stripSDH",
+    val bools = setOf("autoNext", "autoSkipIntro", "downmixStereo", "showTitles", "hideSubStreams", "askDownloadSubs", "sub_autoSync", "sub_stripSDH",
         "sub_forced", "sub_bold", "sub_outline", "sub_shadow", "sub2_bold", "sub2_italic", "bilingual")
     val floats = setOf("subSize", "subPos", "sub2_size", "sub_textOp", "sub_bgOp")
     val ints = setOf("sub_syncTol")

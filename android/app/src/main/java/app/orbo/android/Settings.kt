@@ -545,6 +545,7 @@ fun PlaybackPage(back: () -> Unit) {
         Sect(footer = t("audioLangDesc")) {
             row { Toggle(t("autoNext"), null, pref("autoNext", false)) { setPref("autoNext", it) } }
             row { Toggle(t("autoSkipIntro"), null, pref("autoSkipIntro", false)) { setPref("autoSkipIntro", it) } }
+            row { Toggle(t("downmixStereo"), null, pref("downmixStereo", false)) { setPref("downmixStereo", it) } }
             row { Choice(t("audioLang"), audio, listOf("original" to t("audioOriginal")) + Langs.all.map { it.code to it.name }) { v -> App.prefs.edit().putString("audioLang", v).apply(); App.bump() } }
         }
         Sect(t("subPriority")) { subLangs(p, add) { add = it } }
@@ -754,11 +755,36 @@ val AccentSwitch @Composable get() = androidx.compose.material3.SwitchDefaults.c
 private fun DebridPage(back: () -> Unit) {
     Debrid.rev
     Page("Debrid", back) {
+        DebridSpeedSection()
         DebridKeyRow("torbox", "TorBox", tr("Dán API key TorBox của bạn (torbox.app, mục Settings).", "Paste your TorBox API key (torbox.app, Settings)."))
         DebridKeyRow("rd", "Real-Debrid", tr("Dán API token Real-Debrid của bạn (real-debrid.com/apitoken).", "Paste your Real-Debrid API token (real-debrid.com/apitoken)."))
         DebridKeyRow("ad", "AllDebrid", tr("Dán API key AllDebrid của bạn (alldebrid.com/apikeys).", "Paste your AllDebrid API key (alldebrid.com/apikeys)."))
         DebridKeyRow("pm", "Premiumize", tr("Dán API key Premiumize của bạn (premiumize.me/account).", "Paste your Premiumize API key (premiumize.me/account)."))
         Text(tr("Mỗi người dùng key của chính mình. Nguồn torrent được đổi thành link phát trực tiếp qua dịch vụ debrid. ⚡ (TorBox, Premiumize) = file đã có sẵn.", "Everyone uses their own key. Torrent sources are turned into direct links by your debrid service. ⚡ (TorBox, Premiumize) = already cached."), color = Theme.text.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+    }
+}
+
+/** Speed test (APP_SPEC 6.14): finds the best parallel connections x chunk size for this device and network. */
+@Composable
+private fun ColumnScope.DebridSpeedSection() {
+    var tune by remember { mutableStateOf(DebridTune.saved) }; var on by remember { mutableStateOf(DebridTune.enabled) }
+    var busy by remember { mutableStateOf(false) }; var status by remember { mutableStateOf("") }
+    Sect(tr("Tốc độ phát", "Playback speed"), tr("Thử vài cấu hình (số kết nối song song × kích thước đoạn) trên link debrid gần nhất bạn đã phát (hết hạn sau 3 giờ) rồi nhớ cấu hình nhanh nhất cho máy này, giúp file 10-15 GB đỡ đứng hình. Mất khoảng 30 giây.",
+        "Tries a few settings (parallel connections × chunk size) on the debrid link you played last (expires after 3 hours) and remembers the fastest for this device, so 10-15 GB files buffer less. Takes about 30 seconds.")) {
+        row { Row2(if (busy) tr("Đang thử…", "Testing…") else tr("Chạy thử tốc độ", "Run speed test"), status.ifEmpty { null }, { }) {
+            if (busy) return@Row2
+            val u = Debrid.latestResolved()
+            if (u == null) { status = tr("Hãy phát một nguồn debrid trước rồi quay lại đây.", "Play a debrid source first, then come back."); return@Row2 }
+            busy = true; status = ""
+            App.scope.launch {
+                val r = DebridTune.benchmark(u) { s -> status = s }
+                tune = DebridTune.saved; busy = false
+                status = if (r == null) tr("Không thử được: link không hỗ trợ tải theo đoạn hoặc file nhỏ hơn 512 MB.", "Could not test: the link does not support ranged downloads or the file is under 512 MB.") else tr("Xong.", "Done.")
+            } } }
+        tune?.let { t ->
+            row { Row2(String.format(java.util.Locale.US, tr("Nhanh nhất: %d kết nối × %d MB · %.1f MB/s (gấp %.1f lần 1 kết nối)", "Fastest: %d connections × %d MB · %.1f MB/s (%.1f× one connection)"), t.conns, t.chunkMB, t.mbps, t.gain), if (t.gain < 1.25) tr("Mạng này chưa nhanh hơn rõ rệt nên Orbo vẫn dùng 1 kết nối.", "Not clearly faster on this network, so Orbo keeps using one connection.") else null, { }) }
+            row { Toggle(tr("Dùng khi phát debrid", "Use when playing debrid"), null, on) { on = it; DebridTune.enabled = it } }
+        }
     }
 }
 
