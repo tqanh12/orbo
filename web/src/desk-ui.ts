@@ -2,6 +2,7 @@
 import './desk-ui.css';
 import './desk-settings';
 import { active, initDownloads } from './desk-downloads';
+import './desk-sources';
 import { lang, t } from './i18n';
 import { inList, state, toggleList } from './store';
 import { openNotices, unseen } from './notifier';
@@ -42,7 +43,7 @@ function draw() {
   const a = ([k, icon, name]: Item, hint = '', on = under === k) => `<a class="si ${on ? 'on' : ''}" href="#/${k}" title="${esc(name)}">${icon}<span>${esc(name)}</span>${hint ? `<kbd>${hint}</kbd>` : ''}</a>`;
   side.innerHTML = `<div class="sbrand"><b>ORBO</b><button id="sfold" title="${esc(tr('Thu gọn', 'Collapse'))} (${CTRL}B)">${IC.side}</button></div>
     <nav>${a(['home', I.home, t('home')], CTRL + '1')}${a(['search', I.search, t('search')], CTRL + 'F')}${a(['library', I.lib, t('myList')], CTRL + '3')}</nav>
-    ${p.kid ? '' : `<nav>${a(['profile/history', IC.clock, tr('Lịch sử xem', 'Watch history')])}${a(['downloads', IC.down, tr('Tải xuống', 'Downloads')], active() ? String(active()) : '')}${a(['addons', IC.puzzle, t('addons')])}</nav>`}
+    ${p.kid ? '' : `<nav>${a(['profile/history', IC.clock, tr('Lịch sử xem', 'Watch history')])}${a(['downloads', IC.down, tr('Tải xuống', 'Downloads')], active() ? String(active()) : '')}${a(['sources', IC.disk, tr('Nguồn ngoài', 'External sources')], '', /^sources(\/|$)/.test(under))}${a(['addons', IC.puzzle, t('addons')])}</nav>`}
     <div class="sgrow"></div>
     <nav>${p.kid ? '' : `<button class="si ${unseen() ? 'new' : ''}" id="sbell" title="${esc(t('notifications'))}">${I.bell}<span>${esc(t('notifications'))}</span></button>${a(['settings/playback', I.gear, t('settings')], CTRL + ',', isSettings(under) && !['profile/history', 'addons'].includes(under))}`}</nav>
     <button class="sme" id="sme" title="${esc(p.name)}"><img src="${avatarUrl(p.avatar)}" alt=""><span><b>${esc(p.name)}</b><small>${esc(p.kid ? t('kidProfile') : sb.email())}</small></span></button>`;
