@@ -54,19 +54,38 @@ final class MPVHostView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     private var lastDrawable = CGSize.zero
+    /// External display (non-mirrored TV): the Metal layer lives in this view while a TV is connected.
+    private weak var extHost: UIView?
     override func layoutSubviews() {
         super.layoutSubviews()
+        layoutMetalLayer()
+        startIfReady()
+    }
+
+    func setExternalHost(_ v: UIView?) {
+        if extHost !== v {
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            metalLayer.removeFromSuperlayer()
+            if let v { v.layer.insertSublayer(metalLayer, at: 0) } else { layer.addSublayer(metalLayer) }
+            extHost = v
+            CATransaction.commit()
+            lastDrawable = .zero   // new screen: make mpv resize its swapchain
+        }
+        layoutMetalLayer()
+    }
+
+    private func layoutMetalLayer() {
         // Same as Nuvio's player: explicit bounds + drawableSize (mpv's moltenvk context polls drawableSize to size its swapchain).
-        let scale = window?.screen.nativeScale ?? UIScreen.main.nativeScale
-        guard bounds.width > 1, bounds.height > 1 else { return }
-        let ds = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
+        let ref: UIView = extHost ?? self
+        let scale = ref.window?.screen.nativeScale ?? UIScreen.main.nativeScale
+        guard ref.bounds.width > 1, ref.bounds.height > 1 else { return }
+        let ds = CGSize(width: (ref.bounds.width * scale).rounded(), height: (ref.bounds.height * scale).rounded())
         CATransaction.begin(); CATransaction.setDisableActions(true)
         metalLayer.contentsScale = scale
         metalLayer.position = .zero
-        metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
+        metalLayer.bounds = CGRect(origin: .zero, size: ref.bounds.size)
         if ds != lastDrawable { metalLayer.drawableSize = ds; lastDrawable = ds }
         CATransaction.commit()
-        startIfReady()
     }
 
     private func setup() {
