@@ -425,3 +425,6 @@ html.glass .ppgrid { padding-left:20px; padding-right:20px; }
 .bell { position:relative; display:grid; place-items:center; width:36px; height:36px; margin:-7px 0; padding:0; border:0; border-radius:50%; background:rgba(255,255,255,.12); color:#fff; cursor:pointer; } .bell svg { width:19px; height:19px; }
 .bell.new::after { content:""; position:absolute; top:6px; right:7px; width:9px; height:9px; border-radius:50%; background:#ff453a; }
 .ntc span { display:block; min-width:0; text-align:left; } .ntc b, .ntc small { display:block; } .ntc small { margin-top:2px; color:rgba(255,255,255,.7); } .ntc .ntt { color:rgba(255,255,255,.4); font-size:12px; }
+/* desktop app: logos of the rating sources (settings, title page) */
+.rln { display:inline-flex; align-items:center; gap:12px; } .rl { height:22px; width:30px; object-fit:contain; flex:none; } .rl.tm { width:auto; height:auto; padding:3px 5px; border-radius:4px; background:linear-gradient(90deg,#90cea1,#01b4e4); color:#0d253f; font:800 10px/1 system-ui,sans-serif; }
+html.glass .gbadge.xr.lg { border:0; padding-left:0; padding-right:0; gap:5px; font-size:14px; } .gbadge.lg .rl:not(.tm) { height:18px; width:auto; }

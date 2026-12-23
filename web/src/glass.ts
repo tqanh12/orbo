@@ -474,6 +474,10 @@ addEventListener('hashchange', () => requestAnimationFrame(syncNav));
 
 // ---- extra ratings from MDBList (same as iOS/Android: only the enabled `rate_*` ones, needs the MDBList key, 24 h cache) ----
 export const RATE_SOURCES: [string, string][] = [['tomatoes', '🍅 RT'], ['tomatoesaudience', '🍿'], ['metacritic', 'MC'], ['trakt', 'Trakt'], ['letterboxd', 'LB'], ['tmdb', 'TMDB']];
+/** Desktop app: the sources' own logos and full names. Windows draws the emoji of the phone app in its own style, so they did not look like the originals. */
+const RATE_NAMES: Record<string, string> = { tomatoes: 'Rotten Tomatoes', tomatoesaudience: 'Rotten Tomatoes Audience', metacritic: 'Metacritic', trakt: 'Trakt', letterboxd: 'Letterboxd', tmdb: 'TMDB' };
+const rateLogo = (k: string) => (k === 'tmdb' ? '<i class="rl tm">TMDB</i>' : `<img class="rl" src="${k === 'trakt' ? '/trackers/trakt.png' : `/ratings/${k === 'tomatoesaudience' ? 'audience' : k}.svg`}" alt="${RATE_NAMES[k]}">`);
+export const rateLabel = (k: string, n: string) => (DESKTOP ? `<span class="rln">${rateLogo(k)}${k === 'tmdb' ? 'The Movie Database' : RATE_NAMES[k]}</span>` : `<span>${esc(n)}</span>`);
 export function mdbKey(): string { return String(links().mdblist?.access || (state.current as any)?.trackerSecrets?.mdblist?.token || pref<string>('mdblistKey', '') || '').trim(); }
 async function fillRatings(el: HTMLElement, imdb: string, series: boolean) {
   const key = mdbKey(); const wanted = RATE_SOURCES.filter(([k]) => pref(`rate_${k}`, false));
@@ -483,6 +487,6 @@ async function fillRatings(el: HTMLElement, imdb: string, series: boolean) {
   box.outerHTML = wanted.map(([k, n]) => {
     const v = Number(arr.find((r) => r.source === k)?.value); if (!(v > 0)) return '';
     const s = k === 'letterboxd' || k === 'tmdb' ? v.toFixed(1) : `${Math.round(v)}${k === 'metacritic' ? '' : '%'}`;
-    return `<span class="gbadge xr"><b>${esc(n)}</b> ${s}</span>`;
+    return DESKTOP ? `<span class="gbadge xr lg" title="${RATE_NAMES[k]}">${rateLogo(k)} ${s}</span>` : `<span class="gbadge xr"><b>${esc(n)}</b> ${s}</span>`;
   }).join('');
 }
