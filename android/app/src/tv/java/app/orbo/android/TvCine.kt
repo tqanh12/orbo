@@ -112,6 +112,8 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     var hideDesc by remember { mutableStateOf(false) }
     var chosenAt by remember { mutableLongStateOf(0L) }
     val playFr = remember { FocusRequester() }
+    val rowFr = remember { FocusRequester() }
+    val heroScope = rememberCoroutineScope()
     // a new title (or a page opened on top): trailer off at once; its trailer starts loading hidden right away
     LaunchedEffect(m?.id, covered) {
         key = null; started = false; playing = false; hideDesc = false; chosenAt = System.currentTimeMillis()
@@ -176,7 +178,10 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                 // title shown here; ▲ from the first row comes back to Play
                 // both grey until focused (Cane 19/12)
                 AnimatedVisibility(heroMode, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
-                    Row(Modifier.padding(top = 2.dp).focusProperties { enter = { playFr } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.padding(top = 2.dp).focusProperties { enter = { playFr } }.focusGroup().onPreviewKeyEvent { e ->
+                        // ▼ from the hero buttons goes to the first poster explicitly (Cane 23/12: the frame went down and vanished)
+                        if (e.key == Key.DirectionDown && e.type == KeyEventType.KeyDown) { heroScope.launch { for (n in 0 until 8) { if (runCatching { rowFr.requestFocus() }.isSuccess) break; delay(60) } }; true } else false
+                    }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvPill(t("play"), Icons.Filled.PlayArrow, false, Modifier.focusRequester(playFr).tvPageTop().memoFocus()) { tvPlay(m) }
                         TvPill(tr("Thông tin", "More info"), null, false, Modifier.memoFocus()) { TvNav.open(m) }
                     }
@@ -206,7 +211,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                                 heroMode = true; scope.launch { withFrameNanos { }; withFrameNanos { }; runCatching { playFr.requestFocus() } }; true
                             } else false
                         } else Modifier)) {
-                        LiteHomeRow(k, filter, null) { if (!firstSet) firstSet = true }
+                        LiteHomeRow(k, filter, if (i == 0) rowFr else null) { if (!firstSet) firstSet = true }
                     }
                 }
             }
