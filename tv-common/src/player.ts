@@ -64,14 +64,14 @@ class AvPlayer implements TvPlayer {
   private try(f: () => void) { try { f(); return true; } catch { return false; } }
   open(url: string, o: { start: number; headers?: Record<string, string>; paused?: boolean }) {
     this.reset(); const g = ++this.gen, mine = (f: (...x: any[]) => void) => (...x: any[]) => { if (g === this.gen) f(...x); };
-    this.wait = true; this.ready = false; this.pos = o.start; this.dur = 0; this.textId = null;
+    this.wait = true; this.ready = false; this.pos = o.start; this.dur = 0; this.textId = null; this.audioId = null; this.audioDue = false;
     const fail = (e: any) => this.on({ type: 'error', message: String(e?.name ?? e?.message ?? e ?? 'AVPlay') });
     try {
       this.a.open(url); this.rect();
       this.a.setListener({
         onbufferingstart: mine(() => { this.wait = true; this.on({ type: 'state' }); }), onbufferingcomplete: mine(() => { this.wait = false; this.on({ type: 'state' }); }),
         oncurrentplaytime: mine((ms: number) => { if (!this.seeking) this.pos = ms / 1000; }), onstreamcompleted: mine(() => this.on({ type: 'ended' })),
-        onerror: mine(fail), onerrormsg: undefined, onevent: mine(() => {}),
+        onerror: mine(fail), onevent: mine(() => {}),
         onsubtitlechange: mine((ms: number, text: string) => { this.on({ type: 'cue', text: String(text ?? '').replace(/<br\s*\/?>/gi, '\n') }); clearTimeout(this.cueT); this.cueT = window.setTimeout(mine(() => this.on({ type: 'cue', text: '' })), Math.max(500, +ms || 0)); }),
       });
       const hd = o.headers ?? {}, pick = (n: string) => Object.entries(hd).find(([k]) => k.toLowerCase() === n)?.[1];
@@ -88,7 +88,7 @@ class AvPlayer implements TvPlayer {
   private cueT = 0;
   private rect() { this.try(() => { this.a.setDisplayRect(0, 0, 1920, 1080); this.a.setDisplayMethod(this.fill ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : 'PLAYER_DISPLAY_MODE_LETTER_BOX'); }); }
   private reset() { this.gen++; clearTimeout(this.cueT); this.seeking = false; this.pendingSeek = null; if (this.st() !== 'NONE') { this.try(() => this.a.stop()); this.try(() => this.a.close()); } }
-  play() { this.try(() => this.a.play()); this.on({ type: 'state' }); } pause() { if (this.st() === 'PLAYING') this.try(() => this.a.pause()); this.on({ type: 'state' }); }
+  play() { if (this.try(() => this.a.play()) && this.audioDue) this.pickAudio(); this.on({ type: 'state' }); } pause() { if (this.st() === 'PLAYING') this.try(() => this.a.pause()); this.on({ type: 'state' }); }
   seek(s: number) {
     this.pos = Math.max(0, s); if (!this.ready) return; if (this.seeking) { this.pendingSeek = this.pos; return; }   // AVPlay refuses a second seek while one runs: keep the latest
     this.seeking = true; const g = this.gen, done = () => { if (g !== this.gen) return; this.seeking = false; if (this.pendingSeek !== null) { const p = this.pendingSeek; this.pendingSeek = null; this.seek(p); } this.on({ type: 'state' }); };
@@ -101,12 +101,15 @@ class AvPlayer implements TvPlayer {
       const curr = new Set((this.a.getCurrentStreamInfo() as any[]).filter((t) => t.type === type).map((t) => t.index));
       return (this.a.getTotalTrackInfo() as any[]).filter((t) => t.type === type).map((t) => { let x: any = {}; try { x = JSON.parse(t.extra_info); } catch { /* none */ }
         const lang = String(x.language ?? x.track_lang ?? '').trim(), ch = +(x.channels ?? 0);
-        return { id: t.index, lang: /^(und|un)$/i.test(lang) ? '' : lang, title: type === 'AUDIO' ? [x.fourCC, ch ? ch + 'ch' : ''].filter(Boolean).join(' · ') : String(x.subtitle_type ?? ''), selected: type === 'TEXT' ? t.index === this.textId : curr.has(t.index) }; });
+        return { id: t.index, lang: /^(und|un)$/i.test(lang) ? '' : lang, title: type === 'AUDIO' ? [String(x.fourCC ?? '').replace(/^audio\/(x-)?/, '').toUpperCase(), ch ? ch + 'ch' : ''].filter(Boolean).join(' · ') : String(x.subtitle_type ?? ''), selected: type === 'TEXT' ? t.index === this.textId : this.audioId !== null ? t.index === this.audioId : curr.has(t.index) }; });
     } catch { return []; }
   }
   audio() { return this.tracks('AUDIO'); } text() { return this.tracks('TEXT'); }
-  setAudio(id: number) { this.try(() => this.a.setSelectTrack('AUDIO', id)); this.on({ type: 'tracks' }); }
+  /** AVPlay takes another audio track only while it plays, and getCurrentStreamInfo goes on naming the first one: the choice is kept here. */
+  private audioId: number | null = null; private audioDue = false;
+  private pickAudio() { const id = this.audioId; this.audioDue = false; if (id !== null) this.try(() => this.a.setSelectTrack('AUDIO', id)); }
+  setAudio(id: number) { this.audioId = id; this.audioDue = true; if (this.playing()) this.pickAudio(); this.on({ type: 'tracks' }); }
   setText(id: number | null) { this.textId = id; if (id === null) this.try(() => this.a.setSilentSubtitle(true)); else { this.try(() => this.a.setSelectTrack('TEXT', id)); this.try(() => this.a.setSilentSubtitle(false)); } }
   setRate(r: number) { this.try(() => this.a.setSpeed(r)); } setFill(on: boolean) { this.fill = on; this.rect(); }
-  suspend() { this.try(() => this.a.suspend()); } resume() { if (!this.try(() => this.a.restore())) return; this.try(() => this.a.pause()); }
+  suspend() { this.try(() => this.a.suspend()); } resume() { if (!this.try(() => this.a.restore())) return; this.audioDue = this.audioId !== null; this.try(() => this.a.pause()); }
 }
