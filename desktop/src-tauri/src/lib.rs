@@ -1,6 +1,8 @@
 //! Orbo for Windows and macOS: the web app in a window, plus what a browser cannot do
 //! (open an installed player, fetch a subtitle file for it, come back from the Google sign-in).
 mod players;
+#[cfg(windows)]
+mod mpv;
 
 use std::{io::Read, path::PathBuf, process::Command, sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
@@ -14,8 +16,12 @@ struct Pending(Mutex<Option<String>>);
 struct PlayerInfo { id: &'static str, name: &'static str }
 
 #[tauri::command]
-fn players() -> Vec<PlayerInfo> {
-    players::installed().into_iter().map(|p| PlayerInfo { id: p.id, name: p.name }).collect()
+fn players(app: AppHandle) -> Vec<PlayerInfo> {
+    let mut l: Vec<PlayerInfo> = players::installed().into_iter().map(|p| PlayerInfo { id: p.id, name: p.name }).collect();
+    #[cfg(windows)]
+    if mpv::available(&app) { l.insert(0, PlayerInfo { id: "orbo", name: "Orbo" }); }
+    let _ = &app;
+    l
 }
 
 #[tauri::command]
@@ -52,13 +58,25 @@ fn file_name(name: &str, url: &str, body: &[u8]) -> String {
     format!("{}.{ext}", if base.trim_matches('_').is_empty() { "subtitle" } else { &base })
 }
 
-fn download(url: &str) -> Result<Vec<u8>, String> {
+fn download(url: &str) -> Result<Vec<u8>, String> { download_part(url, "").map(|x| x.1) }
+/// ("206 bytes 0-9/100", body)
+fn download_part(url: &str, range: &str) -> Result<(String, Vec<u8>), String> {
     if !players::web_url(url) { return Err("not a web link".into()); }
-    let r = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build().get(url).set("user-agent", "Mozilla/5.0").call().map_err(|e| e.to_string())?;
-    let mut body = vec![];
+    let r = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build().get(url).set("user-agent", "Mozilla/5.0");
+    let r = if range.is_empty() { r } else { r.set("range", range) }.call().map_err(|e| e.to_string())?;
+    let head = format!("{} {}", r.status(), r.header("content-range").unwrap_or("")); let mut body = vec![];
     r.into_reader().take(2_000_001).read_to_end(&mut body).map_err(|e| e.to_string())?;
     if body.is_empty() || body.len() > 2_000_000 { return Err("empty or too large".into()); }
-    Ok(body)
+    Ok((head, body))
+}
+
+/// A subtitle, or the first and last bytes of a film (its fingerprint), for the built-in player's page:
+/// one line with status and Content-Range, then the bytes.
+#[tauri::command(async)]
+fn fetch_part(url: String, range: String) -> Result<tauri::ipc::Response, String> {
+    if !range.is_empty() && !range.strip_prefix("bytes=").is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit() || b == b'-')) { return Err("bad range".into()); }
+    let (head, body) = download_part(&url, &range)?;
+    Ok(tauri::ipc::Response::new([head.as_bytes(), b"\n", &body].concat()))
 }
 
 /// An add-on answer for the page when the add-on sends no CORS headers (the web app asks its own server: web/functions/px.ts).
@@ -86,6 +104,13 @@ fn open_link(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    let cut = |s: &str| s.chars().take(200).collect::<String>();
+    app.notification().builder().title(cut(&title)).body(cut(&body)).show().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn toggle_fullscreen(window: WebviewWindow) -> Result<bool, String> {
     let on = !window.is_fullscreen().map_err(|e| e.to_string())?;
     window.set_fullscreen(on).map_err(|e| e.to_string())?;
@@ -105,10 +130,14 @@ pub fn run() {
         // must be the first plugin: a second start (also by an orbo:// link) hands over to the running window
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| front(app)))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Pending::default())
-        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, open_link, toggle_fullscreen, take_auth])
+        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, open_link, notify, toggle_fullscreen, take_auth,
+            #[cfg(windows)] mpv::mpv_open, #[cfg(windows)] mpv::mpv_set, #[cfg(windows)] mpv::mpv_seek, #[cfg(windows)] mpv::mpv_close])
         .setup(|app| {
+            #[cfg(windows)]
+            app.manage(mpv::Mpv::default());
             #[cfg(all(windows, debug_assertions))]
             app.deep_link().register_all()?;
             let h = app.handle().clone();
@@ -121,6 +150,11 @@ pub fn run() {
             if let Ok(Some(urls)) = app.deep_link().get_current() { for u in urls { got(u.to_string()); } }
             app.deep_link().on_open_url(move |e| { for u in e.urls() { got(u.to_string()); } });
             Ok(())
+        })
+        .on_window_event(|w, e| {
+            #[cfg(windows)]
+            if matches!(e, tauri::WindowEvent::Resized(_)) { mpv::resized(w.app_handle()); }
+            let _ = (w, e);
         })
         .run(tauri::generate_context!())
         .expect("Orbo could not start");
