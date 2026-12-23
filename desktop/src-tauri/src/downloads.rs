@@ -110,7 +110,7 @@ fn fetch(app: &AppHandle, i: &Item, stop: &AtomicBool) -> Result<Option<String>,
     let on = r.status() == 206 && r.header("content-range").is_some_and(|c| c.starts_with(&format!("bytes {have}-"))); let have = if on { have } else { 0 };
     let size = if on { r.header("content-range").and_then(|c| c.rsplit('/').next()?.parse().ok()) } else { r.header("content-length").and_then(|c| c.parse().ok()) }.unwrap_or(0u64);
     let ext = ending(&i.url).is_none().then(|| r.header("content-disposition").and_then(|d| ending(d.trim_end_matches(['"', ';']))).or(if kind.contains("matroska") { Some("mkv".into()) } else { None })).flatten();
-    let mut f = OpenOptions::new().create(true).append(true).open(part(i)).map_err(|e| Bad::End(e.to_string()))?; if !on { f.set_len(0).map_err(|e| Bad::End(e.to_string()))?; }
+    let mut f = if on { OpenOptions::new().append(true).open(part(i)) } else { File::create(part(i)) }.map_err(|e| Bad::End(e.to_string()))?;
     let (mut n, mut buf, mut body, mut mark) = (have, vec![0u8; 1 << 18], r.into_reader(), (Instant::now(), have)); progress(app, i, n, size, 0);
     loop {
         if stop.load(Relaxed) { return Ok(None); }
