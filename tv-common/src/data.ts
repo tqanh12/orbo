@@ -2,7 +2,7 @@
 import * as A from '@web/addons';
 import { state, edit, HIST_CAP, type Hist, type Profile } from '@web/store';
 import * as cine from '@web/cinesense';
-import { pushWatched } from './trackers';
+import { pushWatched } from '@web/trackers';
 import { expand } from './debrid';
 import { withLogo } from '@web/logo';
 import { hiddenIds, isHidden } from '@web/store';

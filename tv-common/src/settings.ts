@@ -6,7 +6,7 @@ import { CINESENSE } from '@web/config';
 import { loadAddon } from '@web/addons';
 import { syncRows } from '@web/rows';
 import { trackingKeys } from '@web/tracking';
-import { TRACKERS, login, trackerLinked, setLogin, syncLogins, startDevice, importTracker, pullTrackers, type Svc } from './trackers';
+import { TRACKERS, login, trackerLinked, setLogin, startDevice, importTracker, pullTrackers, type Svc } from '@web/trackers';
 import { SERVICES, debridKey, setDebridKey, verifyKey } from './debrid';
 import { t, LANGS } from '@web/i18n';
 import type { Meta } from '@web/addons';
@@ -18,6 +18,7 @@ import { streamPrefs, setStreamPrefs, subPriority, progress, epNum } from './dat
 import { editor, pickLanguage } from './gate';
 import { openDetail } from './detail';
 import { shell, type Page } from './shell';
+import { trailersOn, setTrailers } from './platform';
 declare const __BUILD__: string;
 const onOff = (b: boolean) => (b ? tr('Bật', 'On') : tr('Tắt', 'Off'));
 export class Settings implements Page {
@@ -42,7 +43,7 @@ export class Settings implements Page {
 
   private account() {
     this.row('Email', sb.email(), null, () => {}); this.row(t('switchProfile'), state.current?.name ?? null, null, () => switchProfile());
-    this.row(tr('Đồng bộ lại từ tài khoản', 'Sync from account now'), null, null, async () => { flush(); try { await pull(); syncLogins(); await pullTrackers(true); toast('✓ ' + t('synced')); } catch { toast(t('errNetwork')); } });
+    this.row(tr('Đồng bộ lại từ tài khoản', 'Sync from account now'), null, null, async () => { flush(); try { await pull(); await pullTrackers(true); toast('✓ ' + t('synced')); } catch { toast(t('errNetwork')); } });
     this.row(t('signOut'), null, null, async () => { flush(); await sb.signOut(); location.reload(); }); this.note(tr('Hồ sơ, danh sách, lịch sử, add-on và key được đồng bộ với điện thoại qua tài khoản Orbo.', 'Profiles, lists, history, add-ons and keys sync with your phone through the Orbo account.'));
   }
   private profile() {
@@ -53,7 +54,7 @@ export class Settings implements Page {
   }
   private playback() {
     const s = streamPrefs(); this.tog(tr('Tự chọn nguồn chất lượng cao nhất', 'Pick the best quality source'), s.mode !== 'manual', tr('Tắt: bấm Phát sẽ mở danh sách nguồn để chọn', 'Off: Play opens the source list'), (v) => setStreamPrefs({ mode: v ? 'highest' : 'manual' })); this.tog(tr('Chỉ link debrid', 'Only debrid links'), s.onlyDebrid, null, (v) => setStreamPrefs({ onlyDebrid: v })); this.tog(t('reuseLast'), s.reuseLast, null, (v) => setStreamPrefs({ reuseLast: v }));
-    this.tog(tr('Phát trailer khi chọn poster', 'Play trailers on focus'), pref('tvTrailers', true), tr('Tắt: poster đang chọn không mở rộng, không phát trailer (giao diện vẫn giữ nguyên)', "Off: the focused poster doesn't open wide and no trailer plays (the layout stays)"), (v) => setPref('tvTrailers', v)); this.tog(t('autoNext'), pref('autoNext', false), null, (v) => setPref('autoNext', v)); this.tog(t('autoSkipIntro'), pref('autoSkipIntro', false), null, (v) => setPref('autoSkipIntro', v));
+    this.tog(tr('Phát trailer khi chọn poster', 'Play trailers on focus'), trailersOn(), tr('Tắt: poster đang chọn không mở rộng, không phát trailer (giao diện vẫn giữ nguyên)', "Off: the focused poster doesn't open wide and no trailer plays (the layout stays)"), setTrailers); this.tog(t('autoNext'), pref('autoNext', false), null, (v) => setPref('autoNext', v)); this.tog(t('autoSkipIntro'), pref('autoSkipIntro', false), null, (v) => setPref('autoSkipIntro', v));
     this.note(tr('Trong lúc xem: OK = dừng/tiếp, ◀ ▶ = lùi/tới 10 giây (giữ = tua nhanh), ▲ ▼ = hiện nút. Trên thanh tiến độ: ◀ ▶ = 10 giây, giữ = tua nhanh.', 'While playing: OK = pause/play, ◀ ▶ = 10 s back/forward (hold = fast seek), ▲ ▼ = controls. On the progress bar: ◀ ▶ = 10 s, hold = fast seek.'));
   }
   private subtitles() {

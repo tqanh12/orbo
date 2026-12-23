@@ -8,7 +8,9 @@ import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { DESKTOP } from './config';
 import { pendingTrakt } from './tracking';
-import { pullTrackers } from './trackerpull';
+import { pullTrackers } from './trackers';
+import { personView } from './person';
+import { scan, openNotices, unseen } from './notifier';
 import { loginView, pickerView, preloadArt } from './auth-views';
 import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, setMenuAt, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView, catalogView } from './views';
 
@@ -71,8 +73,9 @@ function route(): Route {
 }
 
 function shell() {
-  app.innerHTML = `<div class="shell"><div class="barglass" id="bglass"></div><span class="brandfix" id="bf">ORBO</span><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand" style="visibility:hidden">ORBO</span><nav class="desknav" id="dn"></nav></div></div><div class="pills" id="pills"></div></header><main id="view"></main><div id="dview"></div>
+  app.innerHTML = `<div class="shell"><div class="barglass" id="bglass"></div><span class="brandfix" id="bf">ORBO</span><header class="bar" id="bar"><div class="row1"><div class="left" style="display:flex;align-items:center"><span class="brand" style="visibility:hidden">ORBO</span><nav class="desknav" id="dn"></nav></div><button class="bell" id="bell" aria-label="${esc(t('notifications'))}">${I.bell}</button></div><div class="pills" id="pills"></div></header><main id="view"></main><div id="dview"></div>
     <nav class="tabs" id="tabs">${[['home', I.home, 'home'], ['library', I.lib, 'library'], ['search', I.search, 'search'], ['profile', I.user, 'profile']].map(([k, ic, l]) => `<a class="tab" data-k="${k}" href="#/${k}">${ic}<span>${t(l)}</span></a>`).join('')}</nav></div>`;
+  $('#bell')!.onclick = openNotices; $('#bell')!.classList.toggle('new', unseen());
   $('#dn')!.innerHTML = ['home', 'library', 'search', 'profile'].map((k) => `<a data-k="${k}" href="#/${k}">${t(k)}</a>`).join('');
 }
 
@@ -133,6 +136,9 @@ function bindScroll() {
 let overlayOpen = false, underKey = '';
 const kept = new Map<string, { f: DocumentFragment; y: number }>();
 const KEEP = new Set(['home', 'search', 'library']);
+/** Pages that open above the page they came from. */
+const OVER = new Set(['title', 'person', 'company']);
+const over = (el: HTMLElement, r: Route) => (r.name === 'title' ? detailView(el, r.params) : personView(el, r.name === 'company', r.params[0]));
 let curKey = '';
 async function render() {
   if (state.current) applyPosterScale();
@@ -142,19 +148,19 @@ async function render() {
   // Detail pages open as an overlay ABOVE the page they were opened from (Home/Search/Library stay in the DOM untouched):
   // going back just hides the overlay - nothing is re-attached, re-decoded or re-scrolled, so nothing can flash.
   const dview = $('#dview');
-  if (dview && r.name !== 'title' && overlayOpen) {
+  if (dview && !OVER.has(r.name) && overlayOpen) {
     dview.innerHTML = ''; dview.classList.remove('on'); overlayOpen = false;
     if (key === underKey) { curKey = key; setBarHidden(!barVisible()); $('#tabs')!.classList.remove('hidden'); syncBar(); return; }
     kept.clear(); underKey = '';
   }
-  if (dview && r.name === 'title' && (overlayOpen || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
+  if (dview && OVER.has(r.name) && (overlayOpen || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
     if (!overlayOpen) underKey = curKey;
     overlayOpen = true; curKey = key;
     dview.classList.add('on'); dview.scrollTop = 0; dview.innerHTML = '<div id="dcard"></div>';
     // wide screens: the detail page is a centred card over the blurred Home, so the bars stay (blurred) behind it
     if (innerWidth < 700) { setBarHidden(true); $('#tabs')!.classList.add('hidden'); }
     dview.onclick = (e) => { if (e.target === dview && innerWidth >= 700) history.back(); };
-    await detailView($('#dcard')!, r.params);
+    await over($('#dcard')!, r);
     return;
   }
   if (!same && curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length) {
@@ -176,7 +182,7 @@ async function render() {
   }
   window.scrollTo(0, 0); lastY = 0; curY = 0; setTabTop();
   const bar = $('#bar')!; bar.style.transform = ''; setBo(0); bar.classList.remove('solid', 'pillsHidden');
-  const detail = r.name === 'title';
+  const detail = OVER.has(r.name);
   setBarHidden(detail || !barVisible()); $('#tabs')!.classList.toggle('hidden', detail); setTabTop();
   document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
   const pills = $('#pills')!;
@@ -186,7 +192,7 @@ async function render() {
   } else pills.innerHTML = '';
   const map: Record<string, (el: HTMLElement, p: string[]) => unknown> = {
     home: (el) => homeView(el), search: (el) => searchView(el), library: (el) => libraryView(el), profile: (el, p) => profileView(el, p),
-    brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p), catalog: (el, p) => catalogView(el, p),
+    brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el) => over(el, r), person: (el) => over(el, r), company: (el) => over(el, r), catalog: (el, p) => catalogView(el, p),
   };
   view.innerHTML = '';
   await (map[r.name] ?? map.home)(view, r.params);
@@ -229,12 +235,13 @@ async function start() {
     shell(); bindScroll(); setTabTop();
     if (pendingTrakt) location.hash = '#/settings/tracking'; else if (!location.hash || location.hash === '#/') location.hash = '#/home';
     addEventListener('hashchange', onHash); render();
-    void syncTrackers();
+    void syncTrackers(); setTimeout(() => void scan(), 8000);
   };
   if (!ok) loginView(app, afterLogin); else { void linkType; await gate(); }
 }
 start();
 
+addEventListener('orbo-notif', () => $('#bell')?.classList.toggle('new', unseen()));
 /** Trakt / Simkl -> Continue watching (throttled 15 min per service); Home redraws only when history changed. */
 // the detail page is built only after the poster zoom has finished (smooth zoom; its data is prefetched on touchstart)
 function onHash() { if (document.querySelector('.zghost')) setTimeout(render, 380); else render(); }   // nothing heavy runs on the main thread while the poster zoom (380 ms, compositor only) is playing
@@ -245,7 +252,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
   // changes made on another device (add-on order, settings…) show without a reload (APP_SPEC 9.11)
   if (state.current && state.current.id !== 'DEMO' && await refreshOnForeground().catch(() => false)) { applyPosterScale(); dispatchEvent(new HashChangeEvent('hashchange')); }
-  void syncTrackers();
+  void syncTrackers(); setTimeout(() => void scan(), 8000);
 });
 
 declare const __BUILD__: string;

@@ -1,21 +1,22 @@
 /**
  * Tracking links (Trakt / Simkl / MDBList), Cinesense-friendly:
  *  - linking sends the watch history to Cinesense ONCE (the token itself is never given to Cinesense),
- *  - afterwards Orbo scrobbles watched titles straight to the linked trackers (tokens stay in this browser only).
- * Not linked = nothing is read. Tokens are kept per profile in localStorage.
+ *  - afterwards Orbo sends watched titles and ratings straight to the linked trackers (trackers.ts).
+ * Not linked = nothing is read. Logins are kept per profile in localStorage and in the account (`trackerSecrets`), so every device has them.
  */
 import { CINESENSE } from './config';
 import { state } from './store';
+import { setLogin } from './trackers';
 
 export type Service = 'trakt' | 'simkl' | 'mdblist';
-interface Link { access: string; user?: string; exp?: number }
+interface Link { access: string; refresh?: string; user?: string; reauth?: boolean }
 type Links = Partial<Record<Service, Link>>;
 
 const KEY = (id: string) => 'orbo.trk.' + id;
 export function links(): Links { try { return JSON.parse(localStorage.getItem(KEY(state.current?.id ?? '')) ?? '{}'); } catch { return {}; } }
-function saveLinks(l: Links) { if (state.current) localStorage.setItem(KEY(state.current.id), JSON.stringify(l)); }
+const save = (s: Service, l: Link | null) => { if (state.current) setLogin(state.current, s, l); };
 export const isLinked = (s: Service) => !!links()[s]?.access;
-export function unlink(s: Service) { const l = links(); delete l[s]; saveLinks(l); }
+export function unlink(s: Service) { save(s, null); }
 
 const cs = () => ({ token: state.current?.cinesenseToken ?? '', appKey: state.current?.appKey ?? '' });
 async function csCall(path: string, method: string, body?: unknown): Promise<{ code: number; data: any }> {
@@ -93,7 +94,7 @@ export async function finishTrakt(): Promise<void> {
   const k = await trackingKeys();
   const r = await fetch('https://api.trakt.tv/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, client_id: k?.traktClientId, redirect_uri: traktRedirect(), grant_type: 'authorization_code', code_verifier: saved.verifier }) });
   const j: any = await r.json().catch(() => ({})); if (!r.ok || !j.access_token) throw new Error(j.error_description || 'Trakt ' + r.status);
-  const user = await traktUser(j.access_token, k?.traktClientId ?? ''); const l = links(); l.trakt = { access: j.access_token, user, exp: (j.created_at + j.expires_in) * 1000 }; saveLinks(l);
+  const user = await traktUser(j.access_token, k?.traktClientId ?? ''); save('trakt', { access: j.access_token, refresh: j.refresh_token, user });
   (pendingTrakt as any).code = '';
 }
 
@@ -118,7 +119,7 @@ export async function pollSimkl(code: string, stop: () => boolean): Promise<bool
   for (let i = 0; i < 120 && !stop(); i++) {
     await new Promise((r) => setTimeout(r, 5000));
     const r = await fetch(`https://api.simkl.com/oauth/pin/${code}?${simklQS(k?.simklClientId ?? '')}`).catch(() => null); const j: any = await r?.json().catch(() => ({}));
-    if (j?.access_token) { const user = await simklUser(j.access_token, k?.simklClientId ?? ''); const l = links(); l.simkl = { access: j.access_token, user }; saveLinks(l); return true; }
+    if (j?.access_token) { const user = await simklUser(j.access_token, k?.simklClientId ?? ''); save('simkl', { access: j.access_token, user }); return true; }
   }
   return false;
 }
@@ -127,19 +128,7 @@ export async function pollSimkl(code: string, stop: () => boolean): Promise<bool
 export async function linkMdblist(apikey: string): Promise<void> {
   const r = await fetch(`https://api.mdblist.com/user?apikey=${encodeURIComponent(apikey)}`); const j: any = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new Error(j.error || 'MDBList ' + r.status);
-  const l = links(); l.mdblist = { access: apikey, user: j.username ?? j.user_name }; saveLinks(l);
-}
-
-// ---------- Scrobbling: every watched title also goes to the linked trackers ----------
-export async function scrobble(imdb: string, type: string, season?: number, episode?: number, at = Date.now()) {
-  const l = links(); if (!l.trakt && !l.simkl && !l.mdblist) return; await trackingKeys(); const when = new Date(at).toISOString();
-  const body = type === 'series' && season !== undefined && episode !== undefined
-    ? { shows: [{ ids: { imdb }, seasons: [{ number: season, episodes: [{ number: episode, watched_at: when }] }] }] }
-    : type === 'series' ? { shows: [{ ids: { imdb }, watched_at: when }] } : { movies: [{ ids: { imdb }, watched_at: when }] };
-  const post = (url: string, headers: Record<string, string>) => void fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }).catch(() => {});
-  if (l.trakt && keys?.traktClientId) post('https://api.trakt.tv/sync/history', { Authorization: 'Bearer ' + l.trakt.access, 'trakt-api-key': keys.traktClientId, 'trakt-api-version': '2' });
-  if (l.simkl && keys?.simklClientId) post('https://api.simkl.com/sync/history', { Authorization: 'Bearer ' + l.simkl.access, 'simkl-api-key': keys.simklClientId });
-  if (l.mdblist) post(`https://api.mdblist.com/sync/watched?apikey=${encodeURIComponent(l.mdblist.access)}`, {});
+  save('mdblist', { access: apikey, user: j.username ?? j.user_name });
 }
 
 /** "My List" -> Trakt watchlist (Trakt only). */

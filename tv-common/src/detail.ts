@@ -1,5 +1,4 @@
 // Title page (APP_SPEC 5, 16.4).
-import { pushRating } from './trackers';
 import { state, toggleList, inList, rate } from '@web/store';
 import { t, lang } from '@web/i18n';
 import type { Meta, Video } from '@web/addons';
@@ -10,6 +9,7 @@ import { full, withEpisodes, playTarget, progress, sortedEps, unhidden, imdbOf }
 import { similar, trailerURL } from './tmdb';
 import { kidFilter } from '@web/kids';
 import { startPick } from './play';
+import { weak } from './platform';
 import { openTrailer } from './playerui';
 
 export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
@@ -28,7 +28,7 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
     const f = { focus: noteAt }; playB = button(label, 'play', () => void play(x.vid), f); btns.appendChild(playB); if (x.resume) btns.appendChild(button(tr('Xem từ đầu', 'From the start'), 'restart', () => void play(x.vid, 0), f));
     if (hasTrailer) btns.appendChild(button('Trailer', 'trailer', () => openTrailer(hasTrailer!), f));
     const on = inList(state.current?.watchlist, m.id); btns.appendChild(button(t('myList'), on ? 'check' : 'plus', () => { toggleList('watchlist', m as any); drawButtons(); }, f)); const r = state.current?.ratings?.[m.id] ?? 0, ICN = ['up', 'thumbDown', 'thumb', 'heart'] as const;
-    if (rating) { const lb = ['', tr('Không hợp', 'Not for me'), tr('Thích', 'I like this'), tr('Rất thích', 'I love this')], opt = [1, 2, 3].map((k) => focusable(h('div.o' + (k === r ? '.cur' : ''), icon(ICN[k]), h('span', lb[k])), { ok: () => { rate(m as any, r === k ? 0 : k); void pushRating(m, r === k ? 0 : k); rating = false; drawButtons(); focus(rateB); }, ...f })); btns.appendChild(h('div.rate3', ...opt)); focus(opt[(r || 2) - 1]); return; }
+    if (rating) { const lb = ['', tr('Không hợp', 'Not for me'), tr('Thích', 'I like this'), tr('Rất thích', 'I love this')], opt = [1, 2, 3].map((k) => focusable(h('div.o' + (k === r ? '.cur' : ''), icon(ICN[k]), h('span', lb[k])), { ok: () => { rate(m as any, r === k ? 0 : k); rating = false; drawButtons(); focus(rateB); }, ...f })); btns.appendChild(h('div.rate3', ...opt)); focus(opt[(r || 2) - 1]); return; }
     rateB = button('', ICN[r], () => { rating = true; drawButtons(); }, f); btns.appendChild(rateB); if (inside && topLayer() === layer) { const l = btns.querySelectorAll<HTMLElement>('.f'); focus(l[Math.min(had < 0 ? keep : had, l.length - 1)]); }
   }
   let hasTrailer: string | null = null;
@@ -36,7 +36,7 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
     setLogo(logo, m, final); clear(ml); const y = m.releaseInfo || m.year, sn = new Set((m.videos ?? []).map((v) => v.season ?? 0).filter((s) => s > 0)).size; for (const s of [y ? String(y) : '', m.runtime ?? '']) if (s) ml.appendChild(h('span', s)); if (m.imdbRating) ml.appendChild(h('span.rt', h('span.imdb', 'IMDb'), String(m.imdbRating))); if (sn) ml.appendChild(h('span', `${sn} ${t('season').toLowerCase()}`));
     gen.textContent = (m.genres ?? []).slice(0, 4).join(' · '); desc.textContent = m.description ?? ''; cast.textContent = m.cast?.length ? tr('Diễn viên: ', 'Cast: ') + m.cast.slice(0, 4).join(', ') : '';
   }
-  const art = () => { if (m.background && !bg.firstChild) bg.appendChild(img(m.background.replace('/w1280/', '/original/'), '', m.background)); };
+  const art = () => { if (m.background && !bg.firstChild) bg.appendChild(img(weak ? m.background : m.background.replace('/w1280/', '/original/'), '', m.background)); };
   function drawSeasons() {
     const all = sortedEps(m), list = [...new Set(all.map((v) => v.season ?? 0))]; if (!all.length) return; if (season === null || !list.includes(season)) { const cur = playTarget(m).ep?.season; season = cur !== undefined && list.includes(cur) ? cur : list.find((s) => s > 0) ?? list[0]; }
     clear(seasons); const chips = list.map((s) => focusable(h('div.chip' + (s === season ? '.sel' : ''), s > 0 ? `${t('season')} ${s}` : t('specials')), { ok: () => {}, focus: () => { const i = list.indexOf(s); if (season !== s) { season = s; chips.forEach((c, k) => c.classList.toggle('sel', k === i)); drawEpisodes(all); } slide(i); } }));

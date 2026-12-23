@@ -1,5 +1,6 @@
 import { clearCache } from './util';
-import { scrobble, traktWatchlist } from './tracking';
+import { traktWatchlist } from './tracking';
+import { pushWatched, pushRating, syncLogins } from './trackers';
 import * as sb from './supabase';
 import * as cine from './cinesense';
 import { Addon, OPENSUBTITLES, CINEMETA_ADDON, loadAddon, setCineLang } from './addons';
@@ -53,6 +54,7 @@ export async function pull(got?: Profile[]) {
   // older profiles get their creation time written once, so every device and platform agrees on the order
   for (const p of state.profiles) if (!(p.createdAt && p.createdAt > 0)) { p.createdAt = createdKey(p); persist(p); }
   for (const p of push) persist(p);
+  syncLogins();   // tracker logins made or removed on another device
   // the language belongs to the PROFILE and comes from the account (Cane 21/12): changed on another device → follow it here
   const cur = state.current, was = cur && old.find((x) => x.id === cur.id);
   if (cur && was && was.language !== cur.language) {
@@ -201,7 +203,7 @@ export function recordWatch(m: { id: string; type: string; name: string; poster?
     const ev: cine.HistEvent = { imdb: h.imdb, type: h.type, watchedAt: h.watchedAt, progress: 1, completed: true };
     const parts = videoID.split(':'); if (h.type === 'series' && parts.length >= 3) { ev.season = +parts[parts.length - 2]; ev.episode = +parts[parts.length - 1]; }
     if (p.cinesenseToken && p.appKey) void cine.postHistory(p.cinesenseToken, p.appKey, [ev]);
-    void scrobble(h.imdb, h.type, ev.season, ev.episode, h.watchedAt);
+    void pushWatched(p, [h]);
   }
   persist(p);
 }
@@ -219,7 +221,7 @@ export function rate(m: { id: string; type: string; name?: string; poster?: stri
       if (r === 3) ev.favorite = true; else if (r === 0) ev.favorite = false;
       void cine.postHistory(p.cinesenseToken, p.appKey, [ev]);
     }
-    if (watched) void scrobble(m.id.split(':')[0], m.type);
+    if (watched) void pushWatched(p, [p.history![0]]); void pushRating(m, r);
   });
 }
 
