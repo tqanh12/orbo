@@ -10,7 +10,7 @@ export function qrCanvas(text: string, px: number): HTMLElement {
 }
 const post = async (path: string, body: unknown) => { const r = await fetch(CINESENSE + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { code: r.status, j: await r.json().catch(() => ({})) as any }; };
 /** A code that renews itself; `done` gets the phone's answer once. Returns a stop function. */
-export function pairBox(kind: string, meta: Record<string, string>, done: (p: any) => Promise<void> | void, px = 512): { el: HTMLElement; stop: () => void } {
+export function pairBox(kind: string, meta: Record<string, string>, done: (p: any) => Promise<void> | void, px = 520): { el: HTMLElement; stop: () => void } {
   const el = h('div.qrbox'), err = h('div.err'); let on = true, timer = 0; const wait = (ms: number) => new Promise<void>((r) => { timer = window.setTimeout(r, ms); });
   void (async () => {
     while (on) {

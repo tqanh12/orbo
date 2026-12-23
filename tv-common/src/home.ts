@@ -12,7 +12,7 @@ import { focus, focused, group, topLayer } from './focus';
 import { button, card, busy, Rail, logoBox, setLogo } from './widgets';
 import { full, unhidden, yearOf, progress, epNum, imdbOf } from './data';
 import { hiddenIds } from '@web/store';
-import { trailerURL } from './tmdb';
+import { trailerURL, topOn, weekTop, PROVIDERS } from './tmdb';
 import { openDetail } from './detail';
 import { continueWatching } from './play';
 import { shell, type Page } from './shell';
@@ -20,21 +20,23 @@ import { shell, type Page } from './shell';
 export type Kind = 'all' | 'movie' | 'series';
 const ROW_H = 417, PIC_H = 651;
 const heroMemo = new Map<string, Meta>();
+let pen: CanvasRenderingContext2D | null = null;
+const rankWidth = (s: string) => { pen ??= document.createElement('canvas').getContext('2d')!; pen.font = '190px Rank, Impact, sans-serif'; return pen.measureText(s).width - (s.length > 1 ? 190 * 0.09 * s.length : 0); };
 export const kidOpts = () => { const p = state.current!; return { kid: p.kid, maxAge: p.kidMaxAge ?? 12, onlyReleased: p.onlyReleased === true, hidden: hiddenIds() }; };
 
 /** Picture, logo, facts and trailer of the title the focus is on. */
 export class Feature {
-  el = h('div.feat.hero'); private pic = h('div.pic', h('div.fade')); private inf = h('div.inf'); private logo = logoBox(); private ml = h('div.ml'); private gen = h('div.gen.one'); private desc = h('div.desc'); hb = h('div.hb.btns');
+  el = h('div.feat.hero'); private pic = h('div.pic', h('div.fade')); private inf = h('div.inf'); private logo = logoBox(); private ml = h('div.ml'); private gen = h('div.gen.one'); private desc = h('div.desc'); private facts = h('div.facts', this.ml, this.gen, this.desc); hb = h('div.hb.btns');
   private seq = 0; private timers: number[] = []; private video: HTMLElement | null = null; m: Meta | null = null; private muted = false;
-  constructor() { for (const x of [this.logo, this.ml, this.gen, this.desc, this.hb]) this.inf.appendChild(x); this.el.appendChild(this.pic); this.el.appendChild(this.inf); }
+  constructor() { for (const x of [this.logo, this.facts, this.hb]) this.inf.appendChild(x); this.el.appendChild(this.pic); this.el.appendChild(this.inf); }
   private at(ms: number, f: () => void) { const s = this.seq; this.timers.push(window.setTimeout(() => { if (s === this.seq) f(); }, ms)); }
   set(m: Meta, hero: boolean) {
     this.el.classList.toggle('hero', hero); if (this.m?.id === m.id && this.m.type === m.type) return; this.stop(); this.m = m; this.text(m, false); this.picture(m.background);
     this.at(350, () => { const s = this.seq; void full(m).then((f) => { if (s !== this.seq) return; this.text(f, true); if (f.background && !m.background) this.picture(f.background); }); }); this.arm(m);
   }
   private text(m: Meta, final: boolean) {
-    setLogo(this.logo, m, final); clear(this.ml); const y = yearOf(m); if (y) this.ml.appendChild(h('span', y)); if (m.runtime) this.ml.appendChild(h('span', m.runtime)); if (m.imdbRating) this.ml.appendChild(h('span', h('span.imdb', 'IMDb'), String(m.imdbRating)));
-    this.gen.textContent = (m.genres ?? []).slice(0, 4).join(' · '); this.desc.textContent = m.description ?? '';
+    setLogo(this.logo, m, final); clear(this.ml); const y = yearOf(m); if (y) this.ml.appendChild(h('span', y)); if (m.runtime) this.ml.appendChild(h('span', m.runtime)); if (m.imdbRating) this.ml.appendChild(h('span.rt', h('span.imdb', 'IMDb'), String(m.imdbRating)));
+    this.gen.textContent = (m.genres ?? []).slice(0, 3).join(' · '); this.desc.textContent = m.description ?? '';
   }
   private picture(src?: string) {
     const olds = Array.from(this.pic.querySelectorAll('img')); const out = () => olds.forEach((o) => { o.classList.remove('on'); setTimeout(() => o.remove(), 520); }); if (!src) { out(); return; }
@@ -61,8 +63,8 @@ interface Row { key: string; rail: Rail; metas: Meta[]; el: HTMLElement }
 export class Home implements Page {
   el = h('div.page'); private feat = new Feature(); private inner = h('div.in'); private rows: Row[] = []; private r = -1; private keys: string[] = []; private at = 0; private loading = false; private dead = false; private hero: Meta | null = null; private playB: HTMLElement; private infoB: HTMLElement; private wantEnter = false; private retry: HTMLElement | null = null; private spinner = h('div.center', h('div.spin'));
   constructor(private kind: Kind) {
-    this.playB = button(t('play'), 'play', () => this.hero && openDetail(this.hero, { autoPlay: true }), { focus: () => this.toHero() }); this.infoB = button(tr('Thông tin', 'More info'), 'info', () => this.hero && openDetail(this.hero), { focus: () => this.toHero() });
-    this.feat.hb.appendChild(this.playB); this.feat.hb.appendChild(this.infoB); const box = h('div.rows', this.inner); this.el.appendChild(this.feat.el); this.el.appendChild(box); this.el.appendChild(this.spinner);
+    this.playB = button(t('play'), 'play', () => this.hero && openDetail(this.hero, { autoPlay: true }), { focus: () => this.toHero() }); this.infoB = button(tr('Thông tin', 'More info'), null, () => this.hero && openDetail(this.hero), { focus: () => this.toHero() });
+    [this.playB, this.infoB].forEach((b) => b.classList.add('pill')); this.feat.hb.appendChild(this.playB); this.feat.hb.appendChild(this.infoB); const box = h('div.rows', this.inner); this.el.appendChild(this.feat.el); this.el.appendChild(box); this.el.appendChild(this.spinner);
     group(this.feat.hb, { enter: () => this.playB, move: (d, cur) => { if (d === 'right') return cur === this.playB ? this.infoB : true; if (d === 'left') return cur === this.infoB ? this.playB : false; if (d === 'up') return true; return this.rows.length ? this.cell(0) : true; } });
     group(this.inner, { enter: () => this.cell(Math.max(0, this.r)), move: (d) => { if (d === 'left') return false; if (d === 'right') return true; if (d === 'up') return this.r > 0 ? this.cell(this.r - 1) : this.hero ? this.playB : true; void this.fill(this.r + 5); return this.r + 1 < this.rows.length ? this.cell(this.r + 1) : true; } });
     void this.start();
@@ -75,7 +77,7 @@ export class Home implements Page {
 
   private async start() {
     const p = state.current!; const ty = new Map(catalogRows().map((x) => [x.key, x.c.type])), k = this.kind;
-    this.keys = arrangedKeys(p, syncRows(p).filter((x) => x.on).map((x) => x.key)).filter((x) => (k === 'all' ? true : x === 'continue' ? false : x === 'topMovies' ? k === 'movie' : x === 'topSeries' ? k === 'series' : ty.get(x) === k));
+    this.keys = arrangedKeys(p, syncRows(p).filter((x) => x.on).map((x) => x.key)).filter((x) => (k === 'all' ? true : x === 'continue' ? false : x === 'topMovies' || x === 'netflixMovies' ? k === 'movie' : x === 'topSeries' || x === 'netflixSeries' ? k === 'series' : x.startsWith('prov:') || ty.get(x) === k));
     const hk = `${p.id}|${k}|${lang()}`; this.hero = heroMemo.get(hk) ?? null; if (this.hero && !unhidden([this.hero]).length) this.hero = null;
     if (!this.hero) { const o = kidOpts(), l = (await Promise.all([k !== 'series' ? top10('movie', o) : [], k !== 'movie' ? top10('tv', o) : []].map((x) => Promise.resolve(x).catch(() => [])))).flat(); const pool = unhidden(l.filter((m) => m.background)); this.hero = pool[Math.floor(Math.random() * pool.length)] ?? null; }
     if (this.dead) return; if (this.hero) { heroMemo.set(hk, this.hero); this.feat.set(this.hero, true); this.spinner.remove(); if (this.wantEnter) this.enter(true); }
@@ -92,17 +94,18 @@ export class Home implements Page {
   private async data(key: string): Promise<{ title: string; metas: Meta[]; hist?: Hist[] } | null> {
     const p = state.current!, o = kidOpts();
     if (key === 'continue') { const seen = new Set<string>(), hist = unhidden((p.history ?? []).map((x) => ({ ...x, id: x.imdb }))).filter((x) => !x.completed && progress(x) > 0.02 && progress(x) < 0.95 && !seen.has(x.imdb) && !!seen.add(x.imdb)).slice(0, 15); return { title: t('history'), hist, metas: hist.map((x) => ({ id: x.imdb, type: x.type, name: x.name, poster: x.poster ?? undefined })) }; }
-    if (key === 'topMovies' || key === 'topSeries') { const s = key === 'topSeries'; return { title: t(s ? 'top10Series' : 'top10Movies'), metas: await top10(s ? 'tv' : 'movie', o) }; }
-    const c = catalogRows().find((x) => x.key === key); if (!c) return null; const title = c.c.name ?? c.c.id; if (p.kid && kidTopLike(title)) return null;
-    let l = unhidden((await A.catalog(c.a, c.c)).filter((m) => m.poster)); if (p.onlyReleased) l = await filterReleased(l); if (p.kid) l = await kidFilter(l, o.maxAge); return l.length >= 5 ? { title, metas: l.slice(0, 30) } : null;
+    if (key === 'topMovies' || key === 'topSeries') { const s = key === 'topSeries'; return { title: p.kid ? (s ? tr('Top 10 series cho bé', 'Top 10 series for kids') : tr('Top 10 phim cho bé', 'Top 10 movies for kids')) : t(s ? 'top10SeriesToday' : 'top10MoviesToday'), metas: (await top10(s ? 'tv' : 'movie', o)).slice(0, 10) }; }
+    if (key === 'netflixMovies' || key === 'netflixSeries' || key.startsWith('prov:')) { if (p.kid) return null; const s = key === 'netflixSeries', pv = PROVIDERS[key.slice(5)]; if (key.startsWith('prov:') && !pv) return null; let l = unhidden(pv ? await topOn(key.slice(5)) : await weekTop(s)); if (p.onlyReleased) l = await filterReleased(l); return { title: pv ? t('topOn').replace('%@', pv) : t(s ? 'top10Series' : 'top10Movies'), metas: l.slice(0, 10) }; }
+    const c = catalogRows().find((x) => x.key === key); if (!c) return null; const title = (c.c.name ?? c.c.id) + (p.showTypeSuffix ? ' – ' + t(c.c.type === 'series' ? 'series' : 'films') : ''); if (p.kid && kidTopLike(title + ' ' + c.c.id)) return null;
+    let raw = await A.catalog(c.a, c.c); if (raw.length && raw.length < 24) { const more = await A.catalog(c.a, c.c, { skip: raw.length }).catch(() => [] as Meta[]); raw = [...raw, ...more.filter((n) => !raw.some((x) => x.id === n.id))]; } let l = unhidden(raw.filter((m) => m.poster)); if (p.onlyReleased) l = await filterReleased(l); if (p.kid) l = await kidFilter(l, o.maxAge); return l.length >= 5 ? { title, metas: l } : null;
   }
   private add(key: string, title: string, metas: Meta[], hist?: Hist[]) {
-    const ranked = key.startsWith('top'), targets: HTMLElement[] = [], row = { key, metas } as Row;
+    const ranked = /^(top|netflix|prov:)/.test(key), targets: HTMLElement[] = [], row = { key, metas } as Row;
     const cells = metas.map((m, i) => {
       const x = hist?.[i], n = x && epNum(x.videoID), c = card(m, { focus: () => { row.rail.touch(c); this.onCard(row, m); }, ok: () => { if (!x) { openDetail(m); return; } if (c.querySelector('.busy')) return; busy(c, true); void continueWatching(x, m).then(() => busy(c, false)); }, badge: n ? `S${n[0]} E${n[1]}` : null, progress: x ? progress(x) : 0 }); targets.push(c);
       return ranked ? h('div.rk' + (i >= 9 ? '.two' : ''), h('div.n', h('span', String(i + 1))), c) : c;
     });
-    row.rail = new Rail('div', cells, targets, 80); row.el = h('div.row', h('h3', title), row.rail.el); this.rows.push(row); this.inner.appendChild(row.el);
+    row.rail = new Rail('div', cells, targets, 80); row.el = h('div.row', h('h3', title), row.rail.el); this.rows.push(row); this.inner.appendChild(row.el); if (ranked) row.el.querySelectorAll<HTMLElement>('.rk .n').forEach((n, i) => { n.style.width = Math.max(28, Math.round(rankWidth(String(i + 1)) - 206 * 0.3 * (i >= 9 ? 0.2 : 0.14))) + 'px'; });
   }
   enter(top: boolean) {
     if (!top && this.r >= 0 && this.rows[this.r]) { focus(this.cell(this.r)); return; } if (this.retry) { focus(this.retry); return; } if (!this.hero && !this.rows.length) { this.wantEnter = true; return; } this.wantEnter = false;
