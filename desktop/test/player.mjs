@@ -56,7 +56,7 @@ try {
 
   console.log('leave'); await p.mouse.move(540, 330, { steps: 4 }); await p.mouse.click(...await at('.pl .seek .ln', 0.4)); await wait(700); await p.mouse.click(...await at('.dk .bk')); await until(gone, 'back arrow closes the film'); await wait(1500); if (onScreen) ok(screen('7-back') > 5, 'the app is back');
   const hist = db.profiles[0].history.find((x) => x.videoID === 'tt9900012'); ok(hist?.position > 5 && Math.abs(hist.duration - 46.6) < 2, 'place saved: ' + JSON.stringify([hist?.position, hist?.duration]));
-  const asked = db.log.filter((l) => /\/stream\//.test(l)).length; await play(); ok(db.log.filter((l) => /\/stream\//.test(l)).length === asked, 'the link that worked is used again'); await key('Escape', 2); await until(gone, 'closed'); await wait(600);
+  const asked = db.log.filter((l) => /\/stream\//.test(l)).length; await play(); ok(db.log.filter((l) => /\/stream\//.test(l)).length === asked, 'the link that worked is used again'); await key('Escape'); await until(gone, 'closed'); await wait(600);
   await play(1); await key('ArrowUp'); await wait(400); ok(await secs() >= Math.floor(hist.position) - 1, 'opens again where it stopped'); await key('Escape', 2); await until(gone, 'Esc closes the film');
 
   }
