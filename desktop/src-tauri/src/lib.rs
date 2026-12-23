@@ -104,6 +104,13 @@ fn open_link(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    let cut = |s: &str| s.chars().take(200).collect::<String>();
+    app.notification().builder().title(cut(&title)).body(cut(&body)).show().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn toggle_fullscreen(window: WebviewWindow) -> Result<bool, String> {
     let on = !window.is_fullscreen().map_err(|e| e.to_string())?;
     window.set_fullscreen(on).map_err(|e| e.to_string())?;
@@ -123,9 +130,10 @@ pub fn run() {
         // must be the first plugin: a second start (also by an orbo:// link) hands over to the running window
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| front(app)))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Pending::default())
-        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, open_link, toggle_fullscreen, take_auth,
+        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, open_link, notify, toggle_fullscreen, take_auth,
             #[cfg(windows)] mpv::mpv_open, #[cfg(windows)] mpv::mpv_set, #[cfg(windows)] mpv::mpv_seek, #[cfg(windows)] mpv::mpv_close])
         .setup(|app| {
             #[cfg(windows)]
