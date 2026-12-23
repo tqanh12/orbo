@@ -234,8 +234,8 @@ async function start() {
 start();
 
 /** Trakt / Simkl -> Continue watching (throttled 15 min per service); Home redraws only when history changed. */
-// while the poster zoom is starting, let it get its first frames on the compositor before the detail page's heavy render runs (less stutter)
-function onHash() { if (document.querySelector('.zghost')) requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(render, 40))); else render(); }
+// the detail page is built only after the poster zoom has finished (smooth zoom; its data is prefetched on touchstart)
+function onHash() { if (document.querySelector('.zghost')) setTimeout(render, 380); else render(); }   // nothing heavy runs on the main thread while the poster zoom (380 ms, compositor only) is playing
 async function syncTrackers() { if (state.current && state.current.id !== 'DEMO' && (await pullTrackers()) && location.hash.startsWith('#/home')) dispatchEvent(new HashChangeEvent('hashchange')); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(askExternalResume, 400); else trimMemory(); });
 setTimeout(askExternalResume, 2500);
