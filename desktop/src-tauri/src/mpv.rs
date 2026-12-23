@@ -96,7 +96,8 @@ fn start(app: &AppHandle, w: &WebviewWindow) -> Result<Running, String> {
     let r = Running { ctx: ctx as usize, api };
     for (k, v) in [("wid", host.to_string().as_str()), ("config", "no"), ("load-scripts", "no"), ("ytdl", "no"), ("osc", "no"), ("osd-level", "0"), ("input-default-bindings", "no"), ("input-vo-keyboard", "no"), ("input-cursor", "no"),
         ("terminal", "no"), ("idle", "yes"), ("keep-open", "yes"), ("force-window", "no"), ("hwdec", "auto-safe"), ("vo", "gpu-next,gpu"), ("network-timeout", "20"), ("sub-auto", "no"), ("audio-file-auto", "no"), ("cover-art-auto", "no"),
-        ("sid", "no"), ("sub-visibility", "no"), ("blend-subtitles", "no"), ("cache", "yes"), ("background", "color"), ("audio-client-name", "Orbo"), ("volume-max", "100"), ("save-position-on-quit", "no")] {
+        ("sid", "no"), ("sub-visibility", "no"), ("blend-subtitles", "no"), ("cache", "yes"), ("cache-pause-initial", "no"), ("cache-pause-wait", "4"), ("cache-secs", "300"), ("demuxer-readahead-secs", "300"), ("demuxer-seekable-cache", "yes"), ("demuxer-max-bytes", "256MiB"), ("demuxer-max-back-bytes", "32MiB"),
+        ("stream-buffer-size", "4MiB"), ("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=8,multiple_requests=1"), ("background", "color"), ("audio-client-name", "Orbo"), ("volume-max", "100"), ("save-position-on-quit", "no")] {
         let (k, v) = (c(k)?, c(v)?); unsafe { (api.option)(ctx, k.as_ptr(), v.as_ptr()) };
     }
     let e = unsafe { (api.init)(ctx) }; if e < 0 { let m = text(unsafe { (api.error)(e) }); unsafe { (api.destroy)(ctx) }; close_host(app, w, host); return Err(m); }
@@ -136,12 +137,13 @@ fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
 
 /// Opens a film (or the next source in the same window). The number identifies its events.
 #[tauri::command(async)]
-pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: String, start_at: f64, headers: HashMap<String, String>, paused: bool) -> Result<u32, String> {
+pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: String, start_at: f64, headers: HashMap<String, String>, paused: bool, stereo: bool) -> Result<u32, String> {
     if !crate::players::web_url(&url) { return Err("not a web link".into()); }
     let mut g = st.run.lock().map_err(|e| e.to_string())?; if g.is_none() { *g = Some(start(&app, &window)?); } let r = g.as_ref().unwrap();
     let _ = r.cmd(&["stop"]); let n = st.gen.fetch_add(1, Ordering::Relaxed) + 1;
     r.cmd(&["change-list", "http-header-fields", "clr", ""])?; r.set("user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")?; r.set("referrer", "")?;
     for (k, v) in &headers { if !header_ok(k, v) { continue; } match k.to_ascii_lowercase().as_str() { "user-agent" => r.set("user-agent", v)?, "referer" => r.set("referrer", v)?, _ => r.cmd(&["change-list", "http-header-fields", "append", &format!("{k}: {v}")])? } }
+    r.set("audio-channels", if stereo { "stereo" } else { "auto-safe" })?; r.set("audio-normalize-downmix", if stereo { "yes" } else { "no" })?;
     r.set("start", &format!("{:.2}", start_at.max(0.0)))?; r.set("pause", if paused { "yes" } else { "no" })?; r.set("aid", "auto")?; r.set("sid", "no")?; r.set("sub-visibility", "no")?;
     r.cmd(&["loadfile", &url, "replace"])?; Ok(n)
 }

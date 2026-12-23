@@ -1,4 +1,5 @@
 // libmpv behind the player interface of the TV apps (tv-common/src/player.ts). It draws under the page; see src-tauri/src/mpv.rs.
+import { pref } from '@web/store';
 import type { PlayerEvent, Track, TvPlayer } from '../../tv-common/src/player';
 export type { PlayerEvent, Track, TvPlayer };
 interface MpvTrack { id: number; type: string; title?: string; lang?: string; selected?: boolean; forced?: boolean; image?: boolean; albumart?: boolean; codec?: string }
@@ -22,7 +23,7 @@ export class Mpv implements TvPlayer {
     const n = ++this.n; this.pos = o.start; this.at = 0; this.dur = 0; this.paused = !!o.paused; this.starving = false; this.seeking = false; this.started = false; this.over = false; this.tracks = []; this.textId = null; this.min = Infinity;
     this.chain = Promise.all([this.chain, listening]).then(async () => {
       if (n !== this.n || live !== this) return; this.min = this.gen + 1;   // from here only events of the new film count
-      try { this.gen = await invoke<number>('mpv_open', { url, startAt: o.start, headers: o.headers ?? {}, paused: !!o.paused }); this.min = this.gen; this.set('speed', this.rate); } catch (e) { if (n === this.n) this.on({ type: 'error', message: String(e) }); }
+      try { this.gen = await invoke<number>('mpv_open', { url, startAt: o.start, headers: o.headers ?? {}, paused: !!o.paused, stereo: pref('downmixStereo', false) }); this.min = this.gen; this.set('speed', this.rate); } catch (e) { if (n === this.n) this.on({ type: 'error', message: String(e) }); }
     });
   }
   private got(m: Msg) {
