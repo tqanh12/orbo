@@ -282,20 +282,22 @@ private fun CineSketch() = Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.
 
 object TvExit { var show by mutableStateOf(false) }
 
+/** Own window: the screen below (profile picker, home rows) keeps its focus there and the dialog gets the remote (Cane 23/12: the buttons could not be selected). Cancel is pre-selected; Back = Cancel. */
 @Composable
 fun TvExitDialog() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val cancelFr = remember { FocusRequester() }
-    BackHandler { TvExit.show = false }
-    LaunchedEffect(Unit) { delay(60); runCatching { cancelFr.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).focusGroup(), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(520.dp).background(Color(0xFF262833), RoundedCornerShape(20.dp)).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            Text(tr("Thoát ứng dụng?", "Exit the app?"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TvButton(tr("Huỷ", "Cancel"), modifier = Modifier.focusRequester(cancelFr)) { TvExit.show = false }
-                TvButton(tr("Thoát", "Exit")) {
-                    TvExit.show = false; TvFeature.stop(); TvFocusMemo.last = null
-                    var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; (c as? android.app.Activity)?.finish()
+    androidx.compose.ui.window.Dialog({ TvExit.show = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+        LaunchedEffect(Unit) { for (i in 0 until 10) { delay(80); if (runCatching { cancelFr.requestFocus() }.isSuccess) break } }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+            Column(Modifier.width(520.dp).background(Color(0xFF262833), RoundedCornerShape(20.dp)).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                Text(tr("Thoát ứng dụng?", "Exit the app?"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TvButton(tr("Huỷ", "Cancel"), modifier = Modifier.focusRequester(cancelFr)) { TvExit.show = false }
+                    TvButton(tr("Thoát", "Exit")) {
+                        TvExit.show = false; TvFeature.stop(); TvFocusMemo.last = null
+                        var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; (c as? android.app.Activity)?.finish()
+                    }
                 }
             }
         }
