@@ -52,16 +52,29 @@ fn file_name(name: &str, url: &str, body: &[u8]) -> String {
     format!("{}.{ext}", if base.trim_matches('_').is_empty() { "subtitle" } else { &base })
 }
 
-/// Subtitle hosts rarely allow pages to read them, so the app fetches the file and stores it for the player.
-#[tauri::command(async)]
-fn fetch_sub(url: String, name: String, keep_bold: bool) -> Result<String, String> {
-    if !players::web_url(&url) { return Err("not a web link".into()); }
-    let r = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build().get(&url).set("user-agent", "Mozilla/5.0").call().map_err(|e| e.to_string())?;
+fn download(url: &str) -> Result<Vec<u8>, String> {
+    if !players::web_url(url) { return Err("not a web link".into()); }
+    let r = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build().get(url).set("user-agent", "Mozilla/5.0").call().map_err(|e| e.to_string())?;
     let mut body = vec![];
     r.into_reader().take(2_000_001).read_to_end(&mut body).map_err(|e| e.to_string())?;
     if body.is_empty() || body.len() > 2_000_000 { return Err("empty or too large".into()); }
-    if !keep_bold { if let Ok(t) = std::str::from_utf8(&body) { body = drop_bold(t).into_bytes(); } }
-    let f = sub_dir().map_err(|e| e.to_string())?.join(file_name(&name, &url, &body));
+    Ok(body)
+}
+
+/// An add-on answer for the page when the add-on sends no CORS headers (the web app asks its own server: web/functions/px.ts).
+#[tauri::command(async)]
+fn fetch_json(url: String) -> Result<serde_json::Value, String> {
+    if !url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase().ends_with(".json") { return Err("json only".into()); }
+    serde_json::from_slice(&download(&url)?).map_err(|e| e.to_string())
+}
+
+/// Subtitle hosts rarely allow pages to read them, so the app fetches the file and stores it for the player.
+#[tauri::command(async)]
+fn fetch_sub(url: String, name: String, keep_bold: bool) -> Result<String, String> {
+    let mut body = download(&url)?;
+    let file = file_name(&name, &url, &body);
+    if !keep_bold && (file.ends_with(".srt") || file.ends_with(".vtt")) { if let Ok(t) = std::str::from_utf8(&body) { body = drop_bold(t).into_bytes(); } }
+    let f = sub_dir().map_err(|e| e.to_string())?.join(file);
     std::fs::write(&f, body).map_err(|e| e.to_string())?;
     Ok(f.to_string_lossy().into_owned())
 }
@@ -94,7 +107,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Pending::default())
-        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, open_link, toggle_fullscreen, take_auth])
+        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, open_link, toggle_fullscreen, take_auth])
         .setup(|app| {
             #[cfg(all(windows, debug_assertions))]
             app.deep_link().register_all()?;
