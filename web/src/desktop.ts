@@ -1,0 +1,62 @@
+// The Windows / Mac app (desktop/): this web app in a Tauri window. Only loaded when VITE_PLATFORM=desktop.
+// Differences from the web and why: docs/APP_SPEC.md 19.
+import * as sb from './supabase';
+import { CINESENSE, SITE } from './config';
+import { askExternalResume } from './extresume';
+import { lang } from './i18n';
+import { toast } from './util';
+const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
+interface Tauri { core: { invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> }; event: { listen(name: string, f: () => void): Promise<unknown> } }
+const T = () => (window as unknown as { __TAURI__: Tauri }).__TAURI__;
+const invoke = <R>(cmd: string, args?: Record<string, unknown>) => T().core.invoke<R>(cmd, args);
+
+/** Players found on this computer, then the browser. Filled before the first screen. */
+export const desktopPlayers: [string, string][] = [['browser', 'Browser']];
+export const openLink = (url: string) => { void invoke('open_link', { url }).catch((e) => toast(String(e))); };
+export async function playIn(player: string, url: string, sub: string | undefined, start: number, title: string) {
+  try { await invoke('play', { player, url, sub, start: Math.round(start), title }); } catch (e) { toast(tr('Không mở được player: ', 'Could not open the player: ') + e); }
+}
+/** Subtitle file on disk for the player; '' = could not be fetched. */
+export const fetchSub = (url: string, name: string, keepBold: boolean) => invoke<string>('fetch_sub', { url, name, keepBold }).catch(() => '');
+
+// ---- Google sign-in in the system browser (Google refuses embedded windows); the browser comes back with orbo://auth?code=…
+const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const PKCE = 'orbo.desk.pkce';
+export async function googleInBrowser() {
+  const verifier = b64(crypto.getRandomValues(new Uint8Array(48)).buffer), challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  localStorage.setItem(PKCE, JSON.stringify({ verifier, at: Date.now() })); openLink(sb.googlePkceUrl('orbo://auth', challenge));
+}
+/** A link without a sign-in started here in the last 15 minutes is ignored: another site must not be able to sign this app in. */
+async function takeAuth(): Promise<boolean> {
+  const link = await invoke<string | null>('take_auth').catch(() => null); if (!link) return false;
+  let saved: { verifier: string; at: number } | null = null; try { saved = JSON.parse(localStorage.getItem(PKCE) ?? 'null'); } catch { /* none */ }
+  const code = new URL(link).searchParams.get('code'); if (!code || !saved || Date.now() - saved.at > 15 * 60_000) return false;
+  localStorage.removeItem(PKCE);
+  try { await sb.pkceSignIn(code, saved.verifier); return true; } catch (e) { toast(String((e as Error).message || e)); return false; }
+}
+
+/** Trakt only returns to the live site: use the same hand-over as Orbo TV (APP_SPEC 16.2), with the browser of this computer instead of a phone. */
+export async function traktInBrowser(clientId: string, profile: string): Promise<{ access: string; refresh?: string; user?: string }> {
+  const post = async (p: string, body: unknown) => { const r = await fetch(CINESENSE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { code: r.status, j: await r.json().catch(() => ({})) }; };
+  const s = (await post('/api/tv/start', { kind: 'trakt', device: navigator.userAgent.includes('Mac') ? 'Mac' : 'Windows PC', service: clientId, profile })).j; if (!s.code || !s.secret || !String(s.url).startsWith(SITE + '/')) throw new Error('Trakt');
+  openLink(s.url); toast(tr('Đăng nhập Trakt trong trình duyệt vừa mở, rồi quay lại đây.', 'Sign in to Trakt in the browser that just opened, then come back here.'));
+  for (const until = Date.now() + 10 * 60_000; Date.now() < until;) {
+    await new Promise((r) => setTimeout(r, 3000)); const r = await post(`/api/tv/${s.code}/poll`, { secret: s.secret }).catch(() => null); if (r?.code === 404) break;
+    if (r?.j?.status === 'done') return r.j.payload;
+  }
+  throw new Error(tr('Hết thời gian chờ Trakt', 'Trakt did not answer in time'));
+}
+
+export async function initDesktop() {
+  document.documentElement.classList.add('app-desktop');
+  addEventListener('keydown', (e) => { if (e.key === 'F11') { e.preventDefault(); void invoke('toggle_fullscreen'); } });
+  addEventListener('contextmenu', (e) => { if (!(e.target as HTMLElement).closest?.('input,textarea')) e.preventDefault(); });   // no browser menu (Reload, Save as…)
+  addEventListener('click', (e) => { const a = (e.target as HTMLElement).closest?.('a[target=_blank]') as HTMLAnchorElement | null; if (a) { e.preventDefault(); openLink(a.href); } });
+  window.open = (u) => { if (u) openLink(new URL(String(u), location.href).href); return null; };
+  const back = () => setTimeout(askExternalResume, 400); addEventListener('focus', back);
+  try {
+    void T().event.listen('player-closed', back); void T().event.listen('auth-link', () => { void takeAuth().then((ok) => { if (ok) { location.hash = '#/'; location.reload(); } }); });
+    const l = await invoke<{ id: string; name: string }[]>('players'); desktopPlayers.unshift(...l.map((p): [string, string] => [p.id, p.name]));
+    await takeAuth();
+  } catch (e) { console.warn('[orbo] desktop bridge', e); }
+}

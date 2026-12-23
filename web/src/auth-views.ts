@@ -1,7 +1,7 @@
 import * as sb from './supabase';
 import { esc, $, getJSON, cached } from './util';
 import { t } from './i18n';
-import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID, CINESENSE } from './config';
+import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID, CINESENSE, DESKTOP } from './config';
 import { avatarUrl, askPin, sheet, sw, isAdmin, ADMIN_AVATAR } from './ui';
 import { state, createProfile, select, MAX_PROFILES, edit, changeLanguage, deleteProfile } from './store';
 import { warmHome, warmProfile } from './views';
@@ -186,8 +186,8 @@ export function loginView(root: HTMLElement, done: () => void) {
       <button type="button" class="link" id="sw">${esc(mode === 'in' ? t('noAccount') : t('haveAccount'))}</button>
     </form>`;
     const f = $('form', wrap) as HTMLFormElement, err = $('#err', wrap)!;
-    $('#g', wrap)!.onclick = () => sb.googleSignIn(); // fallback: redirect through Supabase (shows its address on Google's screen)
-    if (GOOGLE_WEB_CLIENT_ID) void mountGoogle($('#g', wrap)!, (e) => { err.textContent = e ? errText(e) : ''; }, () => { bg.stop(); done(); });
+    $('#g', wrap)!.onclick = () => { if (DESKTOP) void import('./desktop').then((d) => d.googleInBrowser()); else sb.googleSignIn(); }; // fallback: redirect through Supabase (shows its address on Google's screen)
+    if (GOOGLE_WEB_CLIENT_ID && !DESKTOP) void mountGoogle($('#g', wrap)!, (e) => { err.textContent = e ? errText(e) : ''; }, () => { bg.stop(); done(); });
     $('#eye', wrap)!.onclick = () => { const i = f.elements.namedItem('password') as HTMLInputElement; i.type = i.type === 'password' ? 'text' : 'password'; };
     $('#sw', wrap)!.onclick = () => { mode = mode === 'in' ? 'up' : 'in'; draw(); };
     const fp = $('#fp', wrap); if (fp) fp.onclick = async () => { const em = (f.elements.namedItem('email') as HTMLInputElement).value; if (!em) return; try { await sb.resetPassword(em); err.textContent = t('resetSent'); } catch (e) { err.textContent = errText(e); } };
