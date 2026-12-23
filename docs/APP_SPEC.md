@@ -1016,6 +1016,7 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Giao diện, logic, tài kh
 - **Trakt**: dùng đường chuyển giao của TV (16.2), mở trong trình duyệt của máy.
 - **Trailer trên Mac** mở trong trình duyệt: YouTube từ chối trang có địa chỉ `tauri://`. Windows phát trong app.
 - **Hộp hỏi Có/Không** (xoá hồ sơ, đăng xuất thiết bị) do app tự vẽ: WebView của Mac không có `confirm()`.
+- **Thông báo** (chuông, 8.2): dùng thông báo của hệ điều hành qua lệnh `notify`, vì WebView từ chối (Windows) hoặc không có (Mac). Tắt tới khi người dùng bật trong Cài đặt. Bấm vào thông báo chưa mở đúng phim, xem lại ở chuông.
 - **Content policy chặt**: mã nội tuyến (`onload="…"`) bị chặn; `pictureHandlers()` làm thay cho ảnh. Thêm thuộc tính kiểu này ở web thì phải thêm ở đó.
 - F11 toàn màn hình (Windows), nhớ cỡ và chỗ cửa sổ, nhỏ nhất 900×600, chỉ một cửa sổ.
 - Chưa có: player nhúng trên Mac, tự cập nhật, chữ ký trả phí (Windows cảnh báo SmartScreen, Mac phải bấm Open).
