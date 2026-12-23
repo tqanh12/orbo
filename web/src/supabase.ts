@@ -56,7 +56,14 @@ export function refresh(): Promise<boolean> {
     try {
       const { code, data } = await raw('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: used }, null);
       if (code === 200 && apply(data)) return true;
-      if (code === 400 || code === 401) { adoptStored(); if (sess && sess.refresh !== used && sess.exp - Date.now() > 0) return true; store(null); }
+      if (code === 400 || code === 401) {
+        adoptStored(); if (sess && sess.refresh !== used && sess.exp - Date.now() > 0) return true;
+        // only a refresh token the server really rejects ends the session; any other 400/401 (rate limit, hiccup) keeps it for the next try
+        const why = String(data?.error_code ?? data?.error ?? data?.msg ?? code), text = String(data?.msg ?? data?.error_description ?? '').toLowerCase();
+        const dead = /refresh_token_not_found|refresh_token_already_used|session_not_found|session_expired|invalid_grant/.test(why + ' ' + text) || /invalid refresh token|refresh token not found|already used/.test(text);
+        try { localStorage.setItem('orbo.sessionLost', JSON.stringify({ t: Date.now(), code, why, dead })); } catch { /* ignore */ }   // shown on the login screen so a forced sign-out can be traced
+        if (dead) store(null);
+      }
       return false;
     } catch { return false; } finally { refreshing = null; }
   })();
