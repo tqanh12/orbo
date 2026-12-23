@@ -153,8 +153,8 @@ struct DetailView: View {
             // warm the stream lists so Play is instant (movie / the episode that would start)
             let warmID = meta.isSeries ? firstEpisode() : meta.id
             let wp = app.current?.stream ?? StreamPrefs()
-            let warmAddons = app.addons.filter { wp.allowedAddons.isEmpty || wp.allowedAddons.contains($0.id) }, warmType = meta.type
-            Task.detached(priority: .utility) { _ = await AddonClient.collectStreams(warmAddons, type: warmType, id: warmID, wait: 20) }
+            let warmAddons = app.addons.filter { wp.allowedAddons.isEmpty || wp.allowedAddons.contains($0.id) }, warmType = meta.type, warmYear = meta.yearInt, warmName = meta.name
+            Task.detached(priority: .utility) { _ = await AddonClient.collectStreams(warmAddons, type: warmType, id: warmID, wait: 20, year: warmYear, title: warmName) }
             if app.pendingDownload == meta.id {
                 app.pendingDownload = nil
                 startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, download: true)
@@ -548,7 +548,7 @@ struct DetailView: View {
         if auto {
             resolving = true
             Task {
-                let all = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: prefs.timeout)
+                let all = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: prefs.timeout, year: meta.yearInt, title: meta.name)
                 resolving = false
                 let ranked = StreamPicker.order(all, prefs, pick: app.seriesPick(meta))
                 if let first = ranked.first, let u = first.url {
@@ -561,7 +561,7 @@ struct DetailView: View {
             // Download: one playable source starts at once; several open the list to choose from.
             resolving = true
             Task {
-                let all = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: 25)
+                let all = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: 25, year: meta.yearInt, title: meta.name)
                 resolving = false
                 let ok = all.filter { $0.playable }
                 if ok.count == 1, let only = ok.first { beginDownload(only, vid: videoID) }
@@ -570,7 +570,7 @@ struct DetailView: View {
         } else {
             pickVideo = videoID; streams = []; loadingStreams = true
             Task {
-                streams = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: 25)
+                streams = await AddonClient.collectStreams(addons, type: meta.type, id: videoID, wait: 25, year: meta.yearInt, title: meta.name)
                 loadingStreams = false
             }
         }

@@ -81,7 +81,10 @@ final class MPVHostView: UIView {
         mpv_set_option_string(h, "hwdec", "videotoolbox")
         mpv_set_option_string(h, "hwdec-software-fallback", "300")
         mpv_set_option_string(h, "ao", "audiounit")
-        mpv_set_option_string(h, "audio-channels", "auto")
+        // Settings > Player "Stereo downmix" (APP_SPEC 6.13): 5.1 / 7.1 tracks mixed down to stereo, volume kept even (no clipping) – for phone speakers, headphones, TV soundbars without surround
+        let downmix = UserDefaults.standard.bool(forKey: "downmixStereo")
+        mpv_set_option_string(h, "audio-channels", downmix ? "stereo" : "auto")
+        if downmix { mpv_set_option_string(h, "audio-normalize-downmix", "yes") }
         mpv_set_option_string(h, "audio-fallback-to-null", "yes")
         mpv_set_option_string(h, "vulkan-swap-mode", "fifo")
         mpv_set_option_string(h, "vulkan-queue-count", "1")
@@ -148,7 +151,7 @@ final class MPVHostView: UIView {
     func applyAudioOutput() {
         guard let h = mpv else { return }
         let n = AVAudioSession.sharedInstance().preferredOutputNumberOfChannels
-        mpv_set_property_string(h, "audio-channels", n >= 8 ? "7.1" : (n >= 6 ? "5.1" : "stereo"))
+        mpv_set_property_string(h, "audio-channels", UserDefaults.standard.bool(forKey: "downmixStereo") ? "stereo" : (n >= 8 ? "7.1" : (n >= 6 ? "5.1" : "stereo")))
         #if os(tvOS)
         // open the audio unit at the output's own rate with a deeper buffer: the HDMI output re-negotiated at the start of a film crackled until the volume was touched
         mpv_set_property_string(h, "audio-samplerate", String(Int(AVAudioSession.sharedInstance().sampleRate)))
@@ -208,7 +211,8 @@ final class MPVHostView: UIView {
         return out
     }
     struct SubTrack { let id: String; let lang: String; let title: String; let codec: String; let forced: Bool
-        var bitmap: Bool { ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "dvb_teletext", "xsub"].contains(codec) } }
+        var bitmap: Bool { ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "dvb_teletext", "xsub"].contains(codec) }
+        var ass: Bool { ["ass", "ssa"].contains(codec) } }
     func subTracks() -> [SubTrack] {
         guard let h = mpv else { return [] }
         func prop(_ n: String) -> String? { guard let c = mpv_get_property_string(h, n) else { return nil }; defer { mpv_free(c) }; return String(cString: c) }

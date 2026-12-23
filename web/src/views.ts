@@ -881,7 +881,7 @@ function playerURL(kind: string, u: string, sub?: string, start = 0): string {
 let rtLookup: (vid: string) => number = () => 0;   // minutes for a video id of the detail page that is open (TMDB episode runtime, else the show's)
 async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   const s = sheet(`<h3>${esc(t('streams'))}</h3><div class="spin"></div>`);
-  const list = await A.streams(state.addons, m.type, streamID);
+  const list = await A.streams(state.addons, m.type, streamID, parseInt(/(19|20)\d{2}/.exec(m.year ?? m.releaseInfo ?? '')?.[0] ?? '') || null, m.name);
   // temporary: no subtitle download / auto-pick on play (Cane is testing plain playback in the external players)
   const hideSubs = pref('hideSubStreams', true);
   const onlyDebrid = state.current?.stream?.onlyDebrid === true;   // profile toggle "Only debrid links" (default off)

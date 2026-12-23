@@ -137,7 +137,47 @@ export function isDebrid(s: Stream): boolean {
   return DEBRID_NAME.test(s.name.toLowerCase()) || DEBRID_URL.test(s.url.toLowerCase());
 }
 
-export async function streams(addons: Addon[], type: string, id: string): Promise<Stream[]> {
+/** Smart stream filter + merge (APP_SPEC 5.6d; same rules as iOS StreamFilter / Android). Never empties a non-empty list. */
+const EP_RX = /\bs(\d{1,2})\s?e(\d{1,3})\b/gi;
+const SEASON_RX = /\bs(\d{1,2})\b(?!\s?e\d)/gi;
+const YEAR_RX = /(?<!\d)(?<!\d[.,])(19\d{2}|20\d{2})(?!\d)(?!\s?(?:kbps|mbps|mb|gb|hz|p\b|k\b))/gi;
+const streamTexts = (s: Stream) => [s.filename ?? '', ...s.detail.split('\n'), s.name];
+function wrongEpisode(s: Stream, season: number, episode: number): boolean {
+  const eps: [number, number][] = [], seasons: number[] = [];
+  for (const t of streamTexts(s)) { if (!t) continue; for (const m of t.matchAll(EP_RX)) eps.push([+m[1], +m[2]]); for (const m of t.matchAll(SEASON_RX)) seasons.push(+m[1]); }
+  if (!eps.length && !seasons.length) return false;
+  return !eps.some((e) => e[0] === season && e[1] === episode) && !seasons.includes(season);
+}
+function wrongYear(s: Stream, year: number, title?: string): boolean {
+  const tl = (title ?? '').toLowerCase(), ys = new Set<number>();
+  for (const t of streamTexts(s)) { if (!t) continue; for (const m of t.matchAll(YEAR_RX)) { if (!tl.includes(m[1])) ys.add(+m[1]); } }
+  return ys.size > 0 && ![...ys].some((y) => Math.abs(y - year) <= 1);
+}
+export function cleanStreams(list: Stream[], type: string, id: string, year?: number | null, title?: string): Stream[] {
+  if (list.length < 2) return list;
+  let kept = list;
+  const parts = id.split(':');
+  if (type === 'series' && parts.length >= 3 && !isNaN(+parts[parts.length - 2]) && !isNaN(+parts[parts.length - 1])) {
+    const se = +parts[parts.length - 2], ep = +parts[parts.length - 1]; kept = kept.filter((s) => !wrongEpisode(s, se, ep));
+  } else if (type === 'movie' && year && year > 1900) kept = kept.filter((s) => !wrongYear(s, year, title));
+  if (!kept.length) kept = list;
+  const out: Stream[] = [], index = new Map<string, number>();
+  for (const s of kept) {
+    const keys: string[] = [];
+    if (s.url) keys.push('u:' + s.url); else if (s.infoHash) keys.push('h:' + s.infoHash.toLowerCase());
+    if (s.filename && s.videoSize) { let host = ''; try { host = s.url ? new URL(s.url).host : ''; } catch { /* */ } keys.push(`f:${s.filename.toLowerCase()}|${s.videoSize}|${host}`); }
+    const hit = keys.map((k) => index.get(k)).find((i) => i !== undefined);
+    if (hit !== undefined) {
+      const m = out[hit];
+      m.filename ??= s.filename; m.videoSize ??= s.videoSize; m.videoHash ??= s.videoHash;
+      if (s.addon !== m.addon && !m.detail.includes('＋ ' + s.addon)) m.detail += (m.detail ? '\n' : '') + '＋ ' + s.addon;
+      keys.forEach((k) => index.set(k, hit));
+    } else { keys.forEach((k) => index.set(k, out.length)); out.push({ ...s }); }
+  }
+  return out;
+}
+
+export async function streams(addons: Addon[], type: string, id: string, year?: number | null, title?: string): Promise<Stream[]> {
   const list = addons.filter((a) => a.provides.includes('stream'));
   const res = await Promise.all(list.map(async (a) => {
     const d: any = await getJSON(`${a.base}/stream/${type}/${enc(id)}.json`, 5 * 60_000);
@@ -149,7 +189,7 @@ export async function streams(addons: Addon[], type: string, id: string): Promis
       playable: typeof s.url === 'string' && /^https?:/i.test(s.url) && !isSubtitleStream({ name: s.name, title: s.title, description: s.description, filename: s.behaviorHints?.filename, url: s.url }),
     }));
   }));
-  return res.flat();
+  return cleanStreams(res.flat(), type, id, year, title);
 }
 
 /** Higher = better: resolution first, then HDR/remux hints. Used to sort the stream list. */
