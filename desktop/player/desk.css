@@ -9,7 +9,7 @@
 .dk > * { pointer-events: auto; } .db { width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; } .db:hover { background: rgba(255,255,255,.2); }
 .dk .bk { margin-right: auto; } .vol { display: flex; align-items: center; } .vol input { width: 0; opacity: 0; transition: .2s; appearance: none; height: 8px; border-radius: 4px; cursor: pointer; background: linear-gradient(90deg, #fff var(--v, 100%), rgba(255,255,255,.3) var(--v, 100%)); }
 .vol:hover input { width: 200px; opacity: 1; margin-right: 16px; } .vol input::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; }
-.pl.c .guide { top: 140px; }
+.pl.c .guide { top: 140px; } .pl:has(.shd) .guide.on, .pl:has(.subp) .guide.on { opacity: 0; transition: none; }
 /* Panels: small popups above the buttons, which stay in sight; main.ts puts them over their button. Sizes are those of the TV, made smaller by --pz. */
 .pl .shd { display: none; }
 .pl:has(.shd) > .ctl, .pl:has(.subp) > .ctl { opacity: 1; visibility: visible; transform: none; transition: none; } .pl:has(.shd) > .ctl :is(.tl, .st), .pl:has(.subp) > .ctl :is(.tl, .st) { visibility: hidden; }

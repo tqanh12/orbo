@@ -17,7 +17,8 @@ const appModules = (): Plugin => ({
 /** Places where the TV code does something only right for a TV, and what a mouse needs in it. The build stops when that code changed, so nobody forgets this file. */
 const PATCHES: Record<string, [string, string][]> = {
   'data.ts': [['function playableHere(s: Stream): boolean {', 'function playableHere(s: Stream): boolean { if (s) return true;   // mpv opens every format\n']],
-  'playerui.ts': [['syncing = true; player.setText(e.id);', 'syncing = true; player.setText(e.id, true);'],   // listening only: never draw a picture subtitle for it
+  'playerui.ts': [["?? (c ? c.toUpperCase() : '')", '?? ownName(c)'], ['const langName =', "const ownName = (c: string) => { try { const n = c && c !== 'und' ? new Intl.DisplayNames([c], { type: 'language', fallback: 'none' }).of(c) : ''; if (n) return n[0].toUpperCase() + n.slice(1); } catch { /* not a code */ } return c.toUpperCase(); };\nconst langName ="],   // a language outside Orbo's list by its own name: hun -> Magyar
+    ['syncing = true; player.setText(e.id);', 'syncing = true; player.setText(e.id, true);'],   // listening only: never draw a picture subtitle for it
     ['function drawTime() { if (!showCtl) return;', 'function drawTime() { if (!showCtl && !panel) return;'],   // the bar stays in sight under a popup
     ["h('div.ln', ln, kn2), pl)", "bar, pl)"], ["const rd = (ic: 'minus' | 'plus', d: number)", "const bar = h('div.ln', ln, kn2); bar.addEventListener('click', (e) => { const r = bar.getBoundingClientRect(); set(0.25 + 3.75 * (e.clientX - r.left) / r.width); }); const rd = (ic: 'minus' | 'plus', d: number)"]],   // the speed line can be clicked and dragged
 };
