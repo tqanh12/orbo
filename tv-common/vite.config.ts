@@ -15,13 +15,13 @@ const classicScript = (): Plugin => ({
   transformIndexHtml: { order: 'post', handler: (html) => html.replace(/<script type="module" crossorigin src="([^"]+)"><\/script>/, '').replace('</body>', '<script src="./app.js"></script>\n</body>').replace(/ crossorigin/g, '')
     .replace('<title>', TV === 'tizen' ? '<script src="$WEBAPIS/webapis/webapis.js"></script>\n<title>' : '<title>') },
 });
-/** Avatars, fonts and icons are the web app's own files. */
+/** Avatars are the web app's own files. Fonts are in fonts/: the web app's include Apple's SF Pro, which must not be in a TV package. */
 const webAssets = (): Plugin => ({
   name: 'orbo-web-assets',
   closeBundle() {
     mkdirSync(resolve(OUT, 'mascots'), { recursive: true });
     for (const f of readdirSync(resolve(WEB, 'public/mascots'))) if (f !== 'm16.jpg') cpSync(resolve(WEB, 'public/mascots', f), resolve(OUT, 'mascots', f));
-    for (const f of ['cinesence.otf', 'orbo-thin.woff2', 'inter-thin.woff2']) cpSync(resolve(WEB, 'public', f), resolve(OUT, f));
+    cpSync(resolve(__dirname, 'fonts'), OUT, { recursive: true });
   },
 });
 

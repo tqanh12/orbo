@@ -80,7 +80,7 @@ export class Settings implements Page {
     const g = this.gen, box = h('div', spinner()); let off = false; this.link(title, '', box, () => { off = true; });
     const fail = (e: any) => { if (g !== this.gen) return; const b = button(tr('Thử lại', 'Try again'), null, () => this.redraw(0)); clear(box).appendChild(h('div.err', String(e?.message ?? e))); box.appendChild(b); focus(b); };
     void startDevice(s).then(async (p) => {
-      if (g !== this.gen) return; clear(box).appendChild(h('div.pinrow', qrCanvas(p.url, 480), h('div', h('div.dim', tr('1. Quét mã hoặc mở', '1. Scan or open')), h('div', p.url.replace('https://', '')), h('div.dim', tr('2. Nhập mã', '2. Enter the code')), h('div.code', p.code), h('div.dim.small', tr(`TV tự nhận khi ${n} xác nhận.`, `The TV continues once ${n} confirms.`)))));
+      if (g !== this.gen) return; clear(box).appendChild(h('div.pinrow', qrCanvas(p.url, 480), h('div', h('div.dim', tr('1. Quét mã hoặc mở', '1. Scan or open')), h('div', p.url.replace('https://', '')), h('div.dim', tr('2. Nhập mã', '2. Enter the code')), h('div.code', p.code), h('div.dim.small', tr(`TV tự nhận khi ${n} xác nhận.`, `The TV continues once ${n} confirms.`, `Der Fernseher macht weiter, sobald ${n} bestätigt.`)))));
       for (const end = Date.now() + 15 * 60_000; !off && Date.now() < end;) { await new Promise((r) => setTimeout(r, p.every * 1000)); if (off) return; const l = await p.poll(); if (l) { if (!off) await ok(l); return; } } if (!off) this.redraw(0);
     }).catch(fail);
   }
