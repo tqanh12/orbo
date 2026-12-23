@@ -1012,7 +1012,7 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Giao diện, logic, tài kh
 - **Vị trí xem dở** gửi cho mọi player (`--start-time`, `--start`, `/seek`). Player đóng là hỏi ngay "đã xem xong chưa" (luật 8 giây như web), không cần chờ quay lại cửa sổ.
 - **Phụ đề**: app tự tải file về thư mục tạm rồi đưa cho player, vì `/s` là máy chủ của bản web. VLC vẫn bỏ thẻ in đậm (srt, vtt).
 - **Add-on không gửi CORS**: app hỏi thay trang (web: `/px`).
-- **Google**: mở trình duyệt của máy, quay lại bằng `orbo://auth` với mã một lần (PKCE). Link không do app này bắt đầu trong 15 phút gần nhất thì bỏ qua. Cần `orbo://auth` trong Redirect URLs của Supabase.
+- **Google**: mở trình duyệt của máy, quay lại bằng `orbo://auth` với mã một lần (PKCE). Link không do app này bắt đầu trong 15 phút gần nhất thì bỏ qua. `orbo://auth` phải nằm trong Redirect URLs của Supabase (đã có).
 - **Trakt**: dùng đường chuyển giao của TV (16.2), mở trong trình duyệt của máy.
 - **Trailer trên Mac** mở trong trình duyệt: YouTube từ chối trang có địa chỉ `tauri://`. Windows phát trong app.
 - **Hộp hỏi Có/Không** (xoá hồ sơ, đăng xuất thiết bị) do app tự vẽ: WebView của Mac không có `confirm()`.
