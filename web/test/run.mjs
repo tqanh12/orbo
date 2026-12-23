@@ -16,7 +16,7 @@ const ctx = await browser.newContext({ viewport: { width: 430, height: 930 }, se
 await ctx.route(/^https:\/\//, (r) => { const q = r.request(); return fetch(`${o}/x/${q.url().slice(8)}`, { method: q.method(), headers: { ...q.headers(), host: '' }, body: q.postData() ?? undefined }).then(async (a) => r.fulfill({ status: a.status, headers: { 'content-type': a.headers.get('content-type') ?? '', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: Buffer.from(await a.arrayBuffer()) })).catch(() => r.abort().catch(() => {})); });
 await p.addInitScript((t) => { if (!localStorage.getItem('orbo.session')) localStorage.setItem('orbo.session', t); }, token);
 const out = async () => (await state()).out, shot = (n) => shots && p.screenshot({ path: join(shots, n + '.png') });
-const T = {
+const go = (h) => p.evaluate((x) => { location.hash = x; }, h), T = {
   /** Logins of Trakt & co. travel with the account in both directions (APP_SPEC 8.3). */
   async trackers() {
     await set('services=1'); await p.goto(o + '/app/'); await p.getByText('Alex', { exact: true }).first().click(); await p.waitForFunction(() => location.hash.startsWith('#/home'));
@@ -26,6 +26,14 @@ const T = {
     await p.evaluate(() => { location.hash = '#/title/movie/tt9900012'; }); await p.locator('#rate').click(); await p.locator('.ratepop [data-r="3"]').click();
     const r = await until(async () => (await out()).find((x) => x[1] === 'api.trakt.tv/sync/ratings'), 'a rating goes to Trakt'); ok(JSON.parse(r[2]).movies[0].rating === 10, 'Love this! = 10'); ok((await out()).filter((x) => x[1] === 'api.trakt.tv/sync/history' && x[0] === 'POST').length === 1, 'and the film once as watched');
     await p.evaluate(() => { location.hash = '#/settings/tracking'; }); await p.locator('.trk[data-s=trakt] [data-a=off]').click(); await until(async () => !(await state()).profiles[0].trackerSecrets?.trakt, 'disconnecting removes the login from the account');
+  },
+  /** Title page > actor > a film of theirs, back again; company page; reviews (APP_SPEC 5.4, 5.5). */
+  async people() {
+    await go('#/home'); await go('#/title/movie/tt9900014'); await p.getByText('Some doors open twice.').waitFor(); const rv = p.locator('[data-row=rev] .grev'); await rv.first().scrollIntoViewIfNeeded(); await shot('web-title'); ok((await rv.count()) === 2, 'two reviews'); await rv.first().click(); await p.locator('.sheet .grev.open').waitFor(); await p.mouse.click(10, 10);
+    await p.locator('.gperson', { hasText: 'Ada Vale' }).click(); await p.locator('.ppbio').waitFor(); await p.locator('.ppgrid .card-p').first().waitFor(); await p.locator('.spin').waitFor({ state: 'detached' }); await shot('web-person'); ok((await p.locator('.ppk .card-p, .ppgrid .card-p').count()) === 20, 'every acting role once, none as themselves'); ok(/16 .*6 /.test(await p.locator('.pphead small').innerText()), 'numbers of films and series');
+    await p.locator('.ppmore').click(); await p.locator('.ppbio.open').waitFor(); await p.locator('.ppk .card-p').first().click(); await p.locator('#play').waitFor(); await p.goBack(); await p.locator('.ppbio').waitFor(); await p.locator('#bk').click(); await p.locator('#play').waitFor();
+    await p.locator('.gcomp').click(); await p.getByRole('heading', { name: 'Lantern Works' }).waitFor(); await p.locator('.ppk').first().waitFor(); await shot('web-company');
+    await p.setViewportSize({ width: 1440, height: 900 }); await go('#/person/5'); await p.locator('.ppgrid .card-p').first().waitFor(); await p.waitForTimeout(400); await shot('web-person-wide'); await p.setViewportSize({ width: 430, height: 930 });
   },
 };
 let bad = 0; for (const [n, f] of Object.entries(T)) { errors.length = 0; try { await f(); ok(!errors.length, 'script errors: ' + errors.join('\n')); console.log('ok   ', n); } catch (e) { bad++; console.log('FAIL ', n, String(e.message).slice(0, 900)); await p.screenshot({ path: join(tmpdir(), `orbo-web-fail-${n}.png`) }); } }
