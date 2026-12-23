@@ -23,7 +23,14 @@ nav a{margin-left:22px;color:var(--mut);font-size:14px}nav a:hover{color:var(--f
 .hero{position:relative;text-align:center;padding:90px 0 70px;overflow:hidden}
 .glow{position:absolute;left:50%;top:-120px;width:900px;height:700px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(40,50,200,.28),rgba(40,50,200,.06) 55%,transparent);pointer-events:none;animation:pulse 8s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.65;transform:translateX(-50%) scale(1.08)}}
-.orb{position:relative;width:120px;height:120px;margin:0 auto 34px;border-radius:50%;background:radial-gradient(circle,#010212 0%,#04062a 50%,#0b1052 72%,#2a3fd8 90%,#8ea4ff 96%,#6f86ff 100%);box-shadow:0 0 0 2px rgba(150,170,255,.35),0 0 40px 6px rgba(60,80,240,.55),0 0 110px 20px rgba(30,40,170,.35)}
+.orb{position:relative;display:block;width:132px;height:132px;margin:0 auto 34px;border-radius:50%;background:radial-gradient(circle,#010212 0%,#04062a 52%,#0b1052 74%,#2a3fd8 91%,#8ea4ff 97%,#6f86ff 100%);box-shadow:0 0 0 2px rgba(150,170,255,.35),0 0 40px 6px rgba(60,80,240,.55),0 0 110px 20px rgba(30,40,170,.35);transition:transform .3s}
+.orb:hover{transform:scale(1.06)}
+.orb:before{content:"";position:absolute;left:50%;top:50%;margin:-14px 0 0 -9px;border-style:solid;border-width:14px 0 14px 24px;border-color:transparent transparent transparent #fff;filter:drop-shadow(0 0 12px rgba(160,180,255,.9))}
+.orb i{position:absolute;inset:-2px;border-radius:50%;border:2px solid rgba(143,166,255,.55);animation:rip 3.6s ease-out infinite;pointer-events:none}
+.orb i:nth-child(2){animation-delay:1.2s}.orb i:nth-child(3){animation-delay:2.4s}
+@keyframes rip{from{transform:scale(1);opacity:.8}to{transform:scale(2.6);opacity:0}}
+.orb u{position:absolute;inset:-9px;border-radius:50%;background:conic-gradient(from 0deg,rgba(143,166,255,0) 0 55%,rgba(170,188,255,.95) 100%);-webkit-mask:radial-gradient(circle,transparent 66%,#000 67% 70%,transparent 71%);mask:radial-gradient(circle,transparent 66%,#000 67% 70%,transparent 71%);animation:spin 5s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 h1{font-size:clamp(34px,6vw,64px);font-weight:700;letter-spacing:-.02em;line-height:1.08;position:relative}
 h1 span{background:linear-gradient(90deg,#b9c6ff,#7b7bff);-webkit-background-clip:text;background-clip:text;color:transparent}
 .lead{max-width:600px;margin:20px auto 34px;color:var(--mut);font-size:18px;position:relative}
@@ -67,14 +74,14 @@ footer a{margin:0 10px;color:var(--b)}
 .rv{opacity:0;transform:translateY(24px);transition:.7s}.rv.in{opacity:1;transform:none}
 @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){.grid{grid-template-columns:1fr}nav a:not(.keep){display:none}.hero{padding-top:60px}}
-@media(prefers-reduced-motion:reduce){.glow{animation:none}.rv{opacity:1;transform:none;transition:none}}
+@media(prefers-reduced-motion:reduce){.glow,.orb i,.orb u{animation:none}.rv{opacity:1;transform:none;transition:none}}
 </style></head><body>
 <header><div class="wrap"><a class="brand" href="#top"><img src="icon.png" alt="">ORBO</a>
 <nav><a href="#features">Features</a><a href="#how">How it works</a><a href="#download" class="keep">Download</a></nav></div></header>
 
 <main id="top">
 <div class="hero"><div class="glow"></div><div class="wrap">
-<div class="orb"></div>
+<a class="orb" href="#download" aria-label="Get Orbo"><u></u><i></i><i></i><i></i></a>
 <h1>Your library,<br><span>one beautiful app.</span></h1>
 <p class="lead">Orbo brings your add-ons, profiles, watch progress and a high-quality player together in one cinematic app, on every screen you own. Catalogs that know your taste and follow your language.</p>
 <div class="btns"><a class="btn p" href="#download">Get Orbo</a><a class="btn" href="https://orbo-tv.pages.dev" rel="noopener">Open web app</a></div>
