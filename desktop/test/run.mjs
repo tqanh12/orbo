@@ -49,7 +49,7 @@ try {
 
   console.log('detail and play'); await p.evaluate(() => { location.hash = '#/title/movie/tt9900012'; }); 
   const play = '#dcard button:has-text("Play")';
-  if (args.includes('--log')) throw new Error('stop here'); await p.waitForSelector(play, { timeout: 10_000 }); await wait(1200); await shot('04-detail');
+  await p.waitForSelector(play, { timeout: 10_000 }); await wait(1200); await shot('04-detail'); if (args.includes('--log')) console.log(JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('#dcard .card-p')].slice(0, 3).map((x) => x.outerHTML.slice(0, 700) + ' | ' + x.querySelector('img')?.naturalWidth)), null, 1)); ok(await p.evaluate(() => [...document.querySelectorAll('.card-p.has img.ld')].some((i) => i.closest('#dcard') && getComputedStyle(i).opacity === '1')), 'posters are visible');
   const vlcs = () => JSON.parse(ps(`ConvertTo-Json @(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${app.pid}' | Where-Object Name -eq 'vlc.exe' | ForEach-Object { @{ id = $_.ProcessId; line = $_.CommandLine } })`) || '[]');
   await p.click(play); await p.waitForSelector('.sheet [data-i="0"]'); await shot('05-sources'); await p.click('.sheet [data-i="0"]');
   await until(async () => /subtitle/i.test(await p.innerText('.sheet h3')) && (await p.$$('.sheet button')).length > 1, 'subtitle list'); await wait(800); ok(/Français \(1\)/.test(await p.innerText('.sheet')), 'add-on without CORS headers answers'); await shot('06-subtitles');
