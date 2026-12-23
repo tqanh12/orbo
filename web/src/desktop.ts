@@ -7,7 +7,7 @@ import * as config from './config';
 import * as i18n from './i18n';
 import * as logo from './logo';
 import * as store from './store';
-import * as tracking from './tracking';
+import * as trackers from './trackers';
 import * as util from './util';
 import { CINESENSE, SITE } from './config';
 import { askExternalResume } from './extresume';
@@ -27,7 +27,7 @@ export async function playIn(player: string, url: string, sub: string | undefine
 /** The built-in player (Windows, desktop/player): a see-through frame over the film that libmpv draws in the window. It uses this page's modules, so account and lists exist once. */
 let frame: Promise<HTMLIFrameElement> | null = null;
 export async function playHere(req: { meta: addons.Meta; vid: string; url: string; start: number; streams: addons.Stream[]; stream: addons.Stream; fallback: boolean }) {
-  const w = window as any; w.__orbo ??= { addons, cinesense, config, i18n, logo, store, supabase: sb, tracking, util };
+  const w = window as any; w.__orbo ??= { addons, cinesense, config, i18n, logo, store, supabase: sb, trackers, util };
   frame ??= new Promise((ok) => { const f = document.createElement('iframe'); f.id = 'orbo-player'; w.__orboPlayerReady = () => ok(f); f.src = '/player/index.html'; document.body.appendChild(f); });
   document.documentElement.classList.add('playing'); const f = await frame;
   (f.contentWindow as any).orboPlay(req, innerWidth === screen.width && innerHeight === screen.height, () => { document.documentElement.classList.remove('playing'); window.focus(); setTimeout(() => window.dispatchEvent(new Event('orbo-hist')), 50); });

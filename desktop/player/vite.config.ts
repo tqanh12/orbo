@@ -10,7 +10,7 @@ const appModules = (): Plugin => ({
   name: 'orbo-app-modules', enforce: 'pre',
   resolveId(id) { if (id.startsWith('@web/')) return ID + id.slice(5); if (id === './player') return this.resolve(resolve(__dirname, 'engine.ts').replaceAll('\\', '/')); /* same spelling as in main.ts, else it would run twice */ return null; },
   load(id) {
-    if (!id.startsWith(ID)) return null; const n = id.slice(ID.length), src = readFileSync(resolve(WEB, 'src', n + '.ts'), 'utf8'), names = [...src.matchAll(/^export (?:async )?(?:function\*?|const|let|class) (\w+)/gm)].map((m) => m[1]);
+    if (!id.startsWith(ID)) return null; const n = id.slice(ID.length); if (!new RegExp(`__orbo \\?\\?= \\{[^}]*\\b${n}\\b`).test(readFileSync(resolve(WEB, 'src/desktop.ts'), 'utf8'))) this.error(`add ${n} to window.__orbo in web/src/desktop.ts`); const src = readFileSync(resolve(WEB, 'src', n + '.ts'), 'utf8'), names = [...src.matchAll(/^export (?:async )?(?:function\*?|const|let|class) (\w+)/gm)].map((m) => m[1]);
     return `const M = parent.__orbo[${JSON.stringify(n)}];\nexport const { ${names.join(', ')} } = M;`;
   },
 });
