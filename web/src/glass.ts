@@ -2,9 +2,10 @@
  *  Chosen per profile (pref webUi = 'orbo' | 'glass'); the classic UI stays the default. Phone portrait first. */
 import { esc, getJSON, haptic } from './util';
 import './glass.css';
-import { lang } from './i18n';
+import { t, lang } from './i18n';
 import { I, imgUrl, posterCard, sheet } from './ui';
 import { links } from './tracking';
+import { personCard, companyCard, reviewCard, bindReviews } from './person';
 import { state, pref, setPref, inList, toggleList } from './store';
 import { TMDB_KEY } from './config';
 import type * as A from './addons';
@@ -290,7 +291,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
 // ---------------- detail page ----------------
 export type GlassCtx = {
   m: A.Meta; isSeries: boolean; vids: A.Video[]; seasons: number[]; season: number; doneIds: Set<string>; next?: A.Video;
-  info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[] } | null;
+  info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[]; companies?: any[]; reviews?: any[] } | null;
   rt: (v: A.Video) => number; still: (v: A.Video) => string | undefined; overview: (v: A.Video) => string | undefined; progress: (v: A.Video) => number; more: boolean;
   onBack: () => void; onPlay: () => void; onEp: (vid: string) => void; onEpMenu: (vid: string) => void; onSeason: (s: number) => void; onMore: () => void; onList: () => void; onRate: (btn: HTMLElement) => void;
 };
@@ -330,7 +331,10 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
         <div class="gelist" data-row="eps${c.season}">${c.vids.filter((v) => v.season === c.season).map(epCard).join('')}</div></section>` : ''}
       ${row(tr('Trailer', 'Trailers'), 'trl', trailerOrder(info?.trailers ?? []).map((x: any) => `<button class="gtrlcard" data-yt="${esc(x.key)}"><img loading="lazy" src="https://i.ytimg.com/vi/${esc(x.key)}/hq720.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(x.key)}/mqdefault.jpg'" alt=""><span class="gtt"><b>${esc(x.name)}</b><small>${I.play}</small></span></button>`).join(''), 'wide')}
       ${row(tr('Liên quan', 'Related'), 'sim', (info?.similar ?? []).map((x: any) => posterCard(x)).join(''))}
-      ${row(tr('Diễn viên và đoàn phim', 'Cast & Crew'), 'cast', [...(info?.cast ?? []), ...(info?.crew ?? [])].map((x: any) => `<div class="gperson"><span class="ph">${x.photo ? `<img loading="lazy" src="${esc(x.photo)}" alt="">` : ''}</span><b>${esc(x.name)}</b><small>${esc(x.role)}</small></div>`).join(''))}
+      ${info?.tagline ? `<p class="gtag">${esc(info.tagline)}</p>` : ''}
+      ${row(tr('Diễn viên và đoàn phim', 'Cast & Crew'), 'cast', [...(info?.cast ?? []), ...(info?.crew ?? [])].map(personCard).join(''))}
+      ${row(t('production'), 'comp', (info?.companies ?? []).map(companyCard).join(''))}
+      ${info?.reviews?.length ? `<section class="gsec"><h3>${esc(t('reviews'))}${info.reviews.length > 1 ? `<button class="gall" id="allrev">${esc(tr('Xem tất cả', 'See all'))}</button>` : ''}</h3><div class="gstrip" data-row="rev">${info.reviews.map((r: any, i: number) => reviewCard(r, i)).join('')}</div></section>` : ''}
       ${!info ? '<div class="spin"></div>' : ''}
       <div style="height:60px"></div>
     </div></div>`;
@@ -358,6 +362,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     };
   }));
   $q(el, '#bk').onclick = () => zoomBack(c.onBack);
+  bindReviews(el, info?.reviews ?? []);
   $q(el, '#play').onclick = c.onPlay;
   $q(el, '#wl').onclick = c.onList;
   void fillRatings(el, m.id, isSeries);

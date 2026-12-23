@@ -8,6 +8,7 @@ import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { pendingTrakt } from './tracking';
 import { pullTrackers } from './trackers';
+import { personView } from './person';
 import { loginView, pickerView, preloadArt } from './auth-views';
 import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, setMenuAt, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView, catalogView } from './views';
 
@@ -132,6 +133,9 @@ function bindScroll() {
 let overlayOpen = false, underKey = '';
 const kept = new Map<string, { f: DocumentFragment; y: number }>();
 const KEEP = new Set(['home', 'search', 'library']);
+/** Pages that open above the page they came from. */
+const OVER = new Set(['title', 'person', 'company']);
+const over = (el: HTMLElement, r: Route) => (r.name === 'title' ? detailView(el, r.params) : personView(el, r.name === 'company', r.params[0]));
 let curKey = '';
 async function render() {
   if (state.current) applyPosterScale();
@@ -141,19 +145,19 @@ async function render() {
   // Detail pages open as an overlay ABOVE the page they were opened from (Home/Search/Library stay in the DOM untouched):
   // going back just hides the overlay - nothing is re-attached, re-decoded or re-scrolled, so nothing can flash.
   const dview = $('#dview');
-  if (dview && r.name !== 'title' && overlayOpen) {
+  if (dview && !OVER.has(r.name) && overlayOpen) {
     dview.innerHTML = ''; dview.classList.remove('on'); overlayOpen = false;
     if (key === underKey) { curKey = key; setBarHidden(!barVisible()); $('#tabs')!.classList.remove('hidden'); syncBar(); return; }
     kept.clear(); underKey = '';
   }
-  if (dview && r.name === 'title' && (overlayOpen || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
+  if (dview && OVER.has(r.name) && (overlayOpen || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
     if (!overlayOpen) underKey = curKey;
     overlayOpen = true; curKey = key;
     dview.classList.add('on'); dview.scrollTop = 0; dview.innerHTML = '<div id="dcard"></div>';
     // wide screens: the detail page is a centred card over the blurred Home, so the bars stay (blurred) behind it
     if (innerWidth < 700) { setBarHidden(true); $('#tabs')!.classList.add('hidden'); }
     dview.onclick = (e) => { if (e.target === dview && innerWidth >= 700) history.back(); };
-    await detailView($('#dcard')!, r.params);
+    await over($('#dcard')!, r);
     return;
   }
   if (!same && curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length) {
@@ -175,7 +179,7 @@ async function render() {
   }
   window.scrollTo(0, 0); lastY = 0; curY = 0; setTabTop();
   const bar = $('#bar')!; bar.style.transform = ''; setBo(0); bar.classList.remove('solid', 'pillsHidden');
-  const detail = r.name === 'title';
+  const detail = OVER.has(r.name);
   setBarHidden(detail || !barVisible()); $('#tabs')!.classList.toggle('hidden', detail); setTabTop();
   document.querySelectorAll('.tab,.desknav a').forEach((a) => a.classList.toggle('on', (a as HTMLElement).dataset.k === r.name));
   const pills = $('#pills')!;
@@ -185,7 +189,7 @@ async function render() {
   } else pills.innerHTML = '';
   const map: Record<string, (el: HTMLElement, p: string[]) => unknown> = {
     home: (el) => homeView(el), search: (el) => searchView(el), library: (el) => libraryView(el), profile: (el, p) => profileView(el, p),
-    brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el, p) => detailView(el, p), catalog: (el, p) => catalogView(el, p),
+    brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el) => over(el, r), person: (el) => over(el, r), company: (el) => over(el, r), catalog: (el, p) => catalogView(el, p),
   };
   view.innerHTML = '';
   await (map[r.name] ?? map.home)(view, r.params);
