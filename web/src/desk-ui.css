@@ -36,10 +36,11 @@ html.app-desktop.glass .rowtitle { font-size:20px; margin-top:4px; } html.app-de
 html.app-desktop .rarrow.l { left:6px; } html.app-desktop .rarrow.r { right:6px; }
 html.app-desktop .page { padding-top:34px; } html.app-desktop .page:has(.ghero) { padding-top:0; } html.app-desktop .page:has(.ghero)::before { display:none; }
 html.app-desktop .page .big, html.app-desktop .sbig, html.app-desktop .lib .big { padding-left:var(--gut); font-size:30px; } html.app-desktop .grid, html.app-desktop .sgrid, html.app-desktop .libgrid, html.app-desktop .libbar { padding-left:var(--gut); padding-right:var(--gut); }
-html.app-desktop .grid { gap:24px 18px; padding-bottom:40px; }
+html.app-desktop :is(.grid, .grid.sim, .sgrid, .libgrid) { grid-template-columns:repeat(auto-fill, minmax(calc(var(--poster) * .85), 1fr)); gap:24px 18px; padding-bottom:40px; } html.app-desktop :is(.grid, .grid.sim, .sgrid, .libgrid) .card-p { width:auto; }
+html.app-desktop :is(.pphead, .ppbox) { margin-left:var(--gut); margin-right:var(--gut); }
 
 /* home */
-html.app-desktop.glass .hero.ghero { height:min(calc(100vh - 210px), 760px); min-height:440px; clip-path:none; }
+html.app-desktop.glass .hero.ghero { height:min(calc(100vh - 210px), 760px); min-height:440px; clip-path:inset(-60vh 0 2px 0); }
 html.app-desktop .ghero .gart { background-position:center 20%; } html.app-desktop .ghero > .gblur { display:none; }
 html.app-desktop .ghero > .gshade { background:linear-gradient(90deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.45) 34%, rgba(0,0,0,0) 62%), linear-gradient(to bottom, rgba(0,0,0,0) 55%, #000 100%); }
 html.app-desktop .ginfo { padding:0 var(--gut); bottom:64px; gap:14px; } html.app-desktop .ginfo .gbtns { margin-left:0; } html.app-desktop .gdesc { -webkit-line-clamp:3; max-width:560px; font-size:16px; line-height:1.45; } html.app-desktop .gmeta { font-size:15px; }
