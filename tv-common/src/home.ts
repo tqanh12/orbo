@@ -22,7 +22,7 @@ export type Kind = 'all' | 'movie' | 'series';
 const ROW_H = 417, PIC_H = 651;
 const heroMemo = new Map<string, Meta>();
 let pen: CanvasRenderingContext2D | null = null;
-const rankWidth = (s: string) => { pen ??= document.createElement('canvas').getContext('2d')!; pen.font = '183px Rank, Impact, sans-serif'; return pen.measureText(s).width - (s.length > 1 ? 183 * 0.09 * s.length : 0); };
+const rankWidth = (s: string) => { pen ??= document.createElement('canvas').getContext('2d')!; pen.font = '183px Rank, Impact, sans-serif'; return pen.measureText(s).width - (s.length > 1 ? 183 * 0.03 * s.length : 0); };
 export const kidOpts = () => { const p = state.current!; return { kid: p.kid, maxAge: p.kidMaxAge ?? 12, onlyReleased: p.onlyReleased === true, hidden: hiddenIds() }; };
 
 /** Picture, logo, facts and trailer of the title the focus is on. */
