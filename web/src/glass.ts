@@ -183,13 +183,14 @@ export async function portraitArt(imdb: string, type: string): Promise<string | 
   return p?.file_path ? 'https://image.tmdb.org/t/p/w780' + p.file_path : null;
 }
 // ---------------- Home hero ----------------
-let gTimer: number | undefined;
+let gTimer: number | undefined, gOff: AbortController | undefined;
 const SLIDE_MS = 8000, NUDGE = 46; // the next picture waits under the current one, NUDGE px to the side
 /** Stacked pages (not side by side): the next picture lies under the current one, shifted a little to the side. Swiping moves the current
  *  picture away and fades it out while the next one slides to the centre and fades in; logo, text and buttons don't move, they fade out
  *  in place and the new ones fade in once the change is done. The picture layer scrolls up slower than the page (parallax). */
 export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
   clearTimeout(gTimer);
+  gOff?.abort(); const { signal } = (gOff = new AbortController());   // Home draws the same element again (stored, first slide, all slides): without this one click opened a title page per drawing
   const p = state.current!;
   const n = heads.length;
   hero.className = 'hero ghero';
@@ -251,7 +252,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
   };
   // the finger: horizontal moves page, vertical scrolls the page as usual
   let sx = 0, sy = 0, st = 0, lock: '' | 'x' | 'y' = '', t = 0, dir = 1, swipedAt = 0;
-  hero.addEventListener('touchstart', (e) => { if (busy || n < 2) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); lock = ''; t = 0; clearTimeout(gTimer); }, { passive: true });
+  hero.addEventListener('touchstart', (e) => { if (busy || n < 2) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); lock = ''; t = 0; clearTimeout(gTimer); }, { passive: true, signal });
   hero.addEventListener('touchmove', (e) => {
     if (busy || n < 2) return;
     const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
@@ -260,23 +261,27 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     e.preventDefault();
     dir = dx < 0 ? 1 : -1; t = Math.min(1, Math.abs(dx) / (hero.clientWidth * 0.75));
     paint(t, (cur + dir + n) % n, dir);
-  }, { passive: false });
+  }, { passive: false, signal });
   hero.addEventListener('touchend', (e) => {
     if (lock !== 'x') { if (!busy) arm(); return; }
     swipedAt = Date.now();
     const dx = e.changedTouches[0].clientX - sx, fast = Math.abs(dx) / Math.max(1, Date.now() - st) > 0.45;
     if (t > 0.28 || (fast && Math.abs(dx) > 30)) { haptic(); go(cur + dir, dir, t); } else back(t);
     lock = '';
-  }, { passive: true });
+  }, { passive: true, signal });
+  if (n > 1) for (const [c, label, d, step] of [['l', 'Previous', 'M17 6 5 24l12 18', -1], ['r', 'Next', 'M7 6l12 18L7 42', 1]] as const) {   // mouse only (html.desk, see .harrow)
+    const b = document.createElement('button'); b.className = 'harrow ' + c; b.setAttribute('aria-label', label); b.innerHTML = `<svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+    b.onclick = () => { if (!busy) { clearTimeout(gTimer); go(cur + step, step); } }; hero.appendChild(b);
+  }
   hero.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('a,button') || busy || Date.now() - swipedAt < 500) return; // a swipe must never end as a tap on the poster
     const m = heads[cur]; if (m) location.hash = `#/title/${m.type}/${encodeURIComponent(m.id)}`;
-  });
+  }, { signal });
   // picture layer scrolls up slower than the page (CSS scroll timeline where Safari has it, else a scroll listener)
   if (!CSS.supports?.('animation-timeline: scroll()')) {
     const pics = hero.querySelector<HTMLElement>('.gpics')!;
     const para = () => { if (!hero.isConnected) { removeEventListener('scroll', para); return; } const y = Math.max(0, scrollY); if (y < hero.offsetHeight + 50) pics.style.transform = `translate3d(0,${(y * 0.45).toFixed(1)}px,0)`; };
-    addEventListener('scroll', para, { passive: true }); para();
+    addEventListener('scroll', para, { passive: true, signal }); para();
   }
   // pulling down past the top (pull to refresh): the picture stretches with the finger, no black above it (like the Apple TV app)
   const pics2 = hero.querySelector<HTMLElement>('.gpics')!, infosEl = hero.querySelector<HTMLElement>('.ginfos')!, dotsEl = (hero.querySelector<HTMLElement>('.pdots') ?? document.createElement('i')) as HTMLElement;
@@ -286,7 +291,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     if (y < 0) { pics2.style.transformOrigin = 'top center'; pics2.style.translate = `0 ${y}px`; pics2.style.scale = String(1 + -y / hero.offsetHeight); infosEl.style.transform = dotsEl.style.transform = `translate3d(0,${(-y * 0.35).toFixed(1)}px,0)`; }
     else if (pics2.style.scale) { pics2.style.translate = ''; pics2.style.scale = ''; infosEl.style.transform = dotsEl.style.transform = ''; }
   };
-  addEventListener('scroll', stretch, { passive: true });
+  addEventListener('scroll', stretch, { passive: true, signal });
   rest(0); showInfo(0, false); dots.set(0, n > 1 ? dur() : 0); arm();
 }
 
