@@ -38,20 +38,20 @@ function deskBar() {
   const v = h('div.vol', bar, volB); v.addEventListener('click', (e) => e.stopPropagation());
   pl.appendChild(h('div.dk', b(h('div.db.bk', svg('M20 11H7.800l5.600-5.600L12 4l-8 8 8 8 1.400-1.400L7.800 13H20v-2z')), 'Esc', () => leave()), v, fsB)); draw();
 }
-/** The bar: the TV screen seeks on a click; a mouse may also drag. A click there must not count as OK (= pause) as well. */
+/** The bar: the TV screen seeks on a click; a mouse may also drag, which is a row of such clicks. */
 let drag: HTMLElement | null = null, dragAt = 0;
-const seekTo = (x: number) => drag!.dispatchEvent(new MouseEvent('click', { clientX: Math.max(drag!.getBoundingClientRect().left, Math.min(drag!.getBoundingClientRect().right, x)) }));
+const seekTo = (x: number) => drag!.dispatchEvent(new MouseEvent('click', { clientX: Math.max(drag!.getBoundingClientRect().left, Math.min(drag!.getBoundingClientRect().right, x)), bubbles: true }));
 addEventListener('mousedown', (e) => { drag = e.button ? null : (e.target as HTMLElement).closest('.seek'); if (drag) e.preventDefault(); });
 addEventListener('mousemove', (e) => { if (drag && Date.now() - dragAt > 120) { dragAt = Date.now(); seekTo(e.clientX); } });
 addEventListener('mouseup', (e) => { if (!drag) return; seekTo(e.clientX); drag = null; const stop = (c: Event) => c.stopPropagation(); addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, true)); });
 const leave = () => { const base = layerCount(); for (let i = 0; i < 6 && layerCount() >= base && document.querySelector('.pl'); i++) topLayer()?.back?.(); };
 
 let timer = 0;
-stage.addEventListener('click', (e) => {   // on the film itself: once = pause, twice = full screen
-  const el = e.target as HTMLElement, pl = el.closest('.pl'); if (!pl || el.closest('.f,.dk,.seek,.skip,.panel,.subp,.speedp,.pmenu')) return;
+stage.addEventListener('click', (e) => {   // on the film itself: once = pause, twice = full screen (the TV screen, which only knows the first, must not see it)
+  const el = e.target as HTMLElement, pl = el.closest('.pl'); if (!pl || el.closest('.f,.dk,.seek,.skip,.panel,.subp,.speedp,.pmenu')) return; e.stopPropagation();
   if (pl.querySelector('.shd,.subp')) { topLayer()?.back?.(); return; } if ((pl.querySelector('.load') as HTMLElement).style.display !== 'none') return;
   if (timer) { clearTimeout(timer); timer = 0; fullscreen(); return; } timer = window.setTimeout(() => { timer = 0; const p = engine(); if (p) { if (p.playing()) p.pause(); else p.play(); } }, 230);
-});
+}, true);
 addEventListener('keydown', (e) => {
   if (e.key === 'F11' || (e.key.toLowerCase() === 'f' && !e.ctrlKey)) { e.preventDefault(); if (!e.repeat) fullscreen(); } else if (e.key.toLowerCase() === 'm') mute(); else if (e.key === '+' || e.key === '=') setVol(vol + 5, true); else if (e.key === '-') setVol(vol - 5, true);
   else if (e.key === 'Escape' && full && !document.querySelector('.shd,.subp')) { e.preventDefault(); e.stopImmediatePropagation(); fullscreen(); }   // Esc leaves full screen first, as everywhere on a computer
