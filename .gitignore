@@ -7,3 +7,14 @@ graphify-out/
 Sources/OrboWidgets/Info.plist
 Sources/Orbo/Orbo.entitlements
 Sources/OrboWidgets/OrboWidgets.entitlements
+
+node_modules/
+tv-tizen/build/
+tv-webos/build/
+*.wgt
+*.ipk
+tv-common/test/app/
+tv-common/test/film.mp4
+tv-common/test/fail-*.png
+tv-common/test/shots/
+tv-tizen/signed/
