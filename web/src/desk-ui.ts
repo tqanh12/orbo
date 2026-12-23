@@ -99,7 +99,7 @@ function keys(e: KeyboardEvent) {
   const search = () => { if (path() !== 'search') go('search'); setTimeout(() => $<HTMLInputElement>('#view input')?.focus(), 80); };
   if ((cmd && k === 'f' && !e.shiftKey && !(MAC && e.ctrlKey)) || (!box && k === '/')) { e.preventDefault(); search(); return; }
   if (cmd && !e.altKey && ['1', '2', '3', ',', 'b'].includes(k)) { e.preventDefault(); if (k === 'b') fold(); else if (k === '2') search(); else go(k === '1' ? 'home' : k === '3' ? 'library' : 'settings/playback'); return; }
-  if (document.querySelector('.scrim')) return;
+  const top = [...document.querySelectorAll<HTMLElement>('.scrim')].pop() as (HTMLElement & { close?: () => void }) | undefined; if (top) { if (e.key === 'Escape' && top.close) { e.stopImmediatePropagation(); top.close(); } return; }
   if (box) { if (e.key === 'ArrowDown') { (e.target as HTMLElement).blur(); arrows(e); } return; }
   if (e.key === 'Enter' && (document.activeElement as HTMLElement | null)?.matches('.gep')) { (document.activeElement as HTMLElement).click(); return; }
   if (e.key === 'F1' || e.key === '?') { e.preventDefault(); keysSheet(); return; }
@@ -110,7 +110,7 @@ export function initDeskUi() {
   const root = document.documentElement; if (localStorage.getItem('orbo.desk.rail') === '1') root.classList.add('rail');
   const narrow = matchMedia('(max-width:1099px)'), fit = () => root.classList.toggle('narrow', narrow.matches); fit(); narrow.addEventListener('change', fit);
   addEventListener('hashchange', () => { if (/^(settings|profile)\/?$/.test(path()) && !state.current?.kid) { history.replaceState(null, '', '#/settings/account'); } draw(); }, true);
-  addEventListener('orbo-notif', draw); addEventListener('keydown', keys); posterButtons(); popups();
+  addEventListener('orbo-notif', draw); addEventListener('keydown', keys, true); posterButtons(); popups();
   new MutationObserver(() => { if ($('.shell') && !$('#side')) draw(); }).observe(document.getElementById('app') ?? document.body, { childList: true, subtree: true });
   document.addEventListener('change', () => setTimeout(draw, 60));   // a new name, picture or language shows at once
 }

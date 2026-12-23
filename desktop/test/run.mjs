@@ -53,7 +53,7 @@ try {
   const play = '#dcard button:has-text("Play")';
   await p.waitForSelector(play, { timeout: 10_000 }); await wait(1200); await shot('04-detail'); if (args.includes('--log')) console.log(JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('#dcard .card-p')].slice(0, 3).map((x) => x.outerHTML.slice(0, 700) + ' | ' + x.querySelector('img')?.naturalWidth)), null, 1)); ok(await p.evaluate(() => [...document.querySelectorAll('.card-p.has img.ld')].some((i) => i.closest('#dcard') && getComputedStyle(i).opacity === '1')), 'posters are visible');
   const vlcs = () => JSON.parse(ps(`ConvertTo-Json @(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${app.pid}' | Where-Object Name -eq 'vlc.exe' | ForEach-Object { @{ id = $_.ProcessId; line = $_.CommandLine } })`) || '[]');
-  await p.click(play); await p.waitForSelector('.sheet [data-i="0"]'); await shot('05-sources'); await p.click('.sheet [data-i="0"]');
+  await p.click('#dcard .gsrc'); await p.waitForSelector('.sheet [data-i="0"]'); await shot('05-sources'); await p.click('.sheet [data-i="0"]');
   await until(async () => /subtitle/i.test(await p.innerText('.sheet h3')) && (await p.$$('.sheet button')).length > 1, 'subtitle list'); await wait(800); ok(/Français \(1\)/.test(await p.innerText('.sheet')), 'add-on without CORS headers answers'); await shot('06-subtitles');
   await p.click('.sheet [data-gh]:has-text("English")'); await p.click('.sheet .gl:not([hidden]) [data-o]'); const v = await until(() => vlcs()[0], 'VLC opens', 15_000); console.log('  ' + v.line);
   ok(/film\.mp4/.test(v.line) && /--sub-file=/.test(v.line), 'VLC gets the film and the subtitle');
@@ -63,9 +63,9 @@ try {
   await p.evaluate(() => { const r = document.querySelector('#ext-r'); r.value = '1800'; r.dispatchEvent(new Event('input')); }); await p.click('#ext-save');
   await until(() => s.db.cur.profiles[0].history.find((h) => h.videoID === 'tt9900012' && h.position === 1800), 'place saved to the account');
 
-  console.log('notices'); await p.evaluate(() => { location.hash = '#/home'; }); await p.waitForSelector('#bell'); await wait(600); ok(await p.evaluate(() => { const r = document.querySelector('#bell').getBoundingClientRect(); return r.width > 20 && r.right <= innerWidth && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#bell'); }), 'the bell is free to click'); await shot('08-bell');
+  console.log('notices'); await p.evaluate(() => { location.hash = '#/home'; }); await p.waitForSelector('#sbell'); await wait(600); ok(await p.evaluate(() => { const r = document.querySelector('#sbell').getBoundingClientRect(); return r.width > 20 && r.right <= innerWidth && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#sbell'); }), 'the bell is free to click'); await shot('08-bell');
   console.log('  ' + JSON.stringify(await p.evaluate(async () => ({ has: 'Notification' in window, now: Notification.permission, sw: !!(await navigator.serviceWorker?.getRegistration().catch(() => null)) }))));
-  await p.click('#bell'); await p.waitForSelector('.sheet h3'); await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelector('.sheet')?.parentElement?.click()); await wait(500);
+  await p.click('#sbell'); await p.waitForSelector('.sheet h3'); await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelector('.sheet')?.parentElement?.click()); await wait(500);
 
   console.log('window'); await p.keyboard.press('F11'); await until(() => p.evaluate(() => innerWidth === screen.width && innerHeight === screen.height), 'F11 fills the screen'); await wait(500);
   await p.keyboard.press('F11'); await until(() => p.evaluate(() => innerHeight < screen.height), 'F11 again leaves it');
