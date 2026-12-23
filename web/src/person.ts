@@ -32,6 +32,8 @@ async function resolve(items: any[], limit: number): Promise<Known[]> {
   }));
   const seen = new Set<string>(); return (l.filter(Boolean) as Known[]).filter((k) => !seen.has(k.meta.id) && !!seen.add(k.meta.id)).slice(0, limit);
 }
+/** What the world watches today (TMDB), as ours. */
+export const trending = async (kind: 'movie' | 'tv') => (await resolve(((await tmdb(`/trending/${kind}/day`, 'language=' + lang(), 6 * 3600_000))?.results ?? []).map((x: any) => ({ ...x, media_type: kind })), 10)).map((k) => k.meta);
 const NOT_ACTING = new Set([10767, 10763, 10764]), SELF = /\b(self|himself|herself|themselves|host|presenter|narrator|guest)\b/i;   // talk, news, reality; appearances as themselves
 function born(d: string): string {
   const x = new Date(d + 'T12:00:00'); if (isNaN(+x)) return d; const n = new Date(); let age = n.getFullYear() - x.getFullYear(); if (n.getMonth() < x.getMonth() || (n.getMonth() === x.getMonth() && n.getDate() < x.getDate())) age--;
