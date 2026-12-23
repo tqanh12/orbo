@@ -105,6 +105,8 @@ fun TvLiteMain(cine: Boolean = false) {
     LaunchedEffect(pending) { val i = pending ?: return@LaunchedEffect; delay(300); if (i != tab) { TvBarPreview.active = true; TvFocusMemo.last = null; tab = i } }
     // OK or ▶ on a menu item: that page, always on its top-left item (Cane 19/12), never where it was left
     fun open(i: Int) {
+        // the page that is already open: back to where it was left (Cane 23/12); another page always starts on its top-left item
+        if (i == tab && TvFocusMemo.last != null && !TvBarPreview.active) { pending = null; scope.launch { delay(100); TvFocusMemo.restore(force = true) }; return }
         pending = null; TvBarPreview.active = false; TvFocusMemo.last = null; tab = i; TvPageTop.tick++
         scope.launch { delay(160); val r = TvPageTop.fr; if (r == null || runCatching { r.requestFocus() }.isFailure) fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right) }
     }
