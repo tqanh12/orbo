@@ -8,7 +8,7 @@ import type { Meta } from './addons';
  *  TMDB /movie/{id}/release_dates -> theatrical (type 3) in the US, else in Germany, else the earliest of types 3-6; date > today = not released.
  *  Unknown date = keep. Series are never looked up. Lookups are cached for 30 days. */
 const MONTH = 30 * 86400_000;
-async function movieDate(imdb: string): Promise<string> {
+export async function movieDate(imdb: string): Promise<string> {
   const eyJ = TMDB_KEY.startsWith('eyJ'), hdr = eyJ ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = eyJ ? '' : '&api_key=' + TMDB_KEY;
   const f: any = await getJSON(`https://api.themoviedb.org/3/find/${imdb}?external_source=imdb_id${key}`, MONTH, hdr);
   const id = f?.movie_results?.[0]?.id; if (!id) return '';

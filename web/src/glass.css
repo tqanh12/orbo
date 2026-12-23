@@ -419,3 +419,7 @@ a.gperson { color:inherit; text-decoration:none; }
 .ppk { width:var(--poster); } .ppk b, .ppk small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .ppk b { margin-top:8px; font-size:14px; font-weight:600; } .ppk small { margin-top:2px; font-size:12px; color:rgba(255,255,255,.6); } .ppk i { font-style:normal; color:#F5C518; }
 html.glass body.stitles .ppk .card-p::after { display:none; }
 html.glass .ppgrid { padding-left:20px; padding-right:20px; }
+/* bell on Home + the list behind it */
+.bell { position:relative; display:grid; place-items:center; width:36px; height:36px; margin:-7px 0; padding:0; border:0; border-radius:50%; background:rgba(255,255,255,.12); color:#fff; cursor:pointer; } .bell svg { width:19px; height:19px; }
+.bell.new::after { content:""; position:absolute; top:6px; right:7px; width:9px; height:9px; border-radius:50%; background:#ff453a; }
+.ntc span { display:block; min-width:0; text-align:left; } .ntc b, .ntc small { display:block; } .ntc small { margin-top:2px; color:rgba(255,255,255,.7); } .ntc .ntt { color:rgba(255,255,255,.4); font-size:12px; }
