@@ -16,7 +16,7 @@
       "bundleIdentifier": "app.orbo.Orbo",
       "developerName": "Orbo",
       "subtitle": "Personalised streaming app",
-      "localizedDescription": "Orbo is a streaming app for compatible addons, built for iPhone and iPad with Liquid Glass.\n\n• Profiles with their own language, kids mode and My List\n• Compatible addons, sources and subtitles\n• Top 10, search in English and Vietnamese, and personalised recommendations from Cinesense, learned from what you watch and rate\n• Trakt, Simkl and MDBList tracking, downloads, external players (VLC, Infuse, Outplayer)\n\nOrbo does not host any content. Re-sign the IPA with Feather, KSign or SideStore.",
+      "localizedDescription": "Orbo is a streaming app for iPhone and iPad, built for iOS with Liquid Glass and compatible addons.\n\n• Separate profiles with their own language, kids mode and My List\n• Personalised recommendations from Cinesense, learned from what you watch and rate\n• Top 10 rows, sources and subtitles from your addons\n• Trakt, Simkl and MDBList tracking, downloads and external players\n\nOrbo does not host any content.",
       "iconURL": "https://tqanh12.github.io/orbo/icon.png",
       "tintColor": "5B5BF0",
       "versions": [
