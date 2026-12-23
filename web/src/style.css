@@ -1,6 +1,5 @@
 @font-face { font-family:'OrboThin'; src:url(/orbo-thin.woff2) format('woff2'); font-weight:100; font-display:block; }   /* SF Pro Display Ultralight, glyphs O R B O only (3 KB): the wordmark is identical on every platform */
-@font-face { font-family:'OrboRank'; src:url(/orbo-rank.woff2) format('woff2'); font-weight:700; font-display:swap; }   /* Top 10 numbers where SF Pro is missing (its licence allows Apple systems only): Inter Display Bold, digits only (5 KB), inter-license.txt */
-@font-face { font-family: 'Cine'; src: url('/cinesence.otf'); font-display: swap; }
+@font-face { font-family: 'Cine'; src: url('/cinesence.otf'); font-weight:700; font-display: swap; }
 :root { --bg:#000000; --deep:#0e0e10; --surface:#1c1c20; --accent:#f2f2f2; --light:#d9d9d9; --text:#f5f5f5; --dim:#8f8f96; --on-accent:#000; --orbmid:#1a1a1a; --ambient:#2a2a2e;
   --bg-rgb:0,0,0; --deep-rgb:14,14,16; --surface-rgb:28,28,32; --accent-rgb:242,242,242; --light-rgb:217,217,217; --text-rgb:245,245,245; --glow-rgb:255,255,255; --rim-rgb:255,255,255; --second-rgb:154,154,154;
   /* continue-watching / progress bars keep the original blue -> violet in every app colour (heritage, 17/12) */
@@ -170,7 +169,7 @@ select, select option { color:var(--text); background:var(--deep); }
 .hero .logo { filter:none; }
 
 .tk { flex:none; display:flex; align-items:flex-end; margin-right:calc(var(--poster) * .1); scroll-snap-align:start; }
-.tk .rank { position:relative; z-index:0; font-family:-apple-system,'SF Pro Display','OrboRank','Helvetica Neue',Arial,sans-serif; font-weight:700; font-size:calc(var(--poster) * 1.45); line-height:1; display:block; margin-right:calc(var(--poster) * -.27); color:var(--bg); -webkit-text-stroke:4px #fff; paint-order:stroke fill; transform:translateY(calc(var(--poster) * 1.45 * .09)); }
+.tk .rank { position:relative; z-index:0; font-family:-apple-system,'SF Pro Display','Cine','Helvetica Neue',Arial,sans-serif; font-weight:700; font-size:calc(var(--poster) * 1.45); line-height:1; display:block; margin-right:calc(var(--poster) * -.27); color:var(--bg); -webkit-text-stroke:4px #fff; paint-order:stroke fill; transform:translateY(calc(var(--poster) * 1.45 * .09)); }
 .tk.two .rank { letter-spacing:calc(var(--poster) * -.13); margin-right:calc(var(--poster) * -.52); }
 .tk .card-p { position:relative; z-index:1; }
 
