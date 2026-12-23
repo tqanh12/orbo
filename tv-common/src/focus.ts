@@ -9,7 +9,7 @@ export interface Group {
   /** Own movement: an element to focus, true = handled (stay), false = search outside this group, undefined = normal search. */
   move?: (dir: Dir, cur: HTMLElement, repeat: number) => HTMLElement | boolean | null | undefined;
 }
-export interface Layer { el: HTMLElement; back?: () => void; key?: (k: KeyInfo) => boolean | void; saved?: HTMLElement | null; paused?: () => void; resumed?: () => void }
+export interface Layer { el: HTMLElement; /** The part the arrows may move in now (an open panel); the rest of the layer is out of reach. */ scope?: () => HTMLElement | null; back?: () => void; key?: (k: KeyInfo) => boolean | void; saved?: HTMLElement | null; paused?: () => void; resumed?: () => void }
 
 const items = new WeakMap<HTMLElement, Item>(), groups = new WeakMap<HTMLElement, Group>();
 const layers: Layer[] = [];
@@ -43,14 +43,13 @@ const all = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>
 export const firstIn = (root: HTMLElement): HTMLElement | null => all(root)[0] ?? null;
 const groupOf = (e: HTMLElement | null, root: HTMLElement): HTMLElement | null => { let p = e?.parentElement ?? null; while (p && root.contains(p)) { if (groups.has(p)) return p; p = p.parentElement; } return null; };
 
-/** Keep the focused element inside its scrolling box. */
+/** Android TV's rule for every list: the focused item is brought to 30 % of the list's height, as far as the list can scroll. */
+export const PIVOT = 0.3;
 function reveal(el: HTMLElement) {
-  const box = el.closest<HTMLElement>('.scroll'); if (!box) return;
-  const pad = +(box.dataset.pad ?? 60); let top = 0, e: HTMLElement | null = el;
+  const box = el.closest<HTMLElement>('.scroll'); if (!box || box.dataset.pin) return; let top = 0, e: HTMLElement | null = el;
   while (e && e !== box) { top += e.offsetTop; e = e.offsetParent as HTMLElement | null; if (e && !box.contains(e)) { top -= box.offsetTop; break; } }
-  const bottom = top + el.offsetHeight;
-  let to = box.scrollTop; if (top - pad < to) to = top - pad; else if (bottom + pad > to + box.clientHeight) to = bottom + pad - box.clientHeight;
-  if (Math.abs(to - box.scrollTop) > 1) scrollBox(box, Math.max(0, to));
+  const room = box.clientHeight * (1 - PIVOT), to = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, el.offsetHeight > room && el.offsetHeight <= box.clientHeight ? top + el.offsetHeight - box.clientHeight : top - box.clientHeight * PIVOT));
+  scrollBox(box, to);
 }
 const anims = new WeakMap<HTMLElement, number>();
 export function scrollBox(box: HTMLElement, to: number) {
@@ -75,18 +74,18 @@ function nearest(from: DOMRect, list: HTMLElement[], dir: Dir): HTMLElement | nu
   return best;
 }
 export function move(dir: Dir, repeat = 0): boolean {
-  const l = topLayer(); if (!l) return false;
-  if (!cur || !l.el.contains(cur) || !cur.isConnected) return focus(firstIn(l.el));
-  const from = cur.getBoundingClientRect(); let scope: HTMLElement = cur, g = groupOf(cur, l.el);
+  const l = topLayer(); if (!l) return false; const root = l.scope?.() ?? l.el;
+  if (!cur || !root.contains(cur) || !cur.isConnected) return focus(firstIn(root));
+  const from = cur.getBoundingClientRect(); let scope: HTMLElement = cur, g = groupOf(cur, root);
   while (g) {
     const r = groups.get(g)!.move?.(dir, cur, repeat);
     if (r === true) return true; if (r instanceof HTMLElement) return focus(r);
     if (r !== false) { const n = nearest(from, all(g).filter((e) => e !== cur && !scope.contains(e)), dir); if (n) return enter(n, g, dir); }
-    scope = g; g = groupOf(g, l.el);
+    scope = g; g = groupOf(g, root);
   }
-  const rest = all(l.el).filter((e) => !scope.contains(e));
+  const rest = all(root).filter((e) => !scope.contains(e));
   // ◀ from the first card while its row still slides: the card is measured left of the menu, so ask for the menu itself
-  const n = nearest(from, rest, dir) ?? (dir === 'left' ? rest.find((e) => e.closest('.menu')) : null); return n ? enter(n, l.el, dir) : false;
+  const n = nearest(from, rest, dir) ?? (dir === 'left' ? rest.find((e) => e.closest('.menu')) : null); return n ? enter(n, root, dir) : false;
 }
 /** Coming into groups from outside: the outermost new group decides where the focus lands. */
 function enter(n: HTMLElement, root: HTMLElement, dir: Dir): boolean {
