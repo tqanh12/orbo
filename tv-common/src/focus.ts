@@ -45,7 +45,7 @@ const groupOf = (e: HTMLElement | null, root: HTMLElement): HTMLElement | null =
 
 /** Android TV's rule for every list: the focused item is brought to 30 % of the list's height, as far as the list can scroll. */
 export const PIVOT = 0.3;
-function reveal(el: HTMLElement) {
+export function reveal(el: HTMLElement) {
   const box = el.closest<HTMLElement>('.scroll'); if (!box || box.dataset.pin) return; let top = 0, e: HTMLElement | null = el;
   while (e && e !== box) { top += e.offsetTop; e = e.offsetParent as HTMLElement | null; if (e && !box.contains(e)) { top -= box.offsetTop; break; } }
   const room = box.clientHeight * (1 - PIVOT), to = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, el.offsetHeight > room && el.offsetHeight <= box.clientHeight ? top + el.offsetHeight - box.clientHeight : top - box.clientHeight * PIVOT));
