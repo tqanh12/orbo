@@ -10,10 +10,7 @@ out = 'docs/source.json' if stable else 'docs/source-test.json'
 base = 'https://tqanh12.github.io/orbo'
 now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 size = os.path.getsize(ipa)
-APP_DESC = ('Orbo is a streaming app for compatible addons, built for iPhone and iPad with Liquid Glass.\n\n'
-            '• Profiles with their own language, kids mode and My List\n• Compatible addons, sources and subtitles\n'
-            '• Top 10, search in English and Vietnamese, and personalised recommendations from Cinesense, learned from what you watch and rate\n• Trakt, Simkl and MDBList tracking, downloads, external players (VLC, Infuse, Outplayer)\n\n'
-            'Orbo does not host any content. Re-sign the IPA with Feather, KSign or SideStore.')
+APP_DESC = 'Orbo is a streaming app for iPhone and iPad, built for iOS with Liquid Glass and compatible addons.\n\n• Separate profiles with their own language, kids mode and My List\n• Personalised recommendations from Cinesense, learned from what you watch and rate\n• Top 10 rows, sources and subtitles from your addons\n• Trakt, Simkl and MDBList tracking, downloads and external players\n\nOrbo does not host any content.'
 SRC_DESC = ('Official update source for Orbo, a streaming app for compatible addons on iPhone and iPad.\n\n'
             'Add this source to Feather, SideStore, AltStore or LiveContainer to install Orbo and get new versions.')
 ver = {
