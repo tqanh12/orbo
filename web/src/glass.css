@@ -34,9 +34,9 @@ html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height
 .ghero .gart.portrait { background-position:center top; }
 .ghero > .gblur { position:absolute; left:0; right:0; bottom:0; height:54%; z-index:3; pointer-events:none; -webkit-backdrop-filter:blur(22px) saturate(1.25); backdrop-filter:blur(22px) saturate(1.25);
   -webkit-mask-image:linear-gradient(to bottom, transparent, #000 60%); mask-image:linear-gradient(to bottom, transparent, #000 60%); }
-.ghero > .gshade { position:absolute; inset:0; z-index:3; pointer-events:none; background:linear-gradient(to bottom, rgba(0,0,0,.42) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 38%, rgba(0,0,0,.6) 60%, rgba(0,0,0,.86) 80%, #000 100%); }
-.ghero.playing > .gshade { background:linear-gradient(to bottom, rgba(0,0,0,.42) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 52%, rgba(0,0,0,.5) 74%, #000 100%); }
-.ghero::before { content:''; position:absolute; left:0; right:0; top:-60vh; height:60vh; z-index:3; background:linear-gradient(to top, rgba(0,0,0,.42), rgba(0,0,0,0) 45%); pointer-events:none; }   /* the stretched picture above the hero fades out instead of a flat dark band that moves with the pull */
+.ghero > .gshade { position:absolute; inset:0; z-index:3; pointer-events:none; background:linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 38%, rgba(0,0,0,.6) 60%, rgba(0,0,0,.86) 80%, #000 100%); }
+.ghero.playing > .gshade { background:linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 52%, rgba(0,0,0,.5) 74%, #000 100%); }
+/* (no dark layer above the hero: the stretched picture above it must not show a seam; the top legibility scrim is fixed to the screen, see below) */
 .ghero .ginfos { position:absolute; inset:0; z-index:4; pointer-events:none; }
 .ghero { touch-action:pan-y; }
 @supports (animation-timeline: scroll()) {
@@ -389,3 +389,8 @@ html.glass .grid .card-p, html.glass .grid.sim .card-p { width:var(--poster); }
 
 /* the poster-zoom skeleton does not shimmer while it grows (fewer animations = smoother zoom) */
 .zsk .skel::after { animation:none; }
+
+/* Home: a screen-fixed scrim behind the ORBO wordmark (does not move when the page bounces or scrolls) */
+html.glass .page:has(.ghero)::before { content:''; position:fixed; z-index:29; left:0; right:0; top:0; height:calc(var(--safe-t, 0px) + 90px); background:linear-gradient(rgba(0,0,0,.42), rgba(0,0,0,0)); pointer-events:none; }
+/* the poster-zoom skeleton has no backdrop blurs (they are re-blurred every frame while it grows) */
+.zsk, .zsk * { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
