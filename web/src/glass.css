@@ -36,7 +36,7 @@ html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height
   -webkit-mask-image:linear-gradient(to bottom, transparent, #000 60%); mask-image:linear-gradient(to bottom, transparent, #000 60%); }
 .ghero > .gshade { position:absolute; inset:0; z-index:3; pointer-events:none; background:linear-gradient(to bottom, rgba(0,0,0,.42) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 38%, rgba(0,0,0,.6) 60%, rgba(0,0,0,.86) 80%, #000 100%); }
 .ghero.playing > .gshade { background:linear-gradient(to bottom, rgba(0,0,0,.42) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 52%, rgba(0,0,0,.5) 74%, #000 100%); }
-.ghero::before { content:''; position:absolute; left:0; right:0; top:-60vh; height:60vh; z-index:3; background:rgba(0,0,0,.42); pointer-events:none; }
+.ghero::before { content:''; position:absolute; left:0; right:0; top:-60vh; height:60vh; z-index:3; background:linear-gradient(to top, rgba(0,0,0,.42), rgba(0,0,0,0) 45%); pointer-events:none; }   /* the stretched picture above the hero fades out instead of a flat dark band that moves with the pull */
 .ghero .ginfos { position:absolute; inset:0; z-index:4; pointer-events:none; }
 .ghero { touch-action:pan-y; }
 @supports (animation-timeline: scroll()) {
@@ -386,3 +386,6 @@ html.glass .grid .card-p, html.glass .grid.sim .card-p { width:var(--poster); }
 /* (no paint containment: the hero picture stretches above the hero box while the page bounces at the top) */
 .ghero > .gblur { -webkit-backdrop-filter:blur(14px) saturate(1.2); backdrop-filter:blur(14px) saturate(1.2); transform:translateZ(0); }
 .ghero .gtxt, .ghero .ginfo { will-change:transform,opacity; }
+
+/* the poster-zoom skeleton does not shimmer while it grows (fewer animations = smoother zoom) */
+.zsk .skel::after { animation:none; }

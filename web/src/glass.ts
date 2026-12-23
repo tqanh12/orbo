@@ -99,7 +99,7 @@ addEventListener('hashchange', () => {
   page.style.cssText = `position:fixed;z-index:199;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:14px;background:#202024;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;`;
   const sk = document.createElement('div');
   sk.style.cssText = 'position:fixed;inset:0;z-index:199;background:#000;overflow:hidden;pointer-events:none;opacity:0;will-change:opacity;contain:strict;transform:translateZ(0);';
-  sk.innerHTML = glassSkeleton('', I.back);
+  sk.className = 'zsk'; sk.innerHTML = glassSkeleton('', I.back);
   document.body.append(page, sk);
   const g = ghost(z.src, r);
   z.el.style.visibility = 'hidden';
