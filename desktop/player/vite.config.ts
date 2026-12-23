@@ -8,7 +8,7 @@ const WEB = resolve(__dirname, '../../web'), TV = resolve(__dirname, '../../tv-c
 /** `@web/x` = the module the app page already runs (window.__orbo of web/src/desktop.ts). */
 const appModules = (): Plugin => ({
   name: 'orbo-app-modules', enforce: 'pre',
-  resolveId(id) { if (id.startsWith('@web/')) return ID + id.slice(5); if (id === './player' ) return resolve(__dirname, 'engine.ts'); return null; },
+  resolveId(id) { if (id.startsWith('@web/')) return ID + id.slice(5); if (id === './player') return this.resolve(resolve(__dirname, 'engine.ts').replaceAll('\\', '/')); /* same spelling as in main.ts, else it would run twice */ return null; },
   load(id) {
     if (!id.startsWith(ID)) return null; const n = id.slice(ID.length), src = readFileSync(resolve(WEB, 'src', n + '.ts'), 'utf8'), names = [...src.matchAll(/^export (?:async )?(?:function\*?|const|let|class) (\w+)/gm)].map((m) => m[1]);
     return `const M = parent.__orbo[${JSON.stringify(n)}];\nexport const { ${names.join(', ')} } = M;`;

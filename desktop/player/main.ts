@@ -1,7 +1,7 @@
 // The film screen of the TV apps on a computer: the same screen and rules, plus mouse, window and volume (docs/APP_SPEC.md 19.4).
 import '../../tv-common/src/style.css';
 import './desk.css';
-import { h, icon, toast, tr } from '../../tv-common/src/dom';
+import { h, toast, tr } from '../../tv-common/src/dom';
 import { initKeys, topLayer, layerCount } from '../../tv-common/src/focus';
 import { openPlayer, type PlayReq } from '../../tv-common/src/playerui';
 import { engine, whenClosed } from './engine';
@@ -36,8 +36,14 @@ function deskBar() {
   const pl = document.querySelector<HTMLElement>('.pl'); if (!pl) return; const b = (el: HTMLElement, title: string, f: () => void) => { el.title = title; el.addEventListener('click', (e) => { e.stopPropagation(); f(); }); return el; };
   volB = b(h('div.db'), 'M', mute); fsB = b(h('div.db'), 'F', fullscreen); bar = document.createElement('input'); bar.type = 'range'; bar.min = '0'; bar.max = '100'; bar.tabIndex = -1; bar.oninput = () => setVol(+bar!.value); bar.onchange = () => bar?.blur();
   const v = h('div.vol', bar, volB); v.addEventListener('click', (e) => e.stopPropagation());
-  pl.appendChild(h('div.dk', b(h('div.db.bk', icon('back')), 'Esc', () => leave()), v, fsB)); draw();
+  pl.appendChild(h('div.dk', b(h('div.db.bk', svg('M20 11H7.800l5.600-5.600L12 4l-8 8 8 8 1.400-1.400L7.800 13H20v-2z')), 'Esc', () => leave()), v, fsB)); draw();
 }
+/** The bar: the TV screen seeks on a click; a mouse may also drag. A click there must not count as OK (= pause) as well. */
+let drag: HTMLElement | null = null, dragAt = 0;
+const seekTo = (x: number) => drag!.dispatchEvent(new MouseEvent('click', { clientX: Math.max(drag!.getBoundingClientRect().left, Math.min(drag!.getBoundingClientRect().right, x)) }));
+addEventListener('mousedown', (e) => { drag = e.button ? null : (e.target as HTMLElement).closest('.seek'); if (drag) e.preventDefault(); });
+addEventListener('mousemove', (e) => { if (drag && Date.now() - dragAt > 120) { dragAt = Date.now(); seekTo(e.clientX); } });
+addEventListener('mouseup', (e) => { if (!drag) return; seekTo(e.clientX); drag = null; const stop = (c: Event) => c.stopPropagation(); addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, true)); });
 const leave = () => { const base = layerCount(); for (let i = 0; i < 6 && layerCount() >= base && document.querySelector('.pl'); i++) topLayer()?.back?.(); };
 
 let timer = 0;

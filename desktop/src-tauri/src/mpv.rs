@@ -57,6 +57,16 @@ fn place(parent: HWND, host: HWND) {
     let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     unsafe { GetClientRect(parent, &mut r); SetWindowPos(host, HWND_BOTTOM, 0, 0, r.right, r.bottom, SWP_NOACTIVATE); }
 }
+/// Windows leaves out what lies under a child window, see-through or not, unless that window says it is painted after its neighbours.
+fn see_through(parent: HWND, host: HWND, on: bool) {
+    unsafe {
+        let mut w = GetWindow(parent, GW_CHILD);
+        while !w.is_null() {
+            if w != host { let s = GetWindowLongPtrW(w, GWL_EXSTYLE); let t = WS_EX_TRANSPARENT as isize; SetWindowLongPtrW(w, GWL_EXSTYLE, if on { s | t } else { s & !t }); }
+            w = GetWindow(w, GW_HWNDNEXT);
+        }
+    }
+}
 pub fn resized(app: &AppHandle) {
     let host = app.state::<Mpv>().host.load(Ordering::Relaxed); if host == 0 { return; }
     if let Some(h) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()) { place(h.0 as HWND, host as HWND); }
@@ -79,7 +89,7 @@ fn start(app: &AppHandle, w: &WebviewWindow) -> Result<Running, String> {
         let parent = w.hwnd().map_err(|e| e.to_string())?.0 as HWND; let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
         let h = unsafe { CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY, class.as_ptr(), std::ptr::null(), WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_DISABLED, 0, 0, 16, 16, parent, null_mut(), null_mut(), std::ptr::null()) };
         if h.is_null() { return Err("no window for the film".into()); }
-        place(parent, h); w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0))).map_err(|e| e.to_string())?; Ok(h as isize)
+        place(parent, h); see_through(parent, h, true); w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0))).map_err(|e| e.to_string())?; Ok(h as isize)
     })??;
     app.state::<Mpv>().host.store(host, Ordering::Relaxed);
     let ctx = unsafe { (api.create)() }; if ctx.is_null() { return Err("libmpv did not start".into()); }
@@ -97,7 +107,8 @@ fn start(app: &AppHandle, w: &WebviewWindow) -> Result<Running, String> {
 }
 fn close_host(app: &AppHandle, w: &WebviewWindow, host: isize) {
     let _ = app.state::<Mpv>().host.compare_exchange(host, 0, Ordering::Relaxed, Ordering::Relaxed);
-    let _ = w.run_on_main_thread(move || unsafe { DestroyWindow(host as HWND); });
+    let w2 = w.clone();
+    let _ = w.run_on_main_thread(move || { if let Ok(p) = w2.hwnd() { see_through(p.0 as HWND, host as HWND, false); } unsafe { DestroyWindow(host as HWND); } });
 }
 fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
     let st = app.state::<Mpv>(); let mut timed = Instant::now() - Duration::from_secs(1);
