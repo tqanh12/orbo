@@ -997,6 +997,7 @@ Một app web viết riêng cho remote, dùng chung cho hai hãng. `tv-common/` 
 - **Bảo vệ màn hình, phát tunnelled, đo tốc độ debrid, tuỳ chọn xoá cache**: không có; TV tự lo hoặc trình duyệt của TV không cho app can thiệp.
 - **Xoá / sắp xếp add-on, hàng trang chủ**: làm trên điện thoại, TV nhận qua tài khoản.
 - Đời máy: Tizen 5.5 (2020) và webOS 5 (2020) trở lên; mã biên dịch cho Chromium 68.
+- **Con trỏ** (LG Magic Remote, chuột): bấm = OK, trừ ba chỗ: thanh tua chỉ tua (OK trên thanh vẫn là dừng/phát); bấm vào hình phim = dừng/phát; bấm ra ngoài bảng chọn = Back. Phần tử có việc riêng khi bấm khai báo `click` trong `focusable` (`tv-common/src/focus.ts`).
 - **TV yếu** (RAM ≤ 1,5 GB hoặc ≤ 2 nhân): bỏ hiệu ứng mờ dần trên ảnh lớn, ảnh nền trang phim cỡ 1280, trailer mặc định tắt (bật lại được trong Cài đặt). Ngưỡng thấp hơn Android TV (≤ 2,5 GB) vì TV Samsung/LG thường có 1,5–2,5 GB mà vẫn giải mã trailer bằng phần cứng. Công tắc trailer lưu theo từng TV, không đồng bộ. Tài khoản được tải ngay trong lúc chạy intro.
 
 Giống Android TV (khác web, vì app đóng gói gọi thẳng được các dịch vụ này): key debrid riêng (TorBox, Real-Debrid, AllDebrid, Premiumize) theo hồ sơ, WeTrakr. Giống cả web: đăng nhập tracker dùng chung qua tài khoản, phim xem dở từ Trakt/Simkl vào Xem tiếp, đánh giá gửi về tracker (`web/src/trackers.ts`). Trang phim cuộn như Android: nút nằm ở 30 % chiều cao khi bên dưới đủ nội dung.
