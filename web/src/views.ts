@@ -8,6 +8,7 @@ import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
 import { rememberExternal, runtimeSecs } from './extresume';
 import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
+import { notifyHtml, bindNotify } from './notifier';
 import { reviewsOf, companiesOf } from './person';
 import * as A from './addons';
 import * as cine from './cinesense';
@@ -525,7 +526,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <p class="note">${esc(t('catalogsHeader'))}</p><div class="list" id="rowlist">${syncRows(p).map((r, i, all) => { const c = catalogRows().find((x) => x.key === r.key); const lbl = r.key === 'continue' ? t('history') : r.key === 'topMovies' ? t('top10MoviesToday') : r.key === 'topSeries' ? t('top10SeriesToday') : r.key.startsWith('cat:') ? (c ? catTitle(c.a, c.c) + ' · ' + c.a.name : r.key) : r.key.startsWith('prov:') || r.key.startsWith('netflix') ? '' : r.key; return lbl ? `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(lbl)}</span><span class="acts">${r.key.startsWith('cat:') || r.key === 'topMovies' || r.key === 'topSeries' ? `<button data-hero="${esc(r.key)}" class="v" style="color:${((p.heroKeys ?? []).length ? (p.heroKeys ?? []).includes(r.key) : r.key.startsWith('top')) ? '#ffd60a' : '#888'}">${((p.heroKeys ?? []).length ? (p.heroKeys ?? []).includes(r.key) : r.key.startsWith('top')) ? '★' : '☆'}</button>` : ''}<button data-ron="${i}">${sw(r.on)}</button></span></div>` : ''; }).join('')}</div>
       <p class="note">${esc(t('heroNote'))}</p>
       </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list" id="qlist">${searchCats(p).map((x, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(x.a.name)}<small>${esc(x.c.type)} · ${esc(x.c.name ?? x.c.id)}</small></span><span class="acts"><button data-qon="${i}">${sw(x.on)}</button></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
-      </div><div data-g="tracking" ${show('tracking')}>${trackingHtml()}</div><div data-g="notifications" ${show('notifications')}><div class="empty" style="padding:30px 16px">${esc(tr('Thông báo đẩy chưa có trên bản web.', 'Push notifications are not available on the web version.'))}</div>
+      </div><div data-g="tracking" ${show('tracking')}>${trackingHtml()}</div><div data-g="notifications" ${show('notifications')}>${notifyHtml()}
       </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo</span><span class="v">web (${BUILD_ID})</span></div><div class="item"><span>${esc(t('player'))}</span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}</span></div><a class="item" href="https://github.com/tqanh12/orbo" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span>GitHub</span><span class="v">›</span></a></div></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
@@ -575,6 +576,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     $('#kid', el)!.onclick = () => { edit((x) => { x.kid = !x.kid; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: x.kid ? x.kidMaxAge : null }) }).catch(() => {}); }); clearCache(); draw(); };
     el.querySelectorAll<HTMLElement>('[data-uh]').forEach((b) => (b.onclick = () => { edit((x) => x.hidden.splice(+b.dataset.uh!, 1)); void clearRowCache(); draw(); }));
     if (sub === 'tracking') void bindTracking(el, draw);
+    bindNotify(el, draw);
     const kage = $('#kage', el) as HTMLSelectElement | null; if (kage) kage.onchange = () => { const v = +kage.value; edit((x) => { x.kidMaxAge = v; if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: v }) }).catch(() => {}); }); clearCache(); void clearRowCache(); draw(); };
     ($('#lg', el) as HTMLSelectElement).onchange = async (e) => { const c = (e.target as HTMLSelectElement).value; await changeLanguage(c, () => { clearCache(); draw(); }); toast(t('done')); };
     $('#plrow', el)!.onclick = () => {
