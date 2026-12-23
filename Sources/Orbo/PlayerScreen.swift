@@ -97,14 +97,14 @@ final class PlayerModel: ObservableObject {
     @Published var embeddedText = ""
     @Published var mpvDraws = false   // mpv draws the main subtitle itself (ASS/SSA or picture track): Orbo's own cue view stays empty
     var primaryIsEmbedded: Bool { primary?.url.hasPrefix("embedded:") == true }
-    @Published var useMPV = false
+    @Published var useMPV = false { didSet { if useMPV != oldValue { updateExternal() } } }
     @Published var paused = false
     @Published var errors: [String] = []
     @Published var phase = ""
     @Published var subsOn = true
     @Published var bilingual = false
     /// Zoom-to-fill (pinch or the button): crops the video to cover the screen.
-    @Published var fill = false { didSet { mpv.setFill(fill) } }
+    @Published var fill = false { didSet { mpv.setFill(fill); updateExternal() } }
     /// Playback speed 0.25x–4x like YouTube (APP_SPEC 6.3). Kept for the whole player session: source switches and next episodes too.
     @Published var speed = 1.0 { didSet { applySpeed() } }
     static let speedRange = 0.25...4.0
@@ -211,6 +211,52 @@ final class PlayerModel: ObservableObject {
 
     @Published var externalPending = false
 
+    // MARK: External display (wired TV, not mirrored): the TV shows only the picture + subtitles, the phone keeps the controls.
+    @Published var externalActive = false
+    private let externalAV = AVPlayerLayer()
+    private var externalObs: NSObjectProtocol?
+
+    private func startExternalWatch() {
+        externalObs = NotificationCenter.default.addObserver(forName: .orboExternalDisplayChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateExternal() }
+        }
+        updateExternal()   // cable already plugged before the player opened
+    }
+
+    func updateExternal() {
+        let hub = ExternalDisplayHub.shared
+        let host = hub.hostView
+        let active = host != nil
+        if externalActive != active { externalActive = active }
+        player.usesExternalPlaybackWhileExternalScreenIsActive = !active
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        if let host {
+            hub.setOverlay(AnyView(ExternalSubsView(model: self)))
+            mpv.setExternalHost(useMPV ? host : nil)
+            if useMPV {
+                externalAV.removeFromSuperlayer(); externalAV.player = nil
+            } else {
+                externalAV.player = player
+                externalAV.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+                if externalAV.superlayer !== host.layer { host.layer.insertSublayer(externalAV, at: 0) }
+                externalAV.frame = host.bounds
+            }
+        } else {
+            hub.setOverlay(nil)
+            mpv.setExternalHost(nil)
+            externalAV.removeFromSuperlayer(); externalAV.player = nil
+        }
+        CATransaction.commit()
+    }
+
+    private func stopExternalWatch() {
+        if let o = externalObs { NotificationCenter.default.removeObserver(o); externalObs = nil }
+        ExternalDisplayHub.shared.setOverlay(nil)
+        mpv.setExternalHost(nil)
+        externalAV.removeFromSuperlayer(); externalAV.player = nil
+        player.usesExternalPlaybackWhileExternalScreenIsActive = true
+    }
+
     init(request: PlayRequest) {
         self.request = request
         videoID = request.videoID
@@ -238,6 +284,7 @@ final class PlayerModel: ObservableObject {
         mpv.onSubText = { [weak self] t in self?.embeddedText = t }
         mpv.onFailed = { [weak self] m in guard let self, self.useMPV else { return }; self.note("mpv: \(m)"); self.handleFailure() }
         mpv.onPause = { [weak self] p in self?.paused = p }
+        startExternalWatch()
         if request.url.scheme != Debrid.scheme, ExternalPlayer.wants(request.url, offline: request.offline) { externalPending = true } else { load(request.url, seek: request.start) }
     }
 
@@ -272,6 +319,7 @@ final class PlayerModel: ObservableObject {
     /// App goes to the background with the player open: pause (AirPlay keeps going). A player left running for hours in the background
     /// keeps downloading and holding its buffers, which is how other players end up using GBs of memory.
     func pauseForBackground() {
+        if externalActive { return }   // phone locked / app switched while the TV is playing: keep going (audio background mode)
         if useMPV { mpv.setPaused(true); mpv.videoOff() } else if !player.isExternalPlaybackActive { player.pause() }
         onProgress?(time, duration)
         bgAt = Date(); fgAt = nil; reopenCount = 0; reopenPending = false
@@ -485,6 +533,7 @@ final class PlayerModel: ObservableObject {
     }
 
     func stop() {
+        stopExternalWatch()
         pendingSniff?.cancel()
         syncTask?.cancel()
         onProgress?(time, duration)
@@ -764,19 +813,9 @@ struct PlayerScreen: View {
             if model.useMPV { MPVRepresentable(host: model.mpv).ignoresSafeArea() }
             else { PlayerLayerView(player: model.player, fill: model.fill).ignoresSafeArea() }
 
-            // subtitles
-            if sub2Pos == "top", let s = model.text(model.secondaryCues) {
-                VStack { StyledCue(text: s, size: sub2Size, secondary: true).padding(.top, 24); Spacer() }.padding(.horizontal, 60).allowsHitTesting(false)
-            }
-            VStack(spacing: 4) {
-                Spacer()
-                if model.mpvDraws { EmptyView() }
-                else if model.primaryIsEmbedded { if let e = model.clean(model.embeddedText), !e.isEmpty { StyledCue(text: e, size: subSize) } }
-                else if let p = model.text(model.primaryCues) { StyledCue(text: p, size: subSize) }
-                if sub2Pos != "top", let s = model.text(model.secondaryCues) { StyledCue(text: s, size: sub2Size, secondary: true) }
-            }
-            // fixed: the cue never jumps up when the controls show (APP_SPEC 6.3)
-            .padding(.bottom, 12 + subPos * (min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) - 120)).padding(.horizontal, 60).allowsHitTesting(false)
+            if !model.externalActive { SubtitleLayer(model: model) }   // on a TV the cues are drawn there (ExternalSubsView)
+            if model.externalActive { ExternalDisplayPlaceholder() }
+            ExternalDisplayRegistrar().frame(width: 0, height: 0).allowsHitTesting(false)
 
             Color.clear.contentShape(Rectangle())
                 .gesture(SpatialTapGesture(count: 2).onEnded { v in doubleTap(at: v.location.x) })
@@ -1497,7 +1536,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// App-icon shortcuts arrive through the scene delegate (APP_SPEC 17.2).
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let c = UISceneConfiguration(name: nil, sessionRole: session.role)
-        c.delegateClass = OrboSceneDelegate.self
+        // wired TV (not mirrored): its own scene, see ExternalDisplay.swift
+        c.delegateClass = session.role.rawValue == "UIWindowSceneSessionRoleExternalDisplayNonInteractive" ? ExternalDisplaySceneDelegate.self : OrboSceneDelegate.self
         return c
     }
 
