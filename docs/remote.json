@@ -1,7 +1,7 @@
 {
   "stable": {
     "version": "1.0.0",
-    "build": 1003,
+    "build": 1005,
     "notes": "First official release of Orbo: Liquid Glass design, profiles, addons, Top 10, Trakt/Simkl tracking, downloads and external players.",
     "url": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa"
   },

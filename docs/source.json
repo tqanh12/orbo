@@ -2,10 +2,10 @@
   "name": "Orbo",
   "identifier": "app.orbo.source",
   "subtitle": "Orbo updates",
+  "sourceURL": "https://tqanh12.github.io/orbo/source.json",
   "description": "Official update source for Orbo, a streaming app for compatible addons on iPhone and iPad.\n\nAdd this source to Feather, SideStore, AltStore or LiveContainer to install Orbo and get new versions.",
   "website": "https://tqanh12.github.io/orbo/",
   "tintColor": "5B5BF0",
-  "sourceURL": "https://tqanh12.github.io/orbo/source.json",
   "iconURL": "https://tqanh12.github.io/orbo/icon.png",
   "featuredApps": [
     "app.orbo.Orbo"
@@ -22,18 +22,18 @@
       "versions": [
         {
           "version": "1.0.0",
-          "buildVersion": "1003",
-          "date": "2026-12-22T22:28:00Z",
+          "buildVersion": "1005",
+          "date": "2026-12-23T05:34:22Z",
           "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
-          "size": 20829622,
+          "size": 20888356,
           "minOSVersion": "17.0",
           "localizedDescription": "First official release of Orbo: Liquid Glass design, profiles, addons, Top 10, Trakt/Simkl tracking, downloads and external players."
         }
       ],
       "version": "1.0.0",
-      "versionDate": "2026-12-22T22:28:00Z",
+      "versionDate": "2026-12-23T05:34:22Z",
       "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
-      "size": 20829622
+      "size": 20888356
     }
   ],
   "news": []
