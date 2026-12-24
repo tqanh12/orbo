@@ -40,12 +40,19 @@ export const cast = {
   async stop(): Promise<number> { const tv = cast.tv; if (!tv) return 0; clearInterval(poll); const p = tv.kind === 'orbo' ? +((await orbo('/stop'))[1]?.position ?? 0) : await invoke<number>('cast_do', { what: 'stop' }).catch(() => 0); cast.tv = null; cast.playing = false; tell(); return p || 0; },
   /** The list, in any page: looks for TVs only while it is there. */
   list(box: HTMLElement, close: () => void, picked: () => void) {
-    const doc = box.ownerDocument, draw = (busy = '', bad = '') => {
-      if (cast.tv) box.innerHTML = `<h3>${esc(tr('Truyền tới TV', 'Cast to TV'))}</h3><p>${esc(tr('Đang kết nối: ', 'Connected: ') + cast.tv.name)}</p><button data-off>${esc(tr('Ngắt kết nối', 'Disconnect'))}</button>`;
-      else box.innerHTML = `<h3>${esc(tr('Truyền tới TV', 'Cast to TV'))}</h3>${found.map((x, i) => `<button data-i="${i}" ${busy ? 'disabled' : ''}><b>${esc(x.name)}</b><small>${esc(busy === x.id ? tr('Đang nối…', 'Connecting…') : x.kind === 'orbo' ? tr('App Orbo · phát bằng player của TV', "Orbo app · plays with the TV's own player") : 'Chromecast')}</small></button>`).join('')}${found.length ? '' : `<p class="look">${esc(tr('Đang tìm TV trong cùng mạng Wi-Fi…', 'Looking for TVs on this Wi-Fi…'))}</p><small>${esc(tr('TV có app Orbo cần đang mở app và cùng tài khoản.', 'A TV with the Orbo app must have it open, with the same account.'))}</small>`}${bad ? `<p class="bad">${esc(bad)}</p>` : ''}`;
-      box.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => (b.onclick = async () => { const x = found[+b.dataset.i!]; draw(x.id); const e = await cast.pick(x); if (e) draw('', e); else { close(); picked(); } })); const off = box.querySelector<HTMLElement>('[data-off]'); if (off) off.onclick = () => { void cast.stop(); close(); };
+    const doc = box.ownerDocument, head = `<h3>${esc(tr('Truyền tới TV', 'Cast to TV'))}</h3>`; found = [];
+    if (cast.tv) { box.innerHTML = `${head}<p>${esc(tr('Đang kết nối: ', 'Connected: ') + cast.tv.name)}</p><button data-off>${esc(tr('Ngắt kết nối', 'Disconnect'))}</button>`; box.querySelector<HTMLElement>('[data-off]')!.onclick = () => { void cast.stop(); close(); }; return; }
+    box.innerHTML = head + '<div></div><div></div>'; const list = box.children[1], say = box.children[2], rows = new Map<string, HTMLButtonElement>(); let busy = '', bad = '';
+    // A button stays the same element while other TVs turn up, and new ones go below it: a click under way is not lost and does not hit another TV
+    const draw = () => {
+      rows.forEach((b, id) => { if (!found.some((x) => x.id === id)) { b.remove(); rows.delete(id); } });
+      for (const x of found) {
+        let b = rows.get(x.id); if (!b) { b = doc.createElement('button'); b.dataset.i = String(rows.size); b.innerHTML = '<b></b><small></small>'; b.onclick = async () => { if (busy) return; busy = x.id; bad = ''; draw(); const e = await cast.pick(x); busy = ''; if (e) { bad = e; draw(); } else { close(); picked(); } }; rows.set(x.id, b); list.appendChild(b); }
+        b.disabled = !!busy; b.children[0].textContent = x.name; b.children[1].textContent = busy === x.id ? tr('Đang nối…', 'Connecting…') : x.kind === 'orbo' ? tr('App Orbo · phát bằng player của TV', "Orbo app · plays with the TV's own player") : 'Chromecast';
+      }
+      say.innerHTML = (found.length ? '' : `<p class="look">${esc(tr('Đang tìm TV trong cùng mạng Wi-Fi…', 'Looking for TVs on this Wi-Fi…'))}</p><small>${esc(tr('TV có app Orbo cần đang mở app và cùng tài khoản.', 'A TV with the Orbo app must have it open, with the same account.'))}</small>`) + (bad ? `<p class="bad">${esc(bad)}</p>` : '');
     };
-    found = []; draw(); if (cast.tv) return; let live = true; const f = () => { if (live) draw(); }; onFound.add(f); void tag().then((a) => { if (live) return invoke('cast_find', { tag: a }); });
+    draw(); let live = true; const f = () => { if (live) draw(); }; onFound.add(f); void tag().then((a) => { if (live) return invoke('cast_find', { tag: a }); });
     const gone = new MutationObserver(() => { if (box.isConnected) return; live = false; gone.disconnect(); onFound.delete(f); void invoke('cast_find_end'); }); gone.observe(doc.body, { childList: true, subtree: true });
   },
 };
