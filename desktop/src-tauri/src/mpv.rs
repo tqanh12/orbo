@@ -1,10 +1,11 @@
-//! The built-in player: libmpv draws the film under the page (mpv_win.rs: a child window, mpv_mac.rs: an OpenGL layer);
+//! The built-in player: libmpv draws the film under the page (mpv_win.rs: a child window, mpv_mac.rs: an OpenGL layer, mpv_linux.rs: a GtkGLArea);
 //! the page (transparent while a film plays) draws controls and subtitles on top. docs/APP_SPEC.md 19.4.
 use std::{collections::HashMap, ffi::{c_char, c_int, c_void, CStr, CString}, path::PathBuf, sync::{atomic::{AtomicIsize, AtomicU32, Ordering}, Mutex}, time::{Duration, Instant}};
 use libloading::Library;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 #[cfg(windows)] #[path = "mpv_win.rs"] mod surface;
 #[cfg(target_os = "macos")] #[path = "mpv_mac.rs"] mod surface;
+#[cfg(target_os = "linux")] #[path = "mpv_linux.rs"] pub mod surface;
 
 #[repr(C)] struct Event { id: c_int, error: c_int, reply: u64, data: *mut c_void }
 #[repr(C)] struct Prop { name: *const c_char, format: c_int, data: *mut c_void }
@@ -20,7 +21,7 @@ struct Api {
     wait: unsafe extern "C" fn(Ctx, f64) -> *mut Event,
     destroy: unsafe extern "C" fn(Ctx),
     error: unsafe extern "C" fn(c_int) -> *const c_char,
-    #[cfg(target_os = "macos")] render: surface::Render,
+    #[cfg(not(windows))] render: surface::Render,
     _lib: Library,
 }
 impl Api {
@@ -30,7 +31,7 @@ impl Api {
             let lib = Library::new(path).map_err(|e| e.to_string())?;
             macro_rules! f { ($n:literal) => { *lib.get($n).map_err(|e| e.to_string())? } }
             Ok(Api { create: f!(b"mpv_create\0"), init: f!(b"mpv_initialize\0"), option: f!(b"mpv_set_option_string\0"), set: f!(b"mpv_set_property_string\0"), command: f!(b"mpv_command\0"),
-                observe: f!(b"mpv_observe_property\0"), wait: f!(b"mpv_wait_event\0"), destroy: f!(b"mpv_terminate_destroy\0"), error: f!(b"mpv_error_string\0"), #[cfg(target_os = "macos")] render: surface::Render::load(&lib)?, _lib: lib })
+                observe: f!(b"mpv_observe_property\0"), wait: f!(b"mpv_wait_event\0"), destroy: f!(b"mpv_terminate_destroy\0"), error: f!(b"mpv_error_string\0"), #[cfg(not(windows))] render: surface::Render::load(&lib)?, _lib: lib })
         }
     }
 }
@@ -55,6 +56,8 @@ struct Msg { gen: u32, name: String, value: serde_json::Value }
 fn dll(_: &AppHandle) -> Option<PathBuf> { Some(std::env::current_exe().ok()?.parent()?.parent()?.join("Frameworks/libmpv.dylib")).filter(|p| p.is_file()) }
 #[cfg(windows)]
 fn dll(app: &AppHandle) -> Option<PathBuf> { app.path().resource_dir().ok().map(|d| d.join("libmpv-2.dll")).filter(|p| p.is_file()) }
+#[cfg(target_os = "linux")]
+fn dll(app: &AppHandle) -> Option<PathBuf> { app.path().resource_dir().ok().map(|d| d.join("libmpv.so.2")).filter(|p| p.is_file()) }
 pub fn available(app: &AppHandle) -> bool { dll(app).is_some() }
 
 pub fn resized(app: &AppHandle) {
@@ -70,7 +73,8 @@ fn on_main<T: Send + 'static>(w: &WebviewWindow, f: impl FnOnce(&WebviewWindow) 
 #[cfg(windows)] const VO: &str = "gpu-next,gpu";
 #[cfg(not(windows))] const VO: &str = "libmpv";
 #[cfg(windows)] const AGENT: &str = "Windows NT 10.0; Win64; x64";
-#[cfg(not(windows))] const AGENT: &str = "Macintosh; Intel Mac OS X 10_15_7";
+#[cfg(target_os = "macos")] const AGENT: &str = "Macintosh; Intel Mac OS X 10_15_7";
+#[cfg(target_os = "linux")] const AGENT: &str = "X11; Linux x86_64";
 const FLAG: c_int = 3; const DOUBLE: c_int = 5; const STRING: c_int = 1;
 const WATCH: [(&str, c_int); 8] = [("time-pos", DOUBLE), ("duration", DOUBLE), ("pause", FLAG), ("paused-for-cache", FLAG), ("seeking", FLAG), ("eof-reached", FLAG), ("track-list", STRING), ("sub-text", STRING)];
 /// What the page may change while a film plays.
@@ -78,6 +82,7 @@ const MAY_SET: [&str; 9] = ["pause", "speed", "panscan", "aid", "sid", "sub-visi
 
 fn start(app: &AppHandle, w: &WebviewWindow) -> Result<Running, String> {
     static API: std::sync::OnceLock<Api> = std::sync::OnceLock::new();
+    #[cfg(target_os = "linux")] surface::before_load();
     let api = match API.get() { Some(a) => a, None => { let a = Api::load(&dll(app).ok_or("libmpv is missing")?)?; API.get_or_init(|| a) } };
     let host = on_main(w, surface::open)??;
     app.state::<Mpv>().host.store(host, Ordering::Relaxed);
@@ -91,19 +96,19 @@ fn start(app: &AppHandle, w: &WebviewWindow) -> Result<Running, String> {
         ("stream-buffer-size", "4MiB"), ("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=8,multiple_requests=1"), ("background", "color"), ("audio-client-name", "Orbo"), ("volume-max", "100"), ("save-position-on-quit", "no")] {
         let (k, v) = (c(k)?, c(v)?); unsafe { (api.option)(ctx, k.as_ptr(), v.as_ptr()) };
     }
-    #[cfg(target_os = "macos")]   // the test on GitHub's Mac keeps the player's own report
+    #[cfg(not(windows))]   // the test on GitHub's Mac keeps the player's own report
     if option_env!("ORBO_TEST").is_some() { let (k, v) = (c("log-file")?, c("/tmp/orbo-mpv.log")?); unsafe { (api.option)(ctx, k.as_ptr(), v.as_ptr()) }; }
     let e = unsafe { (api.init)(ctx) }; if e < 0 { let m = text(unsafe { (api.error)(e) }); unsafe { (api.destroy)(ctx) }; close_host(app, w, host); return Err(m); }
-    #[cfg(target_os = "macos")]
+    #[cfg(not(windows))]
     { let p = ctx as usize; if let Err(e) = on_main(w, move |_| surface::attach(&api.render, p as Ctx)).and_then(|x| x) { finish(app, w, host, api, p); return Err(e); } }
     for (n, f) in WATCH { let n = c(n)?; unsafe { (api.observe)(ctx, 0, n.as_ptr(), f) }; }
     let (app, w, ctx) = (app.clone(), w.clone(), ctx as usize);
     std::thread::spawn(move || { listen(&app, api, ctx as Ctx); finish(&app, &w, host, api, ctx); });
     Ok(r)
 }
-/// Ends libmpv. On a Mac its picture output has to go first, on the main thread; when that thread no longer answers (the app is closing) nothing is freed.
+/// Ends libmpv. On Mac and Linux its picture output has to go first, on the main thread; when that thread no longer answers (the app is closing) nothing is freed.
 fn finish(app: &AppHandle, w: &WebviewWindow, host: isize, api: &'static Api, ctx: usize) {
-    if cfg!(target_os = "macos") { if close_host(app, w, host) { unsafe { (api.destroy)(ctx as Ctx) }; } } else { unsafe { (api.destroy)(ctx as Ctx) }; close_host(app, w, host); }
+    if cfg!(not(windows)) { if close_host(app, w, host) { unsafe { (api.destroy)(ctx as Ctx) }; } } else { unsafe { (api.destroy)(ctx as Ctx) }; close_host(app, w, host); }
 }
 fn close_host(app: &AppHandle, w: &WebviewWindow, host: isize) -> bool {
     let _ = app.state::<Mpv>().host.compare_exchange(host, 0, Ordering::Relaxed, Ordering::Relaxed);
@@ -126,7 +131,7 @@ fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
                     FLAG => (unsafe { *(p.data as *const c_int) } != 0).into(), DOUBLE => unsafe { *(p.data as *const f64) }.into(),
                     STRING => { let s = text(unsafe { *(p.data as *const *const c_char) }); if n == "track-list" { serde_json::from_str(&s).unwrap_or_default() } else { s.into() } }
                     _ => serde_json::Value::Null } };
-                #[cfg(target_os = "macos")]
+                #[cfg(not(windows))]
                 if n == "pause" { surface::awake(v == false); }
                 send(&n, v);
             }

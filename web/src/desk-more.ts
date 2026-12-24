@@ -1,7 +1,7 @@
 // What the phone apps do outside their pages: orbo:// links and shortcuts (APP_SPEC 17.2), the remote switch and "new version" (2.4), About. Desktop only.
 import { DESKTOP } from './config';
 import { pinFlow } from './auth-views';
-import { deskHooks, deskPages, invoke, listen, openLink } from './desktop';
+import { deskHooks, deskPages, invoke, listen, openLink, OS } from './desktop';
 import { lang, t } from './i18n';
 import { scan } from './notifier';
 import { edit, mergeDel, state } from './store';
@@ -9,9 +9,9 @@ import { askPin, sheet } from './ui';
 import { esc, toast } from './util';
 import { getPlayer, PLAYERS } from './views';
 
-const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en), MAC = /Mac/.test(navigator.userAgent);
+const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export const VERSION = '1.0.0', BUILD = +(import.meta.env.VITE_DESK_BUILD ?? 0) || 0;   // 0 = built by hand: never "too old"
-const REPO = 'https://github.com/tqanh12/orbo', FILES = `${REPO}/releases/download/latest-desktop/`, file = () => FILES + (MAC ? 'Orbo-mac.dmg' : 'Orbo-windows-setup.exe');
+const REPO = 'https://github.com/tqanh12/orbo', FILES = `${REPO}/releases/download/latest-desktop/`, file = () => (OS === 'Linux' ? `${REPO}/releases/tag/latest-desktop` : FILES + (OS === 'Mac' ? 'Orbo-mac.dmg' : 'Orbo-windows-setup.exe'));
 
 // ---- links: wait until a profile is open, then go there
 const inside = () => !!document.querySelector('.shell') && !!state.current;
@@ -62,7 +62,7 @@ async function remote() {
 // ---- About
 deskPages.about = (el) => {
   const row = (a: string, b: string) => `<div class="item"><span>${esc(a)}</span><span class="v">${esc(b)}</span></div>`;
-  el.innerHTML = `<div class="page"><div data-g="about"><div class="list">${row('Orbo', `${VERSION} (${BUILD || 'dev'})`)}${row(tr('Hệ máy', 'System'), MAC ? 'macOS' : 'Windows')}${row(t('player'), PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}${getPlayer() === 'orbo' ? row(tr('Bộ phát phim', 'Playback engine'), 'libmpv') : ''}
+  el.innerHTML = `<div class="page"><div data-g="about"><div class="list">${row('Orbo', `${VERSION} (${BUILD || 'dev'})`)}${row(tr('Hệ máy', 'System'), OS === 'Mac' ? 'macOS' : OS)}${row(t('player'), PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}${getPlayer() === 'orbo' ? row(tr('Bộ phát phim', 'Playback engine'), 'libmpv') : ''}
     <button class="item" id="chk"><span>${esc(tr('Kiểm tra bản mới', 'Check for a new version'))}<small></small></span><span class="v">›</span></button><a class="item" href="${REPO}" target="_blank" rel="noopener"><span>GitHub</span><span class="v">›</span></a></div>
     <p class="note">${esc(tr('Orbo không tự tải bản mới: bấm để mở trang tải, rồi cài đè lên bản đang dùng. Hồ sơ và phim đã tải vẫn còn.', 'Orbo does not install updates by itself: the button opens the download, install it over this one. Profiles and downloaded films stay.'))}</p>${update() ? `<div class="list">${updateRow()}</div>` : ''}</div></div>`;
   const b = el.querySelector<HTMLElement>('#chk')!, say = b.querySelector('small')!; let newer = false; const up = el.querySelector<HTMLElement>('[data-upd]'); if (up) up.onclick = getUpdate;

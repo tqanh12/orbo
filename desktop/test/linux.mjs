@@ -1,0 +1,29 @@
+// What only the Linux app does: test/linux.sh node test/linux.mjs (build first: test/player.mjs). Stand-ins for VLC and xdg-open write down what they are given, so nothing has to be installed.
+// ORBO_FILM = an MP4 or MKV of 45 s or more. [--shots=folder]
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { EXE, grab, openApp, resize } from './webkit.mjs';
+import { freshDB, serve } from '../../tv-common/test/server.mjs';
+const PORT = 5411, O = `http://127.0.0.1:${PORT}`, bin = mkdtempSync(join(tmpdir(), 'orbo-bin-')), shots = resolve(process.argv.find((a) => a.startsWith('--shots='))?.slice(8) ?? join(import.meta.dirname, 'app-player/linux')); mkdirSync(shots, { recursive: true });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)), ok = (v, what) => { if (!v) throw new Error(what); console.log('  ok', what); };
+const until = async (f, what, ms = 15_000) => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) { console.log('  ok', what); return v; } if (Date.now() > end) throw new Error('timeout: ' + what); await wait(150); } };
+const said = (n) => (existsSync(join(bin, n + '.txt')) ? readFileSync(join(bin, n + '.txt'), 'utf8') : ''); for (const [n, s] of [['vlc', 6], ['xdg-open', 0]]) writeFileSync(join(bin, n), `#!/bin/sh\nprintf '%s\\n' "$@" > ${join(bin, n + '.txt')}\nsleep ${s}\n`, { mode: 0o755 });
+const s = await serve({ port: PORT, film: process.env.ORBO_FILM }); s.db.cur = freshDB(O); const db = s.db.cur; Object.assign(db.profiles[0], { preferredSubs: ['en', 'vi'], history: [] }); db.profiles[0].addons[0].base = O + '/x/addon.test';
+const env = { PATH: bin + ':' + process.env.PATH }, errors = []; let app, p, failed = false;
+const start = async () => { app = await openApp(EXE, env); p = app.p; p.on('pageerror', (e) => errors.push(e.message)); }, call = (c, a) => p.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a).then((v) => v ?? 'done', (e) => 'refused: ' + e), [c, a]), go = async (h) => { await p.evaluate((x) => { location.hash = x; }, h); await wait(1500); };
+const again = (...a) => new Promise((r) => spawn(EXE, a, { env: { ...process.env, ...env }, stdio: 'ignore' }).on('exit', r));
+try {
+  await start(); await p.waitForSelector('form.card'); grab(join(shots, '1-login.png')); await p.fill('[name=email]', 'tv@test.local'); await p.fill('[name=password]', 'test-only-1234'); await p.click('#go'); await p.waitForSelector('.pf[data-id=P1]'); await wait(1500); grab(join(shots, '2-profiles.png')); await p.click('.pf[data-id=P1]'); await until(() => p.evaluate(() => location.hash === '#/home'), 'Home'); await until(() => grab(join(shots, '3-home.png')) > 15, 'something to see'); await wait(3000); grab(join(shots, '3-home.png'));
+  await until(() => db.log.some((l) => /orbo_device_hello/.test(l)), 'this device is in the list'); console.log('players'); { const l = (await call('players')).map((x) => x.name).join(); ok(/^Orbo,VLC/.test(l), l); }
+  await go('#/title/movie/tt9900012'); await wait(1500); grab(join(shots, '4-title.png')); const sub = await call('fetch_sub', { url: O + '/sub/en.srt', name: 'en', keepBold: false }); ok(sub.startsWith(process.env.HOME + '/.cache/'), 'subtitle file is private: ' + sub);
+  ok(await call('play', { player: 'vlc', url: O + '/film.mp4', sub, start: 95, title: 'A "film"' }) === 'done', 'VLC starts'); await until(() => said('vlc'), 'with arguments'); ok(said('vlc') === `--start-time=95\n--sub-file=${sub}\n--meta-title=A film\n${O}/film.mp4\n`, 'place, subtitle, title, film');
+  console.log('links'); ok(await call('open_link', { url: 'https://a.test/?a=1&b=$(id)' }) === 'done', 'a web link goes out'); await until(() => said('xdg-open').trim() === 'https://a.test/?a=1&b=$(id)', 'to the system, untouched'); ok(/refused/.test(await call('open_link', { url: 'file:///etc/passwd' })), 'a file link does not');
+  await again(); ok(await p.evaluate(() => location.hash) === '#/title/movie/tt9900012', 'a second start hands over to the open window'); await again('orbo://open/downloads'); await until(() => p.evaluate(() => location.hash === '#/downloads'), 'shortcut from the program menu'); await again('orbo://title/series/tt9910003'); await until(() => p.evaluate(() => location.hash.startsWith('#/title/series/tt9910003')), 'a link to a series');
+  await wait(1500); grab(join(shots, '5-series.png')); console.log('settings'); for (const x of ['playback', 'subtitles', 'about']) { await go('#/settings/' + x); grab(join(shots, `6-${x}.png`)); } ok(await p.evaluate(() => /Linux/.test(document.querySelector('[data-g=about]').textContent)), 'About says Linux');
+  await go('#/search'); grab(join(shots, '7-search.png')); console.log('window'); await p.keyboard.press('F11'); await until(() => p.evaluate(() => innerWidth === screen.width && innerHeight === screen.height), 'F11 = full screen'); await p.keyboard.press('F11'); await until(() => p.evaluate(() => innerWidth < screen.width), 'and back');
+  resize(1100, 700); await until(() => p.evaluate(() => innerWidth === 1100 && innerHeight === 700), 'smaller'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out sideways');
+  console.log('restart'); await app.close(); await wait(800); await start(); await until(() => p.evaluate(() => !!document.querySelector('.pf[data-id=P1], #side')), 'still signed in');
+} catch (e) { failed = true; console.error(e); try { grab(join(shots, 'fail.png')); } catch { /* gone */ } console.log(db.log.slice(-6)); }
+await app?.close(); if (errors.length) { failed = true; console.log('page errors:', errors); } s.close(); console.log(failed ? 'FAILED' : 'passed'); process.exit(failed ? 1 : 0);
