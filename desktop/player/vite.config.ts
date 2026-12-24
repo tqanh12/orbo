@@ -45,4 +45,4 @@ const patches = (): Plugin => ({
   name: 'orbo-tv-patches', enforce: 'pre',
   transform(code, id) { const p = resolve(id).startsWith(TV) && PATCHES[basename(id)]; if (!p) return null; for (const [a, b] of p) { if (!code.includes(a)) this.error(`${basename(id)} changed at "${a.slice(0, 60)}": update PATCHES in desktop/player/vite.config.ts`); code = code.replace(a, b); } return code; },
 });
-export default { root: __dirname, base: './', publicDir: false as const, plugins: [appModules(), patches()], build: { target: 'chrome120', modulePreload: false as const, assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 } };
+export default { root: __dirname, base: './', publicDir: false as const, plugins: [appModules(), patches()], build: { target: ['chrome120', 'safari14'], modulePreload: false as const, assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 } };
