@@ -1,6 +1,5 @@
 // The film screen with the remote control of APP_SPEC 16.6: starts bare (only the parents guide), OK = pause, ◀▶ = 10 s, hold = fast seek, ▲▼ = controls.
 import * as A from '@web/addons';
-import { DESKTOP } from '@web/config';
 import { state, edit, pref, setPref, flush } from '@web/store';
 import { getJSON } from '@web/util';
 import { LANGS, t } from '@web/i18n';
@@ -14,6 +13,7 @@ import { record, flushHistory, rememberLink, rememberPick, seriesPick, collect, 
 import { originalLanguage } from './tmdb';
 import * as S from './subs';
 import type { SubItem, Cue } from './subs';
+import { DESKTOP } from '@web/config';
 import { keepAwake } from './platform';
 
 export interface PlayReq { meta: Meta; vid: string; url: string; start: number; streams: Stream[]; stream: Stream | null; fallback: boolean }
@@ -122,11 +122,11 @@ export function openPlayer(req: PlayReq) {
   }
   /** Ask the subtitle add-ons again with the file's own fingerprint (exact-release subtitles). */
   let matchedFor = ''; async function matchRelease() { const u = url; if (matchedFor === u) return; matchedFor = u; await new Promise((r) => setTimeout(r, 2000)); if (!alive || u !== url) return; const x = stream?.videoHash && stream.videoSize ? { hash: stream.videoHash, size: stream.videoSize } : /\.m3u8/i.test(u) ? null : await S.fileHash(u), file = stream ? A.fileNameOf(stream) : ''; if (!alive || u !== url || (!x && !file)) return; void loadSubs({ filename: file, videoSize: x ? String(x.size) : '', videoHash: x?.hash ?? '' }); }
-  const subSize = () => +pref('subSize', 20) || 20;
+  const subSize = () => +pref('subSize', 20) || 20, sub2Size = () => +pref('sub2_size', 18) || 18;
   function drawSubs() {
     const at = last + offset, p = !subsOn || !primary ? '' : S.isEmbedded(primary) ? embText : S.cueAt(pCues, at), s = !subsOn || !bilingual || !secondary ? '' : S.isEmbedded(secondary) ? embText : S.cueAt(sCues, at), hex = (k: string, d: string) => { const v = String(pref(k, d)); return /^[0-9a-f]{6}$/i.test(v) ? '#' + v : '#' + d; };
-    const pos = +pref('subPos', 0.05), k = [p, s, subSize(), pos, bilingual, pref('sub_color', ''), pref('sub_bgOp', 0)].join('|'); if (k === shown) return; shown = k; subsEl.style.bottom = 24 + pos * 840 + 'px'; const bg = +pref('sub_bgOp', 0), font = { rounded: 'inherit', serif: 'serif', mono: 'monospace' }[String(pref('sub_font', 'default'))] ?? 'inherit';
-    const one = (x: string, sec: boolean) => { const c = hex(sec ? 'sub2_color' : 'sub_color', sec ? 'FFD60A' : 'FFFFFF'), z = (sec ? +pref('sub2_size', 18) || 18 : subSize()) * 2; return `<div><span class="q" style="font-size:${z}px;line-height:${z * 1.25}px;color:${c};font-family:${font};${(sec ? pref('sub2_italic', true) : false) ? 'font-style:italic;' : ''}${pref(sec ? 'sub2_bold' : 'sub_bold', false) ? 'font-weight:800;' : ''}${bg ? `background:rgba(0,0,0,${bg});` : ''}">${S.cueHTML(x)}</span></div>`; };
+    const pos = +pref('subPos', 0.05), k = [p, s, subSize(), sub2Size(), pos, bilingual, pref('sub_color', ''), pref('sub_bgOp', 0)].join('|'); if (k === shown) return; shown = k; subsEl.style.bottom = 24 + pos * 840 + 'px'; const bg = +pref('sub_bgOp', 0), font = { rounded: 'inherit', serif: 'serif', mono: 'monospace' }[String(pref('sub_font', 'default'))] ?? 'inherit';
+    const one = (x: string, sec: boolean) => { const c = hex(sec ? 'sub2_color' : 'sub_color', sec ? 'FFD60A' : 'FFFFFF'), z = (sec ? sub2Size() : subSize()) * 2; return `<div><span class="q" style="font-size:${z}px;line-height:${z * 1.25}px;color:${c};font-family:${font};${(sec ? pref('sub2_italic', true) : false) ? 'font-style:italic;' : ''}${pref(sec ? 'sub2_bold' : 'sub_bold', false) ? 'font-weight:800;' : ''}${bg ? `background:rgba(0,0,0,${bg});` : ''}">${S.cueHTML(x)}</span></div>`; };
     subsEl.innerHTML = (p ? one(p, false) : '') + (s ? one(s, true) : '');
   }
   let syncing = false, syncFor = ''; const syncStarts: number[] = [];
@@ -207,7 +207,7 @@ export function openPlayer(req: PlayReq) {
     const vals: Record<string, () => string> = { o: () => `${offset < 0 ? '-' : '+'}${Math.abs(offset).toFixed(3)}s`, z: () => String(Math.round(subSize())), p: () => Math.round(+pref('subPos', 0.05) * 100) + '%' };
     const step = (label: string, k: string, ics: [Parameters<typeof icon>[0], Parameters<typeof icon>[0]], ch: (d: number) => void) => { const v = h(k === 'o' ? 'b.w' : 'b', vals[k]()), b = (ic: Parameters<typeof icon>[0], d: number) => K(focusable(h('div.stp', icon(ic)), { ok: () => { ch(d); v.textContent = vals[k](); } }), k + d); c3.appendChild(h('div', label)); c3.appendChild(h('div.step2', b(ics[0], -1), v, b(ics[1], 1))); return v; };
     const ov = step(t('subDelay'), 'o', ['minus', 'plus'], (d) => setOffset(offset + d * 0.1)); c3.appendChild(h('div', K(focusable(h('span.rst', t('reset')), { ok: () => { setOffset(0); ov.textContent = vals.o(); } }), 'r')));
-    step(t('subSize'), 'z', ['minus', 'plus'], (d) => { setPref('subSize', Math.max(12, Math.min(40, subSize() + d * 2))); drawSubs(); }); step(t('subPosition'), 'p', ['arrowDown', 'arrowUp'], (d) => { setPref('subPos', Math.max(0, Math.min(1, Math.round((+pref('subPos', 0.05) + d * 0.05) * 100) / 100))); drawSubs(); });
+    step(t('subSize'), 'z', ['minus', 'plus'], (d) => { const was = subSize(), z = Math.max(12, Math.min(40, was + d * 2)); setPref('subSize', z); if (bilingual) setPref('sub2_size', Math.max(10, Math.min(40, sub2Size() + z - was))); drawSubs(); }); step(t('subPosition'), 'p', ['arrowDown', 'arrowUp'], (d) => { setPref('subPos', Math.max(0, Math.min(1, Math.round((+pref('subPos', 0.05) + d * 0.05) * 100) / 100))); drawSubs(); });
     const bi = K(switchBox(bilingual, () => { bilingual = !bilingual; setPref('bilingual', bilingual); if (!bilingual && secondary) { userPicked = true; void choose(primary, null); } else { drawSubs(); drawSubsPanel(); } }), 'bi');
     const enter = (c: HTMLElement) => () => c.querySelector<HTMLElement>('.pr.on') ?? firstIn(c), style = h('div.co', h('h4', t('style')), c3, h('div.bi', h('span', t('bilingual')), bi)); group(c1, { enter: enter(c1) }); group(c2, { enter: enter(c2) }); group(style, { enter: () => firstIn(c3) });
     pel.appendChild(h('div.hd', h('h2', t('subtitles')), subSw, x)); pel.appendChild(h('div.cols', on ? h('div.co', h('h4', t('languages')), c1) : h('div.co.off', t('subsOffNote')), on ? h('div.co.m', h('h4', t('subtitles')), c2) : null, style));
