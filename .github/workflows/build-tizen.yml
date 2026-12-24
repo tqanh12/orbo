@@ -37,4 +37,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete latest-tizen --cleanup-tag --yes || true
-          gh release create latest-tizen tv-tizen/Orbo-tizen.wgt --target "$GITHUB_SHA" --prerelease --title "Orbo for Samsung TV (latest)" --notes "Unsigned. Sign it with your own Samsung certificate before installing: see tv-tizen/README.md"
+          gh release create latest-tizen tv-tizen/Orbo-tizen.wgt --target "$GITHUB_SHA" --prerelease --title "Orbo for Samsung TV (store build)" --notes "Unsigned. Sign it with your own Samsung certificate before installing: see tv-tizen/README.md"
