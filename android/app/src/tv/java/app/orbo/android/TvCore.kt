@@ -206,6 +206,19 @@ object TvUi {
     fun set(m: String) { App.prefs.edit().putString("tvUi", m).apply(); TvFocusMemo.last = null; TvTabMemo.clear(); TvFeature.stop(); mode = m }
 }
 
+/** The two layout cards, side by side (◀▶ moves, OK picks): the first-launch chooser and Settings > Appearance share them (Cane 24/12). [current] is marked "In use". */
+@Composable
+fun TvUiCards(current: String?, modifier: Modifier = Modifier, firstFr: androidx.compose.ui.focus.FocusRequester? = null) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        UiCard("Orbo Spotlight", tr("Khuyên dùng", "Recommended"), listOf(tr("Logo và thông tin bên trái, ảnh và trailer ở góc trên bên phải", "Logo and details on the left, picture and trailer top right"),
+            tr("Hàng poster đứng yên ở nửa dưới màn hình", "Poster rows stay put in the lower half"),
+            tr("Trailer 21:9 hiện đủ, không bị cắt", "21:9 trailers show whole, never cropped")), if (firstFr != null) Modifier.focusRequester(firstFr) else Modifier, { CineSketch() }, selected = current == "cine") { TvUi.set("cine") }
+        UiCard("Orbo Cinema", null, listOf(tr("Ảnh lớn đầu trang, phim đang chọn nở thành thẻ ngang", "Big banner on top, the focused title opens into a wide card"),
+            tr("Trailer phát ngay trong thẻ đang chọn", "Its trailer plays right inside the card"),
+            tr("Như rạp chiếu tại nhà", "Feels like a cinema at home")), Modifier, { FullSketch() }, selected = current == "full") { TvUi.set("full") }
+    }
+}
+
 /** First launch: choose Orbo Cinema or Orbo Spotlight (Cane 20/12: Lite dropped); changeable later in Settings > Account. */
 @Composable
 fun TvUiChooser() {
@@ -216,28 +229,23 @@ fun TvUiChooser() {
             Text("ORBO", color = Color.White, fontSize = 28.sp, fontFamily = OrboThin, fontWeight = FontWeight.Thin, letterSpacing = 6.sp)
             Text(tr("Chọn giao diện cho TV", "Choose your TV layout"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
             Text(tr("Đổi lại lúc nào cũng được trong Cài đặt", "You can change it any time in Settings"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
-            Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                UiCard("Orbo Spotlight", tr("Khuyên dùng", "Recommended"), listOf(tr("Logo và thông tin bên trái, ảnh và trailer ở góc trên bên phải", "Logo and details on the left, picture and trailer top right"),
-                    tr("Hàng poster đứng yên ở nửa dưới màn hình", "Poster rows stay put in the lower half"),
-                    tr("Trailer 21:9 hiện đủ, không bị cắt", "21:9 trailers show whole, never cropped")), Modifier.focusRequester(fr), { CineSketch() }) { TvUi.set("cine") }
-                UiCard("Orbo Cinema", null, listOf(tr("Ảnh lớn đầu trang, phim đang chọn nở thành thẻ ngang", "Big banner on top, the focused title opens into a wide card"),
-                    tr("Trailer phát ngay trong thẻ đang chọn", "Its trailer plays right inside the card"),
-                    tr("Như rạp chiếu tại nhà", "Feels like a cinema at home")), Modifier, { FullSketch() }) { TvUi.set("full") }
-            }
+            TvUiCards(null, Modifier.padding(top = 30.dp), fr)
         }
     }
 }
 
 @Composable
-private fun UiCard(name: String, tag: String?, lines: List<String>, modifier: Modifier, sketch: @Composable () -> Unit, onClick: () -> Unit) {
+private fun UiCard(name: String, tag: String?, lines: List<String>, modifier: Modifier, sketch: @Composable () -> Unit, selected: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val sh = RoundedCornerShape(16.dp)
     Column(modifier.width(280.dp).height(340.dp).onFocusChanged { f = it.isFocused }.tvClick(sh, 1.04f, onClick = onClick)
-        .background(Color.White.copy(alpha = if (f) 0.12f else 0.07f), sh).padding(18.dp)) {
+        .background(Color.White.copy(alpha = if (f) 0.12f else 0.07f), sh)
+        .then(if (selected) Modifier.border(2.dp, Theme.brand, sh) else Modifier).padding(18.dp)) {
         Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0B0C12)).padding(11.dp)) { sketch() }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             if (tag != null) Text(tag, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(Theme.brand, RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
+            if (selected) Text(tr("Đang dùng", "In use"), color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(Color.White, RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
         }
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             lines.forEach { l -> Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
