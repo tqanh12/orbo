@@ -15,7 +15,7 @@ import * as cine from './cinesense';
 import * as sb from './supabase';
 import { openDevices, openChangePassword } from './devices';
 import { CINESENSE, TMDB_KEY, DESKTOP } from './config';
-import { desktopPlayers, playIn, playHere, fetchSub } from './desktop';
+import { desktopPlayers, playIn, playHere, fetchSub, deskPages, playerTools } from './desktop';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
 import { isCineRank, arrangedKeys, catKey, catalogRows, syncRows, searchCats, needsCine, searchLang, type HomeRow } from './rows';
@@ -475,6 +475,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
   if (p.kid) { location.hash = '#/profile'; return; }
   const sub = params[0] ?? '';
+  if (DESKTOP && deskPages[sub]) { deskPages[sub](el); return; }
   if (!['account', 'profile', 'content', 'appearance', 'playback', 'tracking', 'notifications', 'advanced', 'about', 'catalogs', 'searchsrc'].includes(sub)) {
     type Row = [string, string, string, string];
     const groups: Row[][] = [
@@ -713,7 +714,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       const sh = sheet(`<div class="cmhead"><h3>${esc(`S${v.season}E${v.episode}${v.title ? ' · ' + v.title : ''}`)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
       sh.classList.add('cmscrim'); placeMenu(sh);
       sh.querySelector<HTMLElement>('.cmx')!.onclick = () => (sh as any).close();
-      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid); }));
+      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid, true); }));
     };
     const openRate = (btn: HTMLElement) => {
       // small floating menu right at the Rate button (like the app's Menu): Not for me / I like this / Love this!
@@ -732,7 +733,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       pop.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { close(); { const n = +b.dataset.r!, cur = p.ratings?.[m.id] ?? 0, v = cur === n ? 0 : n; rate(m, v); if (v > 0 && !isSeries) doneIds.add(m.id); haptic(); draw(); } }));
     };
   rtLookup = (vid) => { const pr = vid.split(':'); return pr.length >= 3 ? (eprt.get(`${+pr[pr.length - 2]}:${+pr[pr.length - 1]}`) ?? showRt) : (parseInt(m.runtime ?? '', 10) || 0); };
-  const drawGlass = () => glassDetail(el, {
+  const drawGlass = () => { glassDetail(el, {
     m, isSeries, vids, seasons, season, doneIds, next: nextUnwatched, info, more,
     rt: (v) => eprt.get(`${v.season}:${v.episode}`) ?? showRt,
     still: (v) => epStill.get(`${v.season}:${v.episode}`), overview: (v) => v.overview || epOv.get(`${v.season}:${v.episode}`),
@@ -742,7 +743,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     onEp: (vid) => openStreams(m, vid, vid), onEpMenu: (vid) => epMenu(vid),
     onSeason: (sn) => { season = sn; void loadRt(sn); draw(); }, onMore: () => { more = !more; draw(); },
     onList: () => { toggleList('watchlist', m as any); haptic(); draw(); }, onRate: (b) => openRate(b),
-  });
+  }); if (DESKTOP) { const v = isSeries ? nextUnwatched?.id ?? m.id : m.id, b = document.createElement('button'); b.className = 'gplus gsrc'; b.title = t('streams'); b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 7h11M9 12h11M9 17h11M4.500 7h.1M4.500 12h.1M4.500 17h.1"/></svg>'; b.onclick = () => openStreams(m, v, v, true); el.querySelector('.gbtns')?.appendChild(b); } };
   const draw = () => {
     const r = p.ratings?.[m.id] ?? 0;
     if (isGlass()) { drawGlass(); void loadRt(season); return; }
@@ -827,15 +828,21 @@ function playerURL(kind: string, u: string, sub?: string, start = 0): string {
 }
 
 let rtLookup: (vid: string) => number = () => 0;   // minutes for a video id of the detail page that is open (TMDB episode runtime, else the show's)
-async function openStreams(m: A.Meta, videoID: string, streamID: string) {
+async function openStreams(m: A.Meta, videoID: string, streamID: string, manual = false) {
+  if (DESKTOP) { const p = await playerTools(), h = (state.current?.history ?? []).find((x) => x.videoID === videoID), pf = (state.current?.stream ?? {}) as Record<string, any>, own = getPlayer() === 'orbo', scope = pf.scope ?? 'all';
+    const u = !manual && pf.reuseLast && own ? p.lastLink(videoID) : undefined; if (u) { void playHere({ meta: m, vid: videoID, url: u, start: h && h.duration > 0 && h.position / h.duration < 0.95 ? h.position : 0, streams: [], stream: null, fallback: true }); return; }
+    if (!manual && (pf.mode ?? 'highest') !== 'manual' && (scope === 'all' || (scope === 'series') === (m.type === 'series'))) autoPick = true; }
   const s = sheet(`<h3>${esc(t('streams'))}</h3><div class="spin"></div>`);
-  const list = await A.streams(state.addons, m.type, streamID, parseInt(/(19|20)\d{2}/.exec(m.year ?? m.releaseInfo ?? '')?.[0] ?? '') || null, m.name);
+  const auto = DESKTOP && autoPick; autoPick = false; const desk = DESKTOP ? await playerTools() : null;
+  if (auto) s.querySelector('h3')!.textContent = tr('Đang tìm nguồn…', 'Finding a source…');
+  const list = desk ? await desk.collect(m, streamID, auto ? state.current?.stream?.timeout ?? 3 : 25) : await A.streams(state.addons, m.type, streamID, parseInt(/(19|20)\d{2}/.exec(m.year ?? m.releaseInfo ?? '')?.[0] ?? '') || null, m.name);
   // temporary: no subtitle download / auto-pick on play (Cane is testing plain playback in the external players)
   const hideSubs = pref('hideSubStreams', true);
   const onlyDebrid = state.current?.stream?.onlyDebrid === true;   // profile toggle "Only debrid links" (default off)
   const imdb = m.id.split(':')[0];
   const picks = () => (state.current?.seriesPicks ?? {}) as Record<string, A.SeriesPick>;
-  const playable = A.pickFirst(list.filter((x) => (x.playable || (!hideSubs && !!x.url && /^https?:/i.test(x.url) && !x.infoHash)) && (!onlyDebrid || A.isDebrid(x))).sort((a, b) => A.streamScore(b) - A.streamScore(a)),
+  if (desk && !s.isConnected) return;   // closed while searching
+  const playable = desk ? desk.order(list.filter((x) => x.playable || !hideSubs), undefined, desk.seriesPick(m)) : A.pickFirst(list.filter((x) => (x.playable || (!hideSubs && !!x.url && /^https?:/i.test(x.url) && !x.infoHash)) && (!onlyDebrid || A.isDebrid(x))).sort((a, b) => A.streamScore(b) - A.streamScore(a)),
     m.type === 'series' ? picks()[imdb] : null);
   const launch = (st: A.Stream, sub?: string) => {
     // resume point of an unfinished title, sent to players that accept it (Infuse)
@@ -930,7 +937,9 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
   };
   /** Desktop's own player finds subtitles, saves the place and remembers the source itself. */
   const here = (st: A.Stream) => { const h = (state.current?.history ?? []).find((x) => x.videoID === videoID); (s as any).close(); void playHere({ meta: m, vid: videoID, url: st.url!, start: h && h.duration > 0 && h.position / h.duration < 0.95 ? h.position : 0, streams: playable.filter((x) => x.playable), stream: st, fallback: state.current?.stream?.fallback !== false }); };
-  const choose = (st: A.Stream) => { if (DESKTOP && getPlayer() === 'orbo') here(st); else if (['vlc', 'outplayer', 'infuse', 'mpv', 'iina', 'potplayer'].includes(getPlayer())) void pickSub(st); else launch(st); };
+  const choose = async (st: A.Stream) => { if (DESKTOP && getPlayer() === 'orbo') { here(st); return; }
+    if (desk?.isPlaceholder(st.url ?? '')) { const u = await desk.resolve(st.url!, streamID); if (!u) { toast(tr('Nguồn này chưa sẵn sàng, chọn nguồn khác', 'This source is not ready, pick another')); return; } st = { ...st, url: u }; }
+    if (['vlc', 'outplayer', 'infuse', 'mpv', 'iina', 'potplayer'].includes(getPlayer())) void pickSub(st); else launch(st); };
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(t('streams'))}</h3>
@@ -947,7 +956,9 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string) {
     });
   };
   draw();
+  if (auto && playable[0]?.url) void choose(playable[0]);
 }
+let autoPick = false;
 
 /** Where the long-press / right-click happened: context menus open right there (like a native context menu), not centred on the screen. */
 let menuAt: { x: number; y: number } | null = null;

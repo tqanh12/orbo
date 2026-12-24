@@ -13,9 +13,10 @@
     await step('secure', () => { if (!crypto.subtle) throw new Error('no crypto.subtle'); return location.origin + ' ' + navigator.userAgent; });
     await step('login', async () => { await until(() => $('form.card')); $('[name=email]').value = 'tv@test.local'; $('[name=password]').value = 'test-only-1234'; $('#go').click(); await until(() => $('.pf[data-id=P1]')); });
     await step('home', async () => { await wait(1000); $('.pf[data-id=P1]').click(); await until(() => location.hash === '#/home'); await wait(3000); });
+    await step('layout', () => { const s = $('#side').getBoundingClientRect(), v = $('#view').getBoundingClientRect(); if (s.width < 60 || v.left < s.right - 1 || $('#tabs')?.offsetWidth) throw new Error(`side ${s.right} view ${v.left}`); return `side ${s.width}, ${innerWidth}x${innerHeight}`; });
     await step('players', async () => JSON.stringify(await window.__TAURI__.core.invoke('players')));
     await step('play', async () => {
-      location.hash = '#/title/movie/tt9900012'; (await until(() => byText('#dcard button', /Play/))).click(); (await until(() => $('.sheet [data-i="0"]'))).click();
+      location.hash = '#/title/movie/tt9900012'; (await until(() => byText('#dcard button', /Play/))).click();   // the source is picked by itself, as on the phone
       (await until(() => byText('.sheet [data-gh]', /English/))).click(); (await until(() => $('.sheet .gl:not([hidden]) [data-o]'))).click();
     });
     await wait(9000); await step('closed', async () => { await until(() => $('#ext-yes')); $('#ext-yes').click(); });

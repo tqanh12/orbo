@@ -26,10 +26,21 @@ export async function playIn(player: string, url: string, sub: string | undefine
 }
 /** The built-in player (Windows, desktop/player): a see-through frame over the film that libmpv draws in the window. It uses this page's modules, so account and lists exist once. */
 let frame: Promise<HTMLIFrameElement> | null = null;
-export async function playHere(req: { meta: addons.Meta; vid: string; url: string; start: number; streams: addons.Stream[]; stream: addons.Stream; fallback: boolean }) {
+/** What the film screen's code (tv-common) also knows: asking the add-ons, ranking sources, debrid. */
+export interface PlayerTools {
+  collect(m: addons.Meta, vid: string, wait: number): Promise<addons.Stream[]>; order(l: addons.Stream[], prefs?: unknown, pick?: addons.SeriesPick | null): addons.Stream[]; lastLink(vid: string): string | undefined; seriesPick(m: addons.Meta): addons.SeriesPick | undefined;
+  SERVICES: [string, string][]; debridKey(s: string): string | null; setDebridKey(s: string, k: string): void; verifyKey(s: string, k: string): Promise<string | null>; isPlaceholder(u: string): boolean; resolve(u: string, vid: string): Promise<string | null>;
+}
+export const playerTools = async (): Promise<PlayerTools> => ((await playerFrame()).contentWindow as any).orboTools;
+/** Settings pages only the desktop app has (desk-settings.ts). */
+export const deskPages: Record<string, (el: HTMLElement) => void> = {};
+function playerFrame() {
   const w = window as any; w.__orbo ??= { addons, cinesense, config, i18n, logo, store, supabase: sb, trackers, util };
   frame ??= new Promise((ok) => { const f = document.createElement('iframe'); f.id = 'orbo-player'; w.__orboPlayerReady = () => ok(f); f.src = '/player/index.html'; document.body.appendChild(f); });
-  document.documentElement.classList.add('playing'); const f = await frame;
+  return frame;
+}
+export async function playHere(req: { meta: addons.Meta; vid: string; url: string; start: number; streams: addons.Stream[]; stream: addons.Stream | null; fallback: boolean }) {
+  document.documentElement.classList.add('playing'); const f = await playerFrame();
   (f.contentWindow as any).orboPlay(req, innerWidth === screen.width && innerHeight === screen.height, () => { document.documentElement.classList.remove('playing'); window.focus(); setTimeout(() => window.dispatchEvent(new Event('orbo-hist')), 50); });
 }
 /** Subtitle file on disk for the player; '' = could not be fetched. */
@@ -88,7 +99,7 @@ export async function initDesktop() {
   Object.defineProperty(window, 'Notification', { value: Notice, configurable: true });
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
   pictureHandlers();
-  document.documentElement.classList.add('app-desktop');
+  document.documentElement.classList.add('app-desktop'); (await import('./desk-ui')).initDeskUi();
   addEventListener('keydown', (e) => { if (e.key === 'F11') { e.preventDefault(); void invoke('toggle_fullscreen'); } });
   addEventListener('contextmenu', (e) => { if (!(e.target as HTMLElement).closest?.('input,textarea')) e.preventDefault(); });   // no browser menu (Reload, Save as…)
   addEventListener('click', (e) => { const a = (e.target as HTMLElement).closest?.('a[target=_blank]') as HTMLAnchorElement | null; if (a) { e.preventDefault(); openLink(a.href); } });

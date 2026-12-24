@@ -5,6 +5,8 @@ import { h, toast, tr } from '../../tv-common/src/dom';
 import { initKeys, topLayer, layerCount } from '../../tv-common/src/focus';
 import { openPlayer, type PlayReq } from '../../tv-common/src/playerui';
 import { engine, whenClosed } from './engine';
+import * as data from '../../tv-common/src/data';
+import * as debrid from '../../tv-common/src/debrid';
 
 const T = (parent as any).__TAURI__, stage = document.getElementById('stage')!, root = document.documentElement;
 /** The 1920x1080 stage keeps its proportions; what a wider or taller window has more is added to the stage. */
@@ -23,6 +25,10 @@ addEventListener('resize', fit); fit();
 const native = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, get = !init?.method || init.method === 'GET';
+  if (/^https:\/\/(api\.torbox\.app|api\.real-debrid\.com|api\.alldebrid\.com|www\.premiumize\.me)\//.test(url)) {   // the user's debrid service answers apps, not pages
+    const b = new Uint8Array(await T.core.invoke('fetch_api', { method: init?.method ?? 'GET', url, auth: new Headers(init?.headers).get('authorization') ?? '', body: String(init?.body ?? '') })), nl = b.indexOf(10);
+    return new Response(b.subarray(nl + 1), { status: +new TextDecoder().decode(b.subarray(0, nl)) });
+  }
   const range = new Headers(init?.headers).get('range') ?? '';
   try { if (range) throw new TypeError('range'); return await native(input, init); } catch (e) {   // Content-Range is hidden from a page even where it may read the file
     if (!get || !/^https?:/i.test(url) || init?.signal?.aborted) throw e;
@@ -78,4 +84,5 @@ initKeys(stage);
 (window as any).orboPlay = (req: PlayReq, isFull: boolean, closed: () => void) => {
   full = isFull; whenClosed(() => { if (full) fullscreen(); closed(); }); openPlayer(req); deskBar(); engine()?.volume(muted ? 0 : vol); window.focus();
 };
+(window as any).orboTools = { ...data, ...debrid };
 (parent as any).__orboPlayerReady?.();
