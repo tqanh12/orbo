@@ -55,7 +55,7 @@ export class CineHome implements Page {
   private later(ms: number, f: () => void) { const s = this.seq; this.timers.push(window.setTimeout(() => { if (s === this.seq && !this.dead) f(); }, ms)); }
 
   // ---- banner
-  private toHero() { this.scroll(-1); if (!this.vid && this.m && !this.timers.length) this.trailer(this.m, this.hero, this.inf, () => this.later(5000, () => this.hero.classList.add('nodesc'))); }
+  private toHero() { this.scroll(-1); if (!this.vid && this.m && !this.timers.length) this.trailer(this.m, this.hero, this.inf, () => this.later(5000, () => { this.hero.style.setProperty('--drop', this.desc.offsetHeight + 20 + 'px'); this.hero.classList.add('nodesc'); })); }
   private leaveHero() { setTimeout(() => { const f = focused(); if (!f || !this.btns.contains(f)) if (!this.onCardNow) this.stop(); }, 0); }
   private async drawHero(m: Meta) {
     const show = (x: Meta, final: boolean) => { setLogo(this.logo, x, final); infoLine(this.ml, x); this.desc.textContent = x.description ?? ''; }; this.hero.style.visibility = ''; show(m, false); let shown = '';
