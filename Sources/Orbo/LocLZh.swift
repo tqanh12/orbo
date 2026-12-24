@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "内容与发现",
         "contentSub": "插件与 Cinesense",
         "playback": "播放",
-        "playbackSub": "字幕、片源选择、P2P",
+        "playbackSub": "字幕、片源选择",
         "integrations": "集成",
         "integrationsSub": "已连接的服务",
         "tracking": "观看记录",
