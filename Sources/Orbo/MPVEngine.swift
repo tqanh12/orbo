@@ -101,7 +101,11 @@ final class MPVHostView: UIView {
         mpv_set_option_string(h, "vulkan-async-transfer", "no")
         mpv_set_option_string(h, "target-colorspace-hint", "yes")
         mpv_set_option_string(h, "tone-mapping", "auto")
+        #if os(tvOS)
+        mpv_set_option_string(h, "hdr-compute-peak", "no")   // the peak search on every frame is what kept the first picture waiting on the Apple TV
+        #else
         mpv_set_option_string(h, "hdr-compute-peak", "yes")
+        #endif
         mpv_set_option_string(h, "video-rotate", "no")
         mpv_set_option_string(h, "sid", "no")          // subtitles drawn by Orbo
         mpv_set_option_string(h, "sub-visibility", "no")   // embedded tracks are read through sub-text and drawn by Orbo too
@@ -160,11 +164,13 @@ final class MPVHostView: UIView {
     /// (Settings > Video and Audio > Audio Format on the Apple TV decides what it accepts).
     func applyAudioOutput() {
         guard let h = mpv else { return }
-        let n = AVAudioSession.sharedInstance().preferredOutputNumberOfChannels
+        let n = AVAudioSession.sharedInstance().outputNumberOfChannels   // what the HDMI route really takes now (the preferred count is only a request)
         mpv_set_property_string(h, "audio-channels", mpvDownmixStereo ? "stereo" : (n >= 8 ? "7.1" : (n >= 6 ? "5.1" : "stereo")))
         #if os(tvOS)
         // open the audio unit at the output's own rate with a deeper buffer: the HDMI output re-negotiated at the start of a film crackled until the volume was touched
-        mpv_set_property_string(h, "audio-samplerate", String(Int(AVAudioSession.sharedInstance().sampleRate)))
+        // HDMI runs at 48 kHz and a Dolby re-encode needs it: never open the unit at 44.1 kHz because the route had not settled yet
+        let sr = Int(AVAudioSession.sharedInstance().sampleRate)
+        mpv_set_property_string(h, "audio-samplerate", String(sr == 96000 || sr == 192000 ? sr : 48000))
         mpv_set_property_string(h, "audio-buffer", "0.6")
         #endif
     }
@@ -189,7 +195,7 @@ final class MPVHostView: UIView {
         let textOp = d.object(forKey: "sub_textOp") as? Double ?? 1
         let bgOp = d.object(forKey: "sub_bgOp") as? Double ?? 0
         let pos = d.object(forKey: "subPos") as? Double ?? 0.05
-        set("sub-font-size", String(Int(size * 1.9)))     // 20 -> 38 (about 5 % of the screen height; the old 2.75 factor was far too big on a TV)
+        set("sub-font-size", String(Int(size * 1.4)))     // 20 -> 28 (3.9 % of the screen height, like Android TV's 20 sp; 2.75 was far too big on a TV)
         set("sub-color", argb("sub_color", "FFFFFF", textOp))
         set("sub-bold", d.bool(forKey: "sub_bold") ? "yes" : "no")
         let outline = d.object(forKey: "sub_outline") as? Bool ?? true
@@ -239,6 +245,23 @@ final class MPVHostView: UIView {
         guard let h = mpv else { return }
         mpv_set_property_string(h, "sub-visibility", bitmap ? "yes" : "no")
         mpv_set_property_string(h, "sid", id ?? "no")
+    }
+    func setSubVisibility(_ v: Bool) { if let h = mpv { mpv_set_property_string(h, "sub-visibility", v ? "yes" : "no") } }
+    /// Adds an external subtitle file without selecting it (second line of a bilingual pair) and reports the id mpv gave it.
+    func addSubQuiet(_ url: String, _ done: @escaping (String?) -> Void) {
+        run(["sub-add", url, "auto"])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in done(self?.externalSubID(url)) }
+    }
+    private func externalSubID(_ url: String) -> String? {
+        guard let h = mpv else { return nil }
+        func prop(_ n: String) -> String? { guard let c = mpv_get_property_string(h, n) else { return nil }; defer { mpv_free(c) }; return String(cString: c) }
+        let n = Int(prop("track-list/count") ?? "0") ?? 0
+        var last: String?
+        for i in 0..<n where prop("track-list/\(i)/type") == "sub" && prop("track-list/\(i)/external") == "yes" {
+            last = prop("track-list/\(i)/id")
+            if prop("track-list/\(i)/external-filename") == url { return last }
+        }
+        return last
     }
     func setSecondarySub(_ id: String?) {
         guard let h = mpv else { return }
