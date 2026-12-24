@@ -244,7 +244,7 @@ private fun UiCard(name: String, tag: String?, lines: List<String>, modifier: Mo
     Column(modifier.width(280.dp).height(340.dp).onFocusChanged { f = it.isFocused }.tvClick(sh, 1.04f, onClick = onClick)
         .background(Color.White.copy(alpha = if (f) 0.12f else 0.07f), sh)
         .then(if (selected) Modifier.border(2.dp, Theme.brand, sh) else Modifier).padding(18.dp)) {
-        Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0B0C12)).padding(11.dp)) { sketch() }
+        Box(Modifier.fillMaxWidth().height(128.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0B0C12)).padding(11.dp)) { sketch() }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f, fill = false))
             if (selected) Text(tr("Đang dùng", "In use"), color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.background(Color.White, RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
