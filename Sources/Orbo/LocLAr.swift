@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "المحتوى والاكتشاف",
         "contentSub": "الإضافات وCinesense",
         "playback": "التشغيل",
-        "playbackSub": "الترجمة واختيار البث وP2P",
+        "playbackSub": "الترجمة واختيار البث",
         "integrations": "التكاملات",
         "integrationsSub": "الخدمات المتصلة",
         "tracking": "التتبع",

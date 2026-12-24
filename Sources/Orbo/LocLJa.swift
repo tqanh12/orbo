@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "コンテンツと発見",
         "contentSub": "アドオンとCinesense",
         "playback": "再生",
-        "playbackSub": "字幕、ストリーム選択、P2P",
+        "playbackSub": "字幕、ストリーム選択",
         "integrations": "連携",
         "integrationsSub": "接続済みのサービス",
         "tracking": "視聴記録",
