@@ -771,7 +771,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                             PIcon(Icons.Outlined.Cloud) { panel = "sources" }
                             if (speed == 1f) PIcon(Icons.Outlined.Speed) { panel = "speed" }
                             else Box(Modifier.size(44.dp).tap { Haptic.tap(); panel = "speed" }, Alignment.Center) { Text(speedLabel(speed) + "x", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-                            PIcon(if (fill) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen) { fill = !fill; scheduleHide() }
+                            if (!Flavor.tv) PIcon(if (fill) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen) { fill = !fill; scheduleHide() }
                             if (episodes.isNotEmpty()) PIcon(Icons.Outlined.Layers) { epSeason = currentEp?.season ?: 1; panel = "episodes" }
                             Spacer(Modifier.weight(1f))
                             Text("${clock(time)} / ${clock(duration)}", color = Color.White, fontSize = 16.sp)
