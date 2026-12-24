@@ -91,6 +91,8 @@ fn start(app: &AppHandle, w: &WebviewWindow) -> Result<Running, String> {
         ("stream-buffer-size", "4MiB"), ("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=8,multiple_requests=1"), ("background", "color"), ("audio-client-name", "Orbo"), ("volume-max", "100"), ("save-position-on-quit", "no")] {
         let (k, v) = (c(k)?, c(v)?); unsafe { (api.option)(ctx, k.as_ptr(), v.as_ptr()) };
     }
+    #[cfg(target_os = "macos")]   // the test on GitHub's Mac keeps the player's own report
+    if option_env!("ORBO_TEST").is_some() { let (k, v) = (c("log-file")?, c("/tmp/orbo-mpv.log")?); unsafe { (api.option)(ctx, k.as_ptr(), v.as_ptr()) }; }
     let e = unsafe { (api.init)(ctx) }; if e < 0 { let m = text(unsafe { (api.error)(e) }); unsafe { (api.destroy)(ctx) }; close_host(app, w, host); return Err(m); }
     #[cfg(target_os = "macos")]
     { let p = ctx as usize; if let Err(e) = on_main(w, move |_| surface::attach(&api.render, p as Ctx)).and_then(|x| x) { finish(app, w, host, api, p); return Err(e); } }
