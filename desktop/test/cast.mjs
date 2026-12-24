@@ -1,4 +1,4 @@
-// Cast, links, shortcuts, remote switch and ASS subtitles of the Windows app, off screen: node test/cast.mjs (build first: test/player.mjs). A made-up Chromecast and Orbo TV on this computer; no real network is asked.
+// Cast, links, shortcuts, remote switch and ASS subtitles of the Windows app, off screen: node test/cast.mjs (build first: test/player.mjs; Linux: under test/linux.sh). A made-up Chromecast and Orbo TV on this computer; no real network is asked.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createSocket } from 'node:dgram';
@@ -9,9 +9,10 @@ import { join, resolve } from 'node:path';
 import { createServer as tls } from 'node:tls';
 import { chromium } from 'playwright-core';
 import { browserArgs } from './quiet.mjs';
+import * as webkit from './webkit.mjs';
 import { freshDB, serve } from '../../tv-common/test/server.mjs';
-const root = resolve(import.meta.dirname, '..'), PORT = 5411, CDP = 9575, O = `http://127.0.0.1:${PORT}`, DIR = join(root, 'test/app-player'), EXE = join(DIR, 'orbo-desktop.exe'), tmp = mkdtempSync(join(tmpdir(), 'orbo-cast-'));
-copyFileSync(join(root, 'src-tauri/target/release/orbo-desktop.exe'), EXE);
+const root = resolve(import.meta.dirname, '..'), PORT = 5411, CDP = 9575, O = `http://127.0.0.1:${PORT}`, DIR = join(root, 'test/app-player'), LINUX = webkit.LINUX, EXE = LINUX ? webkit.EXE : join(DIR, 'orbo-desktop.exe'), tmp = mkdtempSync(join(tmpdir(), 'orbo-cast-'));
+if (!LINUX) copyFileSync(join(root, 'src-tauri/target/release/orbo-desktop.exe'), EXE);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), ok = (v, what) => { if (!v) throw new Error(what); console.log('  ok', what); };
 const until = async (f, what, ms = 15_000) => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) { console.log('  ok', what); return v; } if (Date.now() > end) throw new Error('timeout: ' + what); await wait(150); } };
 const s = await serve({ port: PORT, film: process.env.ORBO_FILM }); s.db.cur = freshDB(O); const db = s.db.cur; Object.assign(db.profiles[0], { preferredSubs: ['en', 'vi'], history: [] }); db.profiles[0].addons[0].base = O + '/x/addon.test';
@@ -50,8 +51,9 @@ const env = { ...process.env, ORBO_MDNS: `127.0.0.1:${net.address().port}`, WEBV
 const go = async (h) => { await p.evaluate((x) => { location.hash = x; }, h); await wait(900); }, shot = (n) => p.screenshot({ path: join(DIR, `cast-${n}.png`) }), frameOf = () => p.frames().find((x) => /player\/index/.test(x.url())), hash = () => p.evaluate(() => location.hash);
 const playing = async () => { const g = await until(frameOf, 'player page'); await until(() => g.evaluate(() => !!document.querySelector('.pl') && document.querySelector('.pl .load')?.style.display === 'none'), 'film plays here', 20_000); return g; }, move = async () => { await p.mouse.move(500, 300); await p.mouse.move(530, 320); await wait(250); };
 try {
+  if (LINUX) { app = browser = await webkit.openApp(EXE, { ORBO_MDNS: env.ORBO_MDNS }); p = app.p; } else {
   app = spawn(EXE, [], { env, stdio: 'ignore' }); for (let i = 0; ; i++) { try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP}`); break; } catch (e) { if (i > 60) throw e; await wait(250); } }
-  p = await until(() => browser.contexts()[0]?.pages().find((x) => /tauri\.localhost/.test(x.url())), 'app page'); p.setDefaultTimeout(8000); p.on('pageerror', (e) => errors.push(e.stack || e.message));
+  p = await until(() => browser.contexts()[0]?.pages().find((x) => /tauri\.localhost/.test(x.url())), 'app page'); } p.setDefaultTimeout(8000); p.on('pageerror', (e) => errors.push(e.stack || e.message));
   await p.waitForSelector('form.card'); await p.fill('[name=email]', 'tv@test.local'); await p.fill('[name=password]', 'test-only-1234'); await p.evaluate(() => localStorage.setItem('orbo.volume', '0')); await p.click('#go'); await p.click('.pf[data-id=P1]'); await until(() => p.evaluate(() => location.hash === '#/home'), 'home');
   console.log('Links from outside'); const second = (l) => new Promise((r) => { const k = spawn(EXE, [l], { env, stdio: 'ignore' }); kids.push(k); k.on('exit', r); });
   await second('orbo://open/downloads'); await until(async () => (await hash()) === '#/downloads', 'orbo://open/downloads'); await second('orbo://open/search'); await until(async () => (await hash()) === '#/search', 'orbo://open/search'); await second('orbo://title/movie/tt0000001'); await until(async () => (await hash()).startsWith('#/title/movie/tt0000001'), 'orbo://title');
@@ -72,5 +74,5 @@ try {
   console.log('New version and About'); await go('#/settings/about'); await until(() => p.evaluate(() => /1\.0\.0 \(/.test(document.querySelector('[data-g=about]')?.textContent ?? '')), 'version shown'); await shot('about');
   await p.evaluate(() => localStorage.setItem('orbo.remote', JSON.stringify({ disabled: true, message: 'Back soon' }))); await p.reload(); await until(() => p.evaluate(() => document.querySelector('#orbo-wall')?.textContent.includes('Back soon')), 'switched off from afar');
 } catch (e) { failed = true; console.error(e); await shot('fail').catch(() => {}); console.log(cc.got.slice(-8), tv.got.slice(-6), asks.length); }
-console.log('page errors:', errors.length ? errors : 'none'); await browser?.close().catch(() => {}); app?.kill(); kids.forEach((k) => k.kill()); await wait(700); for (const d of [web, tmp]) try { rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* still in use */ }
+if (LINUX) await p?.errors(); console.log('page errors:', errors.length ? errors : 'none'); await browser?.close().catch(() => {}); app?.kill(); kids.forEach((k) => k.kill()); await wait(700); for (const d of [web, tmp]) try { rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* still in use */ }
 console.log(failed ? 'FAILED' : 'passed'); process.exit(failed ? 1 : 0);

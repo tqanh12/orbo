@@ -103,7 +103,7 @@ deskHooks.recommended = async (g, live) => {
   const cats = CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 2), got = await Promise.all(cats.map((c) => catalog(CINEMETA_ADDON, c))), hid = hiddenIds(), kid = state.current?.kid;
   let l = Array.from({ length: 50 }, (_, i) => got.map((x) => x[i])).flat().filter((m) => m?.poster && !hid.has(m.id)).slice(0, 72); if (kid) l = await kidFilter(l, state.current?.kidMaxAge ?? 12);
   if (!live()) return; g.className = 'grid sgrid'; g.innerHTML = l.map((m) => posterCard(m, `<span class="tbadge">${esc(m.type === 'series' ? t('series') : t('films'))}</span>`)).join(''); const cards = [...g.children] as HTMLElement[];
-  const whole = () => { const n = getComputedStyle(g).gridTemplateColumns.split(' ').length, keep = Math.max(n, cards.length - cards.length % n); cards.forEach((c, i) => { c.style.display = i < keep ? '' : 'none'; }); }; new ResizeObserver(whole).observe(g); whole();
+  const whole = () => { const n = getComputedStyle(g).gridTemplateColumns.split(' ').length, keep = Math.max(n, cards.length - cards.length % n); cards.forEach((c, i) => { c.style.display = i < keep ? '' : 'none'; }); }; let w = 0; new ResizeObserver(([e]) => { if (e.contentRect.width !== w) { w = e.contentRect.width; requestAnimationFrame(whole); } }).observe(g); whole();   // not inside the observer: hiding cards changes the grid's own height
 };
 /** Arrow keys walk over whatever can be opened, by place on the screen. */
 function arrows(e: KeyboardEvent) {

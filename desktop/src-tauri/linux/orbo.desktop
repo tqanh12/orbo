@@ -1,0 +1,30 @@
+[Desktop Entry]
+Type=Application
+Name=Orbo
+Comment=Films and series from your own add-ons
+Comment[vi]=Phim và series từ addon của bạn
+Exec={{exec}} %u
+Icon={{icon}}
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=x-scheme-handler/orbo;
+StartupWMClass={{exec}}
+Actions=search;continue;downloads;
+
+[Desktop Action search]
+Name=Search
+Name[vi]=Tìm kiếm
+Name[de]=Suche
+Exec={{exec}} orbo://open/search
+
+[Desktop Action continue]
+Name=Continue watching
+Name[vi]=Xem tiếp
+Name[de]=Weiterschauen
+Exec={{exec}} orbo://open/continue
+
+[Desktop Action downloads]
+Name=Downloads
+Name[vi]=Tải xuống
+Name[de]=Downloads
+Exec={{exec}} orbo://open/downloads
