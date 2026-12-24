@@ -16,6 +16,7 @@ env:
   VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
   VITE_TMDB_KEY: ${{ secrets.TMDB_KEY }}
   VITE_WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+  VITE_DESK_BUILD: ${{ github.run_number }}
 jobs:
   build:
     strategy:
@@ -82,4 +83,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete latest-desktop --cleanup-tag --yes || true
-          gh release create latest-desktop out/* --target "$GITHUB_SHA" --prerelease --title "Orbo for Windows and Mac (latest)" --notes-file desktop/INSTALL.md
+          gh release create latest-desktop out/* --target "$GITHUB_SHA" --prerelease --title "Orbo for Windows and Mac (build $GITHUB_RUN_NUMBER)" --notes-file desktop/INSTALL.md

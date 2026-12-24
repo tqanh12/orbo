@@ -135,8 +135,9 @@ fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
 
 /// Opens a film (or the next source in the same window). The number identifies its events.
 #[tauri::command(async)]
-pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: String, start_at: f64, headers: HashMap<String, String>, paused: bool, stereo: bool) -> Result<u32, String> {
+pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: String, start_at: f64, headers: HashMap<String, String>, paused: bool, stereo: bool, debrid: bool) -> Result<u32, String> {
     let url = if url.starts_with("orbo-file:") { crate::files::local(&app, &url).filter(|f| f.is_file()).ok_or("the file is gone")?.to_string_lossy().into_owned() } else if crate::players::web_url(&url) { url } else { return Err("not a web link".into()); };
+    let url = if debrid { crate::tune::debrid(&app, &url, &headers).unwrap_or(url) } else { url };
     let mut g = st.run.lock().map_err(|e| e.to_string())?; if g.is_none() { *g = Some(start(&app, &window)?); } let r = g.as_ref().unwrap();
     let _ = r.cmd(&["stop"]); let n = st.gen.fetch_add(1, Ordering::Relaxed) + 1;
     r.cmd(&["change-list", "http-header-fields", "clr", ""])?; r.set("user-agent", &format!("Mozilla/5.0 ({AGENT}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"))?; r.set("referrer", "")?;
@@ -150,6 +151,12 @@ pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: Stri
 pub fn mpv_set(st: State<Mpv>, name: String, value: String) -> Result<(), String> {
     if !MAY_SET.contains(&name.as_str()) { return Err("not allowed".into()); }
     st.run.lock().map_err(|e| e.to_string())?.as_ref().map_or(Ok(()), |r| r.set(&name, &value))
+}
+/// A subtitle file this app fetched itself (`fetch_sub`) or one of the user's own.
+#[tauri::command(async)]
+pub fn mpv_sub(app: AppHandle, st: State<Mpv>, path: String) -> Result<(), String> {
+    let f = if path.starts_with("orbo-file:") { crate::files::local(&app, &path) } else { Some(PathBuf::from(&path)).filter(|p| crate::sub_dir().is_ok_and(|d| p.parent() == Some(d.as_path()))) }.filter(|f| f.is_file()).ok_or("not a subtitle of this app")?;
+    st.run.lock().map_err(|e| e.to_string())?.as_ref().map_or(Ok(()), |r| r.cmd(&["sub-add", &f.to_string_lossy(), "select"]))
 }
 #[tauri::command(async)]
 pub fn mpv_seek(st: State<Mpv>, to: f64) -> Result<(), String> { st.run.lock().map_err(|e| e.to_string())?.as_ref().map_or(Ok(()), |r| r.cmd(&["seek", &format!("{:.3}", to.max(0.0)), "absolute+exact"])) }
