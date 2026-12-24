@@ -68,7 +68,6 @@ struct TVAVSurface: UIViewControllerRepresentable {
         let v = AVPlayerViewController()
         v.player = player
         v.showsPlaybackControls = false
-        v.updatesNowPlayingInfoCenter = false   // TVSiri publishes it for both engines
         v.view.isUserInteractionEnabled = false
         return v
     }
