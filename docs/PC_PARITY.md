@@ -21,12 +21,12 @@ Mac dùng chung code trang với Windows. Cột Mac chỉ ghi ✅ khi bài thử
 | Đăng nhập Google | 🧪 | 🧪 | Mở trình duyệt của máy |
 | Quên mật khẩu | 👁 | 👁 | Link trong email mở trang web, đổi mật khẩu ở đó |
 | Mở app khi mất mạng, xem phim đã tải, tự đồng bộ khi có mạng | ✅ | 👁 | Đổi cài đặt lúc mất mạng thì lấy lại theo tài khoản |
-| Chọn, tạo, sửa, xoá hồ sơ (tối đa 5) | ✅ | 👁 | Xoá: 👁 |
+| Chọn, tạo, sửa, xoá hồ sơ (tối đa 5) | ✅ | 👁 |  |
 | Mã PIN: đặt (gõ hai lần), đổi, bỏ (hỏi PIN cũ), quên PIN | ✅ | 👁 | Quên PIN cần mật khẩu tài khoản, tài khoản chỉ dùng Google thì không có |
 | Hồ sơ trẻ em, tuổi 7/12/16 | ✅ | 👁 |  |
 | Ngôn ngữ theo hồ sơ (18 thứ tiếng) | ✅ | 👁 | Thử với tiếng Việt và tiếng Anh |
-| Thiết bị đã đăng nhập, đăng xuất từng máy hoặc máy khác | 👁 | 👁 | |
-| Đổi mật khẩu, đăng xuất | 👁 | 👁 | Đăng xuất: ✅ |
+| Thiết bị đã đăng nhập, đăng xuất từng máy hoặc máy khác | ✅ | 👁 | Đăng xuất từng máy: ✅, mọi máy: 👁 |
+| Đổi mật khẩu, đăng xuất | ✅ | 👁 |  |
 | Đồng bộ cài đặt và lịch sử giữa các máy | ✅ | 👁 | |
 
 ## Trang chủ, danh sách, tìm kiếm
@@ -34,9 +34,9 @@ Mac dùng chung code trang với Windows. Cột Mac chỉ ghi ✅ khi bài thử
 | iOS | Windows | Mac | Ghi chú |
 |---|---|---|---|
 | Hero, các hàng, Top 10 | ✅ | ✅ | |
-| Tiếp tục xem, menu: chi tiết, danh sách, đã xem, đánh giá, bỏ khỏi hàng, ẩn | 👁 | 👁 | Bấm chuột phải hoặc nút ⋯. Ẩn tựa: ✅ |
-| Danh sách của tôi: lọc, sắp xếp | ✅ | 👁 | Sắp xếp: 👁 |
-| Tìm kiếm, gợi ý, tìm gần đây, đề xuất | 👁 | 👁 | Có ảnh chụp trang kết quả |
+| Tiếp tục xem, menu: chi tiết, danh sách, đã xem, đánh giá, bỏ khỏi hàng, ẩn | ✅ | 👁 | Bấm chuột phải hoặc nút ⋯ |
+| Danh sách của tôi: lọc, sắp xếp | ✅ | 👁 |  |
+| Tìm kiếm, gợi ý, tìm gần đây, đề xuất | ✅ | 👁 | Đề xuất: 👁 |
 | Xem cả hàng (lưới) | 👁 | 👁 | |
 | Chuông thông báo | 👁 | 👁 | |
 
@@ -44,9 +44,9 @@ Mac dùng chung code trang với Windows. Cột Mac chỉ ghi ✅ khi bài thử
 
 | iOS | Windows | Mac | Ghi chú |
 |---|---|---|---|
-| Thông tin, điểm, đánh giá, thêm vào danh sách | 👁 | 👁 |  |
+| Thông tin, điểm, đánh giá, thêm vào danh sách | ✅ | 👁 |  |
 | Phát, xem tiếp, tập kế đúng theo lịch sử | ✅ | ✅ | Mac: mới thử Phát |
-| Mùa, tập, đánh dấu đã xem | 👁 | 👁 | Bấm tập là phát: ✅ |
+| Mùa, tập, đánh dấu đã xem | ✅ | 👁 |  |
 | Diễn viên, đội ngũ, hãng, bình luận, tương tự | 👁 | 👁 | |
 | Trailer | 👁 | 👁 | Mac mở trong trình duyệt vì YouTube chặn |
 | Bảng nguồn, tự chọn nguồn, chép link | ✅ | 👁 | Chép link: bấm chuột phải vào nguồn |
@@ -111,14 +111,14 @@ Mac dùng chung code trang với Windows. Cột Mac chỉ ghi ✅ khi bài thử
 
 ## Từng mục cài đặt
 
-✅ ở bảng này: bài thử bấm vào mục đó và giá trị mới đã vào tài khoản. Bài thử so với danh sách khoá mà iOS lưu, thiếu khoá nào là báo lỗi (`node desktop/test/pages.mjs --settings`).
+✅ ở bảng này: bài thử bấm vào mục đó và giá trị mới đã vào tài khoản. Bài thử so với danh sách khoá mà iOS lưu, thiếu khoá nào là báo lỗi (`node desktop/test/pages.mjs --settings`). Thao tác với phim, addon, tài khoản: `--actions`.
 
 | iOS | Windows | Mac | Ghi chú |
 |---|---|---|---|
 | Tài khoản: email, đồng bộ, số hồ sơ | 👁 | 👁 | |
-| Hồ sơ: ảnh, tên, PIN, ngôn ngữ, trẻ em, xoá | ✅ | 👁 | Xoá: 👁 |
-| Addon: thêm, xoá, tắt, sắp xếp, cấu hình | 👁 | 👁 | |
-| Danh mục trang chủ: bật, sắp xếp, ★ hero | ✅ | 👁 | ★ hero: 👁 |
+| Hồ sơ: ảnh, tên, PIN, ngôn ngữ, trẻ em, xoá | ✅ | 👁 |  |
+| Addon: thêm, xoá, tắt, sắp xếp, cấu hình | ✅ | 👁 | Cấu hình (mở trang của addon): 👁 |
+| Danh mục trang chủ: bật, sắp xếp, ★ hero | ✅ | 👁 |  |
 | Nguồn tìm kiếm: bật, sắp xếp | ✅ | 👁 |  |
 | Chỉ hiện phim đã phát hành | ✅ | 👁 |  |
 | Tựa đã ẩn | ✅ | 👁 |  |
@@ -143,7 +143,7 @@ Mac dùng chung code trang với Windows. Cột Mac chỉ ghi ✅ khi bài thử
 | Phụ đề thứ hai: vị trí, màu, nghiêng, đậm, cỡ | ✅ | 👁 |  |
 | Thông báo: tập mới, phim hot | ✅ | 👁 |  |
 | Hỏi phụ đề khi tải, tải thông minh | ✅ | 👁 |  |
-| Xoá bộ nhớ đệm, đặt lại trang chủ | 👁 | 👁 | |
+| Xoá bộ nhớ đệm, đặt lại trang chủ | ✅ | 👁 |  |
 | Giới thiệu, phiên bản | ✅ | 👁 | Thêm nút Kiểm tra bản mới |
 
 ## Ngoài app
