@@ -117,6 +117,22 @@ struct TVLogo: View {
     }
 }
 
+/// Hero text during a trailer (Android TV / Samsung / LG, Cane 24/12): 5 s after the trailer really plays the summary fades out and the logo shrinks
+/// while the block slides down, both in the same 800 ms cubic-bezier(0.333, 0, 0.667, 1); when the trailer ends or the title changes everything grows back the same way.
+let TV_HERO_CURVE = Animation.timingCurve(0.3333, 0, 0.6667, 1, duration: 0.8)
+struct TVHideDesc: ViewModifier {
+    let id: String?
+    @Binding var hide: Bool
+    @ObservedObject private var t = TVTrailers.shared
+    func body(content: Content) -> some View {
+        let on = t.playing && id != nil && t.forID == id
+        content.task(id: on) {
+            if on { try? await Task.sleep(nanoseconds: 5_000_000_000); if !Task.isCancelled { withAnimation(TV_HERO_CURVE) { hide = true } } }
+            else if hide { withAnimation(TV_HERO_CURVE) { hide = false } }
+        }
+    }
+}
+
 /// "Series · Drama · 2023 · 2 h 10 min · IMDb 7.8"
 struct TVInfoLine: View {
     let meta: Meta
