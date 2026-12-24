@@ -64,7 +64,16 @@ function notices() {
   openNotices(); const row = updateRow(), s = [...document.querySelectorAll<HTMLElement>('.scrim .sheet')].pop(); if (!row || !s) return;
   const l = $('.list', s); if (l) l.insertAdjacentHTML('afterbegin', row); else { $('.empty', s)?.remove(); s.insertAdjacentHTML('beforeend', `<div class="list">${row}</div>`); } $('[data-upd]', s)!.onclick = getUpdate;
 }
-function fold() { const c = document.documentElement.classList.toggle('rail'); localStorage.setItem('orbo.desk.rail', c ? '1' : '0'); setTimeout(() => dispatchEvent(new Event('resize')), 260); }
+let settle: (() => void) | null = null;
+/** Collapse or open the sidebar in one movement. The content is laid out once, at its wide size (before it slides left, after it slid right), and only slides meanwhile. It is drawn first (`wait`), so that a slow computer does not swallow the movement. */
+function fold() {
+  settle?.(); const root = document.documentElement, c = root.classList, shut = !c.contains('rail'), tell = () => dispatchEvent(new Event('resize')); localStorage.setItem('orbo.desk.rail', shut ? '1' : '0');
+  if (c.contains('narrow') || matchMedia('(prefers-reduced-motion: reduce)').matches) { c.toggle('rail', shut); tell(); return; }
+  if (shut) c.add('rail', 'wait'); const far = { translate: '160px' }, near = { translate: '0px' };
+  const moves = ['#view', '#dview.on', '#setnav', '#bar'].map((q) => $(q)).filter((e) => !!e).map((e) => { const m = e.animate(shut ? [far, near] : [near, far], { duration: 220, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }); m.pause(); return m; });
+  let t = 0; settle = () => { settle = null; clearTimeout(t); c.remove('wait', 'opening'); c.toggle('rail', shut); moves.forEach((m) => m.cancel()); tell(); }; const mine = settle;
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (settle !== mine) return; if (shut) c.remove('wait'); else { c.add('opening'); c.remove('rail'); } moves.forEach((m) => m.play()); t = window.setTimeout(mine, 240); }));
+}
 const switchProfile = () => { sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
 function meMenu() {
   const kid = !!state.current?.kid, rows: [string, string, () => void][] = [[IC.swap, t('switchProfile'), switchProfile], ...(kid ? [] : [[IC.card, tr('Sửa hồ sơ', 'Edit profile'), () => go('settings/profile')], [IC.keys, tr('Phím tắt', 'Keyboard shortcuts'), keysSheet], [IC.out, t('signOut'), () => { void sb.signOut().then(() => { sessionStorage.clear(); location.hash = '#/'; location.reload(); }); }]] as [string, string, () => void][])];
