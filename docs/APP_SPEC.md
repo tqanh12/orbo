@@ -1124,7 +1124,7 @@ Chỉ có trong app Windows / Mac / Linux: `web/src/desk-ui.ts`, `desk-ui.css`, 
 - **Tắt từ xa, thông báo chung** đọc `docs/remote.json` như 2.4. Mục riêng, không bắt buộc: `desktop: {version, build, url, notes, minBuild}`; `build` là số lần chạy của `build-desktop.yml`. Chưa có mục này thì app không nhắc cập nhật; trang Giới thiệu có nút Kiểm tra bản mới. Trên Windows nút này so với bản chính thức (release `windows`, làm tay, tên có `(build N)`); chỉ bản đang dùng mới hơn bản chính thức, tức bản test, mới so với `latest-desktop`. Mac và Linux chưa có bản chính thức nên vẫn so với `latest-desktop`.
 
 ### 19.8 Mở app khi không có mạng
-App giữ một bản sao hồ sơ trên máy (`orbo.profiles`, xoá khi đăng xuất). Không gọi được tài khoản thì dùng bản sao: vào hồ sơ, xem phim đã tải. Lúc đó không gửi gì lên; có mạng lại thì lấy bản mới của tài khoản và chỉ gộp thêm lịch sử xem, nên cài đặt đổi lúc mất mạng không được giữ.
+App giữ một bản sao hồ sơ trên máy (`orbo.profiles`, xoá khi đăng xuất). Không gọi được tài khoản thì dùng bản sao: vào hồ sơ, xem phim đã tải. Lúc đó không gửi gì lên; có mạng lại thì lấy bản mới của tài khoản và chỉ gộp thêm lịch sử xem, nên cài đặt đổi lúc mất mạng không được giữ. Đang có mạng mà gửi lên thất bại thì bản sao được đánh dấu chưa gửi (kể cả khi tắt app ngay sau đó): lần mở sau gộp y như vừa mất mạng, không để bản của tài khoản đè mất lịch sử xem.
 
 ### 19.9 Riêng cho Linux (24/12)
 - Cùng code, cùng bố cục, cùng chức năng với Windows và Mac. Ba loại file: `.deb` (Ubuntu 22.04+, Debian 12+, Mint 21+), `.rpm` (Fedora), `.AppImage` (không cần cài). Chỉ máy 64-bit x86.
