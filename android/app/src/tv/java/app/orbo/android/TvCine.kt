@@ -101,8 +101,11 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     val hero = CineHero.m[heroKey]
     // the hero (its featured title + Play/More info) shows until the rows take focus, and again after ▲ from the first row; a
     // focused poster shows only its logo + info + summary: OK on it opens its page (Cane 19/12)
-    var heroMode by remember { mutableStateOf(true) }
-    LaunchedEffect(TvPageTop.tick) { heroMode = true }   // opened from the menu: the hero again, focus on Play
+    val tk = remember(filter) { TvTabMemo.key(filter) }
+    val snap0 = remember { TvTabMemo.m[tk]?.takeIf { it.focus && it.title != null } }   // the tab is being re-entered where a poster had focus: the rows, not the hero (Cane 24/12)
+    var heroMode by remember { mutableStateOf(snap0 == null) }
+    val tick0 = remember { TvPageTop.tick }
+    LaunchedEffect(TvPageTop.tick) { if (TvPageTop.tick != tick0) heroMode = true }   // opened from the menu: the hero again, focus on Play
     val m = if (heroMode) hero else LiteFeature.meta ?: hero
     val covered = TvNav.stack.isNotEmpty() || Nav.stack.isNotEmpty()
     var key by remember { mutableStateOf<String?>(null) }
@@ -196,10 +199,12 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
         val sc = cineScale(h)
         val viewH = minOf(rowsH, (2f * CINE_HEAD + 2f + 212f * sc).dp)   // clipped right under the next row's title
         var firstSet by remember { mutableStateOf(false) }
-        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        val saved0 = remember { TvTabMemo.m[tk] }
+        val list = androidx.compose.foundation.lazy.rememberLazyListState(saved0?.idx ?: 0, saved0?.off ?: 0)
+        DisposableEffect(tk) { onDispose { TvTabMemo.save(tk, list) } }
         val scope = rememberCoroutineScope()
         var atRow by remember { mutableIntStateOf(-1) }
-        LaunchedEffect(TvPageTop.tick) { if (list.firstVisibleItemIndex != 0) list.scrollToItem(0); atRow = -1 }   // opened from the menu: rows from the top
+        LaunchedEffect(TvPageTop.tick) { if (TvPageTop.tick != tick0) { if (list.firstVisibleItemIndex != 0) list.scrollToItem(0); atRow = -1 } }   // opened from the menu: rows from the top
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides CineNoScroll, LocalLiteScale provides sc) {
             // coming back to the rows (from the hero buttons or the menu) lands on the poster that was left, not the first one (Cane 19/12)
             LazyColumn(Modifier.fillMaxWidth().height(viewH).offset { IntOffset(0, topH.roundToPx()) }.focusRestorer(), state = list,
