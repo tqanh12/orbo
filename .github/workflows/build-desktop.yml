@@ -59,7 +59,8 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          npm run build -- --target universal-apple-darwin
+          # macOS sometimes still holds the new disk image ("couldn't eject … Resource busy"): let go of it and pack once more, without compiling again
+          npm run build -- --target universal-apple-darwin || { sleep 20; hdiutil info; for v in /Volumes/Orbo* /Volumes/dmg.*; do [ -d "$v" ] && hdiutil detach "$v" -force || true; done; npx tauri bundle --target universal-apple-darwin; }
           B=src-tauri/target/universal-apple-darwin/release/bundle; mkdir -p ../out
           cp $B/dmg/*.dmg ../out/Orbo-mac.dmg && ditto -c -k --keepParent $B/macos/Orbo.app ../out/Orbo-mac.app.zip && cp src-tauri/mpv/*.tar.gz ../out/
           lipo -archs $B/macos/Orbo.app/Contents/MacOS/* && codesign --verify --deep --verbose $B/macos/Orbo.app && plutil -p $B/macos/Orbo.app/Contents/Info.plist && ls -la $B/macos/Orbo.app/Contents/Frameworks
