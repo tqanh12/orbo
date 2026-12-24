@@ -185,6 +185,9 @@ pub fn run() {
             files::files_roots, files::files_add, files::files_forget, files::files_list, files::files_open, files::fetch_server,
             #[cfg(any(windows, target_os = "macos"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_sub, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_close])
         .setup(|app| {
+            // a screen smaller than the window (13" laptop with large text): fit it in
+            if let Some(w) = app.get_webview_window("main") { if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) { let (a, k) = (m.work_area().size, m.scale_factor()); if s.width > a.width || s.height > a.height {
+                let _ = w.set_size(tauri::PhysicalSize::new(s.width.min(a.width), s.height.min(a.height).saturating_sub((40.0 * k) as u32))); let _ = w.center(); } } }
             downloads::begin(app.handle());
             #[cfg(any(windows, target_os = "macos"))]
             app.manage(mpv::Mpv::default());
