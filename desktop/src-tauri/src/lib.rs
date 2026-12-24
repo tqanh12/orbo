@@ -1,7 +1,9 @@
 //! Orbo for Windows and macOS: the web app in a window, plus what a browser cannot do
 //! (open an installed player, fetch a subtitle file for it, come back from the Google sign-in).
 mod players;
-#[cfg(windows)]
+mod downloads;
+mod files;
+#[cfg(any(windows, target_os = "macos"))]
 mod mpv;
 
 use std::{io::Read, path::PathBuf, process::Command, sync::Mutex, time::Duration};
@@ -18,7 +20,7 @@ struct PlayerInfo { id: &'static str, name: &'static str }
 #[tauri::command]
 fn players(app: AppHandle) -> Vec<PlayerInfo> {
     let mut l: Vec<PlayerInfo> = players::installed().into_iter().map(|p| PlayerInfo { id: p.id, name: p.name }).collect();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     if mpv::available(&app) { l.insert(0, PlayerInfo { id: "orbo", name: "Orbo" }); }
     let _ = &app;
     l
@@ -26,10 +28,11 @@ fn players(app: AppHandle) -> Vec<PlayerInfo> {
 
 #[tauri::command]
 fn play(app: AppHandle, player: String, url: String, sub: Option<String>, start: Option<u32>, title: Option<String>) -> Result<(), String> {
-    if !players::web_url(&url) { return Err("not a web link".into()); }
+    let own = |u: &str| files::local(&app, u).filter(|f| f.is_file()).map(|f| f.to_string_lossy().into_owned());
+    let url = if url.starts_with("orbo-file:") { own(&url).ok_or("the file is gone")? } else if players::web_url(&url) { url } else { return Err("not a web link".into()); };
     let p = players::installed().into_iter().find(|p| p.id == player).ok_or("player not found")?;
     // only a file this app wrote itself may be passed on
-    let sub = sub.filter(|s| sub_dir().is_ok_and(|d| std::path::Path::new(s).parent() == Some(d.as_path())));
+    let sub = sub.and_then(|s| if s.starts_with("orbo-file:") { own(&s) } else { Some(s).filter(|s| sub_dir().is_ok_and(|d| std::path::Path::new(s).parent() == Some(d.as_path()))) });
     let mut child = Command::new(&p.path)
         .args(players::args(p.id, &url, sub.as_deref(), start.unwrap_or(0), title.as_deref().unwrap_or("Orbo")))
         .current_dir(p.path.parent().unwrap_or(std::path::Path::new(".")))
@@ -73,9 +76,9 @@ fn download_part(url: &str, range: &str) -> Result<(String, Vec<u8>), String> {
 /// A subtitle, or the first and last bytes of a film (its fingerprint), for the built-in player's page:
 /// one line with status and Content-Range, then the bytes.
 #[tauri::command(async)]
-fn fetch_part(url: String, range: String) -> Result<tauri::ipc::Response, String> {
+fn fetch_part(app: AppHandle, url: String, range: String) -> Result<tauri::ipc::Response, String> {
     if !range.is_empty() && !range.strip_prefix("bytes=").is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit() || b == b'-')) { return Err("bad range".into()); }
-    let (head, body) = download_part(&url, &range)?;
+    let (head, body) = if url.starts_with("orbo-file:") { downloads::read_part(&files::local(&app, &url).ok_or("no such file")?, &range)? } else { download_part(&url, &range)? };
     Ok(tauri::ipc::Response::new([head.as_bytes(), b"\n", &body].concat()))
 }
 
@@ -146,11 +149,17 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
         .manage(Pending::default())
+        .manage(downloads::Downloads::default())
+        .manage(files::Files::default())
         .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, fetch_api, open_link, notify, toggle_fullscreen, take_auth,
-            #[cfg(windows)] mpv::mpv_open, #[cfg(windows)] mpv::mpv_set, #[cfg(windows)] mpv::mpv_seek, #[cfg(windows)] mpv::mpv_close])
+            downloads::dl_list, downloads::dl_start, downloads::dl_toggle, downloads::dl_remove, downloads::dl_folder, downloads::dl_show,
+            files::files_roots, files::files_add, files::files_forget, files::files_list, files::files_open, files::fetch_server,
+            #[cfg(any(windows, target_os = "macos"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_close])
         .setup(|app| {
-            #[cfg(windows)]
+            downloads::begin(app.handle());
+            #[cfg(any(windows, target_os = "macos"))]
             app.manage(mpv::Mpv::default());
             #[cfg(all(windows, debug_assertions))]
             app.deep_link().register_all()?;
@@ -166,8 +175,8 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, e| {
-            #[cfg(windows)]
-            if matches!(e, tauri::WindowEvent::Resized(_)) { mpv::resized(w.app_handle()); }
+            #[cfg(any(windows, target_os = "macos"))]
+            if matches!(e, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }) { mpv::resized(w.app_handle()); }
             let _ = (w, e);
         })
         .run(tauri::generate_context!())

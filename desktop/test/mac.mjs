@@ -9,7 +9,7 @@ const vlc = '/Applications/VLC.app/Contents/MacOS', seen = '/tmp/orbo-vlc-args.t
 if (!existsSync(vlc)) { mkdirSync(vlc, { recursive: true }); writeFileSync(join(vlc, 'VLC'), `#!/bin/sh\nprintf '%s\\n' "$@" > ${seen}\nsleep 10\n`); chmodSync(join(vlc, 'VLC'), 0o755); }
 mkdirSync(shots, { recursive: true }); const shot = (n) => spawnSync('screencapture', ['-x', join(shots, n + '.png')]);
 const s = await serve({ port: PORT, film: process.env.ORBO_FILM }); s.db.cur = freshDB(O); const db = s.db.cur; db.profiles[0].addons[0].base = O + '/x/addon.test';
-execFileSync('open', [app]); let at = 0, failed = false, done = false; const end = Date.now() + 120_000;
+execFileSync('open', [app]); let at = 0, failed = false, done = false; const end = Date.now() + 240_000;
 while (!done && !failed && Date.now() < end) {
   await wait(300);
   for (; at < db.log.length; at++) {

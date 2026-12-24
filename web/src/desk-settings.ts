@@ -4,7 +4,7 @@ import { deleteProfile, edit, pref, setPref, state } from './store';
 import { syncRows } from './rows';
 import { confirmBox, makeSortable, sw } from './ui';
 import { clearCache, esc, toast } from './util';
-import { deskPages, playerTools } from './desktop';
+import { deskPages, invoke, playerTools } from './desktop';
 import { getPlayer, PLAYERS } from './views';
 
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
@@ -87,9 +87,15 @@ function debrid(el: HTMLElement) {
       const k = i.value.trim(); if (!k) { T.setDebridKey(id, ''); say.textContent = tr('Đã xoá key', 'Key removed'); return; } say.textContent = '…'; const who = await T.verifyKey(id, k); if (who) T.setDebridKey(id, k); say.textContent = who ? '✓ ' + who : tr('Key không đúng hoặc không kết nối được', 'Invalid key or no connection'); };
       b.onclick = () => void save(); i.onkeydown = (e) => { if (e.key === 'Enter') void save(); }; })}>${esc(tr('Lưu và kiểm tra', 'Save and test'))}</button><small class="kst">${T.debridKey(id) ? '✓' : ''}</small></div>`)).join('')));
 }
+let dir = '';
 function storage(el: HTMLElement) {
+  if (!dir) void invoke<string>('dl_folder', { pick: false }).then((d) => { dir = d; if (el.isConnected && el.querySelector('[data-g=advanced]')) redraw(); }).catch(() => {});
   const btn = (a: string, b: string, f: () => void, cls = '') => `<button class="item ${cls}" ${act((x) => { x.onclick = f; })}>${label(a, b)}</button>`;
-  page(el, 'advanced', () => list(btn(t('clearCache'), '', () => { clearCache(); toast(tr('Đã xoá bộ nhớ đệm', 'Cache cleared')); }),
+  page(el, 'advanced', () => sec(tr('Tải xuống', 'Downloads')) + list(`<a class="item" href="#/downloads">${label(tr('Phim đã tải', 'Downloaded films'), dir)}<span class="v">›</span></a>`,
+      btn(tr('Đổi thư mục lưu', 'Change the folder'), tr('Chỉ áp dụng cho phim tải sau này.', 'For new downloads only.'), () => { void invoke<string>('dl_folder', { pick: true }).then((d) => { dir = d; redraw(); }); }),
+      ptog('askDownloadSubs', false, tr('Hỏi chọn phụ đề khi tải', 'Ask which subtitles to download'), tr('Tắt: tự tải phụ đề của hai ngôn ngữ ưu tiên đầu.', 'Off: subtitles of your first two languages are saved.')),
+      ptog('smartDownloads', false, tr('Tải thông minh', 'Smart downloads'), tr('Với phim bộ đã có tập tải về: xem xong một tập thì xóa file tập đó và tải tập tiếp theo.', 'For a series with downloaded episodes: after you finish one, its file is deleted and the next episode is downloaded.')))
+    + sec(tr('Bộ nhớ', 'Storage')) + list(btn(t('clearCache'), '', () => { clearCache(); toast(tr('Đã xoá bộ nhớ đệm', 'Cache cleared')); }),
       btn(t('resetHomeRows'), '', () => { edit((p) => { p.homeRows = []; }); syncRows(prof()); clearCache(); toast(t('done')); }))
     + sec(t('profile')) + list(btn(t('deleteProfile'), t('deleteProfileNote'), () => { void confirmBox(t('deleteProfile') + '?').then(async (yes) => { if (!yes) return; await deleteProfile(prof().id); location.hash = '#/'; location.reload(); }); }, 'danger')));
 }
