@@ -1094,7 +1094,7 @@ App giữ một bản sao hồ sơ trên máy (`orbo.profiles`, xoá khi đăng 
 
 ### 19.9 Riêng cho Linux (24/12)
 - Cùng code, cùng bố cục, cùng chức năng với Windows và Mac. Ba loại file: `.deb` (Ubuntu 22.04+, Debian 12+, Mint 21+), `.rpm` (Fedora), `.AppImage` (không cần cài). Chỉ máy 64-bit x86.
-- **File dùng chung với website không đổi**: `desktop/vite.linux.mjs` thay hai chỗ lúc build (tên thiết bị `Linux`, logo nguồn phim như trên Mac) và dừng build nếu hai dòng đó bị đổi. Code riêng của máy tính hỏi `OS` trong `desktop.ts`.
+- **File dùng chung với website không đổi**: `desktop/vite.linux.mjs` thay hai chỗ lúc build (tên thiết bị `Linux`, trailer mở trong trình duyệt như trên Mac) và dừng build nếu hai dòng đó bị đổi. Code riêng của máy tính hỏi `OS` trong `desktop.ts`.
 - Bấm chuột phải vào icon có ba lối tắt như 19.7 (`linux/orbo.desktop`). Bản AppImage tự đăng ký link `orbo://` để đăng nhập Google quay lại được app.
 - **Cập nhật**: nút tải mở trang phát hành, vì mỗi hệ Linux cài một kiểu file.
 - Card NVIDIA: app tự tắt cách vẽ hay làm WebKitGTK đen màn hình (`WEBKIT_DISABLE_DMABUF_RENDERER`).
