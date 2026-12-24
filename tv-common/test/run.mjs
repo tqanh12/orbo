@@ -149,6 +149,11 @@ const S = {
     await x.p.waitForSelector('.wd.playing', { timeout: 7000 }); await x.k('Enter'); await x.w(500); x.ok(!(await x.p.$('.tv')), 'nothing plays behind the title page'); await x.k('Escape'); await x.is(/^card open/, 'back'); await x.p.waitForSelector('.wd.playing', { timeout: 7000 }); await x.k('Escape'); await x.w(200); x.ok(!(await x.p.$('.tv')), 'nor under the bar');
   },
   async cinresume(x) { await S.resume(x); },
+  /** The picture only the admin account has: from the website, not in the package; every place shows it, nobody else is offered it. */
+  async avatar(x) {
+    const seen = (s) => x.p.waitForFunction((s) => { const i = document.querySelector(s); return i && /m16\.jpg$/.test(i.src) && i.naturalWidth > 0; }, s, { timeout: 5000 }); await x.set('avatar=1'); await x.p.goto(x.o + '/app/'); await x.is(/^pav/, 'profile picker', 15000); await seen('.prow .pav img'); x.ok((await x.p.$$eval('.prow img', (l) => l.filter((i) => /m16/.test(i.src)).length)) === 1, 'the other profile keeps its own'); await x.shot('33-own-picture');
+    await x.k('ArrowLeft'); await x.k('Enter'); await x.p.waitForSelector('.editor .avgrid'); x.ok((await x.p.$$eval('.avgrid .sel img', (l) => l.map((i) => i.src).join())).endsWith('m16.jpg'), 'chosen in the editor'); await x.shot('34-own-picture-edit'); await x.k('Escape'); await x.k('ArrowRight'); await x.k('Enter'); await x.is(/^btn( pill)?( pri)?\|Play/, 'Home', 8000); await seen('.mi.av img'); x.ok(!existsSync(join(APP, 'mascots/m16.jpg')), 'not in the package');
+  },
   /** A TV with little memory: light mode, no trailers until the user asks for them; the choice stays on this TV. */
   async weak(x) {
     await x.set('trailers=1');
