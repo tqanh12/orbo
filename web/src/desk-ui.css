@@ -31,7 +31,7 @@ html.app-desktop .scrim.pop { background:transparent; } html.app-desktop .scrim.
 html.app-desktop .scrim.pop .item, html.app-desktop .scrim.pop .gsm { min-height:0; padding:9px 12px; font-size:14.5px; border-radius:9px; } html.app-desktop .scrim.pop .item > span:first-child { font-size:14.5px; } html.app-desktop .scrim.pop .item::before { display:none; } html.app-desktop .scrim.pop .item:hover, html.app-desktop .scrim.pop .gsm:hover { background:rgba(255,255,255,.1); }
 
 /* one left edge for everything */
-html.app-desktop.glass .rowtitle, html.app-desktop.glass .strip, html.app-desktop .page:has(.searchbox) .strip, html.app-desktop .page:has(.searchbox) .rowtitle { padding-left:var(--gut); padding-right:var(--gut); scroll-padding-left:var(--gut); }
+html.app-desktop.glass .rowtitle, html.app-desktop.glass .strip { padding-left:var(--gut); padding-right:var(--gut); scroll-padding-left:var(--gut); } html.app-desktop .page:has(.searchbox) .strip, html.app-desktop .page:has(.searchbox) .rowtitle { padding-left:var(--gut); padding-right:var(--gut); scroll-padding-left:var(--gut); }
 html.app-desktop.glass .rowtitle { font-size:20px; margin-top:4px; } html.app-desktop.glass .strip { gap:16px; padding-top:8px; margin-top:-8px; padding-bottom:14px; }
 html.app-desktop .rarrow.l { left:6px; } html.app-desktop .rarrow.r { right:6px; }
 html.app-desktop .page { padding-top:34px; } html.app-desktop .page:has(.ghero) { padding-top:0; } html.app-desktop .page:has(.ghero)::before { display:none; }
@@ -116,3 +116,12 @@ html.app-desktop.glass #dcard .gcast { position:fixed; left:auto; right:28px; to
 #orbo-wall { position:fixed; inset:0; z-index:2147483001; background:#000; display:grid; place-items:center; text-align:center; } #orbo-wall b { font-size:34px; font-weight:200; letter-spacing:.3em; } #orbo-wall p { max-width:440px; margin:18px 0 24px; font-size:16px; }
 .item.upd b { color:#4C8DFF; }
 .hrow a { display:flex; align-items:center; gap:14px; flex:1; min-width:0; color:inherit; text-decoration:none; } .hrow img { width:40px; height:60px; border-radius:6px; object-fit:cover; background:#1b1b2a; } .hrow a:hover span { color:var(--light); }
+/* macOS 11 and early 12: WebKit without aspect-ratio (before 15) and :has (before 15.4). A rule with :has anywhere in its selectors is dropped whole there. */
+@supports not (aspect-ratio:1) {
+  html.app-desktop .cw.land .lcard { height:calc(var(--cwl) * 9 / 16); } html.app-desktop .gelist .gepimg::before { content:''; display:block; padding-top:56.25%; }
+  .dlc > a img { height:138px; } .srcp::before { content:''; grid-area:1/1; width:100%; padding-top:150%; } .srcc.wide .srcp::before { padding-top:56.25%; } .srcp > * { grid-area:1/1; }
+}
+@supports not selector(:has(a)) {
+  html.app-desktop.glass .searchbox { margin:0 var(--gut) 24px; max-width:640px; } html.app-desktop .sbig, html.app-desktop #res > .sec, html.app-desktop #res > .rec, html.app-desktop #res .rec { padding-left:var(--gut); padding-right:var(--gut); }
+  html.app-desktop #res .recl { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px,1fr)); gap:12px; padding:0 var(--gut) 40px; } html.app-desktop .recl .recitem { padding:10px; border-radius:16px; background:rgba(255,255,255,.05); min-width:0; }
+}

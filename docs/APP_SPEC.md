@@ -1127,7 +1127,7 @@ App giữ một bản sao hồ sơ trên máy (`orbo.profiles`, xoá khi đăng 
 
 ### 19.9 Riêng cho Linux (24/12)
 - Cùng code, cùng bố cục, cùng chức năng với Windows và Mac. Ba loại file: `.deb` (Ubuntu 22.04+, Debian 12+, Mint 21+), `.rpm` (Fedora), `.AppImage` (không cần cài). Chỉ máy 64-bit x86.
-- **macOS cũ**: trang chạy bằng WebKit của máy. macOS 13.2 trở xuống (Safari dưới 16.4) không đọc được regex look-behind `(?<!…)`, `(?<=…)`: chỉ một cái là cả file JS bị bỏ, cửa sổ đen, không có cả intro. `desktop/vite.desktop.mjs` viết lại cái trong `web/src/addons.ts` lúc build; `build-web.mjs` dừng build nếu còn sót. CSS và player build cho `safari14`.
+- **macOS cũ**: trang chạy bằng WebKit của máy. macOS 13.2 trở xuống (Safari dưới 16.4) không đọc được regex look-behind `(?<!…)`, `(?<=…)`: chỉ một cái là cả file JS bị bỏ, cửa sổ đen, không có cả intro. `desktop/vite.desktop.mjs` viết lại cái trong `web/src/addons.ts` lúc build; `build-web.mjs` dừng build nếu còn sót. CSS và player build cho `safari14`. macOS 11 (WebKit 14.1) còn thiếu `aspect-ratio`, `:has`, `crypto.randomUUID`: bản thay thế ở cuối `desk-ui.css` và trong `desktop.ts`; một quy tắc CSS có `:has` trong danh sách selector bị bỏ nguyên cả quy tắc, nên `:has` phải đứng riêng.
 - **File dùng chung với website không đổi**: `desktop/vite.desktop.mjs` thay hai chỗ lúc build (tên thiết bị `Linux`, trailer mở trong trình duyệt như trên Mac) và dừng build nếu hai dòng đó bị đổi. Code riêng của máy tính hỏi `OS` trong `desktop.ts`.
 - Bấm chuột phải vào icon có ba lối tắt như 19.7 (`linux/orbo.desktop`). Bản AppImage tự đăng ký link `orbo://` để đăng nhập Google quay lại được app.
 - **Cập nhật**: nút tải mở trang phát hành, vì mỗi hệ Linux cài một kiểu file.
