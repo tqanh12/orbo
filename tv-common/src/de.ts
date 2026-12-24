@@ -1,6 +1,7 @@
 // German for the texts that only have a Vietnamese and an English version in the code (`tr`). Everything else comes from the shared tables (`t`).
 // The key is the English text; `npm test` fails when one is missing.
 export const DE: Record<string, string> = {
+  'Appearance': 'Darstellung',
   'App layout': 'Layout der App',
   'OK switches: Orbo Spotlight ↔ Orbo Cinema': 'OK wechselt: Orbo Spotlight ↔ Orbo Cinema',
   'Last crash (send a screenshot)': 'Letzter Fehler (bitte Foto senden)',
