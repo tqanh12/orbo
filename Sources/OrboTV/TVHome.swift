@@ -98,7 +98,7 @@ struct TVTopBar: View {
                 let f = menu && nav.at == nil
                 HStack(spacing: 8) {
                     TVMascot(index: tv.current?.avatar ?? 0, size: 68)
-                    Image(systemName: "chevron.down").font(.system(size: 20, weight: .bold)).foregroundColor(.white.opacity(0.8)).frame(width: 36)
+                    Image(systemName: "arrowtriangle.down.fill").font(.system(size: 13)).foregroundColor(.white.opacity(0.9)).frame(width: 36)
                 }.padding(10).background(RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(f ? 0.22 : 0))).scaleEffect(f ? 1.08 : 1)
                 Spacer()
                 TVWordmark(size: 52)

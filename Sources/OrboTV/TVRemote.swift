@@ -81,13 +81,24 @@ final class TVRemoteView: UIView {
     override var canBecomeFocused: Bool { active }
     override func didMoveToWindow() { super.didMoveToWindow(); claim() }
 
+    /// Asks for the focus until it is here: a request made while tvOS is still handling a move from a SwiftUI button can be dropped.
     private func claim() {
-        guard active, window != nil, !isFocused else { return }
-        guard let fs = UIFocusSystem.focusSystem(for: self) else { return }
-        fs.requestFocusUpdate(to: self)
-        fs.updateFocusIfNeeded()
+        claiming?.cancel()
+        claiming = Task { [weak self] in
+            for _ in 0..<15 {
+                guard !Task.isCancelled, let self, self.active, self.window != nil, !self.isFocused else { return }
+                if let fs = UIFocusSystem.focusSystem(for: self) { fs.requestFocusUpdate(to: self); fs.updateFocusIfNeeded() }
+                if self.isFocused { return }
+                try? await Task.sleep(nanoseconds: 80_000_000)
+            }
+        }
     }
-    private func release() { repeatTask?.cancel(); repeatTask = nil; holding = nil; glide?.cancel(); glide = nil; if horizontal == true, sent != 0 { onSwipe?(.ended(speed: 0)) }; sent = 0; horizontal = nil; pressing = 0 }
+    private var claiming: Task<Void, Never>?
+    /// The remote is with a `TVRemoteView`, whatever SwiftUI's own focus state still says.
+    static var hasFocus: Bool {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.contains { UIFocusSystem.focusSystem(for: $0)?.focusedItem is TVRemoteView }
+    }
+    private func release() { claiming?.cancel(); claiming = nil; repeatTask?.cancel(); repeatTask = nil; holding = nil; glide?.cancel(); glide = nil; if horizontal == true, sent != 0 { onSwipe?(.ended(speed: 0)) }; sent = 0; horizontal = nil; pressing = 0 }
 
     // MARK: buttons
 

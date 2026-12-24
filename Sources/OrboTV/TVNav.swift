@@ -6,7 +6,7 @@ import SwiftUI
 
 enum TVTab: String, CaseIterable {
     case search, home, movie, series, list, settings
-    var icon: String { switch self { case .search: return "magnifyingglass"; case .home: return "house"; case .movie: return "film"; case .series: return "tv"; case .list: return "rectangle.stack"; case .settings: return "gearshape" } }
+    var icon: String { switch self { case .search: return "magnifyingglass"; case .home: return "house"; case .movie: return "movieclapper"; case .series: return "tv"; case .list: return "bookmark"; case .settings: return "gearshape" } }
     var label: String { switch self { case .search: return "search"; case .home: return "home"; case .movie: return "films"; case .series: return "series"; case .list: return "myList"; case .settings: return "settings" } }
 }
 

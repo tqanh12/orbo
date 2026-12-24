@@ -358,6 +358,8 @@ struct TVPlayerView<M: TVEngine>: View {
     @State private var show = false
     @State private var panel: String?
     @State private var hideTask: Task<Void, Never>?
+    @State private var focusTask: Task<Void, Never>?
+    @State private var flipped = Date.distantPast
     @State private var finishing = false
     @State private var flash: String?
     @State private var flashTotal = 0
@@ -427,7 +429,8 @@ struct TVPlayerView<M: TVEngine>: View {
         }
         .onChange(of: m.started) { _, s in if s { installSiri(); if bilingualOn { m.setOwnSubs(true) } } }
         .onChange(of: Int(m.pos)) { _, _ in updateNowPlaying() }
-        .onChange(of: m.paused) { _, _ in updateNowPlaying(); scheduleHide() }
+        .onChange(of: m.paused) { _, p in updateNowPlaying(); if p, m.started, at == .film, target == nil, !finishing, m.dur - m.pos > 2 { reveal(.buttons) } else { scheduleHide() } }   // paused by ▶, Siri or the phone: the controls show it
+        .onPlayPauseCommand { flip() }
         .onDisappear { m.stop(); TVSiri.clear(); wheel.stop(); seekTask?.cancel(); coast?.cancel(); hideTask?.cancel() }   // however the player goes away (second play request, fallback, Menu), the old engine never keeps playing
         .task {
             m.onFailed = { m.stop(); onFailed() }   // the engine that failed must be silent before the other one starts
@@ -460,7 +463,7 @@ struct TVPlayerView<M: TVEngine>: View {
     private func skipPill(_ a: (String, () -> Void)) -> some View {
         VStack { Spacer(); HStack { Spacer()
             Button(action: a.1) { HStack(spacing: 6 * U) { Text(a.0).font(.system(size: 15 * U, weight: .semibold)); Image(systemName: "forward.fill").font(.system(size: 14 * U)) } }
-                .buttonStyle(TVPillStyle(primary: nextVisible)).focused($focus, equals: .skip).disabled(at != .buttons).onMoveCommand { if $0 == .down { at = .bar } }
+                .buttonStyle(TVPillStyle(primary: nextVisible)).focused($focus, equals: .skip).disabled(at != .buttons).onMoveCommand { if $0 == .down { focusTask?.cancel(); at = .bar; focus = nil } }
         }.padding(.trailing, 150).padding(.bottom, show ? 290 : 120) }
     }
 
@@ -502,7 +505,7 @@ struct TVPlayerView<M: TVEngine>: View {
                     Spacer()
                     Text("\(fmt(shownPos)) / \(fmt(m.dur))").font(.system(size: 32)).monospacedDigit().opacity(panel == nil ? 1 : 0.4)
                 }
-                .padding(.top, 14).focusSection().disabled(panel != nil).onMoveCommand { if $0 == .up { at = .bar } }
+                .padding(.top, 14).focusSection().disabled(panel != nil).onMoveCommand { if $0 == .up { focusTask?.cancel(); at = .bar; focus = nil } }
             }.padding(.horizontal, 150).padding(.bottom, 44)
         }
         .foregroundColor(.white).frame(width: 1920, height: 1080)
@@ -656,7 +659,15 @@ struct TVPlayerView<M: TVEngine>: View {
     /// Gives the tvOS focus to `f` once it is there and may have it.
     private func to(_ f: F) {
         at = .buttons
-        Task { try? await Task.sleep(nanoseconds: 40_000_000); focus = f; try? await Task.sleep(nanoseconds: 150_000_000); if focus == nil, at == .buttons { focus = f } }
+        focusTask?.cancel()
+        focusTask = Task {
+            for i in 0..<10 {
+                try? await Task.sleep(nanoseconds: i == 0 ? 40_000_000 : 120_000_000)
+                guard !Task.isCancelled, at == .buttons else { return }
+                if i > 0 { if focus != nil, !TVRemoteView.hasFocus { return }; focus = nil; await Task.yield() }
+                focus = f
+            }
+        }
     }
 
     // MARK: subtitles panel (Android TV layout: on/off switch, language groups, the subtitles of the chosen language, live style controls)
@@ -772,9 +783,9 @@ struct TVPlayerView<M: TVEngine>: View {
                             }
 .padding(8 * U) }
                         }.frame(maxWidth: .infinity).focusSection()
-                    } else { Spacer() }
+                    } else { Text(tv.tr("Không có phụ đề", "No subtitles")).font(.system(size: 30)).opacity(0.6).frame(maxWidth: .infinity, alignment: .leading) }
                     if m.canStyle {
-                        VStack(alignment: .leading, spacing: 10 * U) {
+                        VStack(alignment: .leading, spacing: 13) {
                             Text(tv.tr("Kiểu hiển thị", "Style")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)
                             Text(tv.tr("Độ trễ phụ đề", "Subtitle delay")).font(.system(size: 16 * U))
                             HStack(spacing: 8 * U) { stepper("minus", "d-") { subDelayStep(-0.1) }; Text(String(format: "%+.3fs", subDelay)).font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("plus", "d+") { subDelayStep(0.1) } }
@@ -791,7 +802,7 @@ struct TVPlayerView<M: TVEngine>: View {
                         }.frame(width: 250 * U).focusSection()
                     }
                 }
-        }.padding(32).frame(height: 760, alignment: .top)
+        }.padding(32).frame(height: groups.isEmpty && !m.canStyle ? nil : 790, alignment: .top)
     }
 
     /// iOS-style switch (blue when on) as one focusable control.
@@ -846,6 +857,11 @@ struct TVPlayerView<M: TVEngine>: View {
         hideTask = Task { try? await Task.sleep(nanoseconds: 4_500_000_000); if !Task.isCancelled, panel == nil, target == nil, !m.paused, m.started { withAnimation(.easeOut(duration: 0.2)) { hide() } } }
     }
 
+    /// ▶ on the remote. While a film plays tvOS hands it to the "Now Playing" commands, to the view, or to both: one press counts once.
+    private func flip() {
+        guard Date().timeIntervalSince(flipped) > 0.35 else { return }
+        flipped = Date(); m.toggle()
+    }
     /// Keys while the film or the progress bar has the remote.
     private func key(_ k: TVKey, _ held: Bool) {
         guard m.started else { return }
@@ -855,7 +871,7 @@ struct TVPlayerView<M: TVEngine>: View {
             if target != nil { commit() }
             else if at == .film, let a = skipAct { a.1() }
             else { let was = !m.paused; m.toggle(); if at == .film, was { reveal(.buttons) } else { scheduleHide() } }   // pausing shows the controls, so the state is visible
-        case .play: if target != nil { commit(); if m.paused { m.toggle() } } else { m.toggle(); if at == .film { reveal(.buttons) } }
+        case .play: if target != nil { commit(); if m.paused { flip() } } else { flip() }
         case .up:
             if target != nil { return }
             if at == .film { reveal(.buttons) } else if skipAct != nil { to(.skip) } else { hide() }
@@ -927,7 +943,7 @@ struct TVPlayerView<M: TVEngine>: View {
 
     // MARK: Siri / Now Playing ("skip forward 10 minutes", "pause"): commands go to whichever engine is playing
     private func installSiri() {
-        TVSiri.install(play: { if m.paused { m.toggle() } }, pause: { if !m.paused { m.toggle() } }, toggle: { m.toggle() },
+        TVSiri.install(play: { if m.paused { flip() } }, pause: { if !m.paused { flip() } }, toggle: { flip() },
                        seekBy: { m.seek(to: m.pos + $0) }, seekTo: { m.seek(to: $0) })
         updateNowPlaying()
     }
