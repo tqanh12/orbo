@@ -16,6 +16,7 @@ const appModules = (): Plugin => ({
 });
 /** Places where the TV code does something only right for a TV, and what a mouse needs in it. The build stops when that code changed, so nobody forgets this file. */
 const PATCHES: Record<string, [string, string][]> = {
+  'dom.ts': [["import { ADMIN_AVATAR } from '@web/ui';", 'const ADMIN_AVATAR = -1;']],   // no profile pictures in the player, and the app page does not hand over its ui module
   // the user's own files and media servers (web/src/desk-sources.ts): the place is kept on this computer; nothing goes into the account's history or to other services
   'data.ts': [['position: number, duration: number, watched: number) {', "position: number, duration: number, watched: number) { if (vid.startsWith('ext:')) { (parent as any).__orboExt?.(vid, position, duration); return; }"], ["if (/^https?:/i.test(url) && state.current?.lastLinks", "if (!vid.startsWith('ext:') && /^https?:/i.test(url) && state.current?.lastLinks"],
     ['function playableHere(s: Stream): boolean {', 'function playableHere(s: Stream): boolean { if (s) return true;   // mpv opens every format\n']],
