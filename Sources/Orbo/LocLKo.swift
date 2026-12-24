@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "콘텐츠 및 탐색",
         "contentSub": "애드온과 Cinesense",
         "playback": "재생",
-        "playbackSub": "자막, 스트림 선택, P2P",
+        "playbackSub": "자막, 스트림 선택",
         "integrations": "연동",
         "integrationsSub": "연결된 서비스",
         "tracking": "시청 기록 연동",
