@@ -10,6 +10,8 @@ mod jumplist;
 #[cfg(target_os = "macos")]
 mod dockmenu;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+#[cfg(target_os = "linux")]
+mod size;
 mod mpv;
 
 use std::{io::Read, path::PathBuf, process::Command, sync::Mutex, time::Duration};
@@ -185,12 +187,19 @@ pub fn run() {
     // NVIDIA's own driver: the page stays empty or the window closes with WebKit's fast way of handing over pictures (tauri-apps/tauri#9394)
     #[cfg(target_os = "linux")]
     if std::path::Path::new("/proc/driver/nvidia/version").exists() { for (k, v) in [("WEBKIT_DISABLE_DMABUF_RENDERER", "1"), ("__NV_DISABLE_EXPLICIT_SYNC", "1")] { if std::env::var_os(k).is_none() { std::env::set_var(k, v); } } }
+    // WSL: when Orbo is what starts Ubuntu, its window comes before the Wayland server has a mouse. GTK 3 never takes one that comes later, so no click
+    // would arrive, not even on the window's X. Under X11 there always is one. (Waiting for the mouse on a connection of our own made WSL's server crash.)
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("GDK_BACKEND").is_none() && std::env::var_os("DISPLAY").is_some() && std::fs::read_to_string("/proc/sys/kernel/osrelease").is_ok_and(|s| s.to_lowercase().contains("microsoft")) { std::env::set_var("GDK_BACKEND", "x11,wayland"); }
     tauri::Builder::default()
         // must be the first plugin: a second start (also by an orbo:// link) hands over to the running window
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| front(app)))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin({ let b = tauri_plugin_window_state::Builder::default();
+            // Linux: the size is kept by size.rs. This plugin's grows by the title bar and the shadow at every start on Wayland.
+            #[cfg(target_os = "linux")] let b = b.with_state_flags(tauri_plugin_window_state::StateFlags::all() - tauri_plugin_window_state::StateFlags::SIZE);
+            b.build() })
         .plugin(tauri_plugin_dialog::init())
         .manage(Pending::default())
         .manage(downloads::Downloads::default())
@@ -209,7 +218,7 @@ pub fn run() {
                 let (x, y) = (s.width.min(a.width), s.height.min(a.height.saturating_sub((40.0 * k) as u32))); let _ = w.set_size(tauri::PhysicalSize::new(x, y));
                 let _ = w.set_position(tauri::PhysicalPosition::new(o.x + ((a.width - x) / 2) as i32, o.y)); } } }   // macOS may already have made it smaller, but leaves it where 1280 x 800 would have been centred
             #[cfg(target_os = "linux")]
-            if let Some(w) = app.get_webview_window("main") { mpv::surface::prepare(&w); }
+            if let Some(w) = app.get_webview_window("main") { size::restore(&w); mpv::surface::prepare(&w); }
             downloads::begin(app.handle());
             #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
             app.manage(mpv::Mpv::default());
@@ -231,7 +240,15 @@ pub fn run() {
             app.deep_link().on_open_url(move |e| { for u in e.urls() { got(u.to_string()); } });
             Ok(())
         })
+        .on_page_load(|w, _| {
+            // no graphics card to draw with (WSL, many virtual machines): pictures that move all the time would keep every core busy
+            #[cfg(target_os = "linux")]
+            if !std::fs::read_dir("/dev/dri").is_ok_and(|d| d.flatten().any(|f| f.file_name().to_string_lossy().starts_with("renderD"))) { let _ = w.eval("document.documentElement.classList.add('soft')"); }
+            let _ = w;
+        })
         .on_window_event(|w, e| {
+            #[cfg(target_os = "linux")]
+            if matches!(e, tauri::WindowEvent::CloseRequested { .. }) { size::keep(w); }
             #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
             if matches!(e, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }) { mpv::resized(w.app_handle()); }
             let _ = (w, e);

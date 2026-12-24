@@ -125,3 +125,5 @@ html.app-desktop.glass #dcard .gcast { position:fixed; left:auto; right:28px; to
   html.app-desktop.glass .searchbox { margin:0 var(--gut) 24px; max-width:640px; } html.app-desktop .sbig, html.app-desktop #res > .sec, html.app-desktop #res > .rec, html.app-desktop #res .rec { padding-left:var(--gut); padding-right:var(--gut); }
   html.app-desktop #res .recl { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px,1fr)); gap:12px; padding:0 var(--gut) 40px; } html.app-desktop .recl .recitem { padding:10px; border-radius:16px; background:rgba(255,255,255,.05); min-width:0; }
 }
+/* no graphics card (Linux, set by the app): nothing moves for ever behind the login and the profiles; the slides still cross-fade */
+html.soft .show .slide, html.soft .wall .wcol { animation:none !important; }
