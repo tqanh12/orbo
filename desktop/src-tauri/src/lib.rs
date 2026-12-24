@@ -7,6 +7,8 @@ mod cast;
 mod tune;
 #[cfg(windows)]
 mod jumplist;
+#[cfg(target_os = "macos")]
+mod dockmenu;
 #[cfg(any(windows, target_os = "macos"))]
 mod mpv;
 
@@ -152,12 +154,14 @@ fn open_in_page(app: &AppHandle, link: String) {
     if let Ok(mut p) = app.state::<Pending>().link.lock() { *p = Some(link); }
     front(app); let _ = app.emit("deep-link", ());
 }
-/// Search, Continue watching and Downloads in the menu of the taskbar button (iOS: long press on the app icon). Named by the page, in its language.
+/// Search, Continue watching and Downloads in the menu of the taskbar button or Dock icon (iOS: long press on the app icon). Named by the page, in its language.
 #[tauri::command]
 fn shortcuts(app: AppHandle, items: Vec<(String, String)>) -> Result<(), String> {
     #[cfg(windows)]
     { let _ = &app; return std::thread::spawn(move || jumplist::set(&items)).join().map_err(|_| "jump list".to_string())?; }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return dockmenu::set(&app, items);
+    #[cfg(not(any(windows, target_os = "macos")))]
     { let _ = (app, items); Ok(()) }
 }
 
