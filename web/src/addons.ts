@@ -1,4 +1,4 @@
-import { CINESENSE, CINEMETA, PLATFORM, DESKTOP } from './config';
+import { CINESENSE, CINEMETA, PLATFORM, DESKTOP, cineHost } from './config';
 import { getJSON } from './util';
 
 export interface CatalogDef { type: string; id: string; name?: string; searchable: boolean; searchOnly: boolean; requiresExtra: boolean }
@@ -23,7 +23,7 @@ const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' 
 const withLang = (u: string, lang?: string) => (isCine(u) ? u + (u.includes('?') ? '&' : '?') + 'lang=' + (lang ?? cineLang) : u);
 
 export function normalize(url: string): string {
-  let s = url.trim();
+  let s = cineHost(url.trim());
   if (s.startsWith('stremio://')) s = 'https://' + s.slice('stremio://'.length);
   if (s.endsWith('/manifest.json')) s = s.slice(0, -'/manifest.json'.length);
   return s.replace(/\/+$/, '');

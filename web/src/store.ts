@@ -4,7 +4,7 @@ import { pushWatched, pushRating, syncLogins } from './trackers';
 import * as sb from './supabase';
 import * as cine from './cinesense';
 import { Addon, OPENSUBTITLES, CINEMETA_ADDON, loadAddon, setCineLang } from './addons';
-import { CINESENSE, DESKTOP } from './config';
+import { CINESENSE, DESKTOP, cineHost } from './config';
 import { deviceLang, setLang, t } from './i18n';
 
 /** Profile JSON exactly as the iOS app stores it (we only touch known keys and keep the rest untouched). */
@@ -57,6 +57,7 @@ export async function pullOrSaved(changed: () => void) {
 }
 export async function pull(got?: Profile[]) {
   const list: Profile[] = got ?? await sb.loadProfiles();
+  for (const p of list) for (const a of p.addons ?? []) a.base = cineHost(a.base);
   lastPull = Date.now();
   const old = state.profiles;
   // watch history is merged, not replaced (APP_SPEC 9.12): what only this browser has goes back up to the account

@@ -9,6 +9,7 @@ object AddonClient {
     var cineLang = "en"
 
     fun normalize(url: String): String {
+        val url = cineHost(url)
         var s = url.trim()
         if (s.startsWith("stremio://")) s = "https://" + s.removePrefix("stremio://")
         if (s.endsWith("/manifest.json")) s = s.removeSuffix("/manifest.json")
