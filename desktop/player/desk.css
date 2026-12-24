@@ -39,3 +39,5 @@
 .castov .cmid > .ic, .castov .cmid > .ic svg { width: 96px; height: 96px; color: #4C8DFF; } .castov .con { font-size: 30px; opacity: .75; } .castov .cbt { display: flex; align-items: center; gap: 48px; margin: 16px 0; } .castov .db.big { width: 128px; height: 128px; background: rgba(255,255,255,.15); } .castov .db.big .ic, .castov .db.big svg { width: 72px; height: 72px; }
 .castov .cnote { color: #ff8a80; font-size: 26px; max-width: 1100px; } .castov .cnote:empty { display: none; } .castov .cstop { padding: 20px 40px; border-radius: 60px; background: rgba(255,255,255,.15); font-size: 28px; font-weight: 600; cursor: pointer; } .castov .cstop:hover { background: rgba(255,255,255,.25); }
 .pl.casting > .dk { opacity: 1; visibility: visible; } .pl.casting :is(.ctl, .skip, .guide, .wait, .subs) { display: none !important; } .pl.casting .vol { display: none; }
+
+.nofill .fillb { display: none !important; }

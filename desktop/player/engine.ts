@@ -13,9 +13,12 @@ let listening: Promise<unknown> | null = null;
 /** Called when the film screen closed. */
 export let onClosed: () => void = () => {};
 export const whenClosed = (f: () => void) => { onClosed = f; };
+/** Called when the shape of the picture is known. */
+let onShape: () => void = () => {};
+export const whenShape = (f: () => void) => { onShape = f; };
 
 export class Mpv implements TvPlayer {
-  readonly engine = 'video'; url = ''; format = ''; private drawn = false; ready() { return this.started; } rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+  readonly engine = 'video'; url = ''; format = ''; /** Width by height of the picture, 0 = not known yet. */ aspect = 0; private drawn = false; ready() { return this.started; } rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
   private gen = 0; private min = 1; private n = 0; private chain: Promise<unknown> = Promise.resolve();
   private pos = 0; private at = 0; private dur = 0; private paused = false; private starving = false; private seeking = false; private started = false; private over = false; private rate = 1; private tracks: MpvTrack[] = []; private textId: number | null = null;
   constructor(private on: (e: PlayerEvent) => void) { live = this; listening ??= T.event.listen('mpv', (e: { payload: Msg }) => live?.got(e.payload)); }
@@ -30,6 +33,7 @@ export class Mpv implements TvPlayer {
     if (m.gen < this.min) return; const v = m.value, state = () => this.on({ type: 'state' });
     switch (m.name) {
       case 'time-pos': if (typeof v === 'number' && !this.seeking && this.started) { this.pos = v; this.at = Date.now(); } break;
+      case 'video-out-params/aspect': this.aspect = v || 0; onShape(); break;
       case 'duration': this.dur = v ?? 0; break;
       case 'pause': this.pos = this.position(); this.at = Date.now(); this.paused = !!v; state(); break;
       case 'paused-for-cache': this.pos = this.position(); this.at = Date.now(); this.starving = !!v; state(); break;
