@@ -5,9 +5,9 @@ import { state, pull, select, createProfile, deleteProfile, changeLanguage, pers
 import { t, lang, setLang, deviceLang, LANGS } from '@web/i18n';
 import { snapshot } from '@web/top10';
 import { withLogo } from '@web/logo';
-import { ADMIN_AVATAR, isAdmin } from '@web/ui';
+import { isAdmin } from '@web/ui';
 import type { Meta } from '@web/addons';
-import { h, clear, css, icon, img, spinner, avatar, tr, toast } from './dom';
+import { h, clear, css, icon, img, spinner, avatar, ADMIN_AVATAR, tr, toast } from './dom';
 import { pushLayer, popLayer, focus, focusable, group, firstIn, type Layer } from './focus';
 import { button, line, metahub } from './widgets';
 import { pairBox } from './qr';

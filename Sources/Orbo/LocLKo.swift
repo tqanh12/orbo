@@ -111,6 +111,7 @@ extension Strings {
         "notifications": "알림",
         "noNotifications": "새로운 알림 없음",
         "noStreams": "재생 가능한 스트림이 없습니다. 프로필에서 스트림 애드온을 추가하세요.",
+        "noSource": "애드온에 아직 이 작품의 소스가 없습니다. 다른 애드온을 추가해 보세요.",
         "subtitles": "자막",
         "primarySub": "기본 자막",
         "secondarySub": "보조 자막",

@@ -1,0 +1,42 @@
+name: Build Quest APK
+# Orbo for Meta Quest 3 / 3S (flavor "quest", package app.orbo.quest): sideload test build, "Orbo Cinema" room + the full app.
+# Test builds go to tag latest-quest (prerelease). No store release yet.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['android/**', '.github/workflows/build-android-quest.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: quest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build Quest debug APK
+        working-directory: android
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+        run: gradle --no-daemon assembleQuestDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbo-quest
+          path: android/app/build/outputs/apk/quest/debug/*.apk
+      - name: Publish to GitHub Release (tag latest-quest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/quest/debug/app-quest-debug.apk Orbo-quest.apk
+          gh release delete latest-quest --cleanup-tag --yes || true
+          gh release create latest-quest Orbo-quest.apk --target "$GITHUB_SHA" --prerelease --title "Orbo Quest build ${{ github.run_number }}" \
+            --notes "Sideload APK for Meta Quest 3/3S (package app.orbo.quest) from ${GITHUB_REF_NAME} @ $GITHUB_SHA."

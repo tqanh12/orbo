@@ -111,6 +111,7 @@ extension Strings {
         "notifications": "Notifikasi",
         "noNotifications": "Tidak ada yang baru",
         "noStreams": "Tidak ada stream yang dapat diputar. Tambahkan addon stream di Profil.",
+        "noSource": "Addon kamu belum punya sumber untuk judul ini. Coba tambahkan addon lain.",
         "subtitles": "Subtitel",
         "primarySub": "Subtitel utama",
         "secondarySub": "Subtitel kedua",

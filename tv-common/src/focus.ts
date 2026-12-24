@@ -23,7 +23,7 @@ export function group<T extends HTMLElement>(el: T, g: Group): T { el.classList.
 
 export function focus(el: HTMLElement | null | undefined, scroll = true): boolean {
   if (!el || !el.isConnected) return false;
-  if (el === cur) { if (scroll) reveal(el); return true; }
+  if (el === cur) { if (scroll) reveal(el); return true; } if (!scroll) uncover(el);
   const old = cur; cur = el;
   if (old) { old.classList.remove('foc'); items.get(old)?.blur?.(); }
   el.classList.add('foc'); if (scroll) reveal(el); items.get(el)?.focus?.(); return true;
@@ -46,10 +46,16 @@ const groupOf = (e: HTMLElement | null, root: HTMLElement): HTMLElement | null =
 /** Android TV's rule for every list: the focused item is brought to 30 % of the list's height, as far as the list can scroll. */
 export const PIVOT = 0.3;
 export function reveal(el: HTMLElement) {
-  const box = el.closest<HTMLElement>('.scroll'); if (!box || box.dataset.pin) return; let top = 0, e: HTMLElement | null = el;
-  while (e && e !== box) { top += e.offsetTop; e = e.offsetParent as HTMLElement | null; if (e && !box.contains(e)) { top -= box.offsetTop; break; } }
+  const box = el.closest<HTMLElement>('.scroll'); if (!box || box.dataset.pin) return; const top = topIn(el, box);
+  if (el.closest('[data-head]')) { scrollBox(box, Math.max(0, top + el.offsetHeight + 60 - box.clientHeight)); return; }   // the head of a page is shown whole
   const room = box.clientHeight * (1 - PIVOT), to = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, el.offsetHeight > room && el.offsetHeight <= box.clientHeight ? top + el.offsetHeight - box.clientHeight : top - box.clientHeight * PIVOT));
   scrollBox(box, to);
+}
+function topIn(el: HTMLElement, box: HTMLElement) { let top = 0, e: HTMLElement | null = el; while (e && e !== box) { top += e.offsetTop; e = e.offsetParent as HTMLElement | null; if (e && !box.contains(e)) { top -= box.offsetTop; break; } } return top; }
+/** Pointed at with the Magic Remote / mouse: the list only moves when the item is cut off, and just far enough. */
+function uncover(el: HTMLElement) {
+  const box = el.closest<HTMLElement>('.scroll'); if (!box || box.dataset.pin || el.offsetHeight > box.clientHeight) return; const top = topIn(el, box), end = top + el.offsetHeight, h = box.clientHeight, max = box.scrollHeight - h;
+  if (top < box.scrollTop) scrollBox(box, Math.max(0, top - 40)); else if (end > box.scrollTop + h) scrollBox(box, Math.min(max, end + 40 - h));
 }
 const anims = new WeakMap<HTMLElement, number>();
 export function scrollBox(box: HTMLElement, to: number) {

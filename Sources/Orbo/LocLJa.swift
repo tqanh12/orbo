@@ -111,6 +111,7 @@ extension Strings {
         "notifications": "通知",
         "noNotifications": "新着はありません",
         "noStreams": "再生できるストリームがありません。プロフィールでストリームのアドオンを追加してください。",
+        "noSource": "お使いのアドオンには、この作品のソースがまだありません。別のアドオンを追加してみてください。",
         "subtitles": "字幕",
         "primarySub": "メイン字幕",
         "secondarySub": "サブ字幕",

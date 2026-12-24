@@ -1,5 +1,5 @@
 import { lang } from '@web/i18n';
-import { ADMIN_AVATAR } from '@web/ui';
+export const ADMIN_AVATAR = 28;   // as in web/src/ui.ts, which the desktop player's build (window.__orbo) does not carry
 import { ICONS } from './icons';
 import { DE } from './de';
 /** Texts outside the shared tables. German comes from de.ts; texts with a value in them pass it themselves. Other languages read English. */
