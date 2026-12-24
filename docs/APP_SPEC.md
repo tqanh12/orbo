@@ -1021,10 +1021,10 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Logic, tài khoản giống
 - **Trakt**: dùng đường chuyển giao của TV (16.2), mở trong trình duyệt của máy.
 - **Trailer trên Mac** mở trong trình duyệt: YouTube từ chối trang có địa chỉ `tauri://`. Windows phát trong app.
 - **Hộp hỏi Có/Không** (xoá hồ sơ, đăng xuất thiết bị) do app tự vẽ: WebView của Mac không có `confirm()`.
-- **Thông báo** (chuông, 8.2): dùng thông báo của hệ điều hành qua lệnh `notify`, vì WebView từ chối (Windows) hoặc không có (Mac). Tắt tới khi người dùng bật trong Cài đặt. Bấm vào thông báo chưa mở đúng phim, xem lại ở chuông.
+- **Thông báo** (chuông, 8.2): dùng thông báo của hệ điều hành qua lệnh `notify`, vì WebView từ chối (Windows) hoặc không có (Mac). Tắt tới khi người dùng bật trong Cài đặt. Bấm vào thông báo thì mở đúng phim (19.7).
 - **Content policy chặt**: mã nội tuyến (`onload="…"`) bị chặn; `pictureHandlers()` làm thay cho ảnh. Thêm thuộc tính kiểu này ở web thì phải thêm ở đó.
 - F11 toàn màn hình (Windows), nhớ cỡ và chỗ cửa sổ, nhỏ nhất 900×600, chỉ một cửa sổ.
-- Chưa có: tự cập nhật, chữ ký trả phí (Windows cảnh báo SmartScreen, Mac phải bấm Open).
+- Chưa có: chữ ký trả phí (Windows cảnh báo SmartScreen, Mac phải bấm Open).
 
 - **Player trong app**: mục 19.3; đứng đầu danh sách player, tên "Orbo", là mặc định.
 
@@ -1036,7 +1036,7 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Logic, tài khoản giống
 - **Trên Windows**: libmpv (LGPL) vẽ phim trong một cửa sổ con nằm **dưới** trang; khi phát, trang trong suốt và vẽ nút, phụ đề lên trên (`desktop/src-tauri/src/mpv.rs`). Cửa sổ của trang phải có `WS_EX_TRANSPARENT`, không thì Windows bỏ luôn phần phim bị che.
 - **Màn phim là của bản TV** (`tv-common/src/playerui.ts`, 16.6): vào thẳng phim, nút tự ẩn sau 4 giây, bỏ qua intro, tập tiếp theo, nguồn hỏng tự sang nguồn khác, hướng dẫn phụ huynh, tự khớp phụ đề, song ngữ, tốc độ 0.25–4×. Sửa ở TV là desktop có theo. `desktop/player/vite.config.ts` thay hai chỗ chỉ TV cần (định dạng máy đọc được, nghe phụ đề nhúng) và dừng build nếu hai chỗ đó bị đổi.
 - **Thêm cho máy tính**: rê chuột hiện nút, bấm phim = dừng, bấm đúp hoặc F / F11 = toàn màn hình, Esc thoát toàn màn hình trước rồi mới tới nút và phim, kéo thanh tua, lăn chuột hoặc + − = âm lượng (nhớ trên máy), M = tắt tiếng, nút quay lại. Cửa sổ không phải 16:9: màn 1920×1080 giữ tỉ lệ và được nới thêm, không bị kéo méo.
-- **Phụ đề**: Orbo tự vẽ phụ đề rời và track chữ trong file (kể cả ASS, chỉ lấy chữ như bản TV). Phụ đề dạng hình (PGS, DVD) do mpv vẽ, không chỉnh được cỡ và vị trí.
+- **Phụ đề**: Orbo tự vẽ phụ đề rời và track chữ trong file. ASS/SSA (trong file hoặc rời) do mpv vẽ đúng kiểu gốc như iOS (6.6a). Phụ đề thứ hai đặt được ở đầu hình (`sub2_pos`). Phụ đề dạng hình (PGS, DVD) do mpv vẽ, không chỉnh được cỡ và vị trí.
 - **Đệm** giống iOS mpv (6.10) nhưng chỉ dùng RAM: 256 MiB trước, 32 MiB sau.
 - **Cài đặt**: mục 19.4.
 - **An toàn**: chỉ nhận link http/https; mpv không đọc cấu hình, script hay yt-dlp trên máy; trang chỉ đổi được các thuộc tính trong `MAY_SET`.
@@ -1052,7 +1052,10 @@ Chỉ có trong app Windows / Mac: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-se
 - **Phát**: bấm Phát là app tự chọn nguồn như iOS (6.4: chế độ, phạm vi, thời gian chờ, addon được dùng, dùng lại link cũ, tự sang nguồn khác). Nút danh sách cạnh nút Phát mở bảng nguồn. Hỏi addon, xếp hạng và debrid dùng chung code của TV (`orboTools` trong `desktop/player/main.ts`).
 - **Cài đặt Phát video, Giao diện phụ đề, Debrid**: cùng mục, cùng khoá với iOS (9.11), đồng bộ theo hồ sơ. Chọn player khác Orbo thì các mục chỉ player Orbo làm được sẽ ẩn.
 - **Debrid**: key nằm trong hồ sơ; app gọi dịch vụ thay trang (`fetch_api`, chỉ bốn dịch vụ này) vì họ không cho trang web gọi.
-- **Bỏ, có lý do**: công tắc P2P (trên iOS cũng không làm gì), thử tốc độ debrid (dành cho AVPlayer; mpv tự đệm 256 MiB), widget, rung, vuốt.
+- **Thử tốc độ debrid** (6.14): `src-tauri/src/tune.rs`, kết quả nhớ theo máy (`tune.json`); có kết quả thì link debrid đi qua máy chủ nhỏ trong app, tải nhiều kết nối.
+- **PIN**: đặt mới phải gõ hai lần, đổi hoặc bỏ phải biết PIN cũ, quên thì nhập mật khẩu tài khoản (3.9). **Lịch sử xem** có tập, phần trăm, giờ và nút Xoá.
+- **Bỏ, có lý do**: công tắc P2P (trên iOS cũng không làm gì), widget, rung, vuốt, AirPlay.
+- Danh sách từng chức năng và cài đặt so với iOS: `docs/PC_PARITY.md`.
 - Ảnh từng trang, không mở cửa sổ: `node desktop/test/pages.mjs`.
 
 ### 19.5 Tải xuống (`desktop/src-tauri/src/downloads.rs`, `web/src/desk-downloads.ts`)
@@ -1061,3 +1064,20 @@ Chỉ có trong app Windows / Mac: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-se
 - Link debrid hết hạn: bấm tiếp tục thì hỏi lại dịch vụ. Trang web, `.m3u8` và `.mpd` không phải một file nên báo lỗi.
 - **An toàn**: trang chỉ gọi bằng id; đường dẫn do app tự đặt và tự nhớ (`downloads.json`), địa chỉ trong player là `orbo-file://dl/<id>`.
 - Thử: `node desktop/test/downloads.mjs` (file thật: tạm dừng, tắt app, tải tiếp, so từng byte, phát, tải thông minh, xoá).
+
+### 19.6 Nguồn ngoài (`web/src/desk-sources.ts`, `desktop/src-tauri/src/files.rs`)
+- Mục 10 cho máy tính: Jellyfin, Emby (mọi địa chỉ có `/emby`, header `X-Emby-Authorization`), Plex (đăng nhập trong trình duyệt của máy), thư mục và file trong máy. Mở từ thanh bên.
+- Máy chủ, chìa khoá và chỗ đang xem chỉ nằm trên máy này, không vào tài khoản. App gọi máy chủ thay trang vì chúng không cho trang web gọi.
+- File trong máy: trang chỉ biết id; app chỉ mở được thứ nằm trong thư mục đã chọn.
+- **WeTrakr** có ở đây (web không làm được vì CORS): app gọi thay trang.
+- Thử: `node desktop/test/sources.mjs`.
+
+### 19.7 Truyền tới TV, link, thông báo, bản mới
+- **Truyền tới TV** (`cast.rs`, `web/src/desk-cast.ts`, `desktop/player/cast.ts`): Orbo trên Android TV cùng tài khoản (16.7) và Chromecast (17.5). App tự dò bằng mDNS từ một cổng tạm nên Windows không hỏi tường lửa. macOS 15 hỏi quyền mạng nội bộ một lần. Phim nằm trong máy không truyền được. Thử: `node desktop/test/cast.mjs` (TV giả).
+- **Link** như 17.2: `orbo://open/search|downloads|continue`, `orbo://title/<loại>/<id>`, `orbo://resume/<videoID>`. Windows có ba lối tắt khi bấm chuột phải vào icon; Mac chưa có.
+- **Tiến độ tải** hiện trên icon ở thanh tác vụ (Mac: Dock).
+- **Dò tập mới**: khi mở app và mỗi 3 giờ trong lúc app mở.
+- **Tắt từ xa, thông báo chung** đọc `docs/remote.json` như 2.4. Mục riêng, không bắt buộc: `desktop: {version, build, url, notes, minBuild}`; `build` là số lần chạy của `build-desktop.yml`. Chưa có mục này thì app không nhắc cập nhật; trang Giới thiệu có nút Kiểm tra bản mới.
+
+### 19.8 Mở app khi không có mạng
+App giữ một bản sao hồ sơ trên máy (`orbo.profiles`, xoá khi đăng xuất). Không gọi được tài khoản thì dùng bản sao: vào hồ sơ, xem phim đã tải. Lúc đó không gửi gì lên; có mạng lại thì lấy bản mới của tài khoản và chỉ gộp thêm lịch sử xem, nên cài đặt đổi lúc mất mạng không được giữ.
