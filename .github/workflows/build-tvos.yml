@@ -72,3 +72,46 @@ jobs:
           gh release delete latest-tv --cleanup-tag --yes || true
           gh release create latest-tv OrboTV.ipa $(ls OrboTV-TopShelf.ipa 2>/dev/null) --target "$GITHUB_SHA" --prerelease --title "Orbo for Apple TV (test, build ${{ github.run_number }})" \
             --notes "Unsigned tvOS IPA from commit $GITHUB_SHA. Sign with TVSign."
+
+  # The app in the Apple TV simulator with made-up servers: presses the remote on every screen and checks what is selected (UITests/RemoteTests.swift)
+  remote-test:
+    if: github.event_name != 'push'
+    runs-on: macos-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [CinemaTests, SpotlightTests, PlayerTests]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: brew install xcodegen ffmpeg
+      - name: Test films (25 minutes, two audio tracks; a short trailer)
+        run: |
+          mkdir -p films shots
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=854x480:r=12 -f lavfi -i sine=f=300 -f lavfi -i sine=f=600 -t 1500 -map 0 -map 1 -map 2 \
+            -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 24 -c:a aac -b:a 48k -metadata:s:a:0 language=eng -metadata:s:a:1 language=vie -movflags +faststart films/film.mp4
+          ffmpeg -loglevel error -i films/film.mp4 -map 0 -c copy films/film.mkv
+          ffmpeg -loglevel error -i films/film.mp4 -t 20 -map 0:v -map 0:a:0 -c copy -movflags +faststart films/trailer.mp4
+          ls -la films
+          nohup python3 Sources/OrboTV/UITests/film-server.py films > /dev/null 2>&1 &
+      - name: Build
+        run: |
+          xcodegen generate --spec project-tv.yml
+          xcodebuild build-for-testing -project OrboTV.xcodeproj -scheme OrboTV -configuration Debug -sdk appletvsimulator \
+            -destination 'generic/platform=tvOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Press the remote
+        env:
+          TEST_RUNNER_SHOTS: ${{ github.workspace }}/shots
+        run: |
+          xcodebuild -version; xcrun simctl list devices available | grep -i "apple tv"
+          ID=$(xcrun simctl list devices available | grep -i "apple tv" | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$ID" || true; xcrun simctl bootstatus "$ID" -b | tail -1
+          set -o pipefail
+          xcodebuild test-without-building -project OrboTV.xcodeproj -scheme OrboTV -destination "id=$ID" -derivedDataPath build \
+            -only-testing:OrboTVUITests/${{ matrix.part }} 2>&1 | grep -E "Test Case|error:|^AT |Executed|\*\* TEST|failed|crash" 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'screens-${{ matrix.part }}', path: shots, if-no-files-found: ignore }

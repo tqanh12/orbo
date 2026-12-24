@@ -8,6 +8,9 @@ import UIKit
 @main
 struct OrboTVApp: App {
     @StateObject private var tv = TVState()
+    #if DEBUG
+    init() { TVTest.setup() }
+    #endif
     var body: some Scene {
         WindowGroup {
             RootTV().environmentObject(tv).preferredColorScheme(.dark).task { await tv.boot() }
@@ -41,7 +44,12 @@ final class TVState: ObservableObject {
     @Published var playCtx: TVPlayCtx?
     var saveTasks: [UUID: Task<Void, Never>] = [:]
     var savesInFlight = 0
-    let backend: Backend = Config.supabaseURL.isEmpty ? LocalBackend() : SupabaseBackend()
+    let backend: Backend = {
+        #if DEBUG
+        if TVTest.on { return TVTestBackend() }
+        #endif
+        return Config.supabaseURL.isEmpty ? LocalBackend() : SupabaseBackend()
+    }()
 
     var lang: String { current?.language ?? "en" }
     func t(_ k: String) -> String { Strings.t(k, lang) }
@@ -53,6 +61,9 @@ final class TVState: ObservableObject {
     func unhidden(_ l: [Meta]) -> [Meta] { let h = hidden; return l.filter { !h.contains($0.id) && !h.contains($0.imdbID) } }
 
     func boot() async {
+        #if DEBUG
+        if TVTest.on { await ResponseCache.shared.clear() }
+        #endif
         guard backend.isRemote else { error = "Supabase is not configured for this build."; phase = .login; return }
         if let e = await backend.restore() { UserDefaults.standard.set(e, forKey: "tv.email"); await loadProfiles() } else { phase = .login }
     }

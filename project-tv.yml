@@ -19,11 +19,14 @@ targets:
   OrboTV:
     type: application
     platform: tvOS
+    scheme:
+      testTargets: [OrboTVUITests]
     dependencies:
       - package: MPVKit
         product: MPVKit
     sources:
       - path: Sources/OrboTV
+        excludes: [UITests]
       - path: Sources/Orbo/Resources
       - path: Sources/OrboTV/Assets.xcassets
       - path: Sources/Orbo
@@ -74,3 +77,17 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.orbo.OrboTV
         TARGETED_DEVICE_FAMILY: "3"
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+  # Presses the remote in the simulator (job "remote-test" of build-tvos.yml); not part of the app.
+  OrboTVUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - path: Sources/OrboTV/UITests
+        excludes: ["*.py"]
+    dependencies:
+      - target: OrboTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.orbo.OrboTV.UITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: OrboTV
