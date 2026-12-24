@@ -1,21 +1,28 @@
 import SwiftUI
 
+/// The section that was open and its row, kept while another tab is shown.
+final class TVSettingsPlace { var sec = 0, row = "" }
+
 // Settings (APP_SPEC 16.5): section column on the left, the open section on the right. Same sections as Android TV.
 struct TVSettingsPage: View {
     @EnvironmentObject var tv: TVState
     /// The remote is in here (the rest of the main screen uses `TVNav`; Settings, with its many different rows, uses the normal tvOS focus).
     let active: Bool
     let covered: Bool
-    let shown: Bool
+    let keep: TVSettingsPlace
     let cine: Bool
     let onLeave: () -> Void
+    init(active: Bool, covered: Bool, keep: TVSettingsPlace, cine: Bool, onLeave: @escaping () -> Void) {
+        self.active = active; self.covered = covered; self.keep = keep; self.cine = cine; self.onLeave = onLeave
+        _sec = State(initialValue: keep.sec); _lastRow = State(initialValue: keep.row)
+    }
     @FocusState private var focus: TVFocus?
     @State private var here = ""         // the row that has or last had the focus
-    @State private var sec = 0
+    @State private var sec: Int
     @State private var editing: UUID?
     @State private var sub: String?      // an open sub-screen inside the section (QR, picker...)
     @State private var msg: String?
-    @State private var lastRow = ""        // the row that opened the sub-screen: Back / closing it returns focus there
+    @State private var lastRow: String        // the row that opened the sub-screen: Back / closing it returns focus there
     @State private var tick = 0          // forces a redraw after UserDefaults-backed switches
 
     private var names: [String] { [tv.tr("Tài khoản", "Account"), tv.tr("Hồ sơ & ngôn ngữ", "Profile & language"), tv.t("playback"), tv.tr("Phụ đề", "Subtitles"), tv.t("tracking"), tv.t("addons"), "Debrid", tv.tr("Giao diện", "Appearance"), tv.t("about")] }
@@ -40,9 +47,14 @@ struct TVSettingsPage: View {
             .frame(width: 1920, height: cine ? 1080 : 952, alignment: .topLeading).clipped().offset(y: cine ? 0 : 128).disabled(editing != nil)   // nothing underneath the profile editor can take focus
             if let e = editing { TVProfileEditor(id: e, onSignOut: nil) { editing = nil; refocus(lastRow.isEmpty ? "sec1" : lastRow) } }
         }
-        .onAppear { if let k = tv.keepSettings { sec = 7; lastRow = k; here = k; tv.keepSettings = nil; if active { refocus(k) } } }
-        .onChange(of: covered) { _, on in back = on && shown ? here : back }
-        .onChange(of: active) { _, on in if on { refocus(back ?? "sec\(sec)"); back = nil } }
+        .onAppear {
+            var to: String?
+            if let k = tv.keepSettings { sec = 7; lastRow = k; here = k; tv.keepSettings = nil; to = k }
+            if active { refocus(to ?? "sec\(sec)") }
+        }
+        .onChange(of: sec) { _, s in keep.sec = s }.onChange(of: lastRow) { _, r in keep.row = r }
+        .onChange(of: covered) { _, on in if on { back = here } }
+        .onChange(of: active) { _, on in if on { refocus(back ?? "sec\(sec)"); back = nil } else { focusTask?.cancel(); focus = nil } }
         .onChange(of: sec) { _, _ in sub = nil; msg = nil; lastRow = "" }
         .onChange(of: focus) { _, f in
             guard case .item(let id)? = f else { return }
@@ -59,12 +71,21 @@ struct TVSettingsPage: View {
         // no .id(tick): rebuilding the page reset the open section and dropped the focus to the profile cell (Cane 24/12); the state change alone redraws it
     }
     @State private var back: String?
+    @State private var focusTask: Task<Void, Never>?
     /// The row ▶ goes to: where the open section was left, else its first row.
     private var entry: String { sub == nil && lastRow.hasPrefix("c\(sec)") ? lastRow : first }
 
     /// Sets focus after the rows of the new state exist (setting it in the same update as the state change can be dropped).
     private func refocus(_ id: String) {
-        Task { try? await Task.sleep(nanoseconds: 60_000_000); focus = .item(id); try? await Task.sleep(nanoseconds: 200_000_000); if active, focus == nil { focus = .item(id) } }
+        focusTask?.cancel()
+        focusTask = Task {
+            for i in 0..<10 {
+                try? await Task.sleep(nanoseconds: i == 0 ? 60_000_000 : 120_000_000)
+                guard !Task.isCancelled, active else { return }
+                if i > 0 { if focus != nil, !TVRemoteView.hasFocus { return }; focus = nil; await Task.yield() }
+                focus = .item(id)
+            }
+        }
     }
 
     // MARK: building blocks

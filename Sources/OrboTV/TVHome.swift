@@ -68,9 +68,10 @@ struct TVMain: View {
                 } else if nav.tab == .search { TVSearchPage(p: nav.search, cine: nav.cine)
                 } else if nav.tab == .list { TVListPage(p: nav.list, cine: nav.cine) }
             }
-            // Settings keeps its own state (open section, last row) and the normal tvOS focus
-            TVSettingsPage(active: nav.settingsActive, covered: nav.covered, shown: nav.tab == .settings, cine: nav.cine, onLeave: { nav.toMenu() })
-                .opacity(nav.tab == .settings ? 1 : 0).disabled(!nav.settingsActive)
+            // Settings has the normal tvOS focus. It is only there while its tab is open: a page hidden with opacity 0 stays unknown to VoiceOver when it is shown again
+            if nav.tab == .settings {
+                TVSettingsPage(active: nav.settingsActive, covered: nav.covered, keep: nav.settings, cine: nav.cine, onLeave: { nav.toMenu() }).disabled(!nav.settingsActive)
+            }
             if nav.cine { TVSideMenu(nav: nav) } else { TVTopBar(nav: nav) }
             if nav.zone == .avatar { TVAvatarMenu(row: nav.avatarRow).transition(.opacity) }
             TVRemoteCatcher(active: nav.remoteActive, onKey: { k, held in nav.key(k, held: held) }, spoken: { nav.spoken }, place: { nav.place }).frame(width: 2, height: 2)

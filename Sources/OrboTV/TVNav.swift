@@ -49,6 +49,7 @@ enum TVTab: String, CaseIterable {
     var homePage: TVHomeModel? { switch tab { case .home: return home; case .movie: return movies; case .series: return series; default: return nil } }
     var page: TVPage? { homePage ?? (tab == .search ? search : tab == .list ? list : nil) }
     /// Settings uses the normal tvOS focus.
+    let settings = TVSettingsPlace()
     var settingsActive: Bool { zone == .page && tab == .settings && !covered }
     var remoteActive: Bool { !covered && !settingsActive }
 

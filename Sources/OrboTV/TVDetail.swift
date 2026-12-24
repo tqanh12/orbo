@@ -36,6 +36,7 @@ struct TVDetail: View {
     @State private var showSources = false
     @State private var similar: [Meta] = []
     @State private var rateOpen = false
+    @State private var inRates = false
     @State private var trailerURL: URL?
     @State private var trailerOpen = false
     private enum F: Hashable { case play, restart, trailer, list, rate, rateOpt(Int), ep(String), season(Int), sim(String) }
@@ -85,7 +86,8 @@ struct TVDetail: View {
         .onChange(of: focus) { _, f in
             if let f, !rateOpen { lastFocus = f }
             if case .season(let n)? = f, n != season { season = n }   // resting on a season shows its episodes
-            if rateOpen, let f { if case .rateOpt = f {} else { rateOpen = false; lastFocus = f } }
+            // leaving the three answers closes them; before the focus is there (the button they replace had it) it is not leaving
+            if rateOpen, let f { if case .rateOpt = f { inRates = true } else if inRates { rateOpen = false; lastFocus = f } }
         }
         // back from the player or from "More like this": the episode / button / poster that was left, not always Play
         .onChange(of: top) { _, on in if on { restore() } }
@@ -140,7 +142,7 @@ struct TVDetail: View {
                     }
                 }
             } else {
-                Button { rateOpen = true; refocus(.rateOpt(tv.rating(meta) == 0 ? 2 : tv.rating(meta))) } label: {
+                Button { inRates = false; rateOpen = true; refocus(.rateOpt(tv.rating(meta) == 0 ? 2 : tv.rating(meta))) } label: {
                     Image(systemName: tv.rating(meta) == 1 ? "hand.thumbsdown.fill" : (tv.rating(meta) == 3 ? "heart.fill" : (tv.rating(meta) == 2 ? "hand.thumbsup.fill" : "hand.thumbsup")))
                 }.buttonStyle(TVPageButtonStyle(round: true)).focused($focus, equals: .rate).accessibilityIdentifier("detail.rate")
             }
