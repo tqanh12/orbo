@@ -38,10 +38,21 @@ protocol TVEngine: ObservableObject, TVRemoteHook {
     func subStyleChanged()
     /// Only mpv draws the subtitles itself (size, position, delay); AVPlayer's own system captions have none of these.
     var canStyle: Bool { get }
+    /// Bilingual pair: mpv hands both texts to the app, which draws them (primary above, second below, like Android TV).
+    var canBilingual: Bool { get }
+    var secondID: String? { get }
+    var subText: String { get }
+    var sub2Text: String { get }
+    func pickSecond(_ o: TVSubOpt?)
+    func setOwnSubs(_ on: Bool)
     func setSubDelay(_ d: Double)
     func stop()
 }
-extension TVEngine { func subStyleChanged() {}; var canStyle: Bool { false }; func setSubDelay(_ d: Double) {} }
+extension TVEngine {
+    func subStyleChanged() {}; var canStyle: Bool { false }; func setSubDelay(_ d: Double) {}
+    var canBilingual: Bool { false }; var secondID: String? { nil }; var subText: String { "" }; var sub2Text: String { "" }
+    func pickSecond(_ o: TVSubOpt?) {}; func setOwnSubs(_ on: Bool) {}
+}
 
 // MARK: Host: picks the engine, falls back to the other one when it fails
 
@@ -225,6 +236,10 @@ final class TVMPVModel: TVEngine {
     @Published var subID: String?
     @Published var speed = 1.0
     @Published var segments: [TVSeg] = []
+    @Published var secondID: String?
+    @Published var subText = ""
+    @Published var sub2Text = ""
+    private var ownDraw = false
     var watched = 0.0
     private var lastTick: Date?; private var lastSave = 0.0; private var ended = false; private var stopped = false
     var onFailed: () -> Void = {}
@@ -268,6 +283,8 @@ final class TVMPVModel: TVEngine {
             if self.dur > 60, t >= self.dur - 1, !self.ended { self.ended = true; self.onEnd() }
         }
         host.onDuration = { [weak self] d in self?.dur = d }
+        host.onSubText = { [weak self] t in self?.subText = t }
+        host.onSecondaryText = { [weak self] t in self?.sub2Text = t }
         host.onPause = { [weak self] p in self?.paused = p }
         host.onStarted = { [weak self] in self?.release(); self?.markStarted() }
         host.onFailed = { [weak self] _ in guard let self, !self.started else { return }; self.onFailed() }
@@ -304,10 +321,20 @@ final class TVMPVModel: TVEngine {
         if o.id.hasPrefix("x:"), let s = ctx?.subs.first(where: { "x:\($0.id)" == o.id }) { host.addSub(s.url) }
         else if o.id.hasPrefix("t:"), let t = subTracks.first(where: { "t:\($0.id)" == o.id }) { host.setSub(t.id, bitmap: true) }
         subID = o.id
+        if ownDraw { host.setSubVisibility(false) }   // the app draws the pair
     }
     func subStyleChanged() { host.applySubStyle() }
     func setSpeed(_ s: Double) { speed = s; host.setSpeed(s) }
     var canStyle: Bool { true }
+    var canBilingual: Bool { true }
+    func setOwnSubs(_ on: Bool) { ownDraw = on; host.setSubVisibility(!on && subID != nil); if !on { pickSecond(nil) } }
+    func pickSecond(_ o: TVSubOpt?) {
+        guard let o else { host.setSecondarySub(nil); secondID = nil; sub2Text = ""; return }
+        secondID = o.id
+        if o.id.hasPrefix("x:"), let s = ctx?.subs.first(where: { "x:\($0.id)" == o.id }) {
+            host.addSubQuiet(s.url) { [weak self] id in guard let self, self.secondID == o.id else { return }; self.host.setSecondarySub(id); if self.ownDraw { self.host.setSubVisibility(false) } }
+        } else if o.id.hasPrefix("t:") { host.setSecondarySub(String(o.id.dropFirst(2))) }
+    }
     func setSubDelay(_ d: Double) { host.setSubDelay(-d) }   // Orbo's offset > 0 shows a cue earlier; mpv's delay > 0 shows it later
     func stop() { guard !stopped else { return }; stopped = true; resetDisplay(); host.stop(); if TVLan.shared.hook === self { TVLan.shared.hook = nil } }
 }
@@ -380,15 +407,16 @@ struct TVPlayerView<M: TVEngine>: View {
             }
             if showGuide && !guide.isEmpty { guideView }
             if let a = skipAct, panel == nil { skipPill(a) }
+            bilingualOverlay
             if show && panel == nil { controls }
             TVSwipe { dx, vx, ended in swipe(dx, vx, ended) }.frame(width: 0, height: 0)
-            if let pn = panel { if pn == "subs" { subsPanel } else { panelView(pn) } }
+            if let pn = panel { if pn == "subs" { subsPanel } else if pn == "eps" { epsPanel } else { panelView(pn) } }
             if !m.started { loading }
         }
         .defaultFocus($focus, .root)
         .onAppear { focus = .root }
         .onExitCommand { exit() }
-        .onChange(of: m.started) { _, s in if s { installSiri() } }
+        .onChange(of: m.started) { _, s in if s { installSiri(); if bilingualOn { m.setOwnSubs(true) } } }
         .onChange(of: Int(m.pos)) { _, _ in updateNowPlaying() }
         .onChange(of: m.paused) { _, _ in updateNowPlaying() }
         .onDisappear { m.stop(); TVSiri.clear() }   // however the player goes away (second play request, fallback, Menu), the old engine never keeps playing
@@ -508,18 +536,18 @@ struct TVPlayerView<M: TVEngine>: View {
         return Langs.all.first { Langs.matches(o.lang, $0.code) }?.name ?? o.lang.uppercased()
     }
 
-    /// Episode tile like Android TV's EpRow: picture, number + title, tick on the playing one.
+    /// Episode tile like Android TV's EpRow: picture, number + title, three lines of summary.
     private func epRow(_ v: Video) -> some View {
         Button { playEpisode(v.id) } label: {
-            HStack(spacing: 12 * U) {
-                ZStack { Theme.surface; TVRemoteImage(url: v.thumbnail ?? ctx.meta.background) }.frame(width: 124 * U, height: 70 * U).clipShape(RoundedRectangle(cornerRadius: 6 * U))
-                VStack(alignment: .leading, spacing: 2 * U) {
-                    Text("\(v.episode ?? 0). " + (v.title ?? "")).font(.system(size: 16 * U, weight: .semibold)).lineLimit(2)
+            HStack(alignment: .top, spacing: 12 * U) {
+                ZStack { Theme.surface; TVRemoteImage(url: v.thumbnail ?? ctx.meta.background) }.frame(width: 130 * U, height: 73 * U).clipShape(RoundedRectangle(cornerRadius: 6 * U))
+                VStack(alignment: .leading, spacing: 3 * U) {
+                    Text("\(v.episode ?? 0). " + (v.title ?? "")).font(.system(size: 16 * U, weight: .bold)).lineLimit(1)
+                    if let o = v.overview, !o.isEmpty { Text(o).font(.system(size: 12 * U)).opacity(0.7).lineLimit(3).multilineTextAlignment(.leading) }
                 }
                 Spacer(minLength: 0)
-                if v.id == ctx.videoID { Image(systemName: "checkmark") }
             }
-        }.buttonStyle(TVRowStyle()).focused($focus, equals: .item("ep\(v.id)"))
+        }.buttonStyle(TVCardRowStyle(selected: v.id == ctx.videoID)).focused($focus, equals: .item("ep\(v.id)"))
     }
 
     private func row(_ title: String, _ sub: String? = nil, _ selected: Bool, _ id: String, _ action: @escaping () -> Void) -> some View {
@@ -600,7 +628,43 @@ struct TVPlayerView<M: TVEngine>: View {
     private var subPosNow: Int { _ = sizeTick; return Int(((UserDefaults.standard.object(forKey: "subPos") as? Double ?? 0.05) * 100).rounded()) }
 
     private func stepper(_ icon: String, _ id: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).font(.system(size: 18 * U, weight: .bold)).frame(width: 44 * U, height: 36 * U) }.buttonStyle(TVPillStyle()).focused($focus, equals: .item(id))
+        Button(action: action) { Image(systemName: icon).font(.system(size: 18 * U, weight: .bold)).frame(width: 44 * U, height: 40 * U) }.buttonStyle(TVSquareStyle()).focused($focus, equals: .item(id))
+    }
+    private var bilingualOn: Bool { _ = sizeTick; return m.canBilingual && UserDefaults.standard.bool(forKey: "bilingual") }
+    private func setBilingual(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: "bilingual"); tv.capturePrefs()
+        m.setOwnSubs(on); sizeTick += 1
+    }
+    /// Android TV's pick rules: single = toggle; bilingual = first pick is line 1, second pick is line 2, picking line 1 again promotes line 2.
+    private func pickSubUI(_ o: TVSubOpt) {
+        if !bilingualOn {
+            if m.subID == o.id { m.pickSub(nil) } else { m.pickSub(o); lastSub = o }
+            m.pickSecond(nil)
+        } else if m.subID == o.id {
+            let sec = m.secondID.flatMap { id in subList.first { $0.id == id } }
+            m.pickSecond(nil); m.pickSub(sec)
+        } else if m.secondID == o.id { m.pickSecond(nil) }
+        else if m.subID == nil { m.pickSub(o); lastSub = o }
+        else { m.pickSecond(o) }
+    }
+    private func cleanCue(_ t: String) -> String {
+        t.replacingOccurrences(of: "\\N", with: "\n").replacingOccurrences(of: #"\{[^}]*\}|<[^>]+>"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    /// The pair drawn by the app (bilingual): line 1 white, line 2 yellow italic, under it; bottom offset from the position setting like Android TV.
+    @ViewBuilder private var bilingualOverlay: some View {
+        if bilingualOn, m.subID != nil {
+            let d = UserDefaults.standard
+            let size = d.object(forKey: "subSize") as? Double ?? 20, size2 = d.object(forKey: "sub2_size") as? Double ?? 18
+            let pos = d.object(forKey: "subPos") as? Double ?? 0.05
+            VStack(spacing: 4 * U) {
+                Spacer()
+                let p = cleanCue(m.subText), q = cleanCue(m.sub2Text)
+                if !p.isEmpty { Text(p).font(.system(size: size * U, weight: d.bool(forKey: "sub_bold") ? .bold : .medium)).foregroundColor(.white) }
+                if !q.isEmpty { Text(q).font(.system(size: size2 * U, weight: .medium)).italic().foregroundColor(Color(red: 1, green: 0.84, blue: 0.04)) }
+            }
+            .multilineTextAlignment(.center).shadow(color: .black, radius: 3 * U).shadow(color: .black, radius: 1 * U)
+            .padding(.horizontal, 160 * U).padding(.bottom, (12 + pos * 420) * U).allowsHitTesting(false)
+        }
     }
 
     private var subsPanel: some View {
@@ -608,45 +672,64 @@ struct TVPlayerView<M: TVEngine>: View {
         let sel = subLangNow
         let shown = groups.first { $0.name == sel }?.items ?? []
         let on = m.subID != nil
+        let bi = bilingualOn
         return ZStack {
             Color.black.opacity(0.88).ignoresSafeArea().allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 14 * U) {
                 HStack(spacing: 14 * U) {
-                    Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 30 * U, weight: .bold))
+                    Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 34 * U, weight: .bold))
                     Spacer()
-                    Button { setSubsOn(!on) } label: { HStack(spacing: 8 * U) { Image(systemName: on ? "captions.bubble.fill" : "captions.bubble"); Text(on ? tv.tr("Đang bật", "On") : tv.tr("Đang tắt", "Off")).font(.system(size: 16 * U, weight: .semibold)) } }
-                        .buttonStyle(TVPillStyle(selected: on)).focused($focus, equals: .item("tog"))
+                    switchPill(on, "tog") { setSubsOn(!on) }
+                    Button { closePanel(.subs) } label: { Image(systemName: "xmark").font(.system(size: 20 * U, weight: .semibold)).frame(width: 44 * U, height: 44 * U) }
+                        .buttonStyle(TVSquareStyle(round: true)).focused($focus, equals: .item("close"))
                 }
                 HStack(alignment: .top, spacing: 26 * U) {
                     if on || !groups.isEmpty {
                         VStack(alignment: .leading, spacing: 8 * U) {
-                            Text(tv.tr("Ngôn ngữ", "Languages")).font(.system(size: 14 * U, weight: .semibold)).opacity(0.6)
+                            Text(tv.tr("Ngôn ngữ", "Languages")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)
                             ScrollView { VStack(spacing: 8 * U) {
                                 ForEach(groups, id: \.name) { g in
-                                    row("\(g.name)  (\(g.items.count))", nil, g.name == sel, "lang:\(g.name)") { subLang = g.name }
+                                    Button { subLang = g.name } label: { HStack { Text("\(g.name)  (\(g.items.count))").font(.system(size: 17 * U, weight: .semibold)).lineLimit(1); Spacer(); if g.name == sel { Image(systemName: "checkmark") } } }
+                                        .buttonStyle(TVCardRowStyle(selected: g.name == sel)).focused($focus, equals: .item("lang:\(g.name)"))
                                 }
                                 if groups.isEmpty { Text(tv.tr("Không có phụ đề", "No subtitles")).font(.system(size: 15 * U)).opacity(0.6) }
                             } }
-                        }.frame(width: 250 * U).focusSection()
+                        }.frame(width: 215 * U).focusSection()
                         VStack(alignment: .leading, spacing: 8 * U) {
-                            Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 14 * U, weight: .semibold)).opacity(0.6)
+                            Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)
                             ScrollView { VStack(spacing: 8 * U) {
                                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, o in
-                                    row(o.label.isEmpty ? langName(o) : o.label + "  #\(i + 1)", o.label.isEmpty ? nil : langName(o), m.subID == o.id, o.id) { m.pickSub(o); lastSub = o }
+                                    let mark: String? = m.subID == o.id ? (bi ? "1" : "✓") : (m.secondID == o.id ? "2" : nil)
+                                    Button { pickSubUI(o) } label: {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 2 * U) {
+                                                Text((o.label.isEmpty ? langName(o) : o.label) + "  #\(i + 1)").font(.system(size: 16 * U, weight: .semibold)).lineLimit(1)
+                                                Text("\(langName(o)) · \(o.id.split(separator: ":").last.map(String.init) ?? o.id)").font(.system(size: 12 * U)).opacity(0.6).lineLimit(1)
+                                            }
+                                            Spacer()
+                                            if mark == "✓" { Image(systemName: "checkmark") }
+                                            else if let mk = mark { Text(mk).font(.system(size: 14 * U, weight: .bold)).foregroundColor(.white).frame(width: 26 * U, height: 26 * U).background(Circle().fill(Color.black)) }
+                                        }
+                                    }.buttonStyle(TVCardRowStyle(selected: mark != nil)).focused($focus, equals: .item(o.id))
                                 }
                             } }
                         }.frame(maxWidth: .infinity).focusSection()
                     } else { Spacer() }
                     if m.canStyle {
-                        VStack(alignment: .leading, spacing: 12 * U) {
-                            Text(tv.tr("Kiểu hiển thị", "Style")).font(.system(size: 14 * U, weight: .semibold)).opacity(0.6)
-                            Text(tv.tr("Độ trễ", "Delay")).font(.system(size: 15 * U))
-                            HStack(spacing: 8 * U) { stepper("minus", "d-") { subDelayStep(-0.1) }; Text(String(format: "%+.1fs", subDelay)).font(.system(size: 16 * U)).monospacedDigit().frame(width: 76 * U); stepper("plus", "d+") { subDelayStep(0.1) } }
-                            Button { subDelayStep(0) } label: { Text(tv.tr("Đặt lại", "Reset")).font(.system(size: 14 * U, weight: .semibold)) }.buttonStyle(TVPillStyle()).focused($focus, equals: .item("dr"))
-                            Text(tv.tr("Cỡ chữ", "Size")).font(.system(size: 15 * U))
-                            HStack(spacing: 8 * U) { stepper("minus", "size-") { subSizeStep(-2) }; Text("\(Int(subSizeNow))").font(.system(size: 16 * U)).monospacedDigit().frame(width: 76 * U); stepper("plus", "size+") { subSizeStep(2) } }
-                            Text(tv.tr("Vị trí (từ đáy)", "Position (from bottom)")).font(.system(size: 15 * U))
-                            HStack(spacing: 8 * U) { stepper("arrow.down", "pos-") { subPosStep(-0.05) }; Text("\(subPosNow)%").font(.system(size: 16 * U)).monospacedDigit().frame(width: 76 * U); stepper("arrow.up", "pos+") { subPosStep(0.05) } }
+                        VStack(alignment: .leading, spacing: 10 * U) {
+                            Text(tv.tr("Kiểu hiển thị", "Style")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)
+                            Text(tv.tr("Độ trễ phụ đề", "Subtitle delay")).font(.system(size: 16 * U))
+                            HStack(spacing: 8 * U) { stepper("minus", "d-") { subDelayStep(-0.1) }; Text(String(format: "%+.3fs", subDelay)).font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("plus", "d+") { subDelayStep(0.1) } }
+                            Button { subDelayStep(0) } label: { Text(tv.tr("Đặt lại", "Reset")).font(.system(size: 15 * U, weight: .semibold)).foregroundColor(Color(red: 1, green: 0.84, blue: 0.04)) }
+                                .buttonStyle(TVLinkStyle()).focused($focus, equals: .item("dr"))
+                            Text(tv.tr("Cỡ phụ đề", "Subtitle size")).font(.system(size: 16 * U))
+                            HStack(spacing: 8 * U) { stepper("minus", "size-") { subSizeStep(-2) }; Text("\(Int(subSizeNow))").font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("plus", "size+") { subSizeStep(2) } }
+                            Text(tv.tr("Vị trí phụ đề", "Subtitle position")).font(.system(size: 16 * U))
+                            HStack(spacing: 8 * U) { stepper("arrow.down", "pos-") { subPosStep(-0.05) }; Text("\(subPosNow)%").font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("arrow.up", "pos+") { subPosStep(0.05) } }
+                            Spacer(minLength: 0)
+                            if m.canBilingual {
+                                HStack { Text(tv.tr("Phụ đề song ngữ", "Bilingual subtitles")).font(.system(size: 15 * U)); Spacer(); switchPill(bi, "bi") { setBilingual(!bi) } }
+                            }
                         }.frame(width: 250 * U).focusSection()
                     }
                 }
@@ -658,12 +741,44 @@ struct TVPlayerView<M: TVEngine>: View {
             else if let g = subGroups.first { focus = .item("lang:\(g.name)") } else { focus = .item("tog") }
         }
     }
+
+    /// iOS-style switch (blue when on) as one focusable control.
+    private func switchPill(_ on: Bool, _ id: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack(alignment: on ? .trailing : .leading) {
+                Capsule().fill(on ? Color(red: 0.275, green: 0.345, blue: 0.941) : Color.white.opacity(0.25)).frame(width: 52 * U, height: 30 * U)
+                Circle().fill(Color.white).frame(width: 26 * U, height: 26 * U).padding(2 * U)
+            }.animation(.easeOut(duration: 0.12), value: on)
+        }.buttonStyle(TVLinkStyle(ring: true)).focused($focus, equals: .item(id))
+    }
+
+    /// Episodes (Android TV EpRow): season menu, then a picture + number + title + three lines of summary per episode.
+    private var epsPanel: some View {
+        let seasons = Array(Set(ctx.videos.compactMap { $0.season }.filter { $0 > 0 })).sorted()
+        return ZStack(alignment: .trailing) {
+            Color.black.opacity(0.45).ignoresSafeArea().allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 10 * U) {
+                Text(tv.tr("Tập", "Episodes")).font(.system(size: 20 * U, weight: .bold))
+                Menu {
+                    ForEach(seasons, id: \.self) { sn in Button("\(tv.t("season")) \(sn)") { epSeason = sn } }
+                } label: { Text("\(tv.t("season")) \(epSeason) ▾").font(.system(size: 16 * U)) }
+                    .buttonStyle(TVLinkStyle()).focused($focus, equals: .item("seasonMenu"))
+                ScrollView { VStack(spacing: 6 * U) {
+                    ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in epRow(v) }
+                } }
+            }.padding(20 * U).frame(width: 440 * U).frame(maxHeight: .infinity).background(Color(red: 0.082, green: 0.086, blue: 0.11).opacity(0.92)).focusSection()
+        }
+        .onAppear { hideTask?.cancel(); focus = .item("ep\(ctx.videoID)") }
+    }
+
     @State private var sizeTick = 0
     private var subSizeNow: Double { _ = sizeTick; return UserDefaults.standard.object(forKey: "subSize") as? Double ?? 20 }
     /// Size buttons in the subtitle panel (same step and 12–40 range as the iOS/Android players, Cane 24/12); tvOS has no second subtitle, so only `subSize`.
     private func subSizeStep(_ d: Double) {
         let cur = UserDefaults.standard.object(forKey: "subSize") as? Double ?? 20
-        UserDefaults.standard.set(min(40, max(12, cur + d)), forKey: "subSize")
+        let new = min(40, max(12, cur + d))
+        UserDefaults.standard.set(new, forKey: "subSize")
+        if bilingualOn { let c2 = UserDefaults.standard.object(forKey: "sub2_size") as? Double ?? 18; UserDefaults.standard.set(min(40, max(12, c2 + (new - cur))), forKey: "sub2_size") }   // the second line follows (Android TV)
         tv.capturePrefs(); m.subStyleChanged(); sizeTick += 1
     }
     private func closePanel(_ back: F) { panel = nil; show = true; focus = back; scheduleHide() }
@@ -848,5 +963,49 @@ enum TVSiri {
         for (cmd, t) in tokens { cmd.removeTarget(t); cmd.isEnabled = false }
         tokens = []
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+}
+
+
+/// Dark rounded row (Android TV list card): white with black text when selected / focused ring when focused.
+struct TVCardRowStyle: ButtonStyle {
+    var selected = false
+    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, selected: selected) }
+    struct Body<L: View>: View {
+        let label: L; let selected: Bool
+        @Environment(\.isFocused) private var f
+        var body: some View {
+            label.foregroundColor(selected ? .black : .white)
+                .padding(.horizontal, 14 * U).padding(.vertical, 10 * U).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12 * U).fill(selected ? Color.white : Color.white.opacity(f ? 0.22 : 0.1)))
+                .overlay(RoundedRectangle(cornerRadius: 12 * U).stroke(Color.white, lineWidth: f ? 3 * U : 0).padding(-3 * U))
+                .animation(.easeOut(duration: 0.1), value: f)
+        }
+    }
+}
+/// Small square (or round) control: dark grey, white ring when focused.
+struct TVSquareStyle: ButtonStyle {
+    var round = false
+    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, round: round) }
+    struct Body<L: View>: View {
+        let label: L; let round: Bool
+        @Environment(\.isFocused) private var f
+        var body: some View {
+            label.foregroundColor(.white).background(RoundedRectangle(cornerRadius: round ? 22 * U : 10 * U).fill(Color.white.opacity(f ? 0.3 : 0.12)))
+                .overlay(RoundedRectangle(cornerRadius: round ? 22 * U : 10 * U).stroke(Color.white, lineWidth: f ? 3 * U : 0).padding(-3 * U))
+        }
+    }
+}
+/// Plain text / switch control with a ring when focused.
+struct TVLinkStyle: ButtonStyle {
+    var ring = false
+    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, ring: ring) }
+    struct Body<L: View>: View {
+        let label: L; let ring: Bool
+        @Environment(\.isFocused) private var f
+        var body: some View {
+            label.foregroundColor(.white).padding(.horizontal, ring ? 0 : 6 * U).padding(.vertical, ring ? 0 : 3 * U)
+                .overlay(RoundedRectangle(cornerRadius: ring ? 16 * U : 6 * U).stroke(Color.white, lineWidth: f ? 3 * U : 0).padding(-4 * U))
+        }
     }
 }
