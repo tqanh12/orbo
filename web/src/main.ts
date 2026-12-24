@@ -3,10 +3,11 @@ import './style.css';
 try { localStorage.removeItem('orbo.accent'); } catch { /* app colour option removed 18/12 */ }
 import * as sb from './supabase';
 import { $, esc, haptic, trimMemory } from './util';
-import { boot, state, pull, select, refreshOnForeground } from './store';
+import { boot, state, pull, pullOrSaved, select, refreshOnForeground } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { DESKTOP } from './config';
+import { deskPages } from './desktop';
 import { pendingTrakt } from './tracking';
 import { pullTrackers } from './trackers';
 import { personView } from './person';
@@ -195,7 +196,7 @@ async function render() {
     brandtest: (el) => { el.innerHTML = brandTest(); }, settings: (el, p) => settingsView(el, p), addons: (el) => addonsView(el), title: (el) => over(el, r), person: (el) => over(el, r), company: (el) => over(el, r), catalog: (el, p) => catalogView(el, p),
   };
   view.innerHTML = '';
-  await (map[r.name] ?? map.home)(view, r.params);
+  await (map[r.name] ?? (DESKTOP && !state.current.kid ? deskPages[r.name] : undefined) ?? map.home)(view, r.params);
 }
 
 // the moment a finger lands on a poster, its detail data starts loading (cached for 7 days), so the page opens already filled
@@ -223,7 +224,7 @@ async function start() {
   void preloadArt(); warmHome();
   let ok = sb.signedIn();
   if (ok) ok = (await sb.token()) !== null;
-  if (ok) { try { await pull(); } catch { /* offline: pick again later */ } }
+  if (ok) await pullOrSaved(() => { if (state.current) { applyPosterScale(); dispatchEvent(new HashChangeEvent('hashchange')); } });
   if (ok) { const last = state.profiles.find((x) => x.id === localStorage.getItem('orbo.last')); if (last) warmProfile(last as any); }
   await introDone;
   const afterLogin = async () => { await pull(); gate(); };

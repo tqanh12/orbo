@@ -179,6 +179,7 @@ export function loginView(root: HTMLElement, done: () => void) {
       <h1>ORBO</h1>${lost}
       <input class="field" type="email" name="email" autocomplete="email" placeholder="${esc(t('email'))}" required>
       <div class="pw"><input class="field" type="password" name="password" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" placeholder="${esc(t('password'))}" required minlength="6"><button type="button" id="eye" aria-label="show"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+      ${DESKTOP && mode === 'up' ? `<input class="field" type="password" name="again" autocomplete="new-password" placeholder="${esc(t('confirmPassword'))}" required>` : ''}
       <div class="err" id="err"></div>
       <button class="btn" id="go">${esc(mode === 'in' ? t('signIn') : t('signUp'))}</button>
       <button type="button" class="gbtn dark" id="g"><img src="/googleG.png" alt="">${esc(t('continueGoogle'))}</button>
@@ -194,6 +195,7 @@ export function loginView(root: HTMLElement, done: () => void) {
     f.onsubmit = async (ev) => {
       ev.preventDefault(); err.textContent = '';
       const em = (f.elements.namedItem('email') as HTMLInputElement).value.trim(), pw = (f.elements.namedItem('password') as HTMLInputElement).value;
+      const again = f.elements.namedItem('again') as HTMLInputElement | null; if (again && again.value !== pw) { err.textContent = t('passwordsDiffer'); return; }
       const btn = $('#go', wrap) as HTMLButtonElement; btn.disabled = true;
       try {
         if (mode === 'in') await sb.signIn(em, pw); else if (!(await sb.signUp(em, pw))) { err.textContent = t('confirmSent'); btn.disabled = false; return; }
@@ -264,7 +266,7 @@ export async function pickerView(root: HTMLElement, done: () => void) {
 }
 
 /** 4-digit PIN flow: (old PIN when changing) -> new PIN -> repeat. */
-function pinFlow(existing: string | null): Promise<string | null> {
+export function pinFlow(existing: string | null): Promise<string | null> {
   return new Promise(async (res) => {
     if (existing && !(await askPin(existing))) { res(null); return; }
     let first = '';
