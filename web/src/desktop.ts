@@ -103,6 +103,8 @@ class Notice {
   onclick: unknown = null; constructor(title: string, o?: { body?: string; data?: { href?: string } }) { void invoke('notify', { title, body: o?.body ?? '', href: o?.data?.href }).catch((e) => console.warn('[orbo] notify', e)); } close() { /* the system removes it */ }
 }
 export async function initDesktop() {
+  // the offline copy (store.ts) may still hold Cinesense links with the address before 24/12/2026: only the host changes
+  { const c = localStorage.getItem('orbo.profiles'), was = '"https://cinesense-eta.vercel.app'; if (c?.includes(was)) try { localStorage.setItem('orbo.profiles', c.split(was).join('"' + CINESENSE)); } catch { /* full */ } }
   Object.defineProperty(window, 'Notification', { value: Notice, configurable: true });
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
   pictureHandlers();
