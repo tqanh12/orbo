@@ -31,7 +31,7 @@ struct TVSettingsPage: View {
         .onChange(of: enter) { _, _ in focus.wrappedValue = .item("sec\(sec)") }
         .onChange(of: sec) { _, _ in sub = nil; msg = nil }
         .onExitCommand { if sub != nil { sub = nil; focus.wrappedValue = .item("c\(sec)first") } else if editing == nil { focus.wrappedValue = .item("sec\(sec)") } }
-        .id(tick)
+        // no .id(tick): rebuilding the page reset the open section and dropped the focus to the profile cell (Cane 24/12); the state change alone redraws it
     }
 
     // MARK: building blocks
@@ -123,7 +123,7 @@ struct TVSettingsPage: View {
         let list = p.preferredSubs
         if sub == "__style" {
             Text(tv.tr("Kiểu chữ phụ đề", "Subtitle style")).font(.system(size: 24 * U, weight: .bold)).padding(.bottom, 6 * U)
-            row(first, tv.tr("Cỡ chữ", "Size"), "\(Int(num("subSize", 20)))", tv.tr("OK: 16 → 20 → 24 → 28 → 32 → 40", "OK cycles 16 → 20 → 24 → 28 → 32 → 40")) { cycleNum("subSize", [16, 20, 24, 28, 32, 40], 20) }
+            row(first, tv.tr("Cỡ chữ", "Size"), "\(Int(num("subSize", 20)))", tv.tr("OK: 12 → 16 → 20 → 24 → 28 → 32 → 40", "OK cycles 12 → 16 → 20 → 24 → 28 → 32 → 40")) { cycleNum("subSize", [12, 16, 20, 24, 28, 32, 40], 20) }
             row("c3s2", tv.tr("Phông chữ", "Font"), styleFont) { cycleStr("sub_font", ["default", "rounded", "serif", "mono"], "default") }
             row("c3s3", tv.tr("Màu chữ", "Text colour"), colourName(str("sub_color", "FFFFFF"))) { cycleStr("sub_color", ["FFFFFF", "FFD60A", "64D2FF", "30D158"], "FFFFFF") }
             toggle("c3s4", tv.tr("In đậm", "Bold"), flag("sub_bold")) { setFlag("sub_bold", $0) }
