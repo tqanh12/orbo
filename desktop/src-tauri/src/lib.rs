@@ -214,7 +214,10 @@ pub fn run() {
             #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_sub, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_close])
         .setup(|app| {
             // a screen smaller than the window (13" laptop with large text): fit it in
-            if let Some(w) = app.get_webview_window("main") { if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) { let (o, a, k) = (m.work_area().position, m.work_area().size, m.scale_factor()); if (a.width as f64) < 1290.0 * k || (a.height as f64) < 850.0 * k {
+            if let Some(w) = app.get_webview_window("main") { if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) { let (o, a, k) = (m.work_area().position, m.work_area().size, m.scale_factor());
+                // Linux says 0 until the window is on the screen, which put its left edge in the middle: count with the size it is going to have
+                #[cfg(target_os = "linux")] let s = tauri::PhysicalSize::new(s.width.max((1280.0 * k) as u32), s.height.max((800.0 * k) as u32));
+                if (a.width as f64) < 1290.0 * k || (a.height as f64) < 850.0 * k {
                 let (x, y) = (s.width.min(a.width), s.height.min(a.height.saturating_sub((40.0 * k) as u32))); let _ = w.set_size(tauri::PhysicalSize::new(x, y));
                 let _ = w.set_position(tauri::PhysicalPosition::new(o.x + ((a.width - x) / 2) as i32, o.y)); } } }   // macOS may already have made it smaller, but leaves it where 1280 x 800 would have been centred
             #[cfg(target_os = "linux")]
