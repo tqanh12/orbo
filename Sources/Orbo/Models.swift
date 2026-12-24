@@ -154,6 +154,14 @@ struct Addon: Codable, Identifiable, Hashable {
         disabled = try c.decodeIfPresent(Bool.self, forKey: .disabled); about = try c.decodeIfPresent(String.self, forKey: .about); logo = try c.decodeIfPresent(String.self, forKey: .logo)
     }
 
+    enum CodingKeys: String, CodingKey { case id, name, base, catalogs, provides, builtin, disabled, about, logo }
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(name, forKey: .name); try c.encode(Cinesense.legacy(base), forKey: .base)
+        try c.encode(catalogs, forKey: .catalogs); try c.encode(provides, forKey: .provides); try c.encode(builtin, forKey: .builtin)
+        try c.encodeIfPresent(disabled, forKey: .disabled); try c.encodeIfPresent(about, forKey: .about); try c.encodeIfPresent(logo, forKey: .logo)
+    }
+
     static let openSubtitles = Addon(id: "org.stremio.opensubtitlesv3", name: "OpenSubtitles", base: "https://opensubtitles-v3.strem.io", catalogs: [], provides: ["subtitles"], builtin: true)
     static let cinemeta = Addon(
         id: "com.linvo.cinemeta", name: "Cinemeta", base: "https://v3-cinemeta.strem.io",

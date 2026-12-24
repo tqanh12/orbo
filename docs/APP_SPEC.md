@@ -29,7 +29,7 @@
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `TMDB_KEY` được CI thay vào lúc build (GitHub secrets). Supabase URL rỗng = chế độ local hoàn toàn (tài khoản + profile chỉ lưu trên máy).
 - Google iOS client ID: `139353072678-lkg3e6m82rkbtsjhku9lhhikf7rrltms.apps.googleusercontent.com` (Android cần Web client ID riêng + SHA-1 của keystore). Google **Web** client ID (công khai, dùng cho web qua Google Identity Services + Supabase `signInWithIdToken`; Android cũng dùng ID này làm `serverClientId`): `139353072678-go1nm5i7ipcbjem5kbat5n9jrm46v6hv.apps.googleusercontent.com`.
 - Bundle ID iOS: `app.orbo.Orbo`. URL scheme đăng nhập: `orbo://auth`.
-- Cinesense base: `https://cinesense.cinesense.workers.dev` (saved links with the old host `cinesense-eta.vercel.app` are rewritten on load).
+- Cinesense base: `https://cinesense.cinesense.workers.dev` (saved links with the old host `cinesense-eta.vercel.app` are rewritten on load). When a profile is saved to the account the Cinesense link is written with the OLD host again (`cineLegacy` web, `cineLegacy()` Android, `Cinesense.legacy` iOS) so apps released before the move keep recognising it; drop this when those apps are gone.
 
 ### 1.2 Theme (`Util.swift`) – màu cố định (chốt 18/12, mọi nền tảng)
 Mọi chỗ có màu đều đọc **token** `Theme.*` (iOS `Theme` trong `Util.swift`, Android `Theme` trong `Theme.kt`, web biến CSS trong `:root` của `style.css`). **Không còn tuỳ chọn "Màu ứng dụng"** (6 preset 17/12 đã bỏ, Cane 18/12); tính năng theme sau này chỉ cần biến các token thành giá trị đổi được.
