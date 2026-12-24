@@ -42,9 +42,10 @@ export function createdKey(p: Profile): number {
 }
 let lastPull = 0, savesInFlight = 0;
 /** Desktop app only: the profiles as last seen, so that the app opens and plays downloads without a network (iOS keeps them too).
- *  `offline` = the profiles on screen are this copy: nothing is uploaded from it, or it would overwrite newer data in the account. */
-const COPY = 'orbo.profiles'; let offline = false;
-const keep = () => { if (DESKTOP) try { localStorage.setItem(COPY, JSON.stringify({ email: sb.email(), offline, list: state.profiles })); } catch { /* full */ } };
+ *  `offline` = the profiles on screen are this copy: nothing is uploaded from it, or it would overwrite newer data in the account.
+ *  `unsent` = profiles whose last upload is not confirmed. Both mean for the next start: merge the copy's watch history into the account. */
+const COPY = 'orbo.profiles'; let offline = false; const unsent = new Map<string, number>(); let uploads = 0;
+const keep = () => { if (DESKTOP) try { localStorage.setItem(COPY, JSON.stringify({ email: sb.email(), offline: offline || unsent.size > 0, list: state.profiles })); } catch { /* full */ } };
 export async function pullOrSaved(changed: () => void) {
   if (!DESKTOP) { try { await pull(); } catch { /* offline: pick again later */ } return; }
   let c: { email: string; offline?: boolean; list: Profile[] } | null = null; try { c = JSON.parse(localStorage.getItem(COPY) ?? 'null'); } catch { /* broken: ask the account */ }
@@ -69,7 +70,7 @@ export async function pull(got?: Profile[]) {
   state.profiles = list.map((p, i) => [p, i] as const).sort((a, b) => createdKey(a[0]) - createdKey(b[0]) || a[1] - b[1]).map((x) => x[0]);
   // older profiles get their creation time written once, so every device and platform agrees on the order
   for (const p of state.profiles) if (!(p.createdAt && p.createdAt > 0)) { p.createdAt = createdKey(p); persist(p); }
-  offline = false; for (const p of push) persist(p); keep();
+  offline = false; unsent.clear(); for (const p of push) { unsent.set(p.id, ++uploads); persist(p); } keep();
   syncLogins();   // tracker logins made or removed on another device
   // the language belongs to the PROFILE and comes from the account (Cane 21/12): changed on another device → follow it here
   const cur = state.current, was = cur && old.find((x) => x.id === cur.id);
@@ -113,11 +114,14 @@ export async function refreshOnForeground(): Promise<boolean> {
   return JSON.stringify(state.current ?? null) !== before;
 }
 const saveTimers = new Map<string, number>();
-const save = (p: Profile) => { keep(); if (offline) return; savesInFlight++; sb.saveProfile(p).catch(() => {}).finally(() => { savesInFlight--; }); };
+const save = (p: Profile) => {
+  const n = ++uploads; unsent.set(p.id, n); keep(); if (offline) return; savesInFlight++;
+  sb.saveProfile(p).then(() => { if (unsent.get(p.id) === n) { unsent.delete(p.id); keep(); } }, () => {}).finally(() => { savesInFlight--; });   // a newer edit of the same profile keeps its own mark
+};
 /** Debounced upsert so rapid edits (toggles, ratings) become one request. */
 export function persist(p: Profile) {
   clearTimeout(saveTimers.get(p.id));
-  saveTimers.set(p.id, window.setTimeout(() => { saveTimers.delete(p.id); save(p); }, 800));
+  saveTimers.set(p.id, window.setTimeout(() => { saveTimers.delete(p.id); save((DESKTOP && state.profiles.find((x) => x.id === p.id)) || p); }, 800));
 }
 export function flush() { for (const [id, tm] of saveTimers) { clearTimeout(tm); const p = state.profiles.find((x) => x.id === id); if (p) save(p); } saveTimers.clear(); }
 
