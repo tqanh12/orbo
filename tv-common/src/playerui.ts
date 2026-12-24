@@ -1,6 +1,7 @@
 // The film screen with the remote control of APP_SPEC 16.6: starts bare (only the parents guide), OK = pause, ◀▶ = 10 s, hold = fast seek, ▲▼ = controls.
 import * as A from '@web/addons';
-import { state, edit, pref, setPref, flush, noSource } from '@web/store';
+import { noSource } from './nosource';
+import { state, edit, pref, setPref, flush } from '@web/store';
 import { getJSON } from '@web/util';
 import { LANGS, t } from '@web/i18n';
 import type { Meta, Stream, Video } from '@web/addons';

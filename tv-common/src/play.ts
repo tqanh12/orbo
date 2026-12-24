@@ -1,5 +1,6 @@
 // From "Play" to a running film: same choice of source as Android TV (startPick, launchContinue).
-import { state, noSource, type Hist } from '@web/store';
+import { noSource } from './nosource';
+import { state, type Hist } from '@web/store';
 import type { Meta, Stream } from '@web/addons';
 import { t } from '@web/i18n';
 import { h, clear, spinner } from './dom';
