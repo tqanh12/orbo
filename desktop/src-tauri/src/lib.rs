@@ -190,8 +190,9 @@ pub fn run() {
             #[cfg(any(windows, target_os = "macos"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_sub, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_close])
         .setup(|app| {
             // a screen smaller than the window (13" laptop with large text): fit it in
-            if let Some(w) = app.get_webview_window("main") { if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) { let (a, k) = (m.work_area().size, m.scale_factor()); if s.width > a.width || s.height > a.height {
-                let _ = w.set_size(tauri::PhysicalSize::new(s.width.min(a.width), s.height.min(a.height).saturating_sub((40.0 * k) as u32))); let _ = w.center(); } } }
+            if let Some(w) = app.get_webview_window("main") { if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) { let (o, a, k) = (m.work_area().position, m.work_area().size, m.scale_factor()); if s.width > a.width || s.height > a.height {
+                let (x, y) = (s.width.min(a.width), s.height.min(a.height).saturating_sub((40.0 * k) as u32)); let _ = w.set_size(tauri::PhysicalSize::new(x, y));
+                let _ = w.set_position(tauri::PhysicalPosition::new(o.x + ((a.width - x) / 2) as i32, o.y)); } } }   // not center(): it may still count with the old size
             downloads::begin(app.handle());
             #[cfg(any(windows, target_os = "macos"))]
             app.manage(mpv::Mpv::default());
