@@ -11,7 +11,12 @@ import { getPlayer, PLAYERS } from './views';
 
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export const VERSION = '1.0.0', BUILD = +(import.meta.env.VITE_DESK_BUILD ?? 0) || 0;   // 0 = built by hand: never "too old"
-const REPO = 'https://github.com/tqanh12/orbo', FILES = `${REPO}/releases/download/latest-desktop/`, file = () => (OS === 'Linux' ? `${REPO}/releases/tag/latest-desktop` : FILES + (OS === 'Mac' ? 'Orbo-mac.dmg' : 'Orbo-windows-setup.exe'));
+const REPO = 'https://github.com/tqanh12/orbo';
+// Windows has an official release, made by hand ("windows"); "latest-desktop" changes with every merge and is for testing. Mac and Linux have only the latter so far.
+// Linux has three package types, so it gets the release page to pick from.
+const TEST = 'latest-desktop', OFFICIAL = OS === 'Windows' ? 'windows' : TEST, file = (tag = OFFICIAL) => (OS === 'Linux' ? `${REPO}/releases/tag/${tag}` : `${REPO}/releases/download/${tag}/` + (OS === 'Mac' ? 'Orbo-mac.dmg' : 'Orbo-windows-setup.exe'));
+/** The number in a release's title, "... (build 86)"; 0 = no such release, -1 = no connection. */
+const buildOf = (tag: string): Promise<number> => fetch(`https://api.github.com/repos/tqanh12/orbo/releases/tags/${tag}`).then((r) => r.json()).then((r) => +(/build (\d+)/.exec(String(r?.name))?.[1] ?? 0)).catch(() => -1);
 
 // ---- links: wait until a profile is open, then go there
 const inside = () => !!document.querySelector('.shell') && !!state.current;
@@ -65,10 +70,11 @@ deskPages.about = (el) => {
   el.innerHTML = `<div class="page"><div data-g="about"><div class="list">${row('Orbo', `${VERSION} (${BUILD || 'dev'})`)}${row(tr('Hệ máy', 'System'), OS === 'Mac' ? 'macOS' : OS)}${row(t('player'), PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}${getPlayer() === 'orbo' ? row(tr('Bộ phát phim', 'Playback engine'), 'libmpv') : ''}
     <button class="item" id="chk"><span>${esc(tr('Kiểm tra bản mới', 'Check for a new version'))}<small></small></span><span class="v">›</span></button><a class="item" href="${REPO}" target="_blank" rel="noopener"><span>GitHub</span><span class="v">›</span></a></div>
     <p class="note">${esc(tr('Orbo không tự tải bản mới: bấm để mở trang tải, rồi cài đè lên bản đang dùng. Hồ sơ và phim đã tải vẫn còn.', 'Orbo does not install updates by itself: the button opens the download, install it over this one. Profiles and downloaded films stay.'))}</p>${update() ? `<div class="list">${updateRow()}</div>` : ''}</div></div>`;
-  const b = el.querySelector<HTMLElement>('#chk')!, say = b.querySelector('small')!; let newer = false; const up = el.querySelector<HTMLElement>('[data-upd]'); if (up) up.onclick = getUpdate;
+  const b = el.querySelector<HTMLElement>('#chk')!, say = b.querySelector('small')!; let newer = false, from = OFFICIAL; const up = el.querySelector<HTMLElement>('[data-upd]'); if (up) up.onclick = getUpdate;
   b.onclick = async () => {
-    if (newer) { openLink(file()); return; } say.textContent = tr('Đang kiểm tra…', 'Checking…');
-    const n = await fetch('https://api.github.com/repos/tqanh12/orbo/releases/tags/latest-desktop').then((r) => r.json()).then((r) => +(/build (\d+)/.exec(String(r?.name))?.[1] ?? 0)).catch(() => -1); if (!b.isConnected) return;
+    if (newer) { openLink(file(from)); return; } say.textContent = tr('Đang kiểm tra…', 'Checking…');
+    let n = await buildOf(from = OFFICIAL); if (OFFICIAL !== TEST && n > 0 && BUILD > n) n = await buildOf(from = TEST);   // newer than the official one: a test build, which follows the test release
+    if (!b.isConnected) return;
     newer = n > BUILD && BUILD > 0; say.textContent = n < 0 ? tr('Không kết nối được', 'No connection') : newer ? tr(`Có bản ${n}. Bấm để tải về.`, `Build ${n} is out. Press to download.`) : !BUILD || !n ? tr('Không rõ bản đang dùng', 'This build has no number') : tr('Đang dùng bản mới nhất', 'You have the latest version');
   };
 };

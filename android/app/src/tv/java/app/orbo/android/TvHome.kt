@@ -70,7 +70,7 @@ private const val INFO_H = 85
 
 /** [active]: a page is shown only as a preview of the focused menu item. [menu]: the menu / top bar has focus. While it has, no page
  *  may pull focus to itself when it finishes loading (Cane 20/12: scrolling the menu, a page that loaded late took focus). */
-object TvBarPreview { var active by mutableStateOf(false); @Volatile var menu = false }
+object TvBarPreview { var active by mutableStateOf(false); var menu by mutableStateOf(false) }   // menu = a tab / the bar holds focus: state, so the Spotlight hero stops its trailer while you are only on the menu
 /** A page's own focus grab (first item after loading): skipped while the user is in the menu. Checked when it happens, not before a delay. */
 fun tvAutoFocus(fr: FocusRequester) { if (!TvBarPreview.menu && !TvBarPreview.active) runCatching { fr.requestFocus() } }
 
@@ -154,6 +154,29 @@ object TvGlow {
     }
 }
 
+/**
+ * Home, Films and Series each remember THEIR place (Cane 24/12, like Samsung/LG): the rows' scroll, and the poster (or the hero's
+ * Play) that had focus. Going to another tab or Settings and coming back lands there again, not on the hero. Page scroll is saved
+ * when the page leaves ([save]), the focused title when the tab is left ([note]); a profile / UI change forgets everything.
+ */
+object TvTabMemo {
+    class Snap { var idx = 0; var off = 0; var title: String? = null; var focus = false }
+    val m = HashMap<String, Snap>()
+    fun key(filter: String?) = "${App.currentID}:${TvUi.mode}:${filter ?: "home"}"
+    fun clear() = m.clear()
+    /** The tab [k] is being left: remember what had focus on it (only when focus really was on its page). */
+    fun note(k: String?) { k ?: return; if (TvFocusMemo.last != null) m.getOrPut(k) { Snap() }.also { it.title = TvFocusMemo.lastKey; it.focus = true } }
+    fun save(k: String, list: androidx.compose.foundation.lazy.LazyListState) { m.getOrPut(k) { Snap() }.also { it.idx = list.firstVisibleItemIndex; it.off = list.firstVisibleItemScrollOffset } }
+    /** Focus the remembered poster once its row exists (the page is rebuilt with the saved scroll); false if it never appears. */
+    suspend fun restore(title: String): Boolean {
+        for (i in 0 until 40) {
+            val r = TvFocusMemo.byKey[title]
+            if (r != null) { runCatching { r.requestFocus() }; delay(120); if (TvFocusMemo.held && TvFocusMemo.lastKey == title) return true } else delay(100)
+        }
+        return false
+    }
+}
+
 /** Where focus was on the main screen, so it comes back after a title page or the player closes. */
 object TvFocusMemo {
     var last: FocusRequester? = null
@@ -190,6 +213,7 @@ private data class Tab(val icon: ImageVector?, val label: () -> String)
 private val tabs = listOf(Tab(Icons.Outlined.Search) { t("search") }, Tab(null) { t("home") }, Tab(null) { t("series") }, Tab(null) { t("films") },
     Tab(null) { t("myList") }, Tab(Icons.Outlined.Settings) { t("settings") })
 private const val HOME = 1
+private fun homeKey(t: Int): String? = when (t) { 1 -> TvTabMemo.key(null); 2 -> TvTabMemo.key("series"); 3 -> TvTabMemo.key("movie"); else -> null }
 
 /**
  * Main screen (Cane 18/12, like Netflix TV): bar on TOP (avatar top-left, tabs centred). Tabs open only with OK (moving across
@@ -223,11 +247,16 @@ fun TvMain() {
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(pending) { val i = pending ?: return@LaunchedEffect; delay(300); if (i != tab) { TvBarPreview.active = true; TvFocusMemo.last = null; tab = i } }
+    LaunchedEffect(pending) { val i = pending ?: return@LaunchedEffect; delay(300); if (i != tab) { TvTabMemo.note(homeKey(tab)); TvBarPreview.active = true; TvFocusMemo.last = null; tab = i } }
     fun open(i: Int) {
         val same = i == tab && TvFocusMemo.last != null && !TvBarPreview.active   // the page already open: back to where it was left (Cane 23/12)
-        pending = null; TvBarPreview.active = false; if (i != tab) { TvFocusMemo.last = null; tab = i }
-        scope.launch { delay(120); if (same) TvFocusMemo.restore(force = true) else fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+        val snap = homeKey(i)?.let { TvTabMemo.m[it] }?.takeIf { it.focus && it.title != null }   // another tab / Settings and back: that page's own place (Cane 24/12)
+        pending = null; TvBarPreview.active = false; if (i != tab) { TvTabMemo.note(homeKey(tab)); TvFocusMemo.last = null; tab = i }
+        scope.launch {
+            delay(120)
+            if (same) TvFocusMemo.restore(force = true)
+            else if (snap == null || !TvTabMemo.restore(snap.title!!)) fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+        }
     }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->   // the remote's search key opens Search
         if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) { TvNav.stack.clear(); tab = 0; true } else false }) {
@@ -299,7 +328,7 @@ fun TvAvatarMenu(p: Prof, onClose: () -> Unit) {
         horiz || edge
     }) {
         Column(Modifier.padding(start = 34.dp, top = 10.dp).width(330.dp).background(Color(0xF0262833), RoundedCornerShape(16.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MenuItem(Modifier.focusRequester(fr).onFocusChanged { if (it.isFocused) at = 0 }, { MascotTile(p.avatar, 46.dp) }, p.name, t("switchProfile")) { TvFeature.stop(); TvFocusMemo.last = null; App.currentID = null }
+            MenuItem(Modifier.focusRequester(fr).onFocusChanged { if (it.isFocused) at = 0 }, { MascotTile(p.avatar, 46.dp) }, p.name, t("switchProfile")) { TvFeature.stop(); TvFocusMemo.last = null; TvTabMemo.clear(); App.currentID = null }
             MenuItem(Modifier.onFocusChanged { if (it.isFocused) at = 1 }, { Icon(Icons.Outlined.ExitToApp, null, tint = it, modifier = Modifier.size(28.dp)) }, tr("Thoát Orbo", "Exit Orbo"), null) {
                 TvFeature.stop(); TvFocusMemo.last = null; var c = ctx;   // no currentID = null here: it flashed the picker before closing (Cane 19/12); the next launch resets it (TvCore)
                  while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; (c as? android.app.Activity)?.finish() }
@@ -378,7 +407,10 @@ fun TvHomePage(filter: String?) {
             TvHeroMemo.m[memoKey] = h; hero = h
         }
     }
-    val list = rememberLazyListState()
+    val tk = remember(filter) { TvTabMemo.key(filter) }
+    val snap0 = remember { TvTabMemo.m[tk] }
+    val list = rememberLazyListState(snap0?.idx ?: 0, snap0?.off ?: 0)
+    DisposableEffect(tk) { onDispose { TvTabMemo.save(tk, list) } }
     val scope = rememberCoroutineScope()
     val playFr = remember { FocusRequester() }
     // which row shows its info line: switched only after the scroll ends, so rows never jump while it moves (Cane 18/12)
