@@ -111,4 +111,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete latest-desktop --cleanup-tag --yes || true
-          gh release create latest-desktop out/* --target "$GITHUB_SHA" --prerelease --title "Orbo for Windows, Mac and Linux (build $GITHUB_RUN_NUMBER)" --notes-file desktop/INSTALL.md
+          gh release create latest-desktop out/* --target "$GITHUB_SHA" --prerelease --title "Orbo for Desktop (test, build $GITHUB_RUN_NUMBER)" --notes-file desktop/INSTALL.md
