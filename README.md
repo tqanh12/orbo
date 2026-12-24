@@ -16,7 +16,7 @@ A cinematic streaming app for the add-ons you already use. Rows that know your t
 ![Web](https://img.shields.io/badge/Web-Vite%20%2B%20TypeScript-5B5BF0?style=flat-square)
 ![Stremio add-ons](https://img.shields.io/badge/Stremio-add--on%20protocol-5B5BF0?style=flat-square)
 
-<img src="docs/img/hero.webp" alt="Orbo on iPad and iPhone" width="860">
+<img src="docs/readme/hero.webp" alt="Orbo on iPad and iPhone" width="860">
 
 </div>
 
@@ -34,15 +34,17 @@ A cinematic streaming app for the add-ons you already use. Rows that know your t
 | **Downloads and external players** | Offline downloads with subtitles on iOS; Outplayer, VLC and Infuse on web. |
 
 <p align="center">
-  <img src="docs/img/rows.webp" width="230" alt="Personalised rows">
-  <img src="docs/img/vi.webp" width="230" alt="Orbo in Vietnamese">
+  <img src="docs/readme/rows.webp" width="230" alt="Personalised rows">
+  <img src="docs/readme/vi.webp" width="230" alt="Orbo in Vietnamese">
   <img src="docs/img/profiles.webp" width="230" alt="Profiles">
 </p>
 
 <p align="center">
-  <img src="docs/img/tv-rail.webp" width="420" alt="Orbo TV, side rail">
-  <img src="docs/img/tv-top.webp" width="420" alt="Orbo TV, top bar">
+  <img src="docs/readme/tv-rail.webp" width="420" alt="Orbo TV, side rail">
+  <img src="docs/readme/tv-top.webp" width="420" alt="Orbo TV, top bar">
 </p>
+
+<p align="center"><sub>Films shown: open movies © Blender Foundation (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>) and Sita Sings the Blues by Nina Paley (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>). Pictures cropped, titles set in our own fonts. <a href="docs/readme/CREDITS.md">Picture credits</a></sub></p>
 
 ## Get Orbo
 
