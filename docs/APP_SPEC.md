@@ -1066,7 +1066,9 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Logic, tài khoản giống
 ### 19.4 Bố cục máy tính và cài đặt
 Chỉ có trong app Windows / Mac: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-settings.ts`, nạp từ `desktop.ts`; mọi luật CSS nằm dưới `html.app-desktop`, website không đổi.
 - **Thanh bên trái** thay thanh trên và thanh tab: Trang chủ, Tìm kiếm, Danh sách, Lịch sử xem, Addon, chuông, Cài đặt, hồ sơ. Thu gọn bằng nút hoặc Ctrl+B; cửa sổ hẹp hơn 1100 px tự thu gọn.
-- **Trang phim** chiếm hết phần bên phải, chữ ở trái, tập phim xếp nhiều cột. Mở từ trang nào thì trang đó vẫn nằm dưới.
+- **Trang phim** chiếm hết phần bên phải, chữ ở trái. Mở từ trang nào thì trang đó vẫn nằm dưới.
+- **Tập phim** của một mùa nằm trên một hàng cuộn ngang như hàng Trailers (nút ‹ ›, kéo chuột, Shift + lăn), mở ra ở tập đang xem (Cane 24/12).
+- **Tìm kiếm** khi chưa gõ gì: lưới poster lớn phủ hết chiều rộng, phim lẻ và phim bộ xen kẽ, dòng cuối không đủ poster thì bỏ (Cane 24/12). Dùng danh sách đã tải, không gọi thêm. Hồ sơ trẻ em lọc theo tuổi.
 - **Cài đặt hai cột**: danh mục bên trái (gộp Hồ sơ và Cài đặt của điện thoại), nội dung bên phải. Danh sách để chọn (player, ngôn ngữ, mùa) mở thành popup nhỏ cạnh chỗ bấm.
 - **Chuột**: rê vào poster hiện nút thêm vào danh sách và menu; bấm chuột phải mở menu.
 - **Phím**: Ctrl+F hoặc / tìm kiếm, Ctrl+1/2/3 trang, Ctrl+, cài đặt, Ctrl+B thanh bên, mũi tên + Enter chọn phim, Esc quay lại, ? xem danh sách phím. Mac dùng ⌘.
