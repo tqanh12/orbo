@@ -45,28 +45,28 @@ class QuestActivity : AppSystemActivity() {
 
     override fun registerFeatures(): List<SpatialFeature> = listOf(VRFeature(this), ComposeFeature())
 
+    private fun screenSettings() = UIPanelSettings(
+        shape = QuadShapeOptions(width = 4.0f, height = 2.25f),
+        display = DpDisplayOptions(width = 1600f, height = 900f),
+    )
+
+    private fun controlSettings() = UIPanelSettings(
+        shape = QuadShapeOptions(width = 0.9f, height = 0.16f),
+        style = PanelStyleOptions(themeResourceId = R.style.Theme_OrboQuestPanel),
+        display = DpDisplayOptions(width = 600f, height = 107f),
+    )
+
     override fun registerPanels(): List<PanelRegistration> = listOf(
         // The Orbo app itself. 1600x900 dp keeps the phone-tablet layout (>=600dp wide); the panel size in metres is changed live.
         ActivityPanelRegistration(
             R.id.orbo_panel,
             classIdCreator = { MainActivity::class.java },
-            settingsCreator = {
-                UIPanelSettings(
-                    shape = QuadShapeOptions(width = sizes[1], height = sizes[1] * 9f / 16f),
-                    display = DpDisplayOptions(width = 1600f, height = 900f),
-                )
-            },
+            settingsCreator = { screenSettings() },
         ),
         ComposeViewPanelRegistration(
             R.id.orbo_controls,
             composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { Controls() } } },
-            settingsCreator = {
-                UIPanelSettings(
-                    shape = QuadShapeOptions(width = 0.9f, height = 0.16f),
-                    style = PanelStyleOptions(themeResourceId = R.style.Theme_OrboQuestPanel),
-                    display = DpDisplayOptions(width = 600f, height = 107f),
-                )
-            },
+            settingsCreator = { controlSettings() },
         ),
     )
 
