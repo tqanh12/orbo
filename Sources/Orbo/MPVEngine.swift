@@ -101,7 +101,11 @@ final class MPVHostView: UIView {
         mpv_set_option_string(h, "vulkan-async-transfer", "no")
         mpv_set_option_string(h, "target-colorspace-hint", "yes")
         mpv_set_option_string(h, "tone-mapping", "auto")
+        #if os(tvOS)
+        mpv_set_option_string(h, "hdr-compute-peak", "no")   // the peak search on every frame is what kept the first picture waiting on the Apple TV
+        #else
         mpv_set_option_string(h, "hdr-compute-peak", "yes")
+        #endif
         mpv_set_option_string(h, "video-rotate", "no")
         mpv_set_option_string(h, "sid", "no")          // subtitles drawn by Orbo
         mpv_set_option_string(h, "sub-visibility", "no")   // embedded tracks are read through sub-text and drawn by Orbo too
@@ -160,7 +164,7 @@ final class MPVHostView: UIView {
     /// (Settings > Video and Audio > Audio Format on the Apple TV decides what it accepts).
     func applyAudioOutput() {
         guard let h = mpv else { return }
-        let n = AVAudioSession.sharedInstance().preferredOutputNumberOfChannels
+        let n = AVAudioSession.sharedInstance().outputNumberOfChannels   // what the HDMI route really takes now (the preferred count is only a request)
         mpv_set_property_string(h, "audio-channels", mpvDownmixStereo ? "stereo" : (n >= 8 ? "7.1" : (n >= 6 ? "5.1" : "stereo")))
         #if os(tvOS)
         // open the audio unit at the output's own rate with a deeper buffer: the HDMI output re-negotiated at the start of a film crackled until the volume was touched
