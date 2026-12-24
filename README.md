@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/icon.png" width="112" alt="Orbo icon">
+<img src="docs/icon-rounded.png" width="112" alt="Orbo icon">
 
 # Orbo
 
