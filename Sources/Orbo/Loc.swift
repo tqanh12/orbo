@@ -160,6 +160,7 @@ enum Strings {
         "notifications": ["en": "Notifications", "vi": "Thông báo", "de": "Mitteilungen"],
         "noNotifications": ["en": "Nothing new", "vi": "Chưa có gì mới", "de": "Nichts Neues"],
         "noStreams": ["en": "No playable streams. Add a stream addon in Profile.", "vi": "Không có luồng phát được. Hãy thêm addon stream trong Profile.", "de": "Keine abspielbaren Streams. Füge ein Stream-Addon im Profil hinzu."],
+        "noSource": ["en": "Your addons have no source for this title yet. Try adding another addon.", "vi": "Addon của bạn chưa có nguồn cho phim này. Thử thêm addon khác.", "de": "Deine Addons haben noch keine Quelle für diesen Titel. Versuche es mit einem weiteren Addon."],
         "subtitles": ["en": "Subtitles", "vi": "Phụ đề", "de": "Untertitel"],
         "primarySub": ["en": "Primary subtitle", "vi": "Phụ đề chính", "de": "Haupt-Untertitel"],
         "secondarySub": ["en": "Secondary subtitle", "vi": "Phụ đề phụ", "de": "Zweiter Untertitel"],
