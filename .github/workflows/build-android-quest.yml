@@ -38,5 +38,5 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/quest/debug/app-quest-debug.apk Orbo-quest.apk
           gh release delete latest-quest --cleanup-tag --yes || true
-          gh release create latest-quest Orbo-quest.apk --target "$GITHUB_SHA" --prerelease --title "Orbo Quest build ${{ github.run_number }}" \
+          gh release create latest-quest Orbo-quest.apk --target "$GITHUB_SHA" --prerelease --title "Orbo for Quest (test, build ${{ github.run_number }})" \
             --notes "Sideload APK for Meta Quest 3/3S (package app.orbo.quest) from ${GITHUB_REF_NAME} @ $GITHUB_SHA."
