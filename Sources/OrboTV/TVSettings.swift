@@ -3,8 +3,14 @@ import SwiftUI
 // Settings (APP_SPEC 16.5): section column on the left, the open section on the right. Same sections as Android TV.
 struct TVSettingsPage: View {
     @EnvironmentObject var tv: TVState
-    var focus: FocusState<TVFocus?>.Binding
-    let enter: Int
+    /// The remote is in here (the rest of the main screen uses `TVNav`; Settings, with its many different rows, uses the normal tvOS focus).
+    let active: Bool
+    let covered: Bool
+    let shown: Bool
+    let cine: Bool
+    let onLeave: () -> Void
+    @FocusState private var focus: TVFocus?
+    @State private var here = ""         // the row that has or last had the focus
     @State private var sec = 0
     @State private var editing: UUID?
     @State private var sub: String?      // an open sub-screen inside the section (QR, picker...)
@@ -15,42 +21,60 @@ struct TVSettingsPage: View {
     private var names: [String] { [tv.tr("Tài khoản", "Account"), tv.tr("Hồ sơ & ngôn ngữ", "Profile & language"), tv.t("playback"), tv.tr("Phụ đề", "Subtitles"), tv.t("tracking"), tv.t("addons"), "Debrid", tv.tr("Giao diện", "Appearance"), tv.t("about")] }
 
     var body: some View {
-        ZStack {
-            HStack(alignment: .top, spacing: 40 * U) {
-                VStack(alignment: .leading, spacing: 6 * U) {
-                    Text(tv.t("settings")).font(.system(size: 28 * U, weight: .bold)).padding(.bottom, 8 * U)
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: cine ? 12 : 4) {
+                    Text(tv.t("settings")).font(.system(size: 60, weight: .bold)).padding(.bottom, cine ? 30 : 12)
                     ForEach(Array(names.enumerated()), id: \.offset) { i, n in
-                        Button { sec = i; sub = nil; focus.wrappedValue = .item("c\(i)first") } label: { HStack { Text(n).font(.system(size: 19 * U, weight: sec == i ? .bold : .semibold)); Spacer() } }
-                            .buttonStyle(TVRowStyle()).focused(focus, equals: .item("sec\(i)"))
+                        Button { focus = .item(sec == i ? entry : "c\(i)first") } label: { Text(n).font(.system(size: 36, weight: sec == i ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.8) }
+                            .buttonStyle(TVCatStyle(selected: sec == i)).focused($focus, equals: .item("sec\(i)")).accessibilityIdentifier("sec\(i)")
+                            .onMoveCommand { d in if d == (cine ? .left : .up), cine || i == 0 { onLeave() } }
                     }
-                }.frame(width: 300 * U).focusSection()
-                ScrollView(.vertical, showsIndicators: false) { content.frame(maxWidth: 640 * U, alignment: .leading).padding(.top, 52 * U).padding(.bottom, 40 * U) }.focusSection()
-                    .onMoveCommand { if $0 == .left { focus.wrappedValue = (sec == 7 && focus.wrappedValue == .item("c7b")) ? .item("c7first") : .item("sec\(sec)") } }   // the second layout card goes to the first, not out to the sections   // ◀ from any row goes to the OPEN section, not the one nearest on screen (Cane 24/12)
-            }.padding(.horizontal, ROW_PAD).padding(.top, 12 * U).disabled(editing != nil)   // nothing underneath the profile editor can take focus
+                }
+                .frame(width: 440, alignment: .leading).focusSection().defaultFocus($focus, .item("sec\(sec)"), priority: .userInitiated)   // ◀ from any row goes to the OPEN section
+                .offset(x: cine ? 232 : 96, y: 26)
+                ScrollView(.vertical, showsIndicators: false) { content.padding(.horizontal, 28).padding(.top, 104).padding(.bottom, 80) }
+                    .frame(width: cine ? 1128 : 1264, height: cine ? 1080 : 952).focusSection().defaultFocus($focus, .item(entry), priority: .userInitiated)
+                    .offset(x: cine ? 712 : 576)
+            }
+            .frame(width: 1920, height: cine ? 1080 : 952, alignment: .topLeading).clipped().offset(y: cine ? 0 : 128).disabled(editing != nil)   // nothing underneath the profile editor can take focus
             if let e = editing { TVProfileEditor(id: e, onSignOut: nil) { editing = nil; refocus(lastRow.isEmpty ? "sec1" : lastRow) } }
         }
-        .onChange(of: enter) { _, _ in focus.wrappedValue = .item("sec\(sec)") }
-        .onChange(of: sec) { _, _ in sub = nil; msg = nil }
-        .onChange(of: focus.wrappedValue) { _, f in if sub == nil, editing == nil, case .item(let id)? = f, id.hasPrefix("c") { lastRow = id } }
-        .onChange(of: sub) { old, new in
-            if new != nil { refocus("c\(sec)first") }                                   // a sub-list opens on its first item
-            else if old != nil { refocus(lastRow.hasPrefix("c\(sec)") ? lastRow : "c\(sec)first") }   // closing it returns to the row that opened it
+        .onAppear { if let k = tv.keepSettings { sec = 7; lastRow = k; here = k; tv.keepSettings = nil; if active { refocus(k) } } }
+        .onChange(of: covered) { _, on in back = on && shown ? here : back }
+        .onChange(of: active) { _, on in if on { refocus(back ?? "sec\(sec)"); back = nil } }
+        .onChange(of: sec) { _, _ in sub = nil; msg = nil; lastRow = "" }
+        .onChange(of: focus) { _, f in
+            guard case .item(let id)? = f else { return }
+            here = id
+            if id.hasPrefix("sec"), let i = Int(id.dropFirst(3)) { if i != sec { sec = i } else if sub != nil { sub = nil } }   // resting on a section opens it
+            else if sub == nil, editing == nil { lastRow = id }
         }
-        .onExitCommand { if sub != nil { sub = nil } else if editing == nil { focus.wrappedValue = .item("sec\(sec)") } }
+        .onChange(of: sub) { old, new in
+            guard active, !here.hasPrefix("sec") else { return }
+            if new != nil { refocus(first) }                                   // a sub-list opens on its first item
+            else if old != nil { refocus(entry) }                              // closing it returns to the row that opened it
+        }
+        .onExitCommand { if sub != nil { sub = nil } else if editing == nil { onLeave() } }
         // no .id(tick): rebuilding the page reset the open section and dropped the focus to the profile cell (Cane 24/12); the state change alone redraws it
     }
+    @State private var back: String?
+    /// The row ▶ goes to: where the open section was left, else its first row.
+    private var entry: String { sub == nil && lastRow.hasPrefix("c\(sec)") ? lastRow : first }
 
     /// Sets focus after the rows of the new state exist (setting it in the same update as the state change can be dropped).
-    private func refocus(_ id: String) { Task { try? await Task.sleep(nanoseconds: 120_000_000); focus.wrappedValue = .item(id) } }
+    private func refocus(_ id: String) {
+        Task { try? await Task.sleep(nanoseconds: 60_000_000); focus = .item(id); try? await Task.sleep(nanoseconds: 200_000_000); if active, focus == nil { focus = .item(id) } }
+    }
 
     // MARK: building blocks
     private func row(_ id: String, _ title: String, _ value: String = "", _ hint: String? = nil, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             VStack(alignment: .leading, spacing: 3 * U) {
-                HStack { Text(title).font(.system(size: 19 * U, weight: .semibold)); Spacer(); Text(value).font(.system(size: 17 * U)).opacity(0.7).lineLimit(1) }
-                if let hint { Text(hint).font(.system(size: 13 * U)).opacity(0.55).lineLimit(2) }
+                HStack(spacing: 30) { Text(title).font(.system(size: 36, weight: .medium)).multilineTextAlignment(.leading); Spacer(); Text(value).font(.system(size: 32)).opacity(0.65).lineLimit(1) }
+                if let hint { Text(hint).font(.system(size: 28)).opacity(0.55).lineLimit(2) }
             }
-        }.buttonStyle(TVRowStyle()).focused(focus, equals: .item(id))
+        }.buttonStyle(TVRowStyle()).focused($focus, equals: .item(id)).accessibilityIdentifier(id)
     }
     private func toggle(_ id: String, _ title: String, _ on: Bool, _ hint: String? = nil, _ set: @escaping (Bool) -> Void) -> some View {
         row(id, title, on ? tv.tr("Bật", "On") : tv.tr("Tắt", "Off"), hint) { set(!on); tick += 1 }
@@ -96,12 +120,25 @@ struct TVSettingsPage: View {
 
     @ViewBuilder private func appearance(_ p: Profile) -> some View {
         // the same two cards as the first-launch "Choose your TV layout" screen, the one in use marked (◀▶ move, OK picks)
-        TVUIPicker(focus: focus, ids: (TVFocus.item(first), TVFocus.item("c7b")), current: tv.ui) { tv.setUI($0) }
+        TVUIPicker(focus: $focus, ids: (TVFocus.item(first), TVFocus.item("c7b")), current: tv.ui) { m in if m != tv.ui { tv.keepSettings = m == "cine" ? first : "c7b"; tv.setUI(m) } }
         note(tv.tr("Đổi giao diện sẽ áp dụng ngay.", "The new layout applies right away."))
     }
 
     @ViewBuilder private func profile(_ p: Profile) -> some View {
-        if sub == "__ui" {
+        if sub == "__hidden" {
+            Text(tv.t("hiddenTitles")).font(.system(size: 52, weight: .bold)).padding(.bottom, 12)
+            if p.hidden.isEmpty { row(first, tv.t("noHidden")) { sub = nil } }
+            ForEach(Array(p.hidden.enumerated()), id: \.element.id) { i, x in
+                row(i == 0 ? first : "c1h\(i)", x.name, tv.t("unhide")) { tv.edit(p.id) { $0.hidden.removeAll { $0.id == x.id } }; refocus(i == 0 || i == p.hidden.count - 1 ? first : "c1h\(i)") }
+            }
+        } else if sub == "__hist" {
+            Text(tv.tr("Lịch sử xem", "Watch history")).font(.system(size: 52, weight: .bold)).padding(.bottom, 12)
+            if p.history.isEmpty { row(first, tv.t("empty")) { sub = nil } }
+            ForEach(Array(p.history.sorted { $0.watchedAt > $1.watchedAt }.prefix(100).enumerated()), id: \.element.videoID) { i, x in
+                let e = x.videoID.split(separator: ":")
+                row(i == 0 ? first : "c1w\(i)", x.name + (e.count >= 3 ? " · S\(e[e.count - 2]) E\(e[e.count - 1])" : ""), x.completed ? "✓" : "\(Int((x.progress * 100).rounded()))%") { tv.open(Meta(id: x.imdb, type: x.type, name: x.name, poster: x.poster)) }
+            }
+        } else if sub == "__ui" {
             Text(tv.t("language")).font(.system(size: 24 * U, weight: .bold)).padding(.bottom, 6 * U)
             ForEach(Array(Langs.all.enumerated()), id: \.element.code) { i, l in
                 row(i == 0 ? first : "c1l\(i)", l.name, l.code == p.language ? "✓" : "") { tv.changeLanguage(p.id, to: l.code); sub = nil }
@@ -109,7 +146,8 @@ struct TVSettingsPage: View {
         } else {
             row(first, tv.tr("Sửa hồ sơ", "Edit profile"), p.name + (p.kid ? "  ·  " + tv.t("kidProfile") : ""), tv.tr("Tên, ảnh đại diện, ngôn ngữ, mã PIN, trẻ em, xoá", "Name, avatar, language, PIN, kids, delete")) { editing = p.id }
             row("c1b", tv.t("language"), Langs.name(p.language), tv.tr("Ngôn ngữ giao diện của hồ sơ này, đồng bộ với điện thoại", "UI language of this profile, synced with your phone")) { sub = "__ui" }
-            row("c1c", tv.tr("Lịch sử xem", "Watch history"), "\(p.history.count)") {}
+            row("c1h", tv.t("hiddenTitles"), "\(p.hidden.count)") { sub = "__hidden" }
+            row("c1c", tv.tr("Lịch sử xem", "Watch history"), "\(p.history.count)") { sub = "__hist" }
             toggle("c1d", tv.tr("Chỉ hiện phim đã ra", "Released titles only"), p.onlyReleased) { v in
                 tv.edit(p.id) { $0.onlyReleased = v }
                 if let t = p.cinesenseToken { Task { await Cinesense.saveFlags(token: t, releasedOnly: v, streamableOnly: false); TVMemo.reset(); tv.reloadTick += 1 } }
@@ -172,7 +210,7 @@ struct TVSettingsPage: View {
 
     @ViewBuilder private func tracking(_ p: Profile) -> some View {
         let nm = ["trakt": "Trakt", "simkl": "Simkl", "mdblist": "MDBList", "wetrakr": "WeTrakr"]
-        if let svc = sub { TVTrackerLink(svc: svc, name: nm[svc] ?? svc, profile: p) { sub = nil; focus.wrappedValue = .item("c4first") } }
+        if let svc = sub { TVTrackerLink(svc: svc, name: nm[svc] ?? svc, profile: p) { sub = nil } }
         else {
             ForEach(Array(Trackers.services.enumerated()), id: \.element) { i, svc in
                 let linked = Trackers.isLinked(svc, p.id)
@@ -228,6 +266,20 @@ struct TVSettingsPage: View {
         row(first, "Orbo tvOS", Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") {}
         row("c7b", tv.tr("Giao diện", "Interface"), tv.ui == "cine" ? "Orbo Spotlight" : "Orbo Cinema") {}
         note(tv.tr("Bản cập nhật: github.com/tqanh12/orbo/releases (tag latest-tv).", "Updates: github.com/tqanh12/orbo/releases (tag latest-tv)."))
+    }
+}
+
+/// Section names: plain text, white plate under the remote.
+struct TVCatStyle: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, selected: selected) }
+    struct Body<L: View>: View {
+        let label: L; let selected: Bool
+        @Environment(\.isFocused) private var f
+        var body: some View {
+            label.foregroundColor(f ? .black : .white.opacity(selected ? 1 : 0.6)).padding(.horizontal, 28).padding(.vertical, 18).frame(width: 440, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(f ? 1 : 0))).scaleEffect(f ? 1.02 : 1).animation(.easeOut(duration: 0.1), value: f)
+        }
     }
 }
 

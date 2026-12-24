@@ -70,5 +70,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest-tv --cleanup-tag --yes || true
-          gh release create latest-tv OrboTV.ipa $(ls OrboTV-TopShelf.ipa 2>/dev/null) --target "$GITHUB_SHA" --title "Orbo TV build ${{ github.run_number }}" \
+          gh release create latest-tv OrboTV.ipa $(ls OrboTV-TopShelf.ipa 2>/dev/null) --target "$GITHUB_SHA" --prerelease --title "Orbo for Apple TV (test, build ${{ github.run_number }})" \
             --notes "Unsigned tvOS IPA from commit $GITHUB_SHA. Sign with TVSign."

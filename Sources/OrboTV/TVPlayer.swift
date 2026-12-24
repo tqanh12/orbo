@@ -349,8 +349,12 @@ struct TVPlayerView<M: TVEngine>: View {
     init(ctx: TVPlayCtx, onFailed: @escaping () -> Void, make: @autoclosure @escaping () -> M) {
         self.ctx = ctx; self.onFailed = onFailed; _m = StateObject(wrappedValue: make())
     }
-    private enum F: Hashable { case root, bar, play, next, subs, audio, speed, eps, src, skip, item(String) }
+    private enum F: Hashable { case play, next, subs, audio, speed, eps, src, skip, item(String) }
     @FocusState private var focus: F?
+    /// Who gets the remote: the film (controls hidden) and the progress bar take the keys and swipes themselves (`TVRemoteCatcher`, as on the main screen),
+    /// the buttons and panels use the tvOS focus.
+    private enum At: String { case film, bar, buttons }
+    @State private var at = At.film
     @State private var show = false
     @State private var panel: String?
     @State private var hideTask: Task<Void, Never>?
@@ -365,8 +369,16 @@ struct TVPlayerView<M: TVEngine>: View {
     @State private var sources: [StreamItem] = []
     @State private var loadingSources = false
     @State private var subLang: String?
-    @State private var swipeBlockUntil = Date.distantPast
-    @State private var swipePeak: CGFloat = 0
+    /// Where the film will go: set while seeking, nothing moves until it is confirmed (OK, or the remote rests).
+    @State private var target: Double?
+    /// Just sent there: shown until the engine reports a time near it.
+    @State private var landing: Double?
+    @State private var fingerDown = false
+    @State private var steps = 0
+    @State private var seekTask: Task<Void, Never>?
+    @State private var coast: Task<Void, Never>?
+    @State private var backByKey = false
+    @State private var wheel = TVWheel()
     @State private var lastSub: TVSubOpt?
     @State private var subDelay = 0.0
 
@@ -375,7 +387,7 @@ struct TVPlayerView<M: TVEngine>: View {
     private var currentEp: Video? { ctx.videos.first { $0.id == ctx.videoID } }
     private var nextVisible: Bool { nextID != nil && m.dur > 300 && (seg?.kind == "outro" || m.dur - m.pos <= 40) }
     private var skipAct: (String, () -> Void)? {
-        guard m.started, panel == nil else { return nil }
+        guard m.started, panel == nil, target == nil else { return nil }
         if nextVisible { return (tv.tr("Tập tiếp theo", "Next episode"), { playNext() }) }
         if let s = seg, s.kind != "outro" || nextID == nil {
             let l = s.kind == "intro" ? tv.tr("Bỏ qua phần mở đầu", "Skip intro") : (s.kind == "recap" ? tv.tr("Bỏ qua tóm tắt", "Skip recap") : tv.tr("Bỏ qua phần cuối", "Skip outro"))
@@ -388,18 +400,9 @@ struct TVPlayerView<M: TVEngine>: View {
         ZStack {
             Color.black.ignoresSafeArea()
             m.surfaceView
-            // key catcher while the controls are hidden: ◀▶ 10 s, OK = skip button or the controls, ▲▼ = controls
-            Color.clear.contentShape(Rectangle()).focusable(!show && panel == nil).focused($focus, equals: .root)
-                .onTapGesture { if let a = skipAct { a.1() } else { let wasPlaying = !m.paused; m.toggle(); if wasPlaying { reveal(.play) } } }   // OK = pause / resume (Android TV); pausing shows the controls so the state is visible
-                .onPlayPauseCommand { m.toggle(); reveal(.play) }
-                .onMoveCommand { d in
-                    switch d {
-                    case .left: nudge(-10)
-                    case .right: nudge(10)
-                    case .up: reveal(.play)      // ▲ opens the buttons on play / pause, ▼ on the progress bar (Android TV 16.6)
-                    default: reveal(.bar)
-                    }
-                }
+            TVRemoteCatcher(active: at != .buttons && panel == nil, onKey: key, onRelease: released, onSwipe: swipe,
+                            spoken: { at == .bar ? fmt(shownPos) + " / " + fmt(m.dur) : ctx.meta.name },
+                            place: { "player|\(at.rawValue)|\(Int(shownPos))|\(target == nil ? "" : "seeking")|\(m.paused ? "paused" : "playing")|\(show ? "controls" : "")" }).frame(width: 2, height: 2)
             if let f = flash {
                 HStack { if f == "fwd" { Spacer() }
                     VStack(spacing: 4 * U) { Image(systemName: f == "back" ? "backward.fill" : "forward.fill").font(.system(size: 34 * U)); Text("\(flashTotal) s").font(.system(size: 15 * U, weight: .bold)) }
@@ -408,18 +411,26 @@ struct TVPlayerView<M: TVEngine>: View {
             if showGuide && !guide.isEmpty { guideView }
             if let a = skipAct, panel == nil { skipPill(a) }
             bilingualOverlay
-            if show && panel == nil { controls }
-            TVSwipe { dx, vx, ended in swipe(dx, vx, ended) }.frame(width: 0, height: 0)
-            if let pn = panel { if pn == "subs" { subsPanel } else if pn == "eps" { epsPanel } else { panelView(pn) } }
+            if show { controls }
             if !m.started { loading }
         }
-        .defaultFocus($focus, .root)
-        .onAppear { focus = .root }
-        .onExitCommand { exit() }
+        .onAppear { wheel.onTurn = { turned($0) }; wheel.start() }
+        // the key view reports Back itself; the system then says it once more
+        .onExitCommand { if backByKey { backByKey = false } else { exit() } }
+        .onChange(of: focus) { old, f in
+            if panel == nil { scheduleHide() }
+            if case .item(let id)? = f, id.hasPrefix("lang:") { subLang = String(id.dropFirst(5)) }   // resting on a language lists its subtitles
+            // what had the focus is gone (a skip button that timed out): never leave the remote without a place
+            if f == nil, at == .buttons { Task { try? await Task.sleep(nanoseconds: 250_000_000); if focus == nil, at == .buttons { if panel == nil { at = .bar } else { panelFocus() } } } }
+        }
+        .onChange(of: panel) { old, pn in
+            hideTask?.cancel()
+            if pn != nil { panelFocus() } else if let old { to(Self.icon(of: old)); scheduleHide() }
+        }
         .onChange(of: m.started) { _, s in if s { installSiri(); if bilingualOn { m.setOwnSubs(true) } } }
         .onChange(of: Int(m.pos)) { _, _ in updateNowPlaying() }
-        .onChange(of: m.paused) { _, _ in updateNowPlaying() }
-        .onDisappear { m.stop(); TVSiri.clear() }   // however the player goes away (second play request, fallback, Menu), the old engine never keeps playing
+        .onChange(of: m.paused) { _, _ in updateNowPlaying(); scheduleHide() }
+        .onDisappear { m.stop(); TVSiri.clear(); wheel.stop(); seekTask?.cancel(); coast?.cancel(); hideTask?.cancel() }   // however the player goes away (second play request, fallback, Menu), the old engine never keeps playing
         .task {
             m.onFailed = { m.stop(); onFailed() }   // the engine that failed must be silent before the other one starts
             m.onProgress = { p, d, w in tv.saveProgress(ctx, position: p, duration: d, watched: w) }
@@ -428,7 +439,8 @@ struct TVPlayerView<M: TVEngine>: View {
             m.segments = ctx.meta.isSeries ? await tv.loadSegments(ctx.videoID) : []
         }
         .task { await loadGuide() }
-        .onChange(of: m.pos) { _, _ in
+        .onChange(of: m.pos) { _, p in
+            if let l = landing, abs(p - l) < 4 { landing = nil }
             if tv.autoSkipIntro, let s = seg, s.kind != "outro", !skipped.contains(s.start) { skipped.insert(s.start); m.seek(to: s.end) }
         }
     }
@@ -450,8 +462,8 @@ struct TVPlayerView<M: TVEngine>: View {
     private func skipPill(_ a: (String, () -> Void)) -> some View {
         VStack { Spacer(); HStack { Spacer()
             Button(action: a.1) { HStack(spacing: 6 * U) { Text(a.0).font(.system(size: 15 * U, weight: .semibold)); Image(systemName: "forward.fill").font(.system(size: 14 * U)) } }
-                .buttonStyle(TVPillStyle(primary: nextVisible)).focused($focus, equals: .skip).disabled(!show)
-        }.padding(.trailing, 40 * U).padding(.bottom, show ? 110 * U : 60 * U) }
+                .buttonStyle(TVPillStyle(primary: nextVisible)).focused($focus, equals: .skip).disabled(at != .buttons).onMoveCommand { if $0 == .down { at = .bar } }
+        }.padding(.trailing, 150).padding(.bottom, show ? 290 : 120) }
     }
 
     private var guideView: some View {
@@ -468,54 +480,89 @@ struct TVPlayerView<M: TVEngine>: View {
         .foregroundColor(.white).animation(.easeOut(duration: 0.45), value: guideStep).allowsHitTesting(false)
     }
 
+    /// Title, progress bar and buttons. They stay while a panel is open: the panel grows out of its button, which stays lit.
     private var controls: some View {
         ZStack(alignment: .bottom) {
-            LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.65), location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea().allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: 8 * U) {
-                Text(ctx.meta.name).font(.system(size: 22 * U, weight: .bold))
-                if let e = currentEp, let s = e.season, let n = e.episode, s > 0 {
-                    Text("S\(s) E\(n)" + ((e.title ?? "").isEmpty ? "" : " • \(e.title!)")).font(.system(size: 15 * U)).opacity(0.8)
-                }
-                bar
-                HStack(spacing: 18 * U) {
+            LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea().allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if target != nil { Text(tv.tr("OK: xem từ đây   ·   Back: huỷ", "OK: play from here   ·   Back: cancel")).font(.system(size: 30, weight: .medium)).opacity(0.85) }
+                    else {
+                        Text(ctx.meta.name).font(.system(size: 44, weight: .bold))
+                        if let e = currentEp, let s = e.season, let n = e.episode, s > 0 { Text("S\(s) E\(n)" + ((e.title ?? "").isEmpty ? "" : " • \(e.title!)")).font(.system(size: 30)).opacity(0.8) }
+                    }
+                }.lineLimit(1).opacity(panel == nil ? 1 : 0)
+                bar.padding(.top, target == nil ? 18 : 130)
+                HStack(spacing: 28) {
                     icon(m.paused ? "play.fill" : "pause.fill", .play) { m.toggle(); scheduleHide() }
                     if let nid = nextID { icon("forward.end.fill", .next) { playEpisode(nid) } }
-                    icon("captions.bubble", .subs) { panel = "subs" }
-                    icon("speaker.wave.2", .audio) { panel = "audio" }
-                    icon("cloud", .src) { panel = "sources"; loadSources() }
-                    if m.speed == 1 { icon("speedometer", .speed) { panel = "speed" } }
-                    else { Button { panel = "speed" } label: { Text(String(format: "%g×", m.speed)).font(.system(size: 15 * U, weight: .bold)).frame(minWidth: 44 * U, minHeight: 44 * U) }.buttonStyle(TVBarIconStyle()).focused($focus, equals: .speed) }
-                    if ctx.meta.isSeries, !ctx.videos.isEmpty { icon("square.stack", .eps) { epSeason = currentEp?.season ?? 1; panel = "eps" } }
+                    icon("captions.bubble", .subs, "subs") { panel = "subs" }
+                    icon("speaker.wave.2", .audio, "audio") { panel = "audio" }
+                    icon("cloud", .src, "sources") { panel = "sources"; loadSources() }
+                    icon("speedometer", .speed, "speed", text: m.speed == 1 ? nil : String(format: "%g×", m.speed)) { panel = "speed" }
+                    if ctx.meta.isSeries, !ctx.videos.isEmpty { icon("square.stack", .eps, "eps") { epSeason = currentEp?.season ?? 1; panel = "eps" } }
                     Spacer()
-                    Text("\(fmt(m.pos)) / \(fmt(m.dur))").font(.system(size: 16 * U)).monospacedDigit()
-                }.focusSection()
-            }.padding(.horizontal, 75 * U).padding(.bottom, 28 * U)
-        }.foregroundColor(.white).transition(.opacity)
+                    Text("\(fmt(shownPos)) / \(fmt(m.dur))").font(.system(size: 32)).monospacedDigit().opacity(panel == nil ? 1 : 0.4)
+                }
+                .padding(.top, 14).focusSection().disabled(panel != nil).onMoveCommand { if $0 == .up { at = .bar } }
+            }.padding(.horizontal, 150).padding(.bottom, 44)
+        }
+        .foregroundColor(.white).frame(width: 1920, height: 1080)
+        .overlayPreferenceValue(TVIconSpot.self) { spots in
+            GeometryReader { g in if let pn = panel { popover(pn, at: spots[pn].map { g[$0].midX } ?? 960) } }
+        }
+        .transition(.opacity).animation(.spring(response: 0.32, dampingFraction: 0.86), value: panel)
     }
 
-    private func icon(_ name: String, _ f: F, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: name).font(.system(size: 22 * U)).frame(width: 44 * U, height: 44 * U) }.buttonStyle(TVBarIconStyle()).focused($focus, equals: f)
+    /// The glass panel of `pn`, standing on the progress bar right above its button.
+    private func popover(_ pn: String, at x: CGFloat) -> some View {
+        let w: CGFloat = pn == "subs" ? (m.canStyle ? 1620 : 1100) : pn == "speed" ? 1270 : pn == "audio" ? 640 : 980
+        let left = min(max(60, x - w / 2), 1860 - w)
+        return Group {
+            switch pn {
+            case "subs": subsPanel
+            case "eps": epsPanel
+            case "speed": speedPanel
+            default: listPanel(pn)
+            }
+        }
+        .foregroundColor(.white).frame(width: w).tvGlass(22).focusSection()
+        .frame(width: 1920, height: 852, alignment: .bottomLeading).offset(x: left)
+        .transition(.scale(scale: 0.3, anchor: UnitPoint(x: x / 1920, y: 1)).combined(with: .opacity))
     }
 
-    /// Progress bar: white like Android TV; focused = thicker with a thumb; ◀▶ = 10 s, ▼ = play / pause.
+    private func icon(_ name: String, _ f: F, _ pn: String? = nil, text: String? = nil, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Group { if let text { Text(text).font(.system(size: 30, weight: .bold)) } else { Image(systemName: name).font(.system(size: 36, weight: .medium)) } }.frame(width: 88, height: 88) }
+            .buttonStyle(TVPlayerIconStyle(lit: pn != nil && pn == panel)).focused($focus, equals: f).opacity(panel == nil || pn == panel ? 1 : 0.35)
+            .accessibilityIdentifier("player.\(f)").anchorPreference(key: TVIconSpot.self, value: .bounds) { pn == nil ? [:] : [pn!: $0] }
+    }
+    private static func icon(of pn: String) -> F { switch pn { case "subs": return .subs; case "audio": return .audio; case "speed": return .speed; case "sources": return .src; default: return .eps } }
+
+    private var shownPos: Double { target ?? landing ?? m.pos }
+    /// Progress bar. Under the remote it is thicker; while seeking the knob goes ahead with its time above it, a mark stays where the film is.
     private var bar: some View {
-        let on = focus == .bar
-        let frac = CGFloat(m.dur > 0 ? min(1, max(0, m.pos / m.dur)) : 0)
+        let on = at == .bar && panel == nil
+        func part(_ t: Double) -> CGFloat { CGFloat(m.dur > 0 ? min(1, max(0, t / m.dur)) : 0) }
+        let k = part(shownPos), film = part(landing ?? m.pos), line: CGFloat = on ? 14 : 6, knob: CGFloat = on ? 40 : 24
         return GeometryReader { g in
+            let w = g.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.3)).frame(height: (on ? 6 : 3) * U)
-                Capsule().fill(Color.white).frame(width: g.size.width * frac, height: (on ? 6 : 3) * U)
-                Circle().fill(Color.white).frame(width: (on ? 20 : 12) * U, height: (on ? 20 : 12) * U).offset(x: g.size.width * frac - (on ? 10 : 6) * U)
+                Capsule().fill(Color.white.opacity(0.3)).frame(height: line)
+                Capsule().fill(Color.white.opacity(target == nil ? 1 : 0.55)).frame(width: max(line, w * min(k, film)), height: line)
+                if target != nil {
+                    Rectangle().fill(Color.white).frame(width: w * abs(k - film), height: line).offset(x: w * min(k, film))
+                    RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 4, height: line + 16).offset(x: w * film - 2)
+                }
+                Circle().fill(Color.white).shadow(color: .black.opacity(0.4), radius: 6).frame(width: knob, height: knob).offset(x: w * k - knob / 2)
+                if let t = target {
+                    VStack(spacing: 0) {
+                        Text(fmt(t)).font(.system(size: 40, weight: .bold)).monospacedDigit()
+                        Text((t >= (landing ?? m.pos) ? "+" : "−") + fmt(abs(t - (landing ?? m.pos)))).font(.system(size: 26, weight: .medium)).monospacedDigit().opacity(0.75)
+                    }.padding(.horizontal, 28).padding(.vertical, 10).tvGlass(14).fixedSize().frame(width: 260).offset(x: min(max(-40, w * k - 130), w - 220), y: -92)
+                }
             }.frame(maxHeight: .infinity)
         }
-        .frame(height: 24 * U)
-        .focusable().focused($focus, equals: .bar)
-        .onTapGesture { m.toggle(); scheduleHide() }
-        .onMoveCommand { d in
-            switch d { case .left: nudge(-10); case .right: nudge(10); case .down: focus = .play; default: break }
-            scheduleHide()
-        }
-        .animation(.easeOut(duration: 0.12), value: on)
+        .frame(height: 48).opacity(panel == nil ? 1 : 0.85).animation(.easeOut(duration: 0.12), value: on)
     }
 
     // MARK: side panels
@@ -557,55 +604,63 @@ struct TVPlayerView<M: TVEngine>: View {
         }.buttonStyle(TVCardRowStyle(selected: selected)).focused($focus, equals: .item(id))
     }
 
-    @ViewBuilder private func panelView(_ pn: String) -> some View {
-        let popover = pn == "audio" || pn == "speed" || pn == "sources"
-        // the choice opens right above the bar button it came from (Apple style); Episodes stays a side sheet
-        let slot = pn == "audio" ? 2 : pn == "sources" ? 3 : 4
-        ZStack(alignment: popover ? .bottomLeading : .trailing) {
-            Color.black.opacity(popover ? 0.18 : 0.3).ignoresSafeArea().allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: 10 * U) {
-                Text(pn == "subs" ? tv.tr("Phụ đề", "Subtitles") : pn == "audio" ? tv.tr("Âm thanh", "Audio") : pn == "speed" ? tv.tr("Tốc độ", "Speed") : pn == "sources" ? tv.tr("Nguồn", "Sources") : tv.tr("Tập", "Episodes")).font(.system(size: 20 * U, weight: .bold))
-                if pn == "eps" {
-                    let seasons = Array(Set(ctx.videos.compactMap { $0.season }.filter { $0 > 0 })).sorted()
-                    ScrollView(.horizontal, showsIndicators: false) { HStack { ForEach(seasons, id: \.self) { s in
-                        Button { epSeason = s } label: { Text("\(tv.t("season")) \(s)").font(.system(size: 14 * U, weight: .semibold)) }.buttonStyle(TVPillStyle(selected: epSeason == s)).focused($focus, equals: .item("s\(s)"))
-                    } } }
-                }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6 * U) {
-                        switch pn {
-                        case "audio":
-                            ForEach(m.audio) { a in row(a.title, nil, a.selected, a.id) { m.pickAudio(a); closePanel(.audio) } }
-                        case "speed":
-                            ForEach([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4], id: \.self) { s in row(String(format: "%g×", s), nil, m.speed == s, "sp\(s)") { m.setSpeed(s); closePanel(.speed) } }
-                        case "sources":
-                            if sources.isEmpty { Text(loadingSources ? tv.tr("Đang tìm nguồn…", "Finding sources…") : tv.tr("Không có nguồn phát", "No playable source")).font(.system(size: 15 * U)).opacity(0.6) }
-                            ForEach(Array(sources.enumerated()), id: \.offset) { i, src in
-                                row(src.addon + " · " + src.name.replacingOccurrences(of: "\n", with: " "), src.detail.replacingOccurrences(of: "\n", with: " "), src.url == ctx.url, "src\(i)") { switchTo(src) }
-                            }
-                        default:
-                            ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in
-                                epRow(v)
-                            }
+    private func panelTitle(_ t: String) -> some View { Text(t).font(.system(size: 40, weight: .bold)).padding(.horizontal, 12) }
+    /// Audio, sources: a list as tall as it needs.
+    private func listPanel(_ pn: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            panelTitle(pn == "audio" ? tv.tr("Âm thanh", "Audio") : tv.tr("Nguồn", "Sources"))
+            TVFitScroll(max: 640) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if pn == "audio" {
+                        ForEach(m.audio) { a in row(a.title, nil, a.selected, a.id) { m.pickAudio(a); closePanel() } }
+                        if m.audio.isEmpty { emptyRow(tv.tr("Không có lựa chọn khác", "No other choice")) }
+                    } else {
+                        if sources.isEmpty { emptyRow(loadingSources ? tv.t("findingSources") : tv.tr("Không có nguồn phát", "No playable source")) }
+                        ForEach(Array(sources.enumerated()), id: \.offset) { i, src in
+                            row(src.addon + " · " + src.name.replacingOccurrences(of: "\n", with: " "), src.detail.replacingOccurrences(of: "\n", with: " "), src.url == ctx.url, "src\(i)") { switchTo(src) }
                         }
                     }
-.padding(8 * U) }
-            }.padding(20 * U).frame(width: (pn == "eps" || pn == "sources" ? 440 : 300) * U)
-            .frame(maxHeight: popover ? 330 * U : .infinity).fixedSize(horizontal: false, vertical: false)
-            .tvGlass(24).padding(popover ? 0 : 14 * U)
-            .padding(.leading, popover ? max(40, 75 + CGFloat(slot + (nextID != nil ? 1 : 0)) * 62 - 20) * U : 0)
-            .padding(.bottom, popover ? 100 * U : 0).focusSection()
-        }
-        .onAppear {
-            hideTask?.cancel()
-            switch pn {
-            case "audio": focus = (m.audio.first(where: { $0.selected }) ?? m.audio.first).map { F.item($0.id) } ?? F.root
-            case "speed": focus = .item("sp\(m.speed)")
-            case "sources": focus = .item("src0")
-            default: focus = .item("ep\(ctx.videoID)")
+                }.padding(12)
             }
-        }
+        }.padding(28)
     }
+    /// A panel with nothing to choose still holds the focus, so Back works.
+    private func emptyRow(_ s: String) -> some View { row(s, nil, false, "none") { closePanel() } }
+
+    private static var speeds: [Double] { [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] }
+    private var speedPanel: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            panelTitle(tv.tr("Tốc độ", "Speed"))
+            HStack(spacing: 14) {
+                ForEach(Self.speeds, id: \.self) { s in
+                    Button { m.setSpeed(s); closePanel() } label: { Text(String(format: "%g×", s)).font(.system(size: 34, weight: .semibold)).frame(width: 118, height: 88) }
+                        .buttonStyle(TVSpeedStyle(selected: m.speed == s)).focused($focus, equals: .item("sp\(s)"))
+                }
+            }.padding(.horizontal, 12)
+        }.padding(.horizontal, 24).padding(.vertical, 28)
+    }
+
+    /// The row a panel opens on: what is in use.
+    private func panelFocus() {
+        guard let pn = panel else { return }
+        let f: F
+        switch pn {
+        case "audio": f = (m.audio.first { $0.selected } ?? m.audio.first).map { .item($0.id) } ?? .item("none")
+        case "speed": f = .item("sp\(Self.speeds.min { abs($0 - m.speed) < abs($1 - m.speed) } ?? 1)")
+        case "sources": f = sources.isEmpty ? .item("none") : .item("src\(sources.firstIndex { $0.url == ctx.url } ?? 0)")
+        case "subs":
+            if let id = m.subID, let o = subList.first(where: { $0.id == id }) { subLang = langName(o); f = .item(id) }
+            else if !subGroups.isEmpty { f = .item("lang:\(subLangNow)") } else { f = .item("tog") }
+        default: f = epSeason == currentEp?.season ? .item("ep\(ctx.videoID)") : .item("s\(epSeason)")
+        }
+        to(f)
+    }
+    /// Gives the tvOS focus to `f` once it is there and may have it.
+    private func to(_ f: F) {
+        at = .buttons
+        Task { try? await Task.sleep(nanoseconds: 40_000_000); focus = f; try? await Task.sleep(nanoseconds: 150_000_000); if focus == nil, at == .buttons { focus = f } }
+    }
+
     // MARK: subtitles panel (Android TV layout: on/off switch, language groups, the subtitles of the chosen language, live style controls)
 
     private var subGroups: [(name: String, items: [TVSubOpt])] {
@@ -680,16 +735,12 @@ struct TVPlayerView<M: TVEngine>: View {
         let shown = groups.first { $0.name == sel }?.items ?? []
         let on = m.subID != nil
         let bi = bilingualOn
-        return ZStack {
-            Color.black.opacity(0.3).ignoresSafeArea().allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: 14 * U) {
-                HStack(spacing: 14 * U) {
-                    Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 34 * U, weight: .bold))
+        return VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 28) {
+                    panelTitle(tv.tr("Phụ đề", "Subtitles"))
                     Spacer()
-                    switchPill(on, "tog") { setSubsOn(!on) }
-                    Button { closePanel(.subs) } label: { Image(systemName: "xmark").font(.system(size: 20 * U, weight: .semibold)).frame(width: 44 * U, height: 44 * U) }
-                        .buttonStyle(TVSquareStyle(round: true)).focused($focus, equals: .item("close"))
-                }
+                    switchPill(on, "tog") { setSubsOn(!on) }.padding(.trailing, 8)
+                }.focusSection()
                 HStack(alignment: .top, spacing: 26 * U) {
                     if on || !groups.isEmpty {
                         VStack(alignment: .leading, spacing: 8 * U) {
@@ -742,13 +793,7 @@ struct TVPlayerView<M: TVEngine>: View {
                         }.frame(width: 250 * U).focusSection()
                     }
                 }
-            }.padding(.horizontal, 28 * U).padding(.vertical, 22 * U).tvGlass(24).padding(.horizontal, 60 * U).padding(.vertical, 40 * U)
-        }
-        .onAppear {
-            hideTask?.cancel()
-            if let id = m.subID, subList.contains(where: { $0.id == id }) { focus = .item(id) }
-            else if let g = subGroups.first { focus = .item("lang:\(g.name)") } else { focus = .item("tog") }
-        }
+        }.padding(32).frame(height: 760, alignment: .top)
     }
 
     /// iOS-style switch (blue when on) as one focusable control.
@@ -764,21 +809,20 @@ struct TVPlayerView<M: TVEngine>: View {
     /// Episodes (Android TV EpRow): season menu, then a picture + number + title + three lines of summary per episode.
     private var epsPanel: some View {
         let seasons = Array(Set(ctx.videos.compactMap { $0.season }.filter { $0 > 0 })).sorted()
-        return ZStack(alignment: .trailing) {
-            Color.black.opacity(0.3).ignoresSafeArea().allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: 10 * U) {
-                Text(tv.tr("Tập", "Episodes")).font(.system(size: 20 * U, weight: .bold))
-                Menu {
-                    ForEach(seasons, id: \.self) { sn in Button("\(tv.t("season")) \(sn)") { epSeason = sn } }
-                } label: { Text("\(tv.t("season")) \(epSeason) ▾").font(.system(size: 16 * U)) }
-                    .buttonStyle(TVLinkStyle()).focused($focus, equals: .item("seasonMenu"))
-                ScrollView { VStack(spacing: 6 * U) {
-                    ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in epRow(v) }
-                }
-.padding(8 * U) }
-            }.padding(20 * U).frame(width: 440 * U).frame(maxHeight: .infinity).tvGlass(24).padding(14 * U).focusSection()
-        }
-        .onAppear { hideTask?.cancel(); focus = .item("ep\(ctx.videoID)") }
+        return VStack(alignment: .leading, spacing: 12) {
+            panelTitle(tv.tr("Tập", "Episodes"))
+            if seasons.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) { ForEach(seasons, id: \.self) { sn in Button { epSeason = sn } label: { Text("\(tv.t("season")) \(sn)") }.buttonStyle(TVChipStyle(selected: epSeason == sn)).focused($focus, equals: .item("s\(sn)")) } }.padding(8)
+                }.focusSection().defaultFocus($focus, .item("s\(epSeason)"), priority: .userInitiated)
+            }
+            ScrollViewReader { proxy in
+                TVFitScroll(max: 600) {
+                    VStack(spacing: 12) { ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in epRow(v).id(v.id) } }.padding(12)
+                }.focusSection().onAppear { proxy.scrollTo(ctx.videoID, anchor: .center) }
+            }
+        }.padding(28)
+        .onChange(of: focus) { _, f in if case .item(let id)? = f, id.hasPrefix("s"), let n = Int(id.dropFirst()) { epSeason = n } }   // resting on a season shows its episodes
     }
 
     @State private var sizeTick = 0
@@ -791,31 +835,98 @@ struct TVPlayerView<M: TVEngine>: View {
         if bilingualOn { let c2 = UserDefaults.standard.object(forKey: "sub2_size") as? Double ?? 18; UserDefaults.standard.set(min(40, max(12, c2 + (new - cur))), forKey: "sub2_size") }   // the second line follows (Android TV)
         tv.capturePrefs(); m.subStyleChanged(); sizeTick += 1
     }
-    private func closePanel(_ back: F) { panel = nil; show = true; focus = back; scheduleHide() }
+    private func closePanel() { panel = nil }   // `onChange(of: panel)` puts the focus back on its button
 
     // MARK: actions
 
-    private func reveal(_ at: F = .bar) { show = true; DispatchQueue.main.async { focus = at }; scheduleHide() }
-    private func scheduleHide() { hideTask?.cancel(); hideTask = Task { try? await Task.sleep(nanoseconds: 4_500_000_000); if !Task.isCancelled, panel == nil { show = false; focus = .root } } }
-    private func nudge(_ d: Double) {
-        guard Date() > swipeBlockUntil else { return }   // a swipe on the touch pad also sends ◀▶ moves: the swipe already seeks
-        m.seek(to: m.pos + d)
-        let side = d < 0 ? "back" : "fwd"
-        flashTotal = flash == side ? flashTotal + Int(abs(d)) : Int(abs(d)); flash = side
-        flashTask?.cancel(); flashTask = Task { try? await Task.sleep(nanoseconds: 800_000_000); if !Task.isCancelled { flash = nil } }
+    private func reveal(_ where_: At) { show = true; if where_ == .buttons { to(.play) } else { at = where_ }; scheduleHide() }
+    private func hide() { show = false; focus = nil; at = .film }
+    /// The controls go after 4.5 s without a key, but not while the film is paused, a panel is open or a place is being looked for.
+    private func scheduleHide() {
+        hideTask?.cancel()
+        guard show else { return }
+        hideTask = Task { try? await Task.sleep(nanoseconds: 4_500_000_000); if !Task.isCancelled, panel == nil, target == nil, !m.paused, m.started { withAnimation(.easeOut(duration: 0.2)) { hide() } } }
     }
-    /// Swipe on the Siri Remote touch pad = seek: ~2 min per full-pad swipe, up to 4x more when it is fast; a click on the edge keeps the 10 s step.
-    private func swipe(_ dx: CGFloat, _ vx: CGFloat, _ ended: Bool) {
-        guard panel == nil else { return }
-        swipePeak = max(swipePeak, abs(vx))
-        if abs(dx) > 30 { swipeBlockUntil = Date().addingTimeInterval(ended ? 0.4 : 0.8) }
-        guard abs(dx) >= 60 else { if ended { swipePeak = 0 }; return }
-        let secs = Double(dx) / 1000 * 120 * Double(1 + min(3, swipePeak / 1500))
-        flash = dx < 0 ? "back" : "fwd"; flashTotal = Int(abs(secs))
-        if ended {
-            m.seek(to: m.pos + secs); swipePeak = 0
-            flashTask?.cancel(); flashTask = Task { try? await Task.sleep(nanoseconds: 800_000_000); if !Task.isCancelled { flash = nil } }
+
+    /// Keys while the film or the progress bar has the remote.
+    private func key(_ k: TVKey, _ held: Bool) {
+        if k == .back { backByKey = true; exit(); return }
+        guard m.started else { return }
+        switch k {
+        case .left, .right: step(k == .left ? -1 : 1, held)
+        case .ok:
+            if target != nil { commit() }
+            else if at == .film, let a = skipAct { a.1() }
+            else { let was = !m.paused; m.toggle(); if at == .film, was { reveal(.buttons) } else { scheduleHide() } }   // pausing shows the controls, so the state is visible
+        case .play: if target != nil { commit(); if m.paused { m.toggle() } } else { m.toggle(); if at == .film { reveal(.buttons) } }
+        case .up:
+            if target != nil { return }
+            if at == .film { reveal(.buttons) } else if skipAct != nil { to(.skip) } else { hide() }
+        case .down: if target != nil { return }; if at == .film { reveal(.bar) } else { to(.play); scheduleHide() }
+        case .back: break
         }
+    }
+    private func released(_ k: TVKey) {
+        if k == .back { Task { try? await Task.sleep(nanoseconds: 80_000_000); backByKey = false } }
+        if k == .left || k == .right, steps > 1 { commit() }   // letting go of a held arrow plays from there
+    }
+
+    // MARK: seeking: everything moves `target`, the film follows once
+
+    private func aim(_ t: Double) {
+        coast?.cancel(); seekTask?.cancel(); hideTask?.cancel()
+        target = min(max(0, t), max(0, m.dur - 2))
+    }
+    /// ◀ ▶: 10 s a press, presses add up. Held: runs, faster and faster.
+    private func step(_ dir: Double, _ held: Bool) {
+        guard m.dur > 0 else { return }
+        steps = held ? steps + 1 : 1
+        let by = steps <= 6 ? 10 : steps <= 18 ? 20 : max(30, m.dur / 200)
+        if held, !show { reveal(.bar) }
+        aim((target ?? landing ?? m.pos) + dir * by)
+        let d = (target ?? 0) - (landing ?? m.pos)
+        flashTask?.cancel()
+        if show { flash = nil } else { flash = dir < 0 ? "back" : "fwd"; flashTotal = Int(abs(d).rounded()) }
+        if !held { settle(after: 0.6) }
+    }
+    /// Swipe: the finger pushes the knob. Slowly it goes second by second, fast it crosses a good part of the film; lifting keeps the place, so the next swipe goes on from there.
+    private func swipe(_ e: TVSwipeMove) {
+        guard m.started, m.dur > 0, !wheel.on else { return }
+        switch e {
+        case .began: fingerDown = true; flash = nil; if at == .film { reveal(.bar) }; aim(target ?? landing ?? m.pos)
+        case .moved(let dx, let v): guard let t = target else { return }; fingerDown = true; aim(t + Double(dx) * pace(v))
+        case .ended(let v):
+            fingerDown = false
+            guard target != nil else { return }
+            settle(after: 1.6)
+            guard abs(v) > 2200 else { return }
+            var s = Double(v) * pace(v) * 0.025
+            coast = Task { for _ in 0..<12 { try? await Task.sleep(nanoseconds: 25_000_000); guard !Task.isCancelled, let t = target else { return }; target = min(max(0, t + s), max(0, m.dur - 2)); s *= 0.75 } }
+        }
+    }
+    /// Seconds of film for one point of finger travel (the pad is about 1900 wide): 1 minute a pad when slow, 15 % of the film a pad when fast.
+    private func pace(_ v: CGFloat) -> Double {
+        let slow = 60.0 / 1900, fast = max(3 * slow, m.dur * 0.15 / 1900), k = pow(min(1, max(0, (Double(abs(v)) - 500) / 3500)), 1.4)
+        return slow + (fast - slow) * k
+    }
+    /// Ring of the newer remote: a full turn is a minute.
+    private func turned(_ part: Double) {
+        guard m.started, m.dur > 0, at != .buttons, panel == nil, show || target != nil else { return }
+        if at == .film { reveal(.bar) }
+        aim((target ?? landing ?? m.pos) + part * 60); settle(after: 1.6)
+    }
+    /// No OK needed: a moment after the last move the film goes there.
+    private func settle(after s: Double) { seekTask?.cancel(); seekTask = Task { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)); if !Task.isCancelled, !fingerDown { commit() } } }
+    private func commit() {
+        seekTask?.cancel(); coast?.cancel(); fingerDown = false; steps = 0
+        guard let t = target else { return }
+        target = nil
+        if abs(t - (landing ?? m.pos)) >= 1 {
+            landing = t; m.seek(to: t)
+            Task { try? await Task.sleep(nanoseconds: 4_000_000_000); if landing == t { landing = nil } }
+        }
+        flashTask?.cancel(); flashTask = Task { try? await Task.sleep(nanoseconds: 500_000_000); if !Task.isCancelled { flash = nil } }
+        scheduleHide()
     }
 
     // MARK: Siri / Now Playing ("skip forward 10 minutes", "pause"): commands go to whichever engine is playing
@@ -830,8 +941,9 @@ struct TVPlayerView<M: TVEngine>: View {
     }
 
     private func exit() {
-        if let p = panel { panel = nil; show = true; focus = p == "subs" ? .subs : p == "audio" ? .audio : p == "speed" ? .speed : p == "sources" ? .src : .eps; scheduleHide(); return }
-        if show { show = false; focus = .root; return }
+        if panel != nil { closePanel(); return }
+        if target != nil { seekTask?.cancel(); coast?.cancel(); target = nil; fingerDown = false; steps = 0; flash = nil; scheduleHide(); return }   // stay where the film is
+        if show { hide(); return }
         finish(ended: false)
     }
     private func finish(ended: Bool) {
@@ -849,7 +961,7 @@ struct TVPlayerView<M: TVEngine>: View {
             let all = await AddonClient.collectStreams(tv.addons, type: ctx.meta.type, id: ctx.videoID, wait: max(4, p.stream.timeout))
             sources = StreamPicker.order(all, p.stream, pick: p.seriesPicks[ctx.meta.imdbID]).filter { $0.url != nil }.prefix(60).map { $0 }
             loadingSources = false
-            if panel == "sources" { focus = .item("src0") }
+            if panel == "sources" { panelFocus() }
         }
     }
     /// Another source from the player: same position, same episode.
@@ -898,45 +1010,7 @@ struct TVPlayerView<M: TVEngine>: View {
 }
 
 
-// MARK: Siri Remote touch pad swipe + Siri / Now Playing commands
-
-/// Reports horizontal swipes on the touch pad (translation in pad points, velocity, ended). The recogniser sits on the window: the focused view, not this one, is what the pad's touches reach.
-struct TVSwipe: UIViewRepresentable {
-    let onPan: (CGFloat, CGFloat, Bool) -> Void
-    func makeCoordinator() -> Coord { Coord(onPan) }
-    func makeUIView(context: Context) -> Host { let v = Host(); v.coord = context.coordinator; return v }
-    func updateUIView(_ v: Host, context: Context) { context.coordinator.onPan = onPan }
-    static func dismantleUIView(_ v: Host, coordinator: Coord) { coordinator.detach() }
-
-    final class Host: UIView {
-        weak var coord: Coord?
-        override func didMoveToWindow() { super.didMoveToWindow(); if let w = window { coord?.attach(w) } else { coord?.detach() } }
-    }
-    final class Coord: NSObject, UIGestureRecognizerDelegate {
-        var onPan: (CGFloat, CGFloat, Bool) -> Void
-        private var pan: UIPanGestureRecognizer?
-        private weak var win: UIWindow?
-        init(_ f: @escaping (CGFloat, CGFloat, Bool) -> Void) { onPan = f }
-        func attach(_ w: UIWindow) {
-            guard pan == nil else { return }
-            let p = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
-            p.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
-            p.cancelsTouchesInView = false
-            p.delegate = self
-            w.addGestureRecognizer(p); pan = p; win = w
-        }
-        func detach() { if let p = pan { win?.removeGestureRecognizer(p) }; pan = nil }
-        @objc func handle(_ g: UIPanGestureRecognizer) {
-            let t = g.translation(in: g.view), v = g.velocity(in: g.view)
-            switch g.state {
-            case .changed: onPan(t.x, v.x, false)
-            case .ended, .cancelled, .failed: onPan(t.x, v.x, true)
-            default: break
-            }
-        }
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
-    }
-}
+// MARK: Siri / Now Playing commands
 
 /// Registers play / pause / skip / scrub with the system so Siri ("skip forward 10 minutes", "rewind 30 seconds", "pause") and the Control Centre reach the player.
 @MainActor
@@ -994,13 +1068,62 @@ struct TVCardRowStyle: ButtonStyle {
         }
     }
 }
-/// Frosted glass card for the player panels (material blur + hairline edge + soft shadow).
+/// Where the buttons that open a panel are, by panel.
+struct TVIconSpot: PreferenceKey {
+    static var defaultValue: [String: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) { value.merge(nextValue()) { $1 } }
+}
+/// A scrolling list that is only as tall as its content, up to `max`.
+struct TVFitScroll<C: View>: View {
+    let max: CGFloat
+    @ViewBuilder let content: C
+    @State private var h: CGFloat = 0
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            content.background(GeometryReader { g in Color.clear.onAppear { h = g.size.height }.onChange(of: g.size.height) { _, n in h = n } })
+        }.frame(height: min(max, Swift.max(h, 90)))
+    }
+}
+/// Round glass button of the player: white under the remote and while its panel is open.
+struct TVPlayerIconStyle: ButtonStyle {
+    let lit: Bool
+    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, lit: lit) }
+    struct Body<L: View>: View {
+        let label: L; let lit: Bool
+        @Environment(\.isFocused) private var f
+        var body: some View {
+            label.foregroundColor(f || lit ? .black : .white).background { ZStack { Circle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark); Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1); Circle().fill(Color.white.opacity(f || lit ? 0.95 : 0)) } }
+                .shadow(color: .black.opacity(f ? 0.4 : 0), radius: 18, y: 8).scaleEffect(f ? 1.12 : 1).animation(TV_ZOOM, value: f)
+        }
+    }
+}
+struct TVSpeedStyle: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, selected: selected) }
+    struct Body<L: View>: View {
+        let label: L; let selected: Bool
+        @Environment(\.isFocused) private var f
+        var body: some View {
+            label.foregroundColor(f ? .black : .white).background(Capsule().fill(Color.white.opacity(f ? 0.95 : selected ? 0.3 : 0.1))).overlay(Capsule().strokeBorder(Color.white.opacity(selected && !f ? 0.7 : 0), lineWidth: 3))
+                .scaleEffect(f ? 1.08 : 1).animation(TV_ZOOM, value: f)
+        }
+    }
+}
+/// Glass card of the player panels: Liquid Glass on tvOS 26, before that a blurred material with a lit edge.
 struct TVGlass: ViewModifier {
     var radius: CGFloat = 22
     func body(content: Content) -> some View {
-        content.background(RoundedRectangle(cornerRadius: radius * U, style: .continuous).fill(.regularMaterial).environment(\.colorScheme, .dark))
-            .overlay(RoundedRectangle(cornerRadius: radius * U, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
-            .shadow(color: .black.opacity(0.4), radius: 30 * U, y: 12 * U)
+        let shape = RoundedRectangle(cornerRadius: radius * U, style: .continuous)
+        #if compiler(>=6.2)
+        if #available(tvOS 26.0, *) { content.background(shape.fill(Color.black.opacity(0.35))).glassEffect(.regular, in: shape) } else { material(content, shape) }
+        #else
+        material(content, shape)
+        #endif
+    }
+    private func material(_ content: Content, _ shape: RoundedRectangle) -> some View {
+        content.background { ZStack { shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark); shape.fill(Color.black.opacity(0.28)) } }
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.38), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.45), radius: 50, y: 20)
     }
 }
 extension View { func tvGlass(_ r: CGFloat = 22) -> some View { modifier(TVGlass(radius: r)) } }

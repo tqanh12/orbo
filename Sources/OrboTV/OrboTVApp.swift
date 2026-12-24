@@ -3,7 +3,7 @@ import AVKit
 import UIKit
 
 // Apple TV client. UI = the Android TV app ("Orbo Cinema", APP_SPEC 16); data/logic shared with iOS (Models, AddonClient, Backend, Cinesense, Tmdb...).
-// Rules: Back never exits the app; every screen has a fixed entry focus; focus is remembered per tab / row / list and restored after a title page.
+// Rules: Back never exits the app; the main screen (TVNav, TVRemote) keeps its own selection and never moves by itself; title pages, Settings and the player use tvOS focus.
 
 @main
 struct OrboTVApp: App {
@@ -32,15 +32,11 @@ final class TVState: ObservableObject {
     @Published var stack: [TVRoute] = []
     /// Which interface this TV uses (per device, key tvUi): "cine" = Orbo Spotlight, "full" = Orbo Cinema; nil = not chosen yet.
     @Published var ui: String? = UserDefaults.standard.string(forKey: "tvUi")
-    func setUI(_ m: String) { UserDefaults.standard.set(m, forKey: "tvUi"); lastFocus = nil; ui = m }
-    /// Where focus was on the main screen when a title page / player opened (restored when it closes).
-    var lastFocus: TVFocus?
+    func setUI(_ m: String) { UserDefaults.standard.set(m, forKey: "tvUi"); ui = m }
+    /// Settings row to come back to after the layout was switched there (the whole main screen is built again).
+    var keepSettings: String?
     /// When the account's profiles were last read (profile list or a foreground refresh): a refresh waits 30 s, like Android.
     var lastPull = Date.distantPast
-    /// "<n>#<rowKey>|<metaID>": asks the open page to scroll that card into view (its row and the row inside), so focus can land on a card that lazy stacks have not built yet
-    @Published var restoreReq: String?
-    private var restoreN = 0
-    func requestRestore(_ f: TVFocus) { if case .card(let s) = f { restoreN += 1; restoreReq = "\(restoreN)#\(s)" } }
     /// What the player is playing (set by `play`, read by the player screen).
     @Published var playCtx: TVPlayCtx?
     var saveTasks: [UUID: Task<Void, Never>] = [:]
@@ -86,7 +82,7 @@ final class TVState: ObservableObject {
         Task { await Devices.hello(backend) }   // shows up in the phone's device list (APP_SPEC 9.10)
     }
     func pick(_ p: Profile) {
-        current = p; stack = []; lastFocus = nil
+        current = p; stack = []
         UserDefaults.standard.set(p.id.uuidString, forKey: "tv.lastProfile")
         AddonClient.cineLang = p.language
         SettingsSync.apply(p.prefs)
@@ -95,9 +91,9 @@ final class TVState: ObservableObject {
         phase = .home
         Task { await refreshAddons(); await flushHistory() }
     }
-    func switchProfile() { Task { await flushSaves() }; current = nil; stack = []; lastFocus = nil; phase = .profiles; Task { await loadProfiles() } }
+    func switchProfile() { Task { await flushSaves() }; current = nil; stack = []; phase = .profiles; Task { await loadProfiles() } }
     func signOut() async { await backend.signOut(); current = nil; profiles = []; stack = []; phase = .login }
-    func open(_ m: Meta, from f: TVFocus?, autoPlay: Bool = false) { TVTrailers.shared.stop(); lastFocus = f; stack.append(.detail(m, autoPlay: autoPlay)) }
+    func open(_ m: Meta, autoPlay: Bool = false) { TVTrailers.shared.stop(); stack.append(.detail(m, autoPlay: autoPlay)) }
 }
 
 struct RootTV: View {
@@ -111,7 +107,7 @@ struct RootTV: View {
             case .boot: TVWordmark(size: 64 * 2)
             case .login: TVLogin()
             case .profiles: TVProfiles()
-            case .home: TVMain().id(tv.ui ?? "full")
+            case .home: TVMain(tv: tv).id("\(tv.ui ?? "full")|\(tv.current?.id.uuidString ?? "")")
             }
             }
             }.ignoresSafeArea()   // full screen: no tvOS overscan inset (the pages keep their own side padding)
@@ -123,7 +119,7 @@ struct RootTV: View {
             func q(_ n: String) -> String? { c.queryItems?.first { $0.name == n }?.value }
             guard let id = q("id"), tv.phase == .home else { return }
             tv.stack = []
-            tv.open(Meta(id: id, type: q("type") ?? "movie", name: q("name") ?? "", poster: q("poster").flatMap { $0.isEmpty ? nil : $0 }), from: nil)
+            tv.open(Meta(id: id, type: q("type") ?? "movie", name: q("name") ?? "", poster: q("poster").flatMap { $0.isEmpty ? nil : $0 }))
         }
         .onAppear { TVLan.shared.tv = tv }
         // back in the app: other devices' changes (add-ons, rows, settings, history) arrive without a restart (APP_SPEC 9.11)
