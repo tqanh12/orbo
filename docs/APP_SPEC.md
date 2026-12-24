@@ -436,6 +436,7 @@ Lý do buffer liên tục với file lớn (vd remux 4K 60-80 Mbit/s = 8-10 MB/s
 - iOS `SpokeSpinner` (kéo làm mới) chỉ chạy đồng hồ khi đang quay (trước đây 12 lần/giây suốt phiên).
 
 ### 6.13 Trộn âm thanh về stereo (Cane chốt 23/12; iOS + Android, web không có player)
+- **TV bỏ qua công tắc này (Cane 24/12)**: `downmixStereo` đồng bộ theo hồ sơ nhưng Android TV và tvOS không có công tắc, nên luôn giữ passthrough/đa kênh, bỏ qua giá trị từ hồ sơ (`Flavor.tv` trong `Downmix.factory`; `#if os(tvOS)` trong `MPVEngine`). Samsung/LG và desktop do bên kia quyết.
 - Cài đặt **"Trộn âm thanh về stereo"** (khoá `downmixStereo`, mặc định **tắt**, đồng bộ theo profile như các khoá trình phát), trong Cài đặt > Phát lại cạnh "Tự bỏ qua intro". Đọc lúc mở video mới.
 - iOS mpv: `audio-channels=stereo` + `audio-normalize-downmix=yes` (tvOS: ép stereo thay cho 5.1/7.1 của `applyAudioOutput`). AVPlayer (MP4/HLS) để hệ thống tự trộn theo thiết bị phát.
 - Android ExoPlayer (`Downmix.kt`): `DownmixFactory` với `DefaultAudioSink` **không passthrough** + `StereoDownmix` (PCM 16-bit/float, thứ tự kênh Android FL FR FC LFE BL BR SL SR: L = FL + 0.707·FC + 0.707·BL + 0.707·SL, R tương tự, bỏ LFE, ×0.8 rồi kẹp ±1).
