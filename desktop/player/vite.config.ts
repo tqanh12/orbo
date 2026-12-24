@@ -16,9 +16,22 @@ const appModules = (): Plugin => ({
 });
 /** Places where the TV code does something only right for a TV, and what a mouse needs in it. The build stops when that code changed, so nobody forgets this file. */
 const PATCHES: Record<string, [string, string][]> = {
-  'data.ts': [['function playableHere(s: Stream): boolean {', 'function playableHere(s: Stream): boolean { if (s) return true;   // mpv opens every format\n']],
+  // the user's own files and media servers (web/src/desk-sources.ts): the place is kept on this computer; nothing goes into the account's history or to other services
+  'data.ts': [['position: number, duration: number, watched: number) {', "position: number, duration: number, watched: number) { if (vid.startsWith('ext:')) { (parent as any).__orboExt?.(vid, position, duration); return; }"], ["if (/^https?:/i.test(url) && state.current?.lastLinks", "if (!vid.startsWith('ext:') && /^https?:/i.test(url) && state.current?.lastLinks"],
+    ['function playableHere(s: Stream): boolean {', 'function playableHere(s: Stream): boolean { if (s) return true;   // mpv opens every format\n']],
   'playerui.ts': [["?? (c ? c.toUpperCase() : '')", '?? ownName(c)'], ['const langName =', "const ownName = (c: string) => { try { const n = c && c !== 'und' ? new Intl.DisplayNames([c], { type: 'language', fallback: 'none' }).of(c) : ''; if (n) return n[0].toUpperCase() + n.slice(1); } catch { /* not a code */ } return c.toUpperCase(); };\nconst langName ="],   // a language outside Orbo's list by its own name: hun -> Magyar
+    ['const seriesSub = () =>', "(window as any).orboNow = () => ({ m, vid, title: [m.name, st.textContent].filter(Boolean).join(' · '), sub: primary && !S.isEmbedded(primary) ? { url: primary.url, lang: primary.lang, name: primary.name } : null, file: `${stream?.filename ?? ''} ${stream?.name ?? ''}` }); /* for the TV (cast.ts) */ const seriesSub = () =>"],
+    // ASS files keep their own look: mpv draws them, as on iOS
+    ['if (!x || S.isEmbedded(x)) return [];', "if (!x || S.isEmbedded(x)) return []; if (x === p && /\\.(ass|ssa)($|[?#])/i.test(x.url + ' ' + x.id) && (await (player as any).addAss(x.url, x.id.slice(-40)))) { ass = x; return []; }"], ['if (p && !a.length && !S.isEmbedded(p) && !userPicked)', 'if (p && !a.length && !S.isEmbedded(p) && ass !== p && !userPicked)'], ['  async function choose(', '  let ass: SubItem | null = null;\n  async function choose('],
+    ['player.setText(emb ? +emb.url.slice(9) : null); pCues = [];', 'player.setText(emb ? +emb.url.slice(9) : null); (player as any).setDelay(-offset); pCues = [];'], ['offset = Math.round(v * 10) / 10; const id = vid;', 'offset = Math.round(v * 10) / 10; (player as any).setDelay(-offset); const id = vid;'],
+    // the error box names the file's server and source, as on iOS
+    ["h('p', errors.slice(-3).join('\\n'))", "h('p', [(() => { try { const x = new URL(url); return `${x.host} · .${/\\.(\\w{2,5})$/.exec(x.pathname)?.[1] ?? '?'}`; } catch { return ''; } })(), stream ? `${stream.addon} · ${stream.name}` : '', ...errors.slice(-3)].filter(Boolean).join('\\n'))"],
+    // debrid links may come over several connections (src-tauri/src/tune.rs)
+    ['player.open(real, { start, headers: stream?.headers, paused });', 'player.open(real, { start, headers: stream?.headers, paused, debrid: true } as any);'], ['player.open(u, { start, headers: stream?.headers, paused });', 'player.open(u, { start, headers: stream?.headers, paused, debrid: !!stream && A.isDebrid(stream) } as any);'],
+    // the second subtitle at the top of the picture, when set so
+    ["subsEl.innerHTML = (p ? one(p, false) : '') + (s ? one(s, true) : '');", "const two = pref('sub2_pos', 'below') === 'top'; let tp = el.querySelector<HTMLElement>('.subt'); if (!tp) el.insertBefore(tp = h('div.subs.subt'), subsEl.nextSibling); tp.innerHTML = two && s ? one(s, true) : ''; subsEl.innerHTML = (p ? one(p, false) : '') + (s && !two ? one(s, true) : '');"],
     ['syncing = true; player.setText(e.id);', 'syncing = true; player.setText(e.id, true);'],   // listening only: never draw a picture subtitle for it
+    ['net = await A.subtitles(state.addons, m.type, v, extra)', "net = v.startsWith('ext:') ? [] : await A.subtitles(state.addons, m.type, v, extra)"], ['void getJSON(`https://api.tiffara', "void ((u: string, ms: number) => m.id.startsWith('ext:') ? Promise.resolve(null) : getJSON(u, ms))(`https://api.tiffara"],
     // the subtitle look of iOS that the TV leaves out: text opacity, outline, shadow and background colour
     ["${bg ? `background:rgba(0,0,0,${bg});` : ''}", "${sec || +pref('sub_textOp', 1) >= 1 ? '' : `color:${c}${Math.round(+pref('sub_textOp', 1) * 255).toString(16).padStart(2, '0')};`}${bg ? `background:${hex('sub_bg', '000000')}${Math.round(bg * 255).toString(16).padStart(2, '0')};` : ''}text-shadow:${[pref('sub_outline', true) ? '0 0 4px #000,0 0 4px #000,0 0 6px #000' : '', pref('sub_shadow', true) ? '2px 2px 6px rgba(0,0,0,.9)' : ''].filter(Boolean).join(',') || 'none'};"],
     ['function drawTime() { if (!showCtl) return;', 'function drawTime() { if (!showCtl && !panel) return;'],   // the bar stays in sight under a popup
@@ -26,6 +39,6 @@ const PATCHES: Record<string, [string, string][]> = {
 };
 const patches = (): Plugin => ({
   name: 'orbo-tv-patches', enforce: 'pre',
-  transform(code, id) { const p = resolve(id).startsWith(TV) && PATCHES[basename(id)]; if (!p) return null; for (const [a, b] of p) { if (!code.includes(a)) this.error(`${basename(id)} changed: update PATCHES in desktop/player/vite.config.ts`); code = code.replace(a, b); } return code; },
+  transform(code, id) { const p = resolve(id).startsWith(TV) && PATCHES[basename(id)]; if (!p) return null; for (const [a, b] of p) { if (!code.includes(a)) this.error(`${basename(id)} changed at "${a.slice(0, 60)}": update PATCHES in desktop/player/vite.config.ts`); code = code.replace(a, b); } return code; },
 });
 export default { root: __dirname, base: './', publicDir: false as const, plugins: [appModules(), patches()], build: { target: 'chrome120', modulePreload: false as const, assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 } };
