@@ -34,4 +34,4 @@
 ## Orbo Cinema trên Samsung và LG (24/12, PR 414)
 - Có đủ hai giao diện như Android TV, hỏi chọn ở lần mở đầu, đổi lại trong Cài đặt > Hồ sơ & ngôn ngữ.
 - Vá so với Android TV: ẩn tập chưa chiếu, gửi giới hạn tuổi của hồ sơ trẻ em cho phần gợi ý, nút Phát ở ảnh lớn xem tiếp ngay, dòng lỗi gần nhất.
-- Thử: mọi kịch bản trong trình duyệt; bản build chạy trọn lượt với cả hai giao diện trên giả lập LG 26. Chưa thử TV thật.
+- Thử: mọi kịch bản trong trình duyệt; bản build chạy trọn lượt với cả hai giao diện trên giả lập LG 26 và Samsung 6.5. Chưa thử TV thật.
