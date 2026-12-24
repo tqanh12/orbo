@@ -32,6 +32,37 @@ extension TVState {
     }
     func flushSaves() async { for id in Array(saveTasks.keys) { saveTasks[id]?.cancel(); await flushSave(id) } }
 
+    // MARK: account -> this TV (same rules as AppState.pull / refreshOnForeground, APP_SPEC 9.11, 9.12)
+    /// Back in the app: read the account's profiles again, at most every 30 s and never while a local edit is waiting to upload.
+    /// History is merged (what only this TV has goes back up); add-ons, Home rows, language, subtitle settings and keys follow the account.
+    func refreshOnForeground() async {
+        guard backend.isRemote, phase == .home, saveTasks.isEmpty, savesInFlight == 0, Date().timeIntervalSince(lastPull) >= 30 else { return }
+        guard let loaded = try? await backend.loadProfiles(), saveTasks.isEmpty, savesInFlight == 0 else { return }
+        lastPull = Date()
+        let old = profiles, oldCur = current
+        var remote = loaded.sorted { $0.createdKey < $1.createdKey }
+        var push: [UUID] = []
+        for i in remote.indices {
+            guard let mine = old.first(where: { $0.id == remote[i].id }) else { continue }
+            let del = HistSync.mergeDel(mine.histDel, remote[i].histDel)
+            let h = HistSync.merge(local: mine.history, remote: remote[i].history, deleted: del)
+            if h != remote[i].history || del != remote[i].histDel { remote[i].history = h; remote[i].histDel = del; push.append(remote[i].id) }
+        }
+        profiles = remote
+        guard let id = oldCur?.id, let n = remote.first(where: { $0.id == id }) else { return }   // the open profile was deleted elsewhere: the picker handles it next time
+        current = n
+        SettingsSync.apply(n.prefs)
+        Debrid.onlyDebrid = n.stream.onlyDebrid
+        applyDebridKeys(); syncTrackerSecrets()
+        if let o = oldCur, o.language != n.language {
+            AddonClient.cineLang = n.language
+            Task { await ResponseCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); TVMemo.reset(); await refreshAddons(); reloadTick += 1 }
+        } else if let o = oldCur, o.addons != n.addons || o.homeRows != n.homeRows || o.heroKeys != n.heroKeys || o.searchRows != n.searchRows {
+            TVMemo.reset(); reloadTick += 1
+        }
+        for p in push { scheduleSave(p) }
+    }
+
     // MARK: addons
     func refreshAddons() async {
         guard var p = current else { return }
