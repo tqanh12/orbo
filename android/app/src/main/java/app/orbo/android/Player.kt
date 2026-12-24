@@ -288,7 +288,6 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     // boxes like the Xiaomi Mi Box and is remembered for this TV); still nothing -> TextureView (SDR). Settings > Playback > Tunnelled playback: Auto / On / Off.
     val tunnelPref = if (Flavor.tv) App.prefs.getString("tvTunnel2", "auto") ?: "auto" else "off"
     var tunnel by remember { mutableStateOf(Flavor.tv && (tunnelPref == "on" || (tunnelPref == "auto" && App.prefs.getBoolean("tvTunnelAuto", false)))) }
-    val tunnelTried = remember { tunnel }   // tunnelling is already on at the start (saved or pinned): a black picture goes straight to the TextureView
     var swapped by remember { mutableStateOf(false) }
     val player: Player = remember(tunnel) {
         // decoder fallback: a 4K HDR / Dolby Vision track the first decoder refuses is tried on the next one (DV falls back to its HDR10/HEVC base layer)
@@ -307,14 +306,15 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         val l = object : Player.Listener { override fun onRenderedFirstFrame() { firstFrame = true } }
         player.addListener(l); onDispose { player.removeListener(l) }
     }
-    // a picture after the automatic switch: this TV needs tunnelling, start with it next time
-    LaunchedEffect(firstFrame) { if (firstFrame && tunnel && tunnelPref == "auto" && tunnelTried != tunnel) App.prefs.edit().putBoolean("tvTunnelAuto", true).apply() }
-    if (Flavor.tv && !compat) LaunchedEffect(player, firstFrame) {
+    // No picture after ~5 s of playing (a healthy player reports its first frame at once): "Auto" rebuilds Exo tunnelled at the same position and remembers it for this TV.
+    // Tunnelled playback is then trusted as it is: tunnelled MediaCodec does not always report a first frame (Mi Box, 24/12), so "no frame" there is NOT a black picture;
+    // falling back from it to a TextureView / reloading is what dropped HDR and showed "Đang dựng player" a few seconds into the film. With "Off" a black picture goes to the TextureView (SDR).
+    if (Flavor.tv && !compat && !tunnel) LaunchedEffect(player, firstFrame) {
         if (firstFrame) return@LaunchedEffect
         var n = 0
         while (n < 5) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
-        if (!tunnel && tunnelPref != "off") { tunnel = true; swapped = true }                 // 1. tunnelled, same video at the same position
-        else { if (tunnel && tunnelPref == "auto") App.prefs.edit().putBoolean("tvTunnelAuto", false).apply(); val rebuild = tunnel; tunnel = false; compat = true; swapped = rebuild }   // 2. TextureView
+        if (tunnelPref != "off") { if (tunnelPref == "auto") App.prefs.edit().putBoolean("tvTunnelAuto", true).apply(); tunnel = true; swapped = true }
+        else compat = true
     }
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
     // app in the background with the player open: pause (same as iOS). A player left running for hours keeps downloading and holding its buffer.
