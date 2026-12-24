@@ -91,9 +91,10 @@ struct TVMain: View {
                 pending = i
             } else { pending = nil }
             if !isBar(new), let n = new { memo[tab] = n }
-            // going down from the bar enters the page at its remembered / default entry
+            // going down from the bar enters the page at its remembered / default entry; the page was rebuilt by the tab change,
+            // so its row may not exist yet: scroll it into view and retry until focus really sits there (else Home started from the top again)
             if isBar(old), new != nil, !isBar(new) {
-                if let m = memo[tab], m != new { focus = m } else { enter += 1 }
+                if let m = memo[tab], m != new { restoreFocus(m) } else { enter += 1 }
             }
         }
         .task(id: pending) {
@@ -148,6 +149,16 @@ struct TVMain: View {
             }.padding(5 * U).background(Capsule().fill(Color.white.opacity(0.14)))   // light, see-through plate so the bar reads on black pages
             .onMoveCommand { if $0 == .down, case .tab = focus { enterPage() } }   // ▼ opens the page exactly like OK (Cane 24/12)
         }.padding(.top, 12 * U).background(LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom)).focusSection()
+    }
+
+    private func restoreFocus(_ m: TVFocus) {
+        Task {
+            for _ in 0..<12 {
+                tv.requestRestore(m); focus = m
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                if focus == m || isBar(focus) { return }
+            }
+        }
     }
 
     /// OK (or ▶ on the side menu) opens the tab's page: its remembered focus, else its top-left entry. Delayed a beat so the focus engine's own move does not override it.
@@ -383,6 +394,7 @@ struct TVCardButton: View {
     struct Card: View {
         let m: Meta; let rank: Int?; let progress: Double?; let full: Meta?; let logo: String?; let onFocus: () -> Void
         @Environment(\.isFocused) private var f
+        @ObservedObject private var tr = TVTrailers.shared
         var body: some View {
             let wide = f && (full?.background ?? m.background) != nil
             let w = wide ? POSTER_H * 16 / 9 : POSTER_W
@@ -400,7 +412,9 @@ struct TVCardButton: View {
                         TVRemoteImage(url: (full?.background ?? m.background)?.replacingOccurrences(of: "/w1280/", with: "/w780/"))
                         TVTrailerOverlay(id: m.id)
                         LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
+                        // while its trailer plays the logo shrinks into the corner (Android TV, same 800 ms curve)
                         TVLogo(meta: full ?? m, logo: logo, width: 170 * U, height: 58 * U, fontSize: 18 * U).padding(12 * U)
+                            .scaleEffect(tr.playing && tr.forID == m.id ? 0.7 : 1, anchor: .bottomLeading).animation(TV_HERO_CURVE, value: tr.playing && tr.forID == m.id)
                     } else {
                         TVRemoteImage(url: m.poster?.replacingOccurrences(of: "/w342/", with: "/w500/") ?? (m.id.hasPrefix("tt") ? "https://images.metahub.space/poster/medium/\(m.imdbID)/img" : nil))
                     }
