@@ -1066,6 +1066,7 @@ Chỉ có trong app Windows / Mac / Linux: `web/src/desk-ui.ts`, `desk-ui.css`, 
 - **PIN**: đặt mới phải gõ hai lần, đổi hoặc bỏ phải biết PIN cũ, quên thì nhập mật khẩu tài khoản (3.9). **Lịch sử xem** có tập, phần trăm, giờ và nút Xoá.
 - **Bỏ, có lý do**: P2P (Cane quyết định bỏ trên mọi nền tảng, 24/12: không có công tắc, nguồn torrent chỉ xem được qua debrid, không có debrid thì ẩn), widget, rung, vuốt, AirPlay.
 - Danh sách từng chức năng và cài đặt so với iOS: `docs/PC_PARITY.md`.
+- **Nút phóng hình** trong player: cắt hai bên (hoặc trên dưới) để hết viền đen. Phim đã vừa khít cửa sổ (lệch dưới 1 %) thì ẩn nút, vì bấm không đổi gì.
 - Ảnh từng trang, không mở cửa sổ: `node desktop/test/pages.mjs`.
 
 ### 19.5 Tải xuống (`desktop/src-tauri/src/downloads.rs`, `web/src/desk-downloads.ts`)

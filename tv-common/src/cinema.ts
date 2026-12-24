@@ -109,7 +109,7 @@ export class CineHome implements Page {
     const ranked = /^(top|netflix|prov:)/.test(key), targets: HTMLElement[] = [], pos: number[] = [], row = { key, metas } as Row, lead = PAD + (ranked ? LEAD : 0); let x0 = PAD;
     const cells = metas.map((m, i) => {
       const x = hist?.[i], n = x && epNum(x.videoID), c: HTMLElement = card(m, { focus: () => { row.rail.touch(c); this.onCard(row, m, c); }, blur: () => this.offCard(row, c), ok: () => { if (!x) { openDetail(m); return; } if (c.querySelector('.busy')) return; busy(c, true); void continueWatching(x, m).then(() => busy(c, false)); }, badge: n ? `S${n[0]} E${n[1]}` : null, progress: x ? progress(x) : 0 }); targets.push(c);
-      const w = ranked ? Math.max(28, Math.round((rankWidth(String(i + 1)) * 264) / 183 - CARD * (i >= 9 ? 0.2 : 0.14))) : 0; pos.push(x0 + w); x0 += w + CARD + (ranked ? 20 : 24); if (!ranked) return c; const num = h('div.n', h('span', String(i + 1))); num.style.width = w + 'px'; return h('div.rk' + (i >= 9 ? '.two' : ''), num, c);
+      const w = ranked ? Math.max(28, Math.round((rankWidth(i + 1) * 264) / 183 - CARD * (i >= 9 ? 0.2 : 0.14))) : 0; pos.push(x0 + w); x0 += w + CARD + (ranked ? 20 : 24); if (!ranked) return c; const num = h('div.n', h('span', String(i + 1))); num.style.width = w + 'px'; return h('div.rk' + (i >= 9 ? '.two' : ''), num, c);
     });
     const id = `${state.current!.id}|${this.kind}|${key}`; row.rail = new CineRail(cells, targets, pos, lead, id); row.line = h('div.il'); row.text = h('div.rt3'); const info = h('div.ri', row.line, row.text); info.style.paddingLeft = lead + 'px'; row.el = h('div.crow', h('h3.one', title), row.rail.el, info); const was = rowAt.get(id); if (was) row.rail.go(was); this.rows.splice(at, 0, row); return row;
   }
