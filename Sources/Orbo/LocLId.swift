@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "Konten & Penemuan",
         "contentSub": "Addon dan Cinesense",
         "playback": "Pemutaran",
-        "playbackSub": "Subtitel, pemilihan stream, P2P",
+        "playbackSub": "Subtitel, pemilihan stream",
         "integrations": "Integrasi",
         "integrationsSub": "Layanan terhubung",
         "tracking": "Pelacakan",

@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "Conteúdo e descoberta",
         "contentSub": "Addons e Cinesense",
         "playback": "Reprodução",
-        "playbackSub": "Legendas, seleção de fonte, P2P",
+        "playbackSub": "Legendas, seleção de fonte",
         "integrations": "Integrações",
         "integrationsSub": "Serviços ligados",
         "tracking": "Acompanhamento",

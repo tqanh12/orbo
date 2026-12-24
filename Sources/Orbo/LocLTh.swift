@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "เนื้อหาและการค้นหา",
         "contentSub": "แอดออนและ Cinesense",
         "playback": "การเล่น",
-        "playbackSub": "คำบรรยาย การเลือกสตรีม P2P",
+        "playbackSub": "คำบรรยาย การเลือกสตรีม",
         "integrations": "การเชื่อมต่อ",
         "integrationsSub": "บริการที่เชื่อมต่อ",
         "tracking": "การติดตามการดู",
