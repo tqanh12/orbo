@@ -40,7 +40,7 @@ const pages = {
 let failed = false;
 try {
   await p.goto(`http://127.0.0.1:${WEB}/`); await p.fill('[name=email]', 'tv@test.local'); await p.fill('[name=password]', 'test-only-1234'); await p.click('#go'); await p.click('.pf[data-id=P1]'); await p.waitForFunction(() => location.hash === '#/home'); await wait(1500);
-  if (process.argv.includes('--settings')) { if (await (await import('./settings.mjs')).default({ p, go, wait, s, O })) failed = true; } else for (const [n, f] of Object.entries(pages)) { if (only.length && !only.includes(n)) continue; await f(); const side = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth); if (side) { failed = true; console.log('  FAIL sideways scroll on', n); } await p.screenshot({ path: join(shots, `${n}-${W}.jpg`), type: 'jpeg', quality: 80 }); console.log('  ok', n); }
+  const run = ['settings', 'actions'].find((x) => process.argv.includes('--' + x)); if (run) { if (await (await import(`./${run}.mjs`)).default({ p, go, wait, s, O })) failed = true; } else for (const [n, f] of Object.entries(pages)) { if (only.length && !only.includes(n)) continue; await f(); const side = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth); if (side) { failed = true; console.log('  FAIL sideways scroll on', n); } await p.screenshot({ path: join(shots, `${n}-${W}.jpg`), type: 'jpeg', quality: 80 }); console.log('  ok', n); }
 } catch (e) { failed = true; console.error(e); await p.screenshot({ path: join(shots, 'fail.jpg'), type: 'jpeg' }).catch(() => {}); }
 if (errors.length) { failed = true; console.log('page errors:', errors); }
 await browser.close(); web.close(); s.close(); process.exit(failed ? 1 : 0);
