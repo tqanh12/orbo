@@ -22,7 +22,7 @@ export type Kind = 'all' | 'movie' | 'series';
 const ROW_H = 417, PIC_H = 651;
 const heroMemo = new Map<string, Meta>();
 let pen: CanvasRenderingContext2D | null = null;
-const rankWidth = (s: string) => { pen ??= document.createElement('canvas').getContext('2d')!; pen.font = '183px Rank, Impact, sans-serif'; return pen.measureText(s).width - (s.length > 1 ? 183 * 0.03 * s.length : 0); };
+export const rankWidth = (s: string) => { pen ??= document.createElement('canvas').getContext('2d')!; pen.font = '183px Rank, Impact, sans-serif'; return pen.measureText(s).width - (s.length > 1 ? 183 * 0.03 * s.length : 0); };
 export const kidOpts = () => { const p = state.current!; return { kid: p.kid, maxAge: p.kidMaxAge ?? 12, onlyReleased: p.onlyReleased === true, hidden: hiddenIds() }; };
 
 /** Picture, logo, facts and trailer of the title the focus is on. */
@@ -60,11 +60,28 @@ export class Feature {
   wake() { this.muted = false; const m = this.keep; this.keep = null; if (m && !this.m) { const hero = this.el.classList.contains('hero'); this.set(m, hero); } }
 }
 
+/** Home rows of the profile for this page, in the profile's order. */
+export function rowKeys(k: Kind): string[] {
+  const p = state.current!, ty = new Map(catalogRows().map((x) => [x.key, x.c.type]));
+  return arrangedKeys(p, syncRows(p).filter((x) => x.on).map((x) => x.key)).filter((x) => (k === 'all' ? true : x === 'continue' ? false : x === 'topMovies' || x === 'netflixMovies' ? k === 'movie' : x === 'topSeries' || x === 'netflixSeries' ? k === 'series' : x.startsWith('prov:') || ty.get(x) === k));
+}
+/** Play on the big title: goes on where the profile stopped, else its page opens and starts by itself. */
+export function playNow(m: Meta) { const x = state.current?.history?.find((y) => y.imdb === imdbOf(m.id) && !y.completed && progress(y) < 0.95); if (x && x.position > 30) void continueWatching(x, m); else openDetail(m, { autoPlay: true }); }
+/** Title and films of one Home row (both layouts); null = leave the row out. */
+export async function rowData(key: string): Promise<{ title: string; metas: Meta[]; hist?: Hist[] } | null> {
+  const p = state.current!, o = kidOpts();
+  if (key === 'continue') { const seen = new Set<string>(), hist = unhidden((p.history ?? []).map((x) => ({ ...x, id: x.imdb }))).filter((x) => !x.completed && progress(x) > 0.02 && progress(x) < 0.95 && !seen.has(x.imdb) && !!seen.add(x.imdb)).slice(0, 15); return { title: t('history'), hist, metas: hist.map((x) => ({ id: x.imdb, type: x.type, name: x.name, poster: x.poster ?? undefined })) }; }
+  if (key === 'topMovies' || key === 'topSeries') { const s = key === 'topSeries'; return { title: p.kid ? (s ? tr('Top 10 series cho bé', 'Top 10 series for kids') : tr('Top 10 phim cho bé', 'Top 10 movies for kids')) : t(s ? 'top10SeriesToday' : 'top10MoviesToday'), metas: (await top10(s ? 'tv' : 'movie', o)).slice(0, 10) }; }
+  if (key === 'netflixMovies' || key === 'netflixSeries' || key.startsWith('prov:')) { if (p.kid) return null; const s = key === 'netflixSeries', pv = PROVIDERS[key.slice(5)]; if (key.startsWith('prov:') && !pv) return null; let l = unhidden(pv ? await topOn(key.slice(5)) : await weekTop(s)); if (p.onlyReleased) l = await filterReleased(l); return { title: pv ? t('topOn').replace('%@', pv) : t(s ? 'top10Series' : 'top10Movies'), metas: l.slice(0, 10) }; }
+  const c = catalogRows().find((x) => x.key === key); if (!c) return null; const title = (c.c.name ?? c.c.id) + (p.showTypeSuffix ? ' – ' + t(c.c.type === 'series' ? 'series' : 'films') : ''); if (p.kid && kidTopLike(title + ' ' + c.c.id)) return null;
+  let raw = await A.catalog(c.a, c.c); if (raw.length && raw.length < 24) { const more = await A.catalog(c.a, c.c, { skip: raw.length }).catch(() => [] as Meta[]); raw = [...raw, ...more.filter((n) => !raw.some((x) => x.id === n.id))]; } let l = unhidden(raw.filter((m) => m.poster)); if (p.onlyReleased) l = await filterReleased(l); if (p.kid) l = await kidFilter(l, o.maxAge); return l.length >= 5 ? { title, metas: l } : null;
+}
+
 interface Row { key: string; rail: Rail; metas: Meta[]; el: HTMLElement }
 export class Home implements Page {
   el = h('div.page'); private feat = new Feature(); private inner = h('div.in'); private rows: Row[] = []; private r = -1; private keys: string[] = []; private at = 0; private loading = false; private dead = false; private hero: Meta | null = null; private playB: HTMLElement; private infoB: HTMLElement; private wantEnter = false; private retry: HTMLElement | null = null; private spinner = h('div.center', h('div.spin'));
   constructor(private kind: Kind) {
-    this.playB = button(t('play'), 'play', () => this.hero && openDetail(this.hero, { autoPlay: true }), { focus: () => this.toHero() }); this.infoB = button(tr('Thông tin', 'More info'), null, () => this.hero && openDetail(this.hero), { focus: () => this.toHero() });
+    this.playB = button(t('play'), 'play', () => this.hero && playNow(this.hero), { focus: () => this.toHero() }); this.infoB = button(tr('Thông tin', 'More info'), null, () => this.hero && openDetail(this.hero), { focus: () => this.toHero() });
     [this.playB, this.infoB].forEach((b) => b.classList.add('pill')); this.feat.hb.appendChild(this.playB); this.feat.hb.appendChild(this.infoB); const box = h('div.rows', this.inner); this.el.appendChild(this.feat.el); this.el.appendChild(box); this.el.appendChild(this.spinner);
     group(this.feat.hb, { enter: () => this.playB, move: (d, cur) => { if (d === 'right') return cur === this.playB ? this.infoB : true; if (d === 'left') return cur === this.infoB ? this.playB : false; if (d === 'up') return true; return this.rows.length ? this.cell(0) : true; } });
     group(this.inner, { enter: () => this.cell(Math.max(0, this.r)), move: (d) => { if (d === 'left') return false; if (d === 'right') return true; if (d === 'up') return this.r > 0 ? this.cell(this.r - 1) : this.hero ? this.playB : true; void this.fill(this.r + 5); return this.r + 1 < this.rows.length ? this.cell(this.r + 1) : true; } });
@@ -77,8 +94,7 @@ export class Home implements Page {
   private onCard(row: Row, m: Meta) { const r = this.rows.indexOf(row); if (r < 0) return; if (r !== this.r) { this.r = r; this.inner.style.transform = `translate3d(0,${-r * ROW_H}px,0)`; this.near(r); void this.fill(r + 5); } this.feat.set(m, false); }
 
   private async start() {
-    const p = state.current!; const ty = new Map(catalogRows().map((x) => [x.key, x.c.type])), k = this.kind;
-    this.keys = arrangedKeys(p, syncRows(p).filter((x) => x.on).map((x) => x.key)).filter((x) => (k === 'all' ? true : x === 'continue' ? false : x === 'topMovies' || x === 'netflixMovies' ? k === 'movie' : x === 'topSeries' || x === 'netflixSeries' ? k === 'series' : x.startsWith('prov:') || ty.get(x) === k));
+    const p = state.current!, k = this.kind; this.keys = rowKeys(k);
     const hk = `${p.id}|${k}|${lang()}`; this.hero = heroMemo.get(hk) ?? null; if (this.hero && !unhidden([this.hero]).length) this.hero = null;
     if (!this.hero) { const o = kidOpts(), l = (await Promise.all([k !== 'series' ? top10('movie', o) : [], k !== 'movie' ? top10('tv', o) : []].map((x) => Promise.resolve(x).catch(() => [])))).flat(); const pool = unhidden(l.filter((m) => m.background)); this.hero = pool[Math.floor(Math.random() * pool.length)] ?? null; }
     if (this.dead) return; if (this.hero) { heroMemo.set(hk, this.hero); this.feat.set(this.hero, true); this.spinner.remove(); if (this.wantEnter) this.enter(true); }
@@ -89,16 +105,8 @@ export class Home implements Page {
   /** Loads rows in order until `n` exist (3 requests at a time); short catalogs are left out. */
   private async fill(n: number) {
     if (this.loading || this.dead) return; this.loading = true;
-    try { while (this.rows.length < n && this.at < this.keys.length && !this.dead) { const part = this.keys.slice(this.at, this.at + 3); this.at += part.length; const got = await Promise.all(part.map((k) => this.data(k).catch(() => null))); if (this.dead) return; part.forEach((k, i) => { const g = got[i]; if (g && g.metas.length) this.add(k, g.title, g.metas, g.hist); }); } } finally { this.loading = false; }
+    try { while (this.rows.length < n && this.at < this.keys.length && !this.dead) { const part = this.keys.slice(this.at, this.at + 3); this.at += part.length; const got = await Promise.all(part.map((k) => rowData(k).catch(() => null))); if (this.dead) return; part.forEach((k, i) => { const g = got[i]; if (g && g.metas.length) this.add(k, g.title, g.metas, g.hist); }); } } finally { this.loading = false; }
     this.near(Math.max(0, this.r));
-  }
-  private async data(key: string): Promise<{ title: string; metas: Meta[]; hist?: Hist[] } | null> {
-    const p = state.current!, o = kidOpts();
-    if (key === 'continue') { const seen = new Set<string>(), hist = unhidden((p.history ?? []).map((x) => ({ ...x, id: x.imdb }))).filter((x) => !x.completed && progress(x) > 0.02 && progress(x) < 0.95 && !seen.has(x.imdb) && !!seen.add(x.imdb)).slice(0, 15); return { title: t('history'), hist, metas: hist.map((x) => ({ id: x.imdb, type: x.type, name: x.name, poster: x.poster ?? undefined })) }; }
-    if (key === 'topMovies' || key === 'topSeries') { const s = key === 'topSeries'; return { title: p.kid ? (s ? tr('Top 10 series cho bé', 'Top 10 series for kids') : tr('Top 10 phim cho bé', 'Top 10 movies for kids')) : t(s ? 'top10SeriesToday' : 'top10MoviesToday'), metas: (await top10(s ? 'tv' : 'movie', o)).slice(0, 10) }; }
-    if (key === 'netflixMovies' || key === 'netflixSeries' || key.startsWith('prov:')) { if (p.kid) return null; const s = key === 'netflixSeries', pv = PROVIDERS[key.slice(5)]; if (key.startsWith('prov:') && !pv) return null; let l = unhidden(pv ? await topOn(key.slice(5)) : await weekTop(s)); if (p.onlyReleased) l = await filterReleased(l); return { title: pv ? t('topOn').replace('%@', pv) : t(s ? 'top10Series' : 'top10Movies'), metas: l.slice(0, 10) }; }
-    const c = catalogRows().find((x) => x.key === key); if (!c) return null; const title = (c.c.name ?? c.c.id) + (p.showTypeSuffix ? ' – ' + t(c.c.type === 'series' ? 'series' : 'films') : ''); if (p.kid && kidTopLike(title + ' ' + c.c.id)) return null;
-    let raw = await A.catalog(c.a, c.c); if (raw.length && raw.length < 24) { const more = await A.catalog(c.a, c.c, { skip: raw.length }).catch(() => [] as Meta[]); raw = [...raw, ...more.filter((n) => !raw.some((x) => x.id === n.id))]; } let l = unhidden(raw.filter((m) => m.poster)); if (p.onlyReleased) l = await filterReleased(l); if (p.kid) l = await kidFilter(l, o.maxAge); return l.length >= 5 ? { title, metas: l } : null;
   }
   private add(key: string, title: string, metas: Meta[], hist?: Hist[]) {
     const ranked = /^(top|netflix|prov:)/.test(key), targets: HTMLElement[] = [], row = { key, metas } as Row;
@@ -116,7 +124,7 @@ export class Home implements Page {
   refresh() { shell?.rebuild(!shell.menuFocused()); }
   /** After a film: the Continue row follows the new progress without rebuilding the page. */
   private refreshContinue() {
-    if (this.kind !== 'all' || !this.keys.includes('continue')) return; void this.data('continue').then((g) => {
+    if (this.kind !== 'all' || !this.keys.includes('continue')) return; void rowData('continue').then((g) => {
       if (this.dead || !g) return; const old = this.rows.find((x) => x.key === 'continue'), sig = (h?: Hist[]) => JSON.stringify(h?.map((x) => [x.videoID, Math.round(progress(x) * 100)])); if ((old as any)?.sig === sig(g.hist) || (!old && !g.metas.length)) return;
       const inside = !!old && this.rows[this.r] === old && !!focused() && old.el.contains(focused()), i = old ? this.rows.indexOf(old) : 0; if (old) { this.rows.splice(i, 1); old.el.remove(); }
       if (g.metas.length) { this.add('continue', g.title, g.metas, g.hist); const x = this.rows.pop()!; (x as any).sig = sig(g.hist); this.inner.insertBefore(x.el, this.rows[i]?.el ?? null); this.rows.splice(i, 0, x); if (!old && this.r >= i) { this.r++; this.inner.style.transform = `translate3d(0,${-this.r * ROW_H}px,0)`; } } else if (this.r > i) { this.r--; this.inner.style.transform = `translate3d(0,${-this.r * ROW_H}px,0)`; }

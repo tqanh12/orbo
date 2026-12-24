@@ -11,7 +11,7 @@ import { pushLayer, popLayer, focus, focusable, group, firstIn, type Layer } fro
 import { button, line, metahub } from './widgets';
 import { pairBox } from './qr';
 import { trending, details } from './tmdb';
-import { imdbOf, unhidden } from './data';
+import { imdbOf, unhidden, sendMaxAge } from './data';
 import { confirmExit } from './app';
 
 const stage = () => document.getElementById('stage')!;
@@ -84,7 +84,7 @@ export function picker(done: () => void) {
   }
   async function open(p: Profile) {
     if (p.pin) { const ok = await pinPad(t('enterPin'), (x) => (x === p.pin ? null : t('wrongPin')), p); if (!ok) return; }
-    on = false; clearTimeout(timer); await select(p.id); popLayer(layer); done();
+    on = false; clearTimeout(timer); await select(p.id); void sendMaxAge(p); popLayer(layer); done();
   }
   function draw(sel?: string) {
     clear(col); col.appendChild(h('div.top', h('div.brand', 'ORBO'), h('h2', t('whoIsWatching')))); const last = sel ?? localStorage.getItem('orbo.last') ?? '', active = (r: HTMLElement) => { list.querySelectorAll('.prow.on').forEach((x) => x !== r && x.classList.remove('on')); r.classList.add('on'); }; let start: HTMLElement | null = null; const avs: HTMLElement[] = [];
@@ -119,8 +119,8 @@ export function editor(p: Profile, done: () => void, fromPicker = true) {
     put(line(t('language'), LANGS.find((l) => l.code === p.language)?.name ?? p.language, null, () => pickLanguage(p.language, async (c) => { if (state.currentID === p.id) await changeLanguage(c); else { p.language = c; save(); } draw(1); })));
     put(line(p.pin ? t('changePin') : t('setPin'), null, null, async () => { if (!(await guard())) return; const a = await pinPad(t('enterNewPin')); if (!a) return; const b = await pinPad(t('confirmPin'), (x) => (x === a ? null : t('wrongPin'))); if (b) { p.pin = b; save(); again(2); } }));
     if (p.pin) put(line(t('removePin'), null, null, async () => { if (await guard()) { p.pin = null; save(); again(2); } }));
-    const k = rows.length; put(line(t('kidProfile'), p.kid ? tr('Bật', 'On') : tr('Tắt', 'Off'), null, async () => { if (!(await guard())) return; p.kid = !p.kid; save(); again(k); }));
-    if (p.kid) put(line(t('kidAge'), t(p.kidMaxAge <= 7 ? 'age7' : p.kidMaxAge <= 12 ? 'age12' : 'age16'), null, async () => { if (!(await guard())) return; p.kidMaxAge = p.kidMaxAge <= 7 ? 12 : p.kidMaxAge <= 12 ? 16 : 7; save(); again(k + 1); }));
+    const k = rows.length; put(line(t('kidProfile'), p.kid ? tr('Bật', 'On') : tr('Tắt', 'Off'), null, async () => { if (!(await guard())) return; p.kid = !p.kid; save(); void sendMaxAge(p); again(k); }));
+    if (p.kid) put(line(t('kidAge'), t(p.kidMaxAge <= 7 ? 'age7' : p.kidMaxAge <= 12 ? 'age12' : 'age16'), null, async () => { if (!(await guard())) return; p.kidMaxAge = p.kidMaxAge <= 7 ? 12 : p.kidMaxAge <= 12 ? 16 : 7; save(); void sendMaxAge(p); again(k + 1); }));
     if (state.profiles.length > 1) { const d = rows.length; put(line(t('deleteProfile'), sure ? tr('Bấm OK lần nữa để xoá', 'Press OK again to delete') : null, t('deleteProfileNote'), async () => { if (!sure) { sure = 1; again(d); return; } if (!(await guard())) return; const mine = state.currentID === p.id; await deleteProfile(p.id).catch(() => toast(t('errGeneric'))); if (mine) location.reload(); else end(); })); }
     if (fromPicker) put(line(t('signOut'), sb.email(), null, async () => { await sb.signOut(); location.reload(); }));
     focus(rows[Math.min(keep, rows.length - 1)]);
