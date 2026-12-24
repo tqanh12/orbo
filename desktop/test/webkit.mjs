@@ -1,6 +1,7 @@
 // Linux: the app's page is WebKit, which Playwright cannot attach to. This gives the tests the part of Playwright's page they use, over WebKitWebDriver (package webkit2gtk-driver).
 // Needs a display with a window manager (test/linux.sh starts one). The film's page is a frame of the same origin: "frame" below means its window.
 import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), KEYS = { Escape: '\uE00C', Enter: '\uE007', Tab: '\uE004', Backspace: '\uE003', ' ': ' ', Space: ' ', ArrowLeft: '\uE012', ArrowUp: '\uE013', ArrowRight: '\uE014', ArrowDown: '\uE015', Home: '\uE011', End: '\uE010', Delete: '\uE017', PageUp: '\uE00E', PageDown: '\uE00F', F11: '\uE03B', Shift: '\uE008', Control: '\uE009', Alt: '\uE00A', Meta: '\uE03D' };
 /** Runs in the page: CSS plus :visible, :has-text("…") and ">>", as Playwright reads them. */
 const FIND = `const vis = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden'; }, norm = (x) => x.replace(/\\s+/g, ' ').trim().toLowerCase();
@@ -84,5 +85,7 @@ export async function openApp(exe, env = {}, port = 4455) {
   const wd = spawn('WebKitWebDriver', [`--port=${port}`], { env: { ...process.env, TAURI_WEBVIEW_AUTOMATION: 'true', ...env }, stdio: ['ignore', 'inherit', 'inherit'] }), base = `http://127.0.0.1:${port}/session`; let s;
   for (let i = 0; !s; i++) { await wait(200); const r = await fetch(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: exe, args: [] } } } }) }).catch(() => null); if (r) { const j = await r.json(); if (!r.ok) { wd.kill(); throw new Error(JSON.stringify(j.value)); } s = j.value.sessionId; } else if (i > 50) throw new Error('no WebKitWebDriver'); }
   const p = new Page(`${base}/${s}`); await p.wd('POST', '/timeouts', { script: 30000 }); await p.poll(() => p.evaluate(() => location.protocol === 'tauri:' && !!document.body), 20_000, 'app page');
-  return { p, kill: () => { try { execFileSync('pkill', ['-P', String(wd.pid)]); } catch { /* gone */ } }, close: async () => { await p.errors().catch(() => {}); await fetch(p.base, { method: 'DELETE' }).catch(() => {}); wd.kill(); await wait(300); } };
+  return { p, kill: () => { try { execFileSync('pkill', ['-P', String(wd.pid)]); } catch { /* gone */ } }, close: async () => {   // until the app has really gone: a new one would hand over to it and quit
+    let ids = []; try { ids = execFileSync('pgrep', ['-P', String(wd.pid)], { encoding: 'utf8' }).split(/\s+/).filter(Boolean); } catch { /* none */ }
+    await p.errors().catch(() => {}); await fetch(p.base, { method: 'DELETE' }).catch(() => {}); for (let i = 0; i < 100 && ids.some((x) => existsSync('/proc/' + x) && !/^State:\s+Z/m.test(readFileSync(`/proc/${x}/status`, 'utf8'))); i++) await wait(100); wd.kill(); await wait(300); } };
 }
