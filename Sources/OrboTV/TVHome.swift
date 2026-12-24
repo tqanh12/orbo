@@ -271,7 +271,7 @@ struct TVHero: View {
             RoundedRectangle(cornerRadius: 18 * U).fill(Theme.surface)
             if let m = meta {
                 GeometryReader { g in
-                    TVFocusArt(url: m.background, targetX: 0.68, targetY: 0.36, zoom: 1.08).frame(width: g.size.width, height: g.size.height).clipped()
+                    TVFocusArt(url: m.background, targetX: 0.68, targetY: 0.36, zoom: 1.0, keepTop: true).frame(width: g.size.width, height: g.size.height).clipped()
                 }
                 TVTrailerOverlay(id: m.id)
                 LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0), .init(color: .black.opacity(0.35), location: 0.42), .init(color: .clear, location: 0.62)], startPoint: .leading, endPoint: .trailing)
