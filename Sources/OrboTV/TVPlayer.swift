@@ -754,7 +754,7 @@ struct TVPlayerView<M: TVEngine>: View {
                 HStack(alignment: .top, spacing: 26 * U) {
                     if on || !groups.isEmpty {
                         VStack(alignment: .leading, spacing: 8 * U) {
-                            Text(tv.tr("Ngôn ngữ", "Languages")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)
+                            Text(tv.tr("Ngôn ngữ", "Languages")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6).padding(.leading, 12)
                             ScrollView { VStack(spacing: 8 * U) {
                                 ForEach(groups, id: \.name) { g in
                                     Button { subLang = g.name } label: { HStack { Text("\(g.name)  (\(g.items.count))").font(.system(size: 17 * U, weight: .semibold)).lineLimit(1); Spacer(); if g.name == sel { Image(systemName: "checkmark") } } }
@@ -765,7 +765,7 @@ struct TVPlayerView<M: TVEngine>: View {
 .padding(8 * U) }
                         }.frame(width: 215 * U).focusSection()
                         VStack(alignment: .leading, spacing: 8 * U) {
-                            Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)
+                            Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6).padding(.leading, 12)
                             ScrollView { VStack(spacing: 8 * U) {
                                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, o in
                                     let mark: String? = m.subID == o.id ? (bi ? "1" : "✓") : (m.secondID == o.id ? "2" : nil)
@@ -784,7 +784,7 @@ struct TVPlayerView<M: TVEngine>: View {
                             }
 .padding(8 * U) }
                         }.frame(maxWidth: .infinity).focusSection()
-                    } else { Text(tv.tr("Không có phụ đề", "No subtitles")).font(.system(size: 30)).opacity(0.6).frame(maxWidth: .infinity, alignment: .leading) }
+                    } else { Text(tv.tr("Không có phụ đề", "No subtitles")).font(.system(size: 30)).opacity(0.6).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading) }
                     if m.canStyle {
                         VStack(alignment: .leading, spacing: 13) {
                             Text(tv.tr("Kiểu hiển thị", "Style")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)

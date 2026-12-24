@@ -124,7 +124,8 @@ struct TVSpotRow: View {
     private static let cw: CGFloat = 206, ch: CGFloat = 309, numSize: CGFloat = 162
     var body: some View {
         let pos = places
-        let shift = max(0, pos[min(row.idx, pos.count - 1)] - 80)
+        let n = min(row.idx, pos.count - 1)
+        let shift = max(0, pos[n] - 80 - (row.ranked ? TVRank.slot(n + 1, size: Self.numSize, card: Self.cw) : 0))   // a Top 10 row stops with the number, not the poster, at the margin
         ZStack(alignment: .topLeading) {
             Text(row.title).font(.system(size: 32, weight: .semibold)).lineLimit(1).padding(.leading, 80).padding(.top, 18)
             ZStack(alignment: .topLeading) {

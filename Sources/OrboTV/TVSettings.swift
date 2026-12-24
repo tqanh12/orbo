@@ -54,13 +54,12 @@ struct TVSettingsPage: View {
         }
         .onChange(of: sec) { _, s in keep.sec = s }.onChange(of: lastRow) { _, r in keep.row = r }
         .onChange(of: covered) { _, on in if on { back = here } }
-        .onChange(of: active) { _, on in if on { refocus(back ?? "sec\(sec)"); back = nil } else { focusTask?.cancel(); focus = nil } }
+        .onChange(of: active) { _, on in if on { refocus(back ?? "sec\(sec)"); back = nil } else { focusTask?.cancel(); wanted = nil; focus = nil } }
         .onChange(of: sec) { _, _ in sub = nil; msg = nil; lastRow = "" }
         .onChange(of: focus) { _, f in
             guard case .item(let id)? = f else { return }
-            here = id
-            if id.hasPrefix("sec"), let i = Int(id.dropFirst(3)) { if i != sec { sec = i } else if sub != nil { sub = nil } }   // resting on a section opens it
-            else if sub == nil, editing == nil { lastRow = id }
+            if let w = wanted { if id == w { wanted = nil } else { return } }   // tvOS's own pick while the page comes back must not close the open list
+            settle(id)
         }
         .onChange(of: sub) { old, new in
             guard active, !here.hasPrefix("sec") else { return }
@@ -70,21 +69,34 @@ struct TVSettingsPage: View {
         .onExitCommand { if sub != nil { sub = nil } else if editing == nil { onLeave() } }
         // no .id(tick): rebuilding the page reset the open section and dropped the focus to the profile cell (Cane 24/12); the state change alone redraws it
     }
+    /// The remote rests on `id`.
+    private func settle(_ id: String) {
+        here = id
+        if id.hasPrefix("sec"), let i = Int(id.dropFirst(3)) { if i != sec { sec = i } else if sub != nil { sub = nil } }   // resting on a section opens it
+        else if sub == nil, editing == nil { lastRow = id }
+    }
     @State private var back: String?
     @State private var focusTask: Task<Void, Never>?
+    @State private var wanted: String?   // the row the page is sending the remote to
     /// The row ▶ goes to: where the open section was left, else its first row.
     private var entry: String { sub == nil && lastRow.hasPrefix("c\(sec)") ? lastRow : first }
 
     /// Sets focus after the rows of the new state exist (setting it in the same update as the state change can be dropped).
     private func refocus(_ id: String) {
-        focusTask?.cancel()
+        focusTask?.cancel(); wanted = id
         focusTask = Task {
             for i in 0..<10 {
                 try? await Task.sleep(nanoseconds: i == 0 ? 60_000_000 : 120_000_000)
                 guard !Task.isCancelled, active else { return }
-                if i > 0 { if focus != nil, !TVRemoteView.hasFocus { return }; focus = nil; await Task.yield() }
+                if i > 0 {
+                    if focus == .item(id) { wanted = nil }
+                    if wanted == nil, focus != nil, !TVRemoteView.hasFocus { return }   // it arrived
+                    if i > 3, case .item(let other)? = focus, !TVRemoteView.hasFocus { wanted = nil; settle(other); return }   // that row is gone: stay where tvOS put it
+                    focus = nil; await Task.yield()
+                }
                 focus = .item(id)
             }
+            wanted = nil
         }
     }
 

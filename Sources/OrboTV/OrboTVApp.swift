@@ -53,7 +53,11 @@ final class TVState: ObservableObject {
     }()
 
     var lang: String { current?.language ?? "en" }
-    func t(_ k: String) -> String { Strings.t(k, lang) }
+    /// The shared texts say "profile" in a few Vietnamese strings; the TV app says "hồ sơ" everywhere.
+    func t(_ k: String) -> String {
+        let s = Strings.t(k, lang)
+        return lang == "vi" ? s.replacingOccurrences(of: "profile", with: "hồ sơ").replacingOccurrences(of: "Profile", with: "Hồ sơ") : s
+    }
     func tr(_ vi: String, _ en: String) -> String { lang == "vi" ? vi : en }
     var email: String? { UserDefaults.standard.string(forKey: "tv.email") }
 
