@@ -1097,6 +1097,7 @@ Chỉ có trong app Windows / Mac / Linux: `web/src/desk-ui.ts`, `desk-ui.css`, 
 - **Chuột**: rê vào poster hiện nút thêm vào danh sách và menu; bấm chuột phải mở menu.
 - **Phím**: Ctrl+F hoặc / tìm kiếm, Ctrl+1/2/3 trang, Ctrl+, cài đặt, Ctrl+B thanh bên, mũi tên + Enter chọn phim, Esc quay lại, ? xem danh sách phím. Mac dùng ⌘.
 - **Phát**: bấm Phát là app tự chọn nguồn như iOS (6.4: chế độ, phạm vi, thời gian chờ, addon được dùng, dùng lại link cũ, tự sang nguồn khác). Nút danh sách cạnh nút Phát mở bảng nguồn. Hỏi addon, xếp hạng và debrid dùng chung code của TV (`orboTools` trong `desktop/player/main.ts`).
+- **Tiếng Ả Rập trên Windows/Mac/Linux** (25/12): bố cục giữ từ trái sang phải (thanh bên, hàng phim, nút cuộn hàng), chỉ chữ đọc từ phải sang. Trước đây tiêu đề và hàng dính mép phải, nút cuộn hàng nằm sai bên. Luật ở `web/src/desk-ui.css`.
 - **Cài đặt Phát video, Giao diện phụ đề, Debrid**: cùng mục, cùng khoá với iOS (9.11), đồng bộ theo hồ sơ. Chọn player khác Orbo thì các mục chỉ player Orbo làm được sẽ ẩn.
 - **Debrid**: key nằm trong hồ sơ; app gọi dịch vụ thay trang (`fetch_api`, chỉ bốn dịch vụ này) vì họ không cho trang web gọi.
 - **Thử tốc độ debrid** (6.14): `src-tauri/src/tune.rs`, kết quả nhớ theo máy (`tune.json`); có kết quả thì link debrid đi qua máy chủ nhỏ trong app, tải nhiều kết nối.
