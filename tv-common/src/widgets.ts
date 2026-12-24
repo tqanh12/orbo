@@ -23,7 +23,7 @@ export function busy(e: HTMLElement, on: boolean) { const b = e.querySelector('.
 
 /** Horizontal row: the focused card always sits at the same place on the left, the row slides under it (APP_SPEC 16.11). */
 export class Rail {
-  el: HTMLElement; track = h('div.track'); idx = 0;
+  el: HTMLElement; track = h('div.track'); idx = 0; protected x = 0;
   constructor(cls: string, public cells: HTMLElement[], protected targets: HTMLElement[] = cells, private pad = 80, private ahead = 9, private pivot = false) {
     this.el = h(cls, this.track); cells.forEach((c) => this.track.appendChild(c));
     group(this.track, { enter: () => this.targets[this.idx], move: (d, _c, rep) => this.step(d, rep) }); this.load();
@@ -33,9 +33,14 @@ export class Rail {
     if (n < 0) return rep ? true : false;   // holding ◀ stops at the first card, a new press leaves the row
     if (n >= this.targets.length) return true; this.go(n); return this.targets[n];
   }
-  go(n: number) { this.idx = Math.max(0, Math.min(n, this.targets.length - 1)); const c = this.cells[this.idx]; if (c) { const x = this.pivot ? Math.min(c.offsetLeft - 1920 * 0.3, this.track.scrollWidth - 1920) : c.offsetLeft - this.pad; this.track.style.transform = `translate3d(${-Math.max(0, x)}px,0,0)`; } this.load(); }
-  /** Pointer focus on another card: remember it without sliding the row away from the pointer. */
-  touch(e: HTMLElement) { const i = this.targets.indexOf(e); if (i >= 0) { this.idx = i; this.load(); } }
+  go(n: number) { this.idx = Math.max(0, Math.min(n, this.targets.length - 1)); const c = this.cells[this.idx]; if (c) { const x = this.pivot ? Math.min(c.offsetLeft - 1920 * 0.3, this.track.scrollWidth - 1920) : c.offsetLeft - this.pad; this.shift(x); } this.load(); }
+  protected shift(x: number) { this.x = Math.max(0, x); this.track.style.transform = `translate3d(${-this.x}px,0,0)`; }
+  /** Left edge and width of card i in the row. */
+  protected place(i: number): [number, number] { const c = this.cells[i]; return [c.offsetLeft, c.offsetWidth]; }
+  /** The row slides just far enough when card i is cut off at a side of the screen. */
+  protected fit(i: number, more = 0) { const [l, w] = this.place(i), r = l + w + more, st = document.getElementById('stage')!.getBoundingClientRect(), wide = 1920 - (this.el.getBoundingClientRect().left - st.left) / (st.width / 1920 || 1); if (l < this.x) this.shift(l - this.pad); else if (r > this.x + wide) this.shift(r + this.pad - wide); }
+  /** Pointer focus on another card: remember it; the row stays under the pointer unless the card is cut off. */
+  touch(e: HTMLElement) { const i = this.targets.indexOf(e); if (i >= 0) { this.idx = i; this.fit(i); this.load(); } }
   load() { for (let i = Math.max(0, this.idx - 3); i <= Math.min(this.targets.length - 1, this.idx + this.ahead); i++) (this.targets[i] as any).show?.(); }
   current() { return this.targets[this.idx]; }
   has() { const f = focused(); return !!f && this.el.contains(f); }
