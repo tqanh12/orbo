@@ -12,6 +12,7 @@ import { state, pref, setPref, inList, toggleList } from './store';
 import { TMDB_KEY } from './config';
 import type * as A from './addons';
 
+const tl = t;
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 /** Orbo Glass is THE web UI since 21/12 (the classic UI was replaced). */
 export const isGlass = () => true;
@@ -200,7 +201,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     <div class="ginfos">${heads.map((m, k) => `<div class="ginfo" data-k="${k}">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
       <div class="gmeta">${meta(m)}${m.imdbRating ? ` <span class="gbadge imdb"><b>IMDb</b> ${esc(String(m.imdbRating))}</span>` : ''}</div>
       ${m.description ? `<div class="gdesc">${esc(m.description)}</div>` : ''}
-      <div class="gbtns"><a class="gplay" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}<span>${esc(tr('Phát', 'Play'))}</span></a><button class="gplus" data-l="${k}" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div></div>`).join('')}</div>`;
+      <div class="gbtns"><a class="gplay" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}<span>${esc(tl('play'))}</span></a><button class="gplus" data-l="${k}" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div></div>`).join('')}</div>`;
   const arts = [...hero.querySelectorAll<HTMLElement>('.gart')], infos = [...hero.querySelectorAll<HTMLElement>('.ginfo')];
   const dots = makeDots(n, 'gdots'); if (n > 1) hero.appendChild(dots.el);
   let cur = 0, busy = false;
@@ -316,7 +317,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   const nx = c.next;
   const hx = (p.history ?? []).find((h) => h.videoID === (isSeries ? nx?.id : m.id) && !h.completed && h.position > 30 && (h.duration <= 0 || h.position / h.duration < 0.95));
   const resumeMin = hx ? ` · ${Math.floor(hx.position / 60)}${tr('p', 'm')}` : '';
-  const playLbl = isSeries && nx ? `${hx ? tr('Tiếp tục', 'Resume') : tr('Phát', 'Play')} S${nx.season}, ${tr('T', 'E')}${nx.episode}${resumeMin}` : `${hx ? tr('Tiếp tục', 'Resume') : tr('Phát', 'Play')}${resumeMin}`;
+  const playLbl = isSeries && nx ? `${hx ? tr('Tiếp tục', 'Resume') : t('play')} S${nx.season}, ${tr('T', 'E')}${nx.episode}${resumeMin}` : `${hx ? tr('Tiếp tục', 'Resume') : t('play')}${resumeMin}`;
   const epCard = (v: A.Video) => {
     const rt = c.rt(v), pr = c.progress(v), done = c.doneIds.has(v.id), ov = c.overview(v);
     const pic = c.still(v) ?? (v.thumbnail ? imgUrl(v.thumbnail) : '');
@@ -335,10 +336,10 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       <div class="gfacts">${facts}${m.imdbRating && pref('rate_imdb', true) ? ` <span class="gbadge imdb"><b>IMDb</b> ${esc(String(m.imdbRating))}</span>` : ''}<span id="xrate" class="xrate"></span><button class="gbadge rate" id="rate">${rated === 3 ? gIcon('heart') : rated === 1 ? gIcon('down') : gIcon('up')}</button></div>
     </div></div>
     <div class="gdbody">
-      ${isSeries && c.seasons.length ? `<section class="gsec"><h3 class="gseason" id="seabtn" role="button">${esc(c.season === 0 ? tr('Đặc biệt', 'Specials') : `${tr('Mùa', 'Season')} ${c.season}`)}${c.seasons.length > 1 ? `<span class="chev down">⌄</span>` : ''}</h3>
+      ${isSeries && c.seasons.length ? `<section class="gsec"><h3 class="gseason" id="seabtn" role="button">${esc(c.season === 0 ? tr('Đặc biệt', 'Specials') : `${t('season')} ${c.season}`)}${c.seasons.length > 1 ? `<span class="chev down">⌄</span>` : ''}</h3>
         <div class="gelist" data-row="eps${c.season}">${c.vids.filter((v) => v.season === c.season).map(epCard).join('')}</div></section>` : ''}
       ${row(tr('Trailer', 'Trailers'), 'trl', trailerOrder(info?.trailers ?? []).map((x: any) => `<button class="gtrlcard" data-yt="${esc(x.key)}"><img loading="lazy" src="https://i.ytimg.com/vi/${esc(x.key)}/hq720.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(x.key)}/mqdefault.jpg'" alt=""><span class="gtt"><b>${esc(x.name)}</b><small>${I.play}</small></span></button>`).join(''), 'wide')}
-      ${row(tr('Liên quan', 'Related'), 'sim', (info?.similar ?? []).map((x: any) => posterCard(x)).join(''))}
+      ${row(t('moreLikeThis'), 'sim', (info?.similar ?? []).map((x: any) => posterCard(x)).join(''))}
       ${info?.tagline ? `<p class="gtag">${esc(info.tagline)}</p>` : ''}
       ${row(tr('Diễn viên và đoàn phim', 'Cast & Crew'), 'cast', [...(info?.cast ?? []), ...(info?.crew ?? [])].map(personCard).join(''))}
       ${row(t('production'), 'comp', (info?.companies ?? []).map(companyCard).join(''))}
@@ -378,7 +379,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   const mo = el.querySelector<HTMLElement>('#more'); if (mo) mo.onclick = c.onMore;
   const sb = el.querySelector<HTMLElement>('#seabtn');
   if (sb && c.seasons.length > 1) sb.onclick = () => {
-    const r = sb.getBoundingClientRect(), name = (s: number) => (s === 0 ? tr('Đặc biệt', 'Specials') : `${tr('Mùa', 'Season')} ${s}`);
+    const r = sb.getBoundingClientRect(), name = (s: number) => (s === 0 ? tr('Đặc biệt', 'Specials') : `${t('season')} ${s}`);
     const menu = sheet(c.seasons.map((s) => `<button class="gsm" data-s="${s}"><span>${esc(name(s))}</span>${s === c.season ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' : ''}</button>`).join(''));
     menu.classList.add('cmpop', 'gseamenu');
     const sh = menu.querySelector<HTMLElement>('.sheet')!;
@@ -474,7 +475,7 @@ addEventListener('hashchange', () => requestAnimationFrame(syncNav));
 
 
 // ---- extra ratings from MDBList (same as iOS/Android: only the enabled `rate_*` ones, needs the MDBList key, 24 h cache) ----
-export const RATE_SOURCES: [string, string][] = [['tomatoes', '🍅 RT'], ['tomatoesaudience', '🍿'], ['metacritic', 'MC'], ['trakt', 'Trakt'], ['letterboxd', 'LB'], ['tmdb', 'TMDB']];
+export const RATE_SOURCES: [string, string][] = [['tomatoes', '🍅 RT'], ['tomatoesaudience', '🍿 RT audience'], ['metacritic', 'MC'], ['trakt', 'Trakt'], ['letterboxd', 'LB'], ['tmdb', 'TMDB']];
 /** Desktop app: the sources' own logos and full names. Windows draws the emoji of the phone app in its own style, so they did not look like the originals. */
 const RATE_NAMES: Record<string, string> = { tomatoes: 'Rotten Tomatoes', tomatoesaudience: 'Rotten Tomatoes Audience', metacritic: 'Metacritic', trakt: 'Trakt', letterboxd: 'Letterboxd', tmdb: 'TMDB' };
 const rateLogo = (k: string) => (k === 'tmdb' ? '<i class="rl tm">TMDB</i>' : `<img class="rl" src="${k === 'trakt' ? '/trackers/trakt.png' : `/ratings/${k === 'tomatoesaudience' ? 'audience' : k}.svg`}" alt="${RATE_NAMES[k]}">`);
