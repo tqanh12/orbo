@@ -1061,7 +1061,7 @@ Chỉ có trong app Windows / Mac: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-se
 - **Debrid**: key nằm trong hồ sơ; app gọi dịch vụ thay trang (`fetch_api`, chỉ bốn dịch vụ này) vì họ không cho trang web gọi.
 - **Thử tốc độ debrid** (6.14): `src-tauri/src/tune.rs`, kết quả nhớ theo máy (`tune.json`); có kết quả thì link debrid đi qua máy chủ nhỏ trong app, tải nhiều kết nối.
 - **PIN**: đặt mới phải gõ hai lần, đổi hoặc bỏ phải biết PIN cũ, quên thì nhập mật khẩu tài khoản (3.9). **Lịch sử xem** có tập, phần trăm, giờ và nút Xoá.
-- **Bỏ, có lý do**: công tắc P2P (trên iOS cũng không làm gì), widget, rung, vuốt, AirPlay.
+- **Bỏ, có lý do**: P2P (Cane quyết định bỏ trên mọi nền tảng, 24/12: không có công tắc, nguồn torrent chỉ xem được qua debrid, không có debrid thì ẩn), widget, rung, vuốt, AirPlay.
 - Danh sách từng chức năng và cài đặt so với iOS: `docs/PC_PARITY.md`.
 - Ảnh từng trang, không mở cửa sổ: `node desktop/test/pages.mjs`.
 
