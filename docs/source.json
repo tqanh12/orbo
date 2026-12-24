@@ -27,7 +27,7 @@
           "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
           "size": 20894398,
           "minOSVersion": "17.0",
-          "localizedDescription": "Cinesense moved to a new server (saved links keep working); subtitle +/- also resizes the 2nd subtitle; P2P switch removed (torrents only through debrid); clearer message when no source is found; rounded launcher icon on Android 7 and older."
+          "localizedDescription": "Cinesense moved to a new server (saved links keep working); subtitle +/- also resizes the 2nd subtitle; P2P switch removed (torrents only through debrid); clearer message when no source is found."
         }
       ],
       "version": "1.0.0",
