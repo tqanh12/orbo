@@ -194,9 +194,15 @@ const S = {
   },
   /** Top 10: the poster covers a little of every number, also when the page is drawn before the font of the numbers is there. */
   async rank(x) {
-    await x.p.route('**/rank*.woff2', async (r) => { await x.w(4000); await r.continue(); }); await x.home(); for (let i = 0; i < 9 && !(await x.p.$('.row.near .rk .foc')); i++) await x.k('ArrowDown'); await x.w(4500);
+    await x.p.route('**/rank*.woff2', async (r) => { await new Promise((q) => setTimeout(q, 4000)); await r.continue().catch(() => {}); }); await x.home(); for (let i = 0; i < 9 && !(await x.p.$('.row.near .rk .foc')); i++) await x.k('ArrowDown'); await x.w(4500);
     const l = await x.p.evaluate(async () => { await document.fonts.load('183px Rank'); const c = document.createElement('canvas').getContext('2d'); c.font = '183px Rank'; return [...document.querySelector('.rk .foc').closest('.row').querySelectorAll('.rk')].map((e, i) => { const n = e.querySelector('.n'); return Math.round(c.measureText(String(i + 1)).actualBoundingBoxRight - (i > 8 ? 5 : 0) - n.offsetWidth); }); });
     x.ok(l.length > 5 && l[0] >= 4 && l[0] <= 8 && l.slice(1).every((v) => v >= 11 && v <= 24), 'covered: ' + l); await x.shot('39-numbers');
+  },
+  /** The source's own subtitle file comes late: it still replaces the film's built-in track (APP_SPEC 6.6), unless the profile says no. */
+  async loose(x) {
+    await x.p.addInitScript(() => document.addEventListener('loadedmetadata', (e) => { if (e.target.closest?.('#video')) e.target.addTextTrack('subtitles', 'Built in', 'en'); }, true)); await x.p.route('**/subtitles/**', async (r) => { await new Promise((q) => setTimeout(q, 2500)); await r.continue().catch(() => {}); });
+    const film = async () => { await x.home(); await x.k('ArrowDown', 2); await x.k('Enter'); await x.is(/^btn( pill)?( pri)?\|(Play|Resume)/, 'title page'); await x.k('Enter'); await x.until((v) => v && !v.load && v.t > 0.3, 'plays', 12000); }, line = () => x.video().then((v) => v.subs);
+    await x.set('loose=1'); await film(); x.ok(!(await line()), 'the built-in track first'); await x.until((v) => /Release line/.test(v.subs), "then the source's own file"); await x.k('Escape', 2);
   },
   /** A TV with little memory: light mode, no trailers until the user asks for them; the choice stays on this TV. */
   async weak(x) {
