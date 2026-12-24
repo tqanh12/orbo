@@ -7,6 +7,8 @@ struct TVFocusArt: View {
     var targetX: CGFloat = 0.5
     var targetY: CGFloat = 0.38
     var zoom: CGFloat = 1.0
+    /// Keeps the picture's top edge (y = 0): following the subject up and down cut the heads off (Cane 24/12, same rule as Samsung/LG).
+    var keepTop = false
     @State private var loaded: (UIImage, CGPoint)?
     @State private var shown: String?
     var body: some View {
@@ -17,7 +19,7 @@ struct TVFocusArt: View {
                     let sc = max(g.size.width / max(iw, 1), g.size.height / max(ih, 1)) * zoom
                     let sw = iw * sc, sh = ih * sc
                     let x = min(0, max(g.size.width - sw, g.size.width * targetX - l.1.x * sw))
-                    let y = min(0, max(g.size.height - sh, g.size.height * targetY - l.1.y * sh))
+                    let y = keepTop ? 0 : min(0, max(g.size.height - sh, g.size.height * targetY - l.1.y * sh))
                     Image(uiImage: l.0).resizable().frame(width: sw, height: sh).offset(x: x, y: y)
                 }.clipped().transition(.opacity)
             } else { TVRemoteImage(url: url) }   // plain image until the subject is found
