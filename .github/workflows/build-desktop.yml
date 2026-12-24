@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel]   # Intel: GitHub often has no free Apple-chip Mac; the app is built for both chips
+        os: [windows-latest, macos-15-intel, ubuntu-22.04]   # Intel: GitHub often has no free Apple-chip Mac; the app is built for both chips. Ubuntu 22.04: the oldest system the Linux files run on
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults: { run: { shell: bash, working-directory: desktop } }
@@ -36,6 +36,13 @@ jobs:
             ~/.cargo/registry
             desktop/src-tauri/target
           key: desktop-${{ matrix.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev patchelf file rpm xdg-utils \
+            nasm ninja-build pkg-config python3-pip python3-jinja2 libass-dev libfontconfig-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libgnutls28-dev libva-dev libdrm-dev libegl-dev libgl-dev libasound2-dev libpulse-dev zlib1g-dev \
+            xvfb openbox dbus-x11 x11-utils pulseaudio xdotool imagemagick ffmpeg webkit2gtk-driver libgl1-mesa-dri
+          sudo pip3 install -q 'meson>=1.3,<2'
       - run: npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix ../web
       - run: npm run mpv
         env: { GH_TOKEN: "${{ github.token }}" }
@@ -67,6 +74,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'macOS'
         with: { name: mac-screens, path: desktop/test/app/mac, if-no-files-found: ignore }
+      # .deb, .rpm and an AppImage; first the app itself, on a screen that exists only in memory
+      - name: Try the app on Linux
+        if: runner.os == 'Linux'
+        run: |
+          F="$RUNNER_TEMP/film.mkv"; bash test/film.sh "$F"; export ORBO_FILM="$F"
+          test/linux.sh node test/player.mjs --screen --shots=test/app/linux
+          for t in linux sources downloads cast; do echo "== $t"; test/linux.sh node test/$t.mjs --shots=test/app/linux; done
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with: { name: linux-screens, path: desktop/test/app/linux, if-no-files-found: ignore }
+      - name: Linux packages of the app
+        if: runner.os == 'Linux'
+        env: { APPIMAGE_EXTRACT_AND_RUN: "1" }
+        run: |
+          npm run build
+          B=src-tauri/target/release/bundle; mkdir -p ../out
+          cp $B/deb/*.deb ../out/Orbo-linux.deb && cp $B/rpm/*.rpm ../out/Orbo-linux.rpm && cp $B/appimage/*.AppImage ../out/Orbo-linux.AppImage && cp src-tauri/mpv/*.tar.gz ../out/
+          dpkg-deb -I ../out/Orbo-linux.deb && dpkg-deb -c ../out/Orbo-linux.deb
       - uses: actions/upload-artifact@v4
         with: { name: "Orbo-${{ runner.os }}", path: out, if-no-files-found: error }
 
@@ -83,4 +108,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete latest-desktop --cleanup-tag --yes || true
-          gh release create latest-desktop out/* --target "$GITHUB_SHA" --prerelease --title "Orbo for Windows and Mac (build $GITHUB_RUN_NUMBER)" --notes-file desktop/INSTALL.md
+          gh release create latest-desktop out/* --target "$GITHUB_SHA" --prerelease --title "Orbo for Windows, Mac and Linux (build $GITHUB_RUN_NUMBER)" --notes-file desktop/INSTALL.md

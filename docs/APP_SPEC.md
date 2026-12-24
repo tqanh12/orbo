@@ -1016,17 +1016,17 @@ Giống Android TV (khác web, vì app đóng gói gọi thẳng được các d
 ### 18.4 Kiểm tra
 `npm test` trong `tv-common/`: máy chủ giả (`test/server.mjs`: tài khoản, add-on, ảnh tự vẽ, không có tên phim thật) + trình duyệt thật bấm phím remote theo kịch bản. Sau mỗi lần bấm, bài thử kiểm có đúng một mục đang chọn, mục đó và viền của nó nằm trọn trên màn hình. Bản test build với `ORBO_TEST`; bản phát hành không chứa phần này.
 
-## 19. Windows và macOS – `desktop/` (23/12)
+## 19. Windows, macOS và Linux – `desktop/` (23/12, Linux 24/12)
 Bản web (`web/`) chạy trong cửa sổ Tauri v2. Logic, tài khoản giống hệt web: sửa ở web là desktop có theo. Bố cục riêng cho máy tính: mục 19.4. `VITE_PLATFORM=desktop` bật `web/src/desktop.ts`; phần gốc (Rust) ở `desktop/src-tauri/src`.
 
 ### 19.1 Khác web, và lý do
-- **Player**: mở player cài trên máy, tự dò: VLC, mpv, PotPlayer (Windows); VLC, IINA, mpv (Mac); cuối danh sách là trình duyệt. Web dùng URL scheme vì trình duyệt không mở được chương trình. Chỉ link http/https được chuyển cho player.
+- **Player**: mở player cài trên máy, tự dò: VLC, mpv, PotPlayer (Windows); VLC, IINA, mpv (Mac); VLC, mpv, Celluloid (Linux, cả bản Flatpak và Snap); cuối danh sách là trình duyệt. Web dùng URL scheme vì trình duyệt không mở được chương trình. Chỉ link http/https được chuyển cho player.
 - **Vị trí xem dở** gửi cho mọi player (`--start-time`, `--start`, `/seek`). Player đóng là hỏi ngay "đã xem xong chưa" (luật 8 giây như web), không cần chờ quay lại cửa sổ.
 - **Phụ đề**: app tự tải file về thư mục tạm rồi đưa cho player, vì `/s` là máy chủ của bản web. VLC vẫn bỏ thẻ in đậm (srt, vtt).
 - **Add-on không gửi CORS**: app hỏi thay trang (web: `/px`).
 - **Google**: mở trình duyệt của máy, quay lại bằng `orbo://auth` với mã một lần (PKCE). Link không do app này bắt đầu trong 15 phút gần nhất thì bỏ qua. `orbo://auth` phải nằm trong Redirect URLs của Supabase (đã có).
 - **Trakt**: dùng đường chuyển giao của TV (16.2), mở trong trình duyệt của máy.
-- **Trailer trên Mac** mở trong trình duyệt: YouTube từ chối trang có địa chỉ `tauri://`. Windows phát trong app.
+- **Trailer trên Mac và Linux** mở trong trình duyệt: YouTube từ chối trang có địa chỉ `tauri://`. Windows phát trong app.
 - **Hộp hỏi Có/Không** (xoá hồ sơ, đăng xuất thiết bị) do app tự vẽ: WebView của Mac không có `confirm()`.
 - **Thông báo** (chuông, 8.2): dùng thông báo của hệ điều hành qua lệnh `notify`, vì WebView từ chối (Windows) hoặc không có (Mac). Tắt tới khi người dùng bật trong Cài đặt. Bấm vào thông báo thì mở đúng phim (19.7).
 - **Content policy chặt**: mã nội tuyến (`onload="…"`) bị chặn; `pictureHandlers()` làm thay cho ảnh. Thêm thuộc tính kiểu này ở web thì phải thêm ở đó.
@@ -1040,6 +1040,7 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Logic, tài khoản giống
 
 ### 19.3 Player trong app
 - **Trên Mac**: libmpv vẽ qua OpenGL vào lớp `OrboFilmLayer` của một view nằm **dưới** trang (`mpv_mac.rs`); trang vốn trong suốt nên không phải đổi gì. Khi phim đang chạy, màn hình không tự tắt. Thư viện nằm trong `Orbo.app/Contents/Frameworks` (LGPL, cả chip Intel và Apple); app ký tạm nên tắt hardened runtime, không thì macOS không cho nạp. HDR được đổi về SDR.
+- **Trên Linux**: libmpv vẽ qua OpenGL vào một `GtkGLArea` nằm **dưới** trang trong suốt (`mpv_linux.rs`), nên chạy được cả X11 và Wayland mà không cần cửa sổ con. Khi phim chạy, màn hình không tự tắt. HDR được đổi về SDR.
 - **Trên Windows**: libmpv (LGPL) vẽ phim trong một cửa sổ con nằm **dưới** trang; khi phát, trang trong suốt và vẽ nút, phụ đề lên trên (`desktop/src-tauri/src/mpv.rs`). Cửa sổ của trang phải có `WS_EX_TRANSPARENT`, không thì Windows bỏ luôn phần phim bị che.
 - **Màn phim là của bản TV** (`tv-common/src/playerui.ts`, 16.6): vào thẳng phim, nút tự ẩn sau 4 giây, bỏ qua intro, tập tiếp theo, nguồn hỏng tự sang nguồn khác, hướng dẫn phụ huynh, tự khớp phụ đề, song ngữ, tốc độ 0.25–4×. Sửa ở TV là desktop có theo. `desktop/player/vite.config.ts` thay hai chỗ chỉ TV cần (định dạng máy đọc được, nghe phụ đề nhúng) và dừng build nếu hai chỗ đó bị đổi.
 - **Thêm cho máy tính**: rê chuột hiện nút, bấm phim = dừng, bấm đúp hoặc F / F11 = toàn màn hình, Esc thoát toàn màn hình trước rồi mới tới nút và phim, kéo thanh tua, lăn chuột hoặc + − = âm lượng (nhớ trên máy), M = tắt tiếng, nút quay lại. Cửa sổ không phải 16:9: màn 1920×1080 giữ tỉ lệ và được nới thêm, không bị kéo méo.
@@ -1047,10 +1048,10 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Logic, tài khoản giống
 - **Đệm** giống iOS mpv (6.10) nhưng chỉ dùng RAM: 256 MiB trước, 32 MiB sau.
 - **Cài đặt**: mục 19.4.
 - **An toàn**: chỉ nhận link http/https; mpv không đọc cấu hình, script hay yt-dlp trên máy; trang chỉ đổi được các thuộc tính trong `MAY_SET`.
-- **libmpv** không nằm trong git: `npm run mpv` tải bản đã khoá SHA-256; mỗi bản phát hành mang theo file nén để lần build sau dùng lại.
+- **libmpv** không nằm trong git: `npm run mpv` tải bản đã khoá SHA-256 (Linux: chưa ai phát hành sẵn bản LGPL nên `build-mpv-linux.sh` tự build, khoảng 6 phút, chỉ khi script đổi); mỗi bản phát hành mang theo file nén để lần build sau dùng lại.
 
 ### 19.4 Bố cục máy tính và cài đặt
-Chỉ có trong app Windows / Mac: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-settings.ts`, nạp từ `desktop.ts`; mọi luật CSS nằm dưới `html.app-desktop`, website không đổi.
+Chỉ có trong app Windows / Mac / Linux: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-settings.ts`, nạp từ `desktop.ts`; mọi luật CSS nằm dưới `html.app-desktop`, website không đổi.
 - **Thanh bên trái** thay thanh trên và thanh tab: Trang chủ, Tìm kiếm, Danh sách, Lịch sử xem, Addon, chuông, Cài đặt, hồ sơ. Thu gọn bằng nút hoặc Ctrl+B; cửa sổ hẹp hơn 1100 px tự thu gọn.
 - **Trang phim** chiếm hết phần bên phải, chữ ở trái, tập phim xếp nhiều cột. Mở từ trang nào thì trang đó vẫn nằm dưới.
 - **Cài đặt hai cột**: danh mục bên trái (gộp Hồ sơ và Cài đặt của điện thoại), nội dung bên phải. Danh sách để chọn (player, ngôn ngữ, mùa) mở thành popup nhỏ cạnh chỗ bấm.
@@ -1088,3 +1089,11 @@ Chỉ có trong app Windows / Mac: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-se
 
 ### 19.8 Mở app khi không có mạng
 App giữ một bản sao hồ sơ trên máy (`orbo.profiles`, xoá khi đăng xuất). Không gọi được tài khoản thì dùng bản sao: vào hồ sơ, xem phim đã tải. Lúc đó không gửi gì lên; có mạng lại thì lấy bản mới của tài khoản và chỉ gộp thêm lịch sử xem, nên cài đặt đổi lúc mất mạng không được giữ.
+
+### 19.9 Riêng cho Linux (24/12)
+- Cùng code, cùng bố cục, cùng chức năng với Windows và Mac. Ba loại file: `.deb` (Ubuntu 22.04+, Debian 12+, Mint 21+), `.rpm` (Fedora), `.AppImage` (không cần cài). Chỉ máy 64-bit x86.
+- **File dùng chung với website không đổi**: `desktop/vite.linux.mjs` thay hai chỗ lúc build (tên thiết bị `Linux`, logo nguồn phim như trên Mac) và dừng build nếu hai dòng đó bị đổi. Code riêng của máy tính hỏi `OS` trong `desktop.ts`.
+- Bấm chuột phải vào icon có ba lối tắt như 19.7 (`linux/orbo.desktop`). Bản AppImage tự đăng ký link `orbo://` để đăng nhập Google quay lại được app.
+- **Cập nhật**: nút tải mở trang phát hành, vì mỗi hệ Linux cài một kiểu file.
+- Card NVIDIA: app tự tắt cách vẽ hay làm WebKitGTK đen màn hình (`WEBKIT_DISABLE_DMABUF_RENDERER`).
+- Thử: `desktop/test/linux.sh node test/linux.mjs` (hoặc `player`, `sources`, `downloads`, `cast`) chạy app thật trên màn hình ảo; CI chạy cả năm bài trên Ubuntu 22.04 ở mỗi PR. Chưa thử: card đồ hoạ thật, Wayland, âm thanh ra loa, Fedora.

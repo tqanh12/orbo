@@ -4,4 +4,9 @@
 - right-click Orbo › **Open** › **Open**; or, on newer macOS, System Settings › Privacy & Security › **Open Anyway**;
 - or in Terminal: `xattr -cr /Applications/Orbo.app`
 
-**Playing a film:** Orbo has its own player on Windows and Mac (MKV, MP4, every common format, your subtitles). Another player installed on the computer can be chosen instead in Settings › Playback: VLC, mpv, PotPlayer (Windows), IINA (Mac).
+**Linux (64-bit PC):**
+- Ubuntu 22.04, Debian 12, Mint 21 or later: `sudo apt install ./Orbo-linux.deb`
+- Fedora: `sudo dnf install ./Orbo-linux.rpm`
+- Other systems, or without installing: `chmod +x Orbo-linux.AppImage && ./Orbo-linux.AppImage`
+
+**Playing a film:** Orbo has its own player on Windows, Mac and Linux (MKV, MP4, every common format, your subtitles). Another player installed on the computer can be chosen instead in Settings › Playback: VLC, mpv, PotPlayer (Windows), IINA (Mac), Celluloid (Linux).

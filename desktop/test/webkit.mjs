@@ -72,12 +72,13 @@ class Page extends Frame {
 const win = () => execFileSync('xdotool', ['search', '--onlyvisible', '--name', '^Orbo$'], { encoding: 'utf8' }).trim().split('\n').at(-1);
 /** A picture of the window as the screen shows it, film included (page screenshots leave the film out); returns its average brightness, 0-255. */
 export function grab(path) {
-  const g = Object.fromEntries(execFileSync('xdotool', ['getwindowgeometry', '--shell', win()], { encoding: 'utf8' }).trim().split('\n').map((l) => l.split('='))); execFileSync('import', ['-window', 'root', '-crop', `${g.WIDTH}x${g.HEIGHT}+${g.X}+${g.Y}`, '+repage', path]);
+  const t = execFileSync('xwininfo', ['-id', win()], { encoding: 'utf8' }), n = (k) => new RegExp(k + ':\\s+(-?\\d+)').exec(t)[1]; execFileSync('import', ['-window', 'root', '-crop', `${n('Width')}x${n('Height')}+${n('Absolute upper-left X')}+${n('Absolute upper-left Y')}`, '+repage', path]);
   return Math.round(+execFileSync('convert', [path, '-colorspace', 'gray', '-format', '%[fx:mean*255]', 'info:'], { encoding: 'utf8' }));
 }
 export const resize = (w, h) => execFileSync('xdotool', ['windowsize', win(), w, h]);
 export const LINUX = process.platform === 'linux', DATA = () => `${process.env.HOME}/.local/share/app.orbo.desktop.test`;
-export const EXE = new URL('../src-tauri/target/release/orbo-desktop', import.meta.url).pathname;
+/** ORBO_EXE = an installed Orbo or the AppImage of a test build. */
+export const EXE = process.env.ORBO_EXE ?? new URL('../src-tauri/target/release/orbo-desktop', import.meta.url).pathname;
 /** Starts the app; `env` keeps its data apart from an installed Orbo. */
 export async function openApp(exe, env = {}, port = 4455) {
   const wd = spawn('WebKitWebDriver', [`--port=${port}`], { env: { ...process.env, TAURI_WEBVIEW_AUTOMATION: 'true', ...env }, stdio: ['ignore', 'inherit', 'inherit'] }), base = `http://127.0.0.1:${port}/session`; let s;

@@ -1,4 +1,4 @@
-# App Windows và Mac so với iOS: từng chức năng, từng cài đặt
+# App Windows, Mac và Linux so với iOS: từng chức năng, từng cài đặt
 
 Lập ngày 24/12/2026 từ code iOS (`Sources/Orbo`) và `APP_SPEC.md`, không từ trí nhớ. So bằng máy: mọi chữ hiện trên iOS (`app.t`, `app.tr`) được dò trong code bản máy tính, chữ nào không thấy thì xem lại bằng tay.
 
@@ -10,6 +10,8 @@ Lập ngày 24/12/2026 từ code iOS (`Sources/Orbo`) và `APP_SPEC.md`, không 
 | ➖ | Không làm, có lý do |
 
 Mac dùng chung code trang với Windows. Cột Mac chỉ ghi ✅ khi bài thử đã chạy trên máy Mac của GitHub, còn lại là 👁.
+
+**Linux** (24/12) dùng chung code trang và phần gốc nên có đủ các mục Windows có. Năm bài thử tự động (player, nguồn ngoài, tải xuống, truyền tới TV, và `linux.mjs`: player khác, link, cửa sổ, đăng nhập còn giữ) đạt trên máy Linux ảo. Khác Windows: trailer mở trong trình duyệt (như Mac), nút cập nhật mở trang tải. Chưa thử với card đồ hoạ thật, loa thật, Wayland, NVIDIA.
 
 ## Mở app, tài khoản, hồ sơ
 
