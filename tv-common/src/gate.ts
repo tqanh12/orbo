@@ -5,6 +5,7 @@ import { state, pull, select, createProfile, deleteProfile, changeLanguage, pers
 import { t, lang, setLang, deviceLang, LANGS } from '@web/i18n';
 import { snapshot } from '@web/top10';
 import { withLogo } from '@web/logo';
+import { ADMIN_AVATAR, isAdmin } from '@web/ui';
 import type { Meta } from '@web/addons';
 import { h, clear, css, icon, img, spinner, avatar, tr, toast } from './dom';
 import { pushLayer, popLayer, focus, focusable, group, firstIn, type Layer } from './focus';
@@ -58,7 +59,7 @@ export function login(done: () => void) {
 export function pinPad(title: string, check?: (pin: string) => string | null, who?: Profile): Promise<string | null> {
   return new Promise((res) => {
     let v = ''; const dots = [0, 1, 2, 3].map(() => h('b')), pad = h('div.pad'), head = h('div.pt', title), say = (s: string) => { head.textContent = s || title; head.classList.toggle('bad', !!s); };
-    const el = h('div.layer.pinl', h('div.center', who && img(avatar(who.avatar), 'pa'), head, h('div.pin', ...dots), pad));
+    const el = h('div.layer.pinl', h('div.center', who && avatar(who.avatar, 'pa'), head, h('div.pin', ...dots), pad));
     const draw = () => dots.forEach((d, i) => d.classList.toggle('on', i < v.length)), end = (x: string | null) => { popLayer(layer); res(x); };
     const type = (c: string) => { if (c === '⌫') v = v.slice(0, -1); else if (v.length < 4) v += c; say(''); draw(); if (v.length === 4) setTimeout(() => { const bad = check?.(v); if (bad) { v = ''; draw(); say(bad); } else end(v); }, 120); };
     for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']) { const e = h('div.k', k === '⌫' ? icon('back') : k); if (k) focusable(e, { ok: () => type(k) }); else e.style.visibility = 'hidden'; pad.appendChild(e); }
@@ -91,7 +92,7 @@ export function picker(done: () => void) {
     const list = group(h('div'), { move: (d, cur) => { const i = avs.indexOf(cur); if (cur.classList.contains('pen')) { return d === 'right' ? cur.closest('.prow')!.querySelector<HTMLElement>('.pav')! : true; } if (d === 'left') { return cur.closest('.prow')!.querySelector<HTMLElement>('.pen.f') ?? true; } if (d === 'right') return true; return avs[i + (d === 'down' ? 1 : -1)] ?? true; } });
     for (const p of state.profiles) {
       const row = h('div.prow'), pen = focusable(icon('pencil', 'pen'), { ok: () => editor(p, () => draw(p.id)), focus: () => active(row) });
-      const av = focusable(h('div.pav', img(avatar(p.avatar))), { ok: () => void open(p), focus: () => { active(row); void show(p); } });
+      const av = focusable(h('div.pav', avatar(p.avatar)), { ok: () => void open(p), focus: () => { active(row); void show(p); } });
       row.appendChild(h('div.pb', pen)); row.appendChild(h('div.ab', av)); row.appendChild(h('div.nm', h('span.one', p.name), p.pin ? icon('lock') : null)); list.appendChild(row); avs.push(av); if (p.id === last || !start) start = av;
     }
     if (state.profiles.length < MAX_PROFILES) { const row = h('div.prow'), av = focusable(h('div.pav.add', icon('plus')), { ok: () => create((p) => draw(p?.id)), focus: () => { active(row); void show(); } }); row.appendChild(h('div.pb')); row.appendChild(h('div.ab', av)); row.appendChild(h('div.nm', h('span.one', t('addProfile')))); list.appendChild(row); avs.push(av); start ??= av; }
@@ -115,7 +116,7 @@ export function editor(p: Profile, done: () => void, fromPicker = true) {
   function draw(keep = 0) {
     clear(box); const rows: HTMLElement[] = [], put = (e: HTMLElement) => { box.appendChild(e); if (e.classList.contains('f')) rows.push(e); }, again = (e: number) => draw(e);
     const nm = textField(p.name, t('name'), (v) => { if (v && v !== p.name) { p.name = v; (el.firstChild as HTMLElement).textContent = v; save(); } }); put(nm);
-    const grid = h('div.avgrid'); for (let i = 12; i < 28; i++) { const a = focusable(h('div.pav' + (((p.avatar - i) % 16) === 0 ? '.sel' : ''), img(avatar(i))), { ok: () => { p.avatar = i; save(); grid.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel')); a.classList.add('sel'); } }); grid.appendChild(a); } put(group(grid, { enter: () => (grid.querySelector('.sel') as HTMLElement) ?? firstIn(grid) }));
+    const grid = h('div.avgrid'), pic = (i: number) => { const a = focusable(h('div.pav' + ((p.avatar === ADMIN_AVATAR || i === ADMIN_AVATAR ? p.avatar === i : (p.avatar - i) % 16 === 0) ? '.sel' : ''), avatar(i)), { ok: () => { p.avatar = i; save(); grid.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel')); a.classList.add('sel'); } }); grid.appendChild(a); }; for (let i = 12; i < 28; i++) pic(i); if (p.avatar === ADMIN_AVATAR) pic(ADMIN_AVATAR); else void isAdmin(sb.email()).then((x) => { if (x) pic(ADMIN_AVATAR); }); put(group(grid, { enter: () => (grid.querySelector('.sel') as HTMLElement) ?? firstIn(grid) }));
     put(line(t('language'), LANGS.find((l) => l.code === p.language)?.name ?? p.language, null, () => pickLanguage(p.language, async (c) => { if (state.currentID === p.id) await changeLanguage(c); else { p.language = c; save(); } draw(1); })));
     put(line(p.pin ? t('changePin') : t('setPin'), null, null, async () => { if (!(await guard())) return; const a = await pinPad(t('enterNewPin')); if (!a) return; const b = await pinPad(t('confirmPin'), (x) => (x === a ? null : t('wrongPin'))); if (b) { p.pin = b; save(); again(2); } }));
     if (p.pin) put(line(t('removePin'), null, null, async () => { if (await guard()) { p.pin = null; save(); again(2); } }));
