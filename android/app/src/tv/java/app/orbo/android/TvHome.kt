@@ -213,6 +213,9 @@ private data class Tab(val icon: ImageVector?, val label: () -> String)
 private val tabs = listOf(Tab(Icons.Outlined.Search) { t("search") }, Tab(null) { t("home") }, Tab(null) { t("series") }, Tab(null) { t("films") },
     Tab(null) { t("myList") }, Tab(Icons.Outlined.Settings) { t("settings") })
 private const val HOME = 1
+/** The hero summary slide and the logo scale share this duration and curve, so they move as one (Cane 24/12, same numbers as Samsung/LG). */
+const val TV_SLIDE_MS = 800
+val TV_SLIDE_EASE = androidx.compose.animation.core.CubicBezierEasing(0.3333f, 0f, 0.6667f, 1f)
 private fun homeKey(t: Int): String? = when (t) { 1 -> TvTabMemo.key(null); 2 -> TvTabMemo.key("series"); 3 -> TvTabMemo.key("movie"); else -> null }
 
 /**
@@ -465,10 +468,12 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.82f), 0.42f to Color.Black.copy(alpha = 0.35f), 0.62f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 28.dp).widthIn(max = 470.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            LogoView(m, 360.dp, 120.dp, fontSize = 36)
+            // the logo shrinks only when the summary has gone, same moment and pace as the slide down (Cane 24/12, as Samsung/LG)
+            val ls by animateFloatAsState(if (hideDesc) 0.8f else 1f, tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE), label = "heroLogo")
+            LogoView(m, 360.dp, 120.dp, Modifier.graphicsLayer { scaleX = ls; scaleY = ls; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }, fontSize = 36)
             TvInfoLine(m)
-            AnimatedVisibility(!hideDesc, enter = fadeIn(tween(400)) + androidx.compose.animation.expandVertically(tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
-                exit = fadeOut(tween(450)) + androidx.compose.animation.shrinkVertically(tween(800, easing = androidx.compose.animation.core.FastOutSlowInEasing))) {   // logo glides down (ease in-out), no jump
+            AnimatedVisibility(!hideDesc, enter = fadeIn(tween(400)) + androidx.compose.animation.expandVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE)),
+                exit = fadeOut(tween(450)) + androidx.compose.animation.shrinkVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE))) {   // logo glides down (ease in-out), no jump
                 m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             }
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
