@@ -2302,6 +2302,7 @@ dependencies = [
  "libloading",
  "objc2",
  "objc2-foundation",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",
@@ -2313,6 +2314,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "ureq",
+ "windows",
  "windows-sys 0.61.2",
  "winreg 0.55.0",
 ]

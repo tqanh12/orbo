@@ -36,7 +36,7 @@ export const playerTools = async (): Promise<PlayerTools> => ((await playerFrame
 /** Settings pages only the desktop app has (desk-settings.ts). */
 export const deskPages: Record<string, (el: HTMLElement) => void> = {};
 /** What the title page and the player tell the downloads (desk-downloads.ts). */
-export const deskHooks: { decorate?(el: HTMLElement, vid: string, start: (vid: string) => void): void; download?(m: addons.Meta, vid: string, st: addons.Stream): void; saved?(m: addons.Meta, vid: string): boolean; playing?(m: addons.Meta): void } = {};
+export const deskHooks: { corner?(el: HTMLElement): void; decorate?(el: HTMLElement, vid: string, start: (vid: string) => void): void; download?(m: addons.Meta, vid: string, st: addons.Stream): void; saved?(m: addons.Meta, vid: string): boolean; playing?(m: addons.Meta): void } = {};
 function playerFrame() {
   const w = window as any; w.__orbo ??= { addons, cinesense, config, i18n, logo, store, supabase: sb, trackers, util };
   frame ??= new Promise((ok) => { const f = document.createElement('iframe'); f.id = 'orbo-player'; w.__orboPlayerReady = () => ok(f); f.src = '/player/index.html'; document.body.appendChild(f); });
@@ -96,7 +96,7 @@ html.playing, html.playing body { background:transparent !important; } html.play
 class Notice {
   static get permission() { return localStorage.getItem('orbo.desk.notify') === '1' ? 'granted' : 'default'; }
   static async requestPermission() { localStorage.setItem('orbo.desk.notify', '1'); return 'granted'; }
-  onclick: unknown = null; constructor(title: string, o?: { body?: string }) { void invoke('notify', { title, body: o?.body ?? '' }).catch((e) => console.warn('[orbo] notify', e)); } close() { /* the system removes it */ }
+  onclick: unknown = null; constructor(title: string, o?: { body?: string; data?: { href?: string } }) { void invoke('notify', { title, body: o?.body ?? '', href: o?.data?.href }).catch((e) => console.warn('[orbo] notify', e)); } close() { /* the system removes it */ }
 }
 export async function initDesktop() {
   Object.defineProperty(window, 'Notification', { value: Notice, configurable: true });

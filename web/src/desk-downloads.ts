@@ -118,7 +118,7 @@ deskHooks.playing = (m) => {
 export async function initDownloads(changed: () => void) {
   const got = (l: Dl[]) => {
     const n = active(), was = new Map(items.map((x) => [x.id, x.state])); items = l;
-    for (const x of l) if (x.state === 'done' && was.has(x.id) && was.get(x.id) !== 'done') { const s = `${x.title}`; toast(tr('Đã tải xong: ', 'Downloaded: ') + s); if (Notification.permission === 'granted' && !document.hasFocus()) new Notification(tr('Đã tải xong', 'Download complete'), { body: s }); }
+    for (const x of l) if (x.state === 'done' && was.has(x.id) && was.get(x.id) !== 'done') { const s = `${x.title}`; toast(tr('Đã tải xong: ', 'Downloaded: ') + s); if (Notification.permission === 'granted' && !document.hasFocus()) new Notification(tr('Đã tải xong', 'Download complete'), { body: s, data: { href: '#/downloads' } }); }
     document.querySelectorAll<HTMLElement>('.gdl[data-dl]').forEach(face); draw(); if (active() !== n) changed();
   };
   await listen<Dl[]>('downloads', got); got(await invoke<Dl[]>('dl_list'));
