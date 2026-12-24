@@ -979,7 +979,8 @@ Web không có (không có player). Code: iOS `Sources/OrboWidgets/`, `Sources/S
 Một app web viết riêng cho remote, dùng chung cho hai hãng. `tv-common/` là toàn bộ app (TypeScript, không framework); `tv-tizen/` và `tv-webos/` chỉ có file khai báo, icon và chỗ chứa bản build. Dữ liệu và luật (tài khoản, hồ sơ, add-on, lọc trẻ em, Top 10, hàng, dịch) import thẳng từ `web/src` (`@web/*`): sửa ở web là TV có theo.
 
 ### 18.1 Giao diện và điều khiển
-- Giao diện = **Orbo Spotlight** của Android TV (16.11), sân khấu 1920×1080 (1 dp = 2 px) co theo màn hình. Các màn: intro, đăng nhập QR / email (16.2), chọn hồ sơ + PIN (16.3), menu trái, Trang chủ / Phim / Series, Tìm kiếm, Danh sách, trang phim, Cài đặt, trình phát. Một cỡ poster, chữ nhỏ nhất 28 px, lề an toàn 5 %.
+- Hai giao diện như Android TV: **Orbo Spotlight** (16.11) và **Orbo Cinema** (16.4, 16.8). Lần mở đầu tiên hỏi chọn (16.10, `src/layout.ts`), lưu theo từng TV (`orbo.tvUi`), đổi trong Cài đặt > Hồ sơ & ngôn ngữ. Cinema nằm ở `src/cinema.ts` (trang) và `src/art.ts` (chỗ đặt chủ thể của ảnh, màu nền); thanh trên cùng ở `src/shell.ts`. Dữ liệu hàng dùng chung (`rowKeys`, `rowData` trong `src/home.ts`).
+- Sân khấu 1920×1080 (1 dp = 2 px) co theo màn hình. Các màn: intro, đăng nhập QR / email (16.2), chọn hồ sơ + PIN (16.3), menu trái, Trang chủ / Phim / Series, Tìm kiếm, Danh sách, trang phim, Cài đặt, trình phát. Một cỡ poster, chữ nhỏ nhất 28 px, lề an toàn 5 %.
 - Focus: `src/focus.ts`. Mỗi vùng là một nhóm nhớ chỗ; mỗi lớp (trang phim, bảng, hộp hỏi) nhớ focus của lớp dưới. Back đóng bảng → lớp → về menu → hộp hỏi thoát; không bao giờ thoát thẳng. Chuột / Magic Remote: rê = focus, bấm = OK, cuộn = ▲▼.
 - Phím: mũi tên, OK, Back (10009 Tizen, 461 webOS), phím media, số cho PIN và ô tìm.
 - Trình phát (16.6): vào thẳng phim, ẩn hết nút, chỉ hiện cảnh báo nội dung; ◀▶ 10 giây, giữ = tua nhanh dần; quay lại từ app khác = đứng yên chỗ cũ, không tải lại; nguồn lỗi hoặc 20 giây không chạy → nguồn kế, giữ vị trí.
@@ -992,7 +993,7 @@ Một app web viết riêng cho remote, dùng chung cho hai hãng. `tv-common/` 
 - **Tốc độ trên Samsung chỉ 1×, 2×, 4×**: AVPlay `setSpeed` chỉ nhận số nguyên. LG có đủ các mức.
 - **HTTP header của nguồn**: AVPlay chỉ cho đặt User-Agent và Cookie; `<video>` không cho đặt. Nguồn cần header khác có thể lỗi và app chuyển nguồn kế.
 - **Trailer**: chỉ file MP4 của IMDb; app đóng gói (`file://`) không nhúng được YouTube.
-- **Cỡ chữ đậm trong giả lập LG**: giả lập ép mọi chữ về nét thường (luật CSS do giả lập chèn); chưa kiểm được trên TV thật.
+- **Chữ đậm trong giả lập LG**: giả lập ép mọi chữ về nét thường (luật CSS do giả lập chèn); chưa kiểm được trên TV thật.
 - **Danh sách tiếng trên Samsung**: AVPlay luôn báo track đầu là track đang phát, nên app tự nhớ track người dùng chọn. Đổi track chỉ có tác dụng khi đang phát; chọn lúc tạm dừng thì áp dụng ngay khi phát tiếp.
 - **Bảo vệ màn hình, phát tunnelled, đo tốc độ debrid, tuỳ chọn xoá cache**: không có; TV tự lo hoặc trình duyệt của TV không cho app can thiệp.
 - **Xoá / sắp xếp add-on, hàng trang chủ**: làm trên điện thoại, TV nhận qua tài khoản.
@@ -1005,6 +1006,9 @@ Một app web viết riêng cho remote, dùng chung cho hai hãng. `tv-common/` 
 - **TV yếu** (RAM ≤ 1,5 GB hoặc ≤ 2 nhân): bỏ hiệu ứng mờ dần trên ảnh lớn, ảnh nền trang phim cỡ 1280, trailer mặc định tắt (bật lại được trong Cài đặt). Ngưỡng thấp hơn Android TV (≤ 2,5 GB) vì TV Samsung/LG thường có 1,5–2,5 GB mà vẫn giải mã trailer bằng phần cứng. Công tắc trailer lưu theo từng TV, không đồng bộ. Tài khoản được tải ngay trong lúc chạy intro.
 
 Giống Android TV (khác web, vì app đóng gói gọi thẳng được các dịch vụ này): key debrid riêng (TorBox, Real-Debrid, AllDebrid, Premiumize) theo hồ sơ, WeTrakr. Giống cả web: đăng nhập tracker dùng chung qua tài khoản, phim xem dở từ Trakt/Simkl vào Xem tiếp, đánh giá gửi về tracker (`web/src/trackers.ts`). Trang phim cuộn như Android: nút nằm ở 30 % chiều cao khi bên dưới đủ nội dung.
+
+- **Không có trên Samsung/LG**: tìm bằng giọng nói (hãng không mở cho app ngoài), hàng "Xem tiếp" trên màn hình chính của TV, gửi phim từ điện thoại trong mạng nhà (`TvLan`: app TV không mở được cổng mạng), mở thẳng phim từ link.
+- **Cinema trên TV yếu**: ảnh lớn dùng cỡ 1280 thay vì ảnh gốc.
 
 ### 18.4 Kiểm tra
 `npm test` trong `tv-common/`: máy chủ giả (`test/server.mjs`: tài khoản, add-on, ảnh tự vẽ, không có tên phim thật) + trình duyệt thật bấm phím remote theo kịch bản. Sau mỗi lần bấm, bài thử kiểm có đúng một mục đang chọn, mục đó và viền của nó nằm trọn trên màn hình. Bản test build với `ORBO_TEST`; bản phát hành không chứa phần này.

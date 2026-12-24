@@ -8,6 +8,7 @@ import { withLogo } from '@web/logo';
 import { hiddenIds, isHidden } from '@web/store';
 import { details, fillEpisodes, tmdb, find } from './tmdb';
 import { lang } from '@web/i18n';
+import { CINESENSE } from '@web/config';
 import type { Meta, Stream, Video } from '@web/addons';
 
 export const imdbOf = (id: string) => id.split(':')[0];
@@ -29,7 +30,8 @@ export const withEpisodes = async (m: Meta) => { const v = m.type === 'series' ?
 export const yearOf = (m: Meta) => (m.releaseInfo || m.year || '').toString().split(/[–-]/)[0].slice(0, 4);
 export const epNum = (vid: string): [number, number] | null => { const p = vid.split(':'); return p.length >= 3 ? [+p[p.length - 2], +p[p.length - 1]] : null; };
 export const progress = (h?: Hist | null) => (h && h.duration > 0 ? Math.min(1, h.position / h.duration) : 0);
-export const sortedEps = (m: Meta): Video[] => [...(m.videos ?? [])].sort((a, b) => ((a.season || 999) - (b.season || 999)) || ((a.episode ?? 0) - (b.episode ?? 0)));
+/** Episodes in order; with "Released only" the ones still to come are left out, as on the phone. */
+export const sortedEps = (m: Meta): Video[] => (state.current?.onlyReleased ? (m.videos ?? []).filter((v) => !v.released || v.released.slice(0, 10) <= new Date().toISOString().slice(0, 10)) : [...(m.videos ?? [])]).sort((a, b) => ((a.season || 999) - (b.season || 999)) || ((a.episode ?? 0) - (b.episode ?? 0)));
 export const historyOf = (imdb: string) => state.current?.history?.find((h) => h.imdb === imdb);
 
 /** What Play starts (APP_SPEC 5): the last watched episode if unfinished, else the one after it, else the first. */
@@ -115,3 +117,9 @@ export async function flushHistory(p: Profile | undefined = state.current) {
 }
 export const subPriority = (): string[] => { const p = state.current; if (!p) return []; const l = p.preferredSubs?.length ? p.preferredSubs : [p.primarySub, p.secondarySub ?? '']; return [...new Set(l.filter((x) => x && x.trim()))] as string[]; };
 export { tmdb, find };
+
+/** The kids age limit goes to the profile's recommendations as well (iOS: Cinesense.saveMaxAge); sent only when it changed. */
+export async function sendMaxAge(p: Profile) {
+  if (!p.cinesenseToken) return; const age = p.kid ? p.kidMaxAge ?? 12 : null, k = `cineSent-${p.cinesenseToken}-maxAge`, was = localStorage.getItem(k); if (was === String(age) || (was === null && age === null)) return;
+  try { const r = await fetch(`${CINESENSE}/api/${p.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: age }) }); if (r.ok) localStorage.setItem(k, String(age)); } catch { /* next time */ }
+}

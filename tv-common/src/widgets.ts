@@ -24,7 +24,7 @@ export function busy(e: HTMLElement, on: boolean) { const b = e.querySelector('.
 /** Horizontal row: the focused card always sits at the same place on the left, the row slides under it (APP_SPEC 16.11). */
 export class Rail {
   el: HTMLElement; track = h('div.track'); idx = 0;
-  constructor(cls: string, public cells: HTMLElement[], private targets: HTMLElement[] = cells, private pad = 80, private ahead = 9, private pivot = false) {
+  constructor(cls: string, public cells: HTMLElement[], protected targets: HTMLElement[] = cells, private pad = 80, private ahead = 9, private pivot = false) {
     this.el = h(cls, this.track); cells.forEach((c) => this.track.appendChild(c));
     group(this.track, { enter: () => this.targets[this.idx], move: (d, _c, rep) => this.step(d, rep) }); this.load();
   }
