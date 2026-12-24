@@ -15,8 +15,8 @@ const REPO = 'https://github.com/tqanh12/orbo';
 // Windows and Linux have official releases, made by hand ("windows", "linux"); "latest-desktop" changes with every merge and is for testing. Mac has only the latter so far.
 // Linux has three package types, so it gets the release page to pick from.
 const TEST = 'latest-desktop', OFFICIAL = OS === 'Windows' ? 'windows' : OS === 'Linux' ? 'linux' : TEST, file = (tag = OFFICIAL) => (OS === 'Linux' ? `${REPO}/releases/tag/${tag}` : `${REPO}/releases/download/${tag}/` + (OS === 'Mac' ? 'Orbo-mac.dmg' : 'Orbo-windows-setup.exe'));
-/** The number in a release's title, "... (build 86)"; 0 = no such release, -1 = no connection. */
-const buildOf = (tag: string): Promise<number> => fetch(`https://api.github.com/repos/tqanh12/orbo/releases/tags/${tag}`).then((r) => r.json()).then((r) => +(/build (\d+)/.exec(String(r?.name))?.[1] ?? 0)).catch(() => -1);
+/** The number in a release's title, "... (test, build 86)", or in the notes of an official one, "This is build 137"; 0 = no such release, -1 = no connection. */
+const buildOf = (tag: string): Promise<number> => fetch(`https://api.github.com/repos/tqanh12/orbo/releases/tags/${tag}`).then((r) => r.json()).then((r) => +(/build (\d+)/.exec(`${r?.name}\n${r?.body}`)?.[1] ?? 0)).catch(() => -1);
 
 // ---- links: wait until a profile is open, then go there
 const inside = () => !!document.querySelector('.shell') && !!state.current;
