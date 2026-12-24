@@ -48,6 +48,8 @@ import kotlinx.coroutines.*
  * Fixed vs the old one: moving over the menu never opens a page (OK opens it), Back goes to the menu and never leaves the app.
  */
 /** The top-left item of the page shown next to the menu: where OK / ▶ on a menu item lands (Cane 19/12). [tick] counts menu opens. */
+private fun liteKey(t: Int): String? = when (t) { 1 -> TvTabMemo.key(null); 2 -> TvTabMemo.key("movie"); 3 -> TvTabMemo.key("series"); else -> null }
+
 object TvPageTop {
     var fr: FocusRequester? = null
     var tick by mutableIntStateOf(0)
@@ -102,12 +104,17 @@ fun TvLiteMain(cine: Boolean = false) {
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(pending) { val i = pending ?: return@LaunchedEffect; delay(300); if (i != tab) { TvBarPreview.active = true; TvFocusMemo.last = null; tab = i } }
+    LaunchedEffect(pending) { val i = pending ?: return@LaunchedEffect; delay(300); if (i != tab) { TvTabMemo.note(liteKey(tab)); TvBarPreview.active = true; TvFocusMemo.last = null; tab = i } }
     // OK or ▶ on a menu item: that page, always on its top-left item (Cane 19/12), never where it was left
     fun open(i: Int) {
         // the page that is already open: back to where it was left (Cane 23/12); another page always starts on its top-left item
         if (i == tab && TvFocusMemo.last != null && !TvBarPreview.active) { pending = null; scope.launch { delay(100); TvFocusMemo.restore(force = true) }; return }
-        pending = null; TvBarPreview.active = false; TvFocusMemo.last = null; tab = i; TvPageTop.tick++
+        // another tab / Settings and back: that page's own place, not the top-left item (Cane 24/12, replaces the 19/12 rule)
+        val snap = liteKey(i)?.let { TvTabMemo.m[it] }?.takeIf { it.focus && it.title != null }
+        if (i != tab) TvTabMemo.note(liteKey(tab))
+        pending = null; TvBarPreview.active = false; TvFocusMemo.last = null; tab = i
+        if (snap != null) { scope.launch { delay(160); if (!TvTabMemo.restore(snap.title!!)) { TvPageTop.tick++; delay(100); val r = TvPageTop.fr; if (r == null || runCatching { r.requestFocus() }.isFailure) fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right) } }; return }
+        TvPageTop.tick++
         scope.launch { delay(160); val r = TvPageTop.fr; if (r == null || runCatching { r.requestFocus() }.isFailure) fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right) }
     }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->   // the remote's search key opens Search
@@ -181,7 +188,10 @@ fun LiteHomePage(filter: String?) {
         // Cane 18/12 (real TV): the rows flickered up and down while resting on a Top 10 card: the automatic "bring into view" kept
         // fighting the layout. Now the column never scrolls by itself (spec = 0); the row that takes focus is scrolled to the top
         // ONCE, by its index, so its title sits right under the info area, whole posters, nothing of the row above.
-        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        val tk = remember(filter) { TvTabMemo.key(filter) }
+        val snap0 = remember { TvTabMemo.m[tk] }
+        val list = androidx.compose.foundation.lazy.rememberLazyListState(snap0?.idx ?: 0, snap0?.off ?: 0)
+        DisposableEffect(tk) { onDispose { TvTabMemo.save(tk, list) } }
         val scope = rememberCoroutineScope()
         var atRow by remember { mutableIntStateOf(-1) }
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides LiteNoScroll) {
