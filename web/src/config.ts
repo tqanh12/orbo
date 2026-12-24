@@ -4,7 +4,9 @@ export const SUPABASE_ANON: string = String(import.meta.env.VITE_SUPABASE_ANON_K
 export const TMDB_KEY: string = String(import.meta.env.VITE_TMDB_KEY ?? '').trim();
 /** Google "Web application" OAuth client ID (public). When set, the login uses Google's own button (Google Identity Services) so the consent screen shows this site's name instead of the Supabase address. */
 export const GOOGLE_WEB_CLIENT_ID: string = String(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID ?? '').trim();
-export const CINESENSE = 'https://cinesense-eta.vercel.app';
+export const CINESENSE = 'https://cinesense.cinesense.workers.dev';
+/** Addon links saved before the move to Cloudflare still carry the old host: only the host is rewritten. */
+export const cineHost = (u: string) => u.replace(/^https:\/\/cinesense-eta\.vercel\.app(?=[\/?]|$)/, CINESENSE);
 export const CINEMETA = 'https://v3-cinemeta.strem.io';
 /** Which build this is: 'web' (default), or the apps built from this code: 'tizen' | 'webos' | 'desktop' (set with VITE_PLATFORM at build time). */
 export const PLATFORM: string = String(import.meta.env.VITE_PLATFORM ?? '').trim() || 'web';
