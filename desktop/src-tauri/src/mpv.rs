@@ -72,7 +72,7 @@ fn on_main<T: Send + 'static>(w: &WebviewWindow, f: impl FnOnce(&WebviewWindow) 
 #[cfg(windows)] const AGENT: &str = "Windows NT 10.0; Win64; x64";
 #[cfg(not(windows))] const AGENT: &str = "Macintosh; Intel Mac OS X 10_15_7";
 const FLAG: c_int = 3; const DOUBLE: c_int = 5; const STRING: c_int = 1;
-const WATCH: [(&str, c_int); 8] = [("time-pos", DOUBLE), ("duration", DOUBLE), ("pause", FLAG), ("paused-for-cache", FLAG), ("seeking", FLAG), ("eof-reached", FLAG), ("track-list", STRING), ("sub-text", STRING)];
+const WATCH: [(&str, c_int); 9] = [("video-out-params/aspect", DOUBLE), ("time-pos", DOUBLE), ("duration", DOUBLE), ("pause", FLAG), ("paused-for-cache", FLAG), ("seeking", FLAG), ("eof-reached", FLAG), ("track-list", STRING), ("sub-text", STRING)];
 /// What the page may change while a film plays.
 const MAY_SET: [&str; 9] = ["pause", "speed", "panscan", "aid", "sid", "sub-visibility", "volume", "mute", "sub-delay"];
 

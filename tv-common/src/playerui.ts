@@ -1,6 +1,6 @@
 // The film screen with the remote control of APP_SPEC 16.6: starts bare (only the parents guide), OK = pause, ◀▶ = 10 s, hold = fast seek, ▲▼ = controls.
 import * as A from '@web/addons';
-import { state, edit, pref, setPref, flush } from '@web/store';
+import { state, noSource, edit, pref, setPref, flush } from '@web/store';
 import { getJSON } from '@web/util';
 import { LANGS, t } from '@web/i18n';
 import type { Meta, Stream, Video } from '@web/addons';
@@ -89,7 +89,7 @@ export function openPlayer(req: PlayReq) {
   function playEpisode(v: Video) {
     if (switching) return; switching = true; if (ready && dur > 0) save(Math.max(last, dur - last <= 60 ? dur : last), dur); closePanel(); setCtl(false); player.pause(); ready = false; loading(t('findingSources')); const pf = streamPrefs();
     void collect(m, v.id, pf.timeout).then((all) => {
-      switching = false; if (!alive) return; const l = order(all, pf, seriesPick(m)); if (!l[0]?.url) { toast(t('noStreams')); if (dur && last < dur - 5) { ready = true; load.style.display = 'none'; clear(load); player.play(); } else exit(); return; }
+      switching = false; if (!alive) return; const l = order(all, pf, seriesPick(m)); if (!l[0]?.url) { toast(noSource()); if (dur && last < dur - 5) { ready = true; load.style.display = 'none'; clear(load); player.play(); } else exit(); return; }
       vid = v.id; sources = l; stream = l[0]; cancelled = false; count = null; userPicked = false; subs = []; primary = secondary = null; pCues = []; sCues = []; subsOn = true; offset = state.current?.subOffsets?.[vid] ?? 0; syncFor = ''; dur = 0; savedAt = 0; skipped.clear(); tried.clear(); audioDone = false; matchedFor = ''; caption(); void loadSegs(); open(l[0].url, 0); void loadSubs();
     });
   }
@@ -185,7 +185,7 @@ export function openPlayer(req: PlayReq) {
     }
     const box = h('div.scroll'), head = h('h2', t(p === 'sources' ? 'streams' : p === 'audio' ? 'audio' : 'episodes')); const pn = h('div.panel' + (p === 'episodes' ? '.w' : ''), head, box); pel = h('div', h('div.shd'), pn); el.appendChild(pel); let start: HTMLElement | null = null; const row = (e: HTMLElement, on: boolean) => { if (on) { e.classList.add('on'); start ??= e; } box.appendChild(e); }, to = () => focus(start ?? firstIn(box) ?? dummy);
     if (p === 'audio') { const l = player.audio(); if (!l.length) box.appendChild(h('div.dim', t('none'))); l.forEach((a, i) => row(prow([langName(a.lang), a.title].filter((x, k, y) => x && y.indexOf(x) === k).join(' · ') || '#' + (i + 1), null, a.selected, () => { player.setAudio(a.id); audioDone = true; closePanel(); }), a.selected)); }
-    else if (p === 'sources') { const draw = () => { clear(box); const l = sources.filter((s) => s.playable && s.url).slice(0, 60); if (!l.length) box.appendChild(h('div.dim', t('noStreams'))); for (const s of l) row(prow(`${s.addon} · ${streamLabel(s) || s.name}`, s.detail || null, s.url === url, () => { const at = last; closePanel(); setCtl(false); tried.clear(); use(s, at); }), s.url === url); if (panel === 'sources') to(); }; if (sources.length) draw(); else { box.appendChild(h('div.center', spinner())); void more().then(() => { if (panel === 'sources') draw(); }); return; } return; }
+    else if (p === 'sources') { const draw = () => { clear(box); const l = sources.filter((s) => s.playable && s.url).slice(0, 60); if (!l.length) box.appendChild(h('div.dim', noSource())); for (const s of l) row(prow(`${s.addon} · ${streamLabel(s) || s.name}`, s.detail || null, s.url === url, () => { const at = last; closePanel(); setCtl(false); tried.clear(); use(s, at); }), s.url === url); if (panel === 'sources') to(); }; if (sources.length) draw(); else { box.appendChild(h('div.center', spinner())); void more().then(() => { if (panel === 'sources') draw(); }); return; } return; }
     else { epSeason = epOf(vid)?.season ?? eps[0]?.season ?? 1; const ss = [...new Set(eps.map((v) => v.season ?? 0))], sea = focusable(h('div.sea'), { ok: () => seasonMenu() }); pn.insertBefore(sea, box);
       const draw = () => { clear(box); box.scrollTop = 0; start = null; sea.textContent = `${epSeason > 0 ? t('season') + ' ' + epSeason : t('specials')} ▾`; for (const v of eps.filter((x) => (x.season ?? 0) === epSeason)) { const e = focusable(h('div.epr', h('div.th', img(v.thumbnail, 'ld', m.background)), h('div.tx', h('div.one', `${v.episode}. ${v.title ?? ''}`), h('p', v.overview ?? ''))), { ok: () => { if (v.id === vid) closePanel(); else playEpisode(v); } }); row(e, v.id === vid); } };
       const seasonMenu = () => {
