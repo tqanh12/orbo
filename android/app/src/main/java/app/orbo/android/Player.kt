@@ -804,7 +804,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                     if (!bilingual) { np = if (primary == s) null else s; ns = null } else if (primary == s) { np = secondary; ns = null } else if (secondary == s) ns = null else if (primary == null) np = s else if (secondary == null) ns = s else ns = s
                     scope.launch { choose(np, ns) } },
                 onBilingual = { on -> bilingual = on; prefs.edit().putBoolean("bilingual", on).apply(); if (!on && secondary != null) { userPicked = true; scope.launch { choose(primary, null) } } },
-                onOffset = { subOffset = it }, onSize = { subSize = it; prefs.edit().putFloat("subSize", it).apply() }, onPos = { subPos = it; prefs.edit().putFloat("subPos", it).apply() })
+                onOffset = { subOffset = it }, onSize = { d -> val step = d - subSize; subSize = d; prefs.edit().apply { putFloat("subSize", d); if (bilingual) putFloat("sub2_size", (prefs.getFloat("sub2_size", 18f) + step).coerceIn(12f, 40f)) }.apply() }, onPos = { subPos = it; prefs.edit().putFloat("subPos", it).apply() })
             else if (panel == "speed") SpeedPanel(speed) { speed = it }
             else Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (panel == "episodes") 440.dp else 340.dp).background(Color(0xCC15161C)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when (panel) { "sources" -> t("streams"); "audio" -> t("audio"); else -> t("episodes") }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)

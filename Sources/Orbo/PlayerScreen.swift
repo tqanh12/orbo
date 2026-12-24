@@ -1213,9 +1213,9 @@ struct PlayerScreen: View {
                     Button(app.t("reset")) { model.subOffset = 0 }.foregroundColor(.yellow)
                     Text(app.t("subSize")).foregroundColor(.white)
                     HStack(spacing: 8) {
-                        stepper("minus") { subSize = max(12, subSize - 2) }
+                        stepper("minus") { subSize = max(12, subSize - 2); if model.bilingual { sub2Size = max(12, sub2Size - 2) } }
                         Text("\(Int(subSize))").font(.callout.monospacedDigit()).foregroundColor(.white).frame(width: 60)
-                        stepper("plus") { subSize = min(40, subSize + 2) }
+                        stepper("plus") { subSize = min(40, subSize + 2); if model.bilingual { sub2Size = min(40, sub2Size + 2) } }
                     }
                     Text(app.t("subPosition")).foregroundColor(.white)
                     HStack(spacing: 8) {
