@@ -238,6 +238,13 @@ final class TVMPVModel: TVEngine {
         return emb + ext
     }
 
+    private var holdPaused = true
+    private func release() {
+        guard holdPaused, !stopped else { return }
+        holdPaused = false
+        host.applyAudioOutput()   // channels / rate of the route as it is now, not as it was asked for
+        host.setPaused(false)
+    }
     private func markStarted() {
         guard !started else { return }
         started = true
@@ -256,15 +263,18 @@ final class TVMPVModel: TVEngine {
             if !self.paused, let l = self.lastTick { self.watched += min(max(0, now.timeIntervalSince(l)), 1.5) }
             self.lastTick = now
             self.pos = t
-            if t > 0.3 { self.markStarted() }   // the picture is moving: drop the spinner even if mpv's "started" event is late
+            if t > 0.3, !self.holdPaused { self.markStarted() }   // the picture is moving: drop the spinner even if mpv's "started" event is late
             if t - self.lastSave > 20, self.dur > 0 { self.lastSave = t; self.onProgress(t, self.dur, self.watched); self.watched = 0 }
             if self.dur > 60, t >= self.dur - 1, !self.ended { self.ended = true; self.onEnd() }
         }
         host.onDuration = { [weak self] d in self?.dur = d }
         host.onPause = { [weak self] p in self?.paused = p }
-        host.onStarted = { [weak self] in self?.markStarted() }
+        host.onStarted = { [weak self] in self?.release(); self?.markStarted() }
         host.onFailed = { [weak self] _ in guard let self, !self.started else { return }; self.onFailed() }
-        host.load(c.url, start: c.start, headers: c.headers)
+        // Start paused and release at the first picture (or after 8 s): the sound no longer runs ahead of a picture that is still being built,
+        // and the audio output is opened after the HDMI route had time to settle (it crackled until the volume was touched, Cane 24/12).
+        host.load(c.url, start: c.start, headers: c.headers, paused: true)
+        Task { try? await Task.sleep(nanoseconds: 8_000_000_000); self.release() }
         if let s = c.chosenSub { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); guard !self.stopped else { return }; self.host.addSub(s.url); self.subID = "x:\(s.id)" } }
     }
     /// Multichannel output to the AV receiver (5.1 / 7.1 PCM instead of a stereo downmix).
@@ -498,6 +508,20 @@ struct TVPlayerView<M: TVEngine>: View {
         return Langs.all.first { Langs.matches(o.lang, $0.code) }?.name ?? o.lang.uppercased()
     }
 
+    /// Episode tile like Android TV's EpRow: picture, number + title, tick on the playing one.
+    private func epRow(_ v: Video) -> some View {
+        Button { playEpisode(v.id) } label: {
+            HStack(spacing: 12 * U) {
+                ZStack { Theme.surface; TVRemoteImage(url: v.thumbnail ?? ctx.meta.background) }.frame(width: 124 * U, height: 70 * U).clipShape(RoundedRectangle(cornerRadius: 6 * U))
+                VStack(alignment: .leading, spacing: 2 * U) {
+                    Text("\(v.episode ?? 0). " + (v.title ?? "")).font(.system(size: 16 * U, weight: .semibold)).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                if v.id == ctx.videoID { Image(systemName: "checkmark") }
+            }
+        }.buttonStyle(TVRowStyle()).focused($focus, equals: .item("ep\(v.id)"))
+    }
+
     private func row(_ title: String, _ sub: String? = nil, _ selected: Bool, _ id: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack { VStack(alignment: .leading, spacing: 2 * U) { Text(title).font(.system(size: 17 * U, weight: .semibold)).lineLimit(1); if let sub, !sub.isEmpty { Text(sub).font(.system(size: 13 * U)).opacity(0.65).lineLimit(1) } }
@@ -530,7 +554,7 @@ struct TVPlayerView<M: TVEngine>: View {
                             }
                         default:
                             ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in
-                                row("\(v.episode!). " + (v.title ?? ""), nil, v.id == ctx.videoID, "ep\(v.id)") { playEpisode(v.id) }
+                                epRow(v)
                             }
                         }
                     }
