@@ -34,6 +34,7 @@ struct TVDetail: View {
     @State private var trailerOpen = false
     private enum F: Hashable { case play, restart, trailer, list, rate, rateOpt(Int), ep(String), season(Int) }
     @FocusState private var focus: F?
+    @State private var lastFocus: F?
     private var m: Meta { full ?? meta }
     private var inList: Bool { tv.inWatchlist(meta) }
     private var videos: [Video] { (m.videos ?? []).filter { $0.season != nil && $0.episode != nil }.sorted { ($0.season!, $0.episode!) < ($1.season!, $1.episode!) } }
@@ -88,7 +89,9 @@ struct TVDetail: View {
             similar = tv.unhidden(await TmdbDetail.similar(imdb: meta.imdbID, series: meta.isSeries, lang: tv.lang)).filter { $0.poster != nil }
         }
         .onAppear { focus = .play; if autoPlay { Task { try? await Task.sleep(nanoseconds: 200_000_000); start(nil) } } }
-        .onChange(of: tv.stack.count) { _, _ in focus = focus ?? .play }
+        .onChange(of: focus) { _, f in if let f, !rateOpen { lastFocus = f } }
+        // back from the player: the episode / button that started it, not always Play
+        .onChange(of: tv.stack.count) { _, _ in Task { try? await Task.sleep(nanoseconds: 150_000_000); if focus == nil { focus = lastFocus ?? .play } } }
         .onExitCommand { if rateOpen { rateOpen = false; focus = .rate } else if !busy { tv.stack.removeLast() } }
     }
 
