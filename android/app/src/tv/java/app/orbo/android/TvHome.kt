@@ -70,7 +70,7 @@ private const val INFO_H = 85
 
 /** [active]: a page is shown only as a preview of the focused menu item. [menu]: the menu / top bar has focus. While it has, no page
  *  may pull focus to itself when it finishes loading (Cane 20/12: scrolling the menu, a page that loaded late took focus). */
-object TvBarPreview { var active by mutableStateOf(false); @Volatile var menu = false }
+object TvBarPreview { var active by mutableStateOf(false); var menu by mutableStateOf(false) }   // menu = a tab / the bar holds focus: state, so the Spotlight hero stops its trailer while you are only on the menu
 /** A page's own focus grab (first item after loading): skipped while the user is in the menu. Checked when it happens, not before a delay. */
 fun tvAutoFocus(fr: FocusRequester) { if (!TvBarPreview.menu && !TvBarPreview.active) runCatching { fr.requestFocus() } }
 
