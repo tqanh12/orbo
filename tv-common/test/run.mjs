@@ -154,6 +154,22 @@ const S = {
     const seen = (s) => x.p.waitForFunction((s) => { const i = document.querySelector(s); return i && /m16\.jpg$/.test(i.src) && i.naturalWidth > 0; }, s, { timeout: 5000 }); await x.set('avatar=1'); await x.p.goto(x.o + '/app/'); await x.is(/^pav/, 'profile picker', 15000); await seen('.prow .pav img'); x.ok((await x.p.$$eval('.prow img', (l) => l.filter((i) => /m16/.test(i.src)).length)) === 1, 'the other profile keeps its own'); await x.shot('33-own-picture');
     await x.k('ArrowLeft'); await x.k('Enter'); await x.p.waitForSelector('.editor .avgrid'); x.ok((await x.p.$$eval('.avgrid .sel img', (l) => l.map((i) => i.src).join())).endsWith('m16.jpg'), 'chosen in the editor'); await x.shot('34-own-picture-edit'); await x.k('Escape'); await x.k('ArrowRight'); await x.k('Enter'); await x.is(/^btn( pill)?( pri)?\|Play/, 'Home', 8000); await seen('.mi.av img'); x.ok(!existsSync(join(APP, 'mascots/m16.jpg')), 'not in the package');
   },
+  /** Coming back to Home, and everything that scrolls, with the arrows and with the pointer, in both layouts. */
+  async scroll(x) {
+    const r = () => x.p.evaluate(() => { const e = document.querySelector('.foc').getBoundingClientRect(); return { l: e.left, r: e.right, t: e.top, b: e.bottom }; }), seen = async (n) => { await x.w(450); const b = await r(); x.ok(b.l >= 0 && b.r <= 1920 && b.t >= 0 && b.b <= 1080, n + ' is on the screen ' + JSON.stringify(b)); }, top = () => x.p.evaluate(() => document.querySelector('.layer:last-of-type.det .scroll').scrollTop);
+    /** Points at the last card of the row that shows only a part of itself. */
+    const edge = async (row, n) => { const m = await x.p.evaluate((q) => { const c = [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect()).find((b) => b.left < 1920 && b.right > 1920); return c && [c.left + 6, c.top + 60]; }, row); x.ok(m, n + ': a card is cut off'); await x.p.mouse.move(m[0] - 30, m[1]); await x.p.mouse.move(m[0], m[1], { steps: 4 }); await seen(n); };
+    for (const cine of [false, true]) {
+      if (cine) { await x.p.evaluate(() => localStorage.setItem('orbo.tvUi', 'full')); await x.p.reload(); await x.is(/^pav/, 'profile picker', 15000); await x.k('Enter'); await x.is(/^btn pill pri\|Play/, 'Home', 8000); } else await x.home();
+      const up = cine ? 'ArrowUp' : 'ArrowLeft', n = cine ? 'Cinema ' : '', next = cine ? ['ArrowRight', 'ArrowLeft', 'ArrowDown'] : ['ArrowDown', 'ArrowUp', 'ArrowRight'];
+      await x.w(1200); await x.k('ArrowDown', 4); await x.k('ArrowRight', 2); await seen(n + 'row 4'); if (!cine) await x.k('ArrowLeft', 2); const was = await x.foc(); await x.k('Escape'); await x.is(/^(mi|tb).*Home/, n + 'menu'); await x.k(next[2]); await x.w(200); x.ok((await x.foc()) === was, n + 'same tab: back where it was: ' + was + ' / ' + (await x.foc()));
+      await x.k('Escape'); await x.k(next[0]); await x.w(500); await x.k(next[2]); await x.is(/^btn pill( pri)?\|Play/, n + 'another tab', 8000); await x.k('Escape'); await x.is(/^(mi|tb)/, n + 'menu'); await x.k(next[1]); await x.w(500); await x.k(next[2]); await x.is(/^btn pill( pri)?\|Play/, n + 'Home again from another tab starts at Play', 8000); await seen(n + 'Play');
+      await x.k('ArrowDown', 2); await x.w(600); await edge('.near .card', n + 'pointed poster'); if (cine) { await x.w(900); await seen(n + 'opened card'); }
+      await x.p.mouse.move(5, 1075); await x.k('ArrowRight'); await seen(n + 'next poster with ▶'); await x.k('Enter'); await x.is(/^btn( pill)?( pri)?\|(Play|Resume)/, 'title page'); await x.w(900); x.ok((await top()) === 0, n + 'the title page opens at its top'); await x.shot(cine ? '37-detail' : '35-detail');
+      await x.k('ArrowDown'); while (/^(chip|ep)/.test(await x.foc())) await x.k('ArrowDown'); await x.is(/^card/, 'more like this'); await seen(n + 'more like this'); await x.shot(cine ? '38-more' : '36-more'); for (let i = 0; i < 9; i++) { await x.k('ArrowRight'); await seen(n + 'similar ' + (i + 2)); } await x.k('ArrowLeft', 9); await x.w(400);
+      await edge('.layer:last-of-type .sim .card', n + 'pointed similar title'); await x.p.mouse.move(5, 1075); for (let i = 0; i < 6 && !/^btn/.test(await x.foc()); i++) await x.k('ArrowUp'); await x.is(/^btn/, 'the buttons'); await x.w(400); x.ok((await top()) === 0, n + 'and its top again'); await x.k('Escape');
+    }
+  },
   /** A TV with little memory: light mode, no trailers until the user asks for them; the choice stays on this TV. */
   async weak(x) {
     await x.set('trailers=1');
