@@ -3,6 +3,7 @@ import * as sb from '@web/supabase';
 import * as cine from '@web/cinesense';
 import { state, edit, pref, setPref, pull, changeLanguage, flush } from '@web/store';
 import { CINESENSE } from '@web/config';
+import { uiMode, uiName, setUi } from './layout';
 import { loadAddon } from '@web/addons';
 import { syncRows } from '@web/rows';
 import { trackingKeys } from '@web/tracking';
@@ -48,6 +49,7 @@ export class Settings implements Page {
   }
   private profile() {
     const p = state.current!; this.row(tr('Sửa hồ sơ', 'Edit profile'), p.name + (p.kid ? '  ·  ' + t('kidProfile') : ''), tr('Tên, ảnh đại diện, ngôn ngữ, mã PIN, trẻ em, xoá', 'Name, avatar, language, PIN, kids, delete'), () => editor(p, () => shell?.drawMenu(), false)); this.row(t('language'), LANGS.find((l) => l.code === p.language)?.name ?? p.language, null, () => pickLanguage(p.language, (c) => void changeLanguage(c, () => shell?.rebuild(true))));
+    this.row(tr('Giao diện ứng dụng', 'App layout'), uiName(), tr('OK để đổi: Orbo Spotlight ↔ Orbo Cinema', 'OK switches: Orbo Spotlight ↔ Orbo Cinema'), () => { setUi(uiMode() === 'full' ? 'cine' : 'full'); shell?.relayout(); });
     this.row(t('hiddenTitles'), String((p.hidden ?? []).length), null, () => this.into(() => { if (!p.hidden?.length) this.note(t('noHidden')); for (const x of [...(p.hidden ?? [])]) this.row(x.name, t('unhide'), null, () => { edit((q) => { q.hidden = (q.hidden ?? []).filter((y: any) => y.id !== x.id); }); this.redraw(); }); }));
     this.row(tr('Lịch sử xem', 'Watch history'), String((p.history ?? []).length), null, () => this.into(() => { if (!p.history?.length) this.note(t('empty')); for (const x of (p.history ?? []).slice(0, 200)) { const n = epNum(x.videoID); this.row(x.name + (n ? ` · S${n[0]} E${n[1]}` : ''), x.completed ? '✓' : Math.round(progress(x) * 100) + '%', null, () => openDetail({ id: x.imdb, type: x.type, name: x.name, poster: x.poster ?? undefined } as Meta)); } }));
     this.tog(t('onlyReleased'), p.onlyReleased === true, null, (v) => { edit((q) => { q.onlyReleased = v; }); if (p.cinesenseToken) void cine.saveFlags(p.cinesenseToken, v); }); this.note(tr('Hàng trang chủ và nguồn tìm kiếm: chỉnh trên điện thoại.', 'Home rows and search sources: edit them on your phone.'));
@@ -93,6 +95,6 @@ export class Settings implements Page {
       const q = pairBox('debrid', { service: s, profile: state.current!.name }, async (r) => { const sv = String(r.service ?? s), k = String(r.key ?? '').trim(), who = await verifyKey(sv, k); if (!who) throw new Error(tr('Key không hợp lệ, thử lại', 'Invalid key, try again')); setDebridKey(sv, k); toast('✓ ' + who); this.go(null, this.from); }, 520); this.link(n, tr('Quét mã, dán API key trên điện thoại.', 'Scan and paste the API key on your phone.'), q.el, q.stop); }); }); }
     this.note(tr('Key theo từng hồ sơ và đồng bộ với điện thoại.', 'Keys belong to the profile and sync with your phone.'));
   }
-  private about() { this.row('Orbo', `${__BUILD__}`, null, () => {}); this.note(tr('Orbo không chứa nội dung nào. Phim và nguồn phát đến từ add-on bạn tự thêm.', 'Orbo contains no content. Titles and streams come from the add-ons you add.')); }
+  private about() { this.row('Orbo', `${__BUILD__}`, null, () => {}); const c = localStorage.getItem('orbo.crash'); if (c) this.row(tr('Lỗi gần nhất (chụp màn hình gửi mình)', 'Last crash (send a screenshot)'), null, c.split('\n').slice(0, 7).join('\n').slice(0, 420), () => { localStorage.removeItem('orbo.crash'); this.redraw(); }); this.note(tr('Orbo không chứa nội dung nào. Phim và nguồn phát đến từ add-on bạn tự thêm.', 'Orbo contains no content. Titles and streams come from the add-ons you add.')); }
 }
 let switchProfile = () => {}; export const onSwitchProfile = (f: () => void) => { switchProfile = f; };
