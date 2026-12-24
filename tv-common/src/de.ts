@@ -1,6 +1,19 @@
 // German for the texts that only have a Vietnamese and an English version in the code (`tr`). Everything else comes from the shared tables (`t`).
 // The key is the English text; `npm test` fails when one is missing.
 export const DE: Record<string, string> = {
+  'App layout': 'Layout der App',
+  'OK switches: Orbo Spotlight ↔ Orbo Cinema': 'OK wechselt: Orbo Spotlight ↔ Orbo Cinema',
+  'Last crash (send a screenshot)': 'Letzter Fehler (bitte Foto senden)',
+  'Choose your TV layout': 'Wähle das Layout für deinen Fernseher',
+  'You can change it any time in Settings': 'Jederzeit in den Einstellungen änderbar',
+  'Recommended': 'Empfohlen',
+  'Logo and details on the left, picture and trailer top right': 'Logo und Infos links, Bild und Trailer oben rechts',
+  'Poster rows stay put in the lower half': 'Die Posterreihen bleiben in der unteren Hälfte',
+  '21:9 trailers show whole, never cropped': '21:9-Trailer ganz zu sehen, nie beschnitten',
+  'Big banner on top, the focused title opens into a wide card': 'Großes Bild oben, der gewählte Titel wird zur breiten Karte',
+  'Its trailer plays right inside the card': 'Der Trailer läuft direkt in der Karte',
+  'Feels like a cinema at home': 'Wie im Kino, nur zu Hause',
+  'Film': 'Film',
   'Exit': 'Beenden',
   'Exit the app?': 'App beenden?',
   'Exit Orbo': 'Orbo beenden',

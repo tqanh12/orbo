@@ -83,7 +83,7 @@ export function move(dir: Dir, repeat = 0): boolean {
     if (r !== false) { const n = nearest(from, all(g).filter((e) => e !== cur && !scope.contains(e)), dir); if (n) return enter(n, g, dir); }
     scope = g; g = groupOf(g, root);
   }
-  const rest = all(root).filter((e) => !scope.contains(e));
+  const rest = all(root).filter((e) => !scope.contains(e) && (dir === 'up' || !e.closest('.topbar')));   // the bar of Orbo Cinema is only reached with ▲
   // ◀ from the first card while its row still slides: the card is measured left of the menu, so ask for the menu itself
   const n = nearest(from, rest, dir) ?? (dir === 'left' ? rest.find((e) => e.closest('.menu')) : null); return n ? enter(n, root, dir) : false;
 }
@@ -106,7 +106,7 @@ function info(ev: KeyboardEvent, up: boolean): KeyInfo {
 }
 export function initKeys(stage: HTMLElement) {
   addEventListener('keydown', (ev) => {
-    const k = info(ev, false), inp = typing(), l = topLayer(); if (!l) return;
+    document.body.classList.remove('ptr'); const k = info(ev, false), inp = typing(), l = topLayer(); if (!l) return;
     if (inp) {   // a text field: the TV keyboard types; Back / Done leave it
       if (k.key === 'back' || ev.keyCode === 65385) { ev.preventDefault(); inp.blur(); return; }
       if (k.key === 'ok' || ev.keyCode === 65376) { ev.preventDefault(); inp.blur(); move('down'); return; }
@@ -123,7 +123,7 @@ export function initKeys(stage: HTMLElement) {
   // LG Magic Remote / mouse: pointing selects, a click is OK unless the item has its own `click`, a click beside an open panel is Back, the wheel is ▲ ▼
   const target = (e: Event) => { const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.f'); const l = topLayer(); return el && l && (l.scope?.() ?? l.el).contains(el) ? el : null; };
   let mx = -1, my = -1;
-  stage.addEventListener('mousemove', (e) => { if (Math.abs(e.clientX - mx) + Math.abs(e.clientY - my) < 4) return; mx = e.clientX; my = e.clientY; const el = target(e); if (el && el !== cur) focus(el, false); });
+  stage.addEventListener('mousemove', (e) => { if (Math.abs(e.clientX - mx) + Math.abs(e.clientY - my) < 4) return; mx = e.clientX; my = e.clientY; document.body.classList.add('ptr'); const el = target(e); if (el && el !== cur) focus(el, false); });
   stage.addEventListener('click', (e) => { const el = target(e); if (el) { focus(el, false); const c = items.get(el)?.click; if (c) c(e); else press(); } else if (/\b(shd|scrim)\b/.test((e.target as HTMLElement).className)) topLayer()?.back?.(); });
   let wheelAt = 0; stage.addEventListener('wheel', (e) => { if (Date.now() - wheelAt < 160) return; wheelAt = Date.now(); const k: Dir = e.deltaY > 0 ? 'down' : 'up'; if (!topLayer()?.key?.({ key: k, char: '', repeat: 0, up: false, ev: e as any })) move(k); }, { passive: true });
 }
