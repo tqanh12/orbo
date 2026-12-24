@@ -41,7 +41,7 @@ export class Shell {
   private inMenu() { const f = focused(); return !!f && this.menu.contains(f); }
   drawMenu() {
     while (this.menu.firstChild) this.menu.removeChild(this.menu.firstChild); if (this.cinema) { this.drawBar(); return; } const p = state.current!; const on = () => { this.menu.classList.add('open'); this.page?.kept?.calm(); }, off = () => { clearTimeout(this.rest); setTimeout(() => { this.entered(); if (!this.inMenu()) this.menu.classList.remove('open'); }, 0); };
-    this.av = focusable(h('div.mi.av', avatar(p.avatar), h('span', p.name)), { ok: () => this.avatarMenu(), focus: on, blur: off }); this.menu.appendChild(this.av); this.menu.appendChild(h('div.sp1'));
+    this.av = focusable(h('div.mi.av', avatar(p.avatar), h('span', p.name, h('small', t('switchProfile')))), { ok: () => this.avatarMenu(), focus: on, blur: off }); this.menu.appendChild(this.av); this.menu.appendChild(h('div.sp1'));
     for (const x of TABS) { const e = focusable(h('div.mi' + (x.id === this.tab ? '.sel' : ''), icon(x.ic), h('span', x.name())), { ok: () => this.go(e), focus: () => { on(); clearTimeout(this.rest); this.rest = window.setTimeout(() => { if (this.inMenu() && topLayer() === this.layer) this.open(x.id); }, 300); }, blur: off }); this.items.set(x.id, e); this.menu.appendChild(e); } this.menu.appendChild(h('div.sp2'));
   }
   /** Orbo Cinema: the menu is a bar across the top, tabs in the middle. */
