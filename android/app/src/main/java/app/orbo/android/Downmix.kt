@@ -46,7 +46,7 @@ class StereoDownmix : BaseAudioProcessor() {
     companion object {
         /** The renderers factory of the internal player: the plain one, or (setting on) one whose audio sink downmixes and never passes through. */
         fun factory(ctx: Context): DefaultRenderersFactory =
-            if (App.prefs.getBoolean("downmixStereo", false)) DownmixFactory(ctx) else DefaultRenderersFactory(ctx)
+            if (!Flavor.tv && App.prefs.getBoolean("downmixStereo", false)) DownmixFactory(ctx) else DefaultRenderersFactory(ctx)
     }
 }
 
