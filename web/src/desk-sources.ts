@@ -2,7 +2,7 @@
 // Nothing here goes to the account: servers, folders and the place in a film stay on this computer.
 import type { Meta, Stream } from './addons';
 import { lang, t } from './i18n';
-import { deskPages, invoke, openLink, playHere, playIn } from './desktop';
+import { deskPages, invoke, OS, openLink, playHere, playIn } from './desktop';
 import { confirmBox, sheet } from './ui';
 import { esc, toast } from './util';
 import { getPlayer } from './views';
@@ -47,7 +47,7 @@ async function jfList(s: Server, of: Item | null): Promise<Item[]> {
 
 // ---- Plex: sign-in with a code on plex.tv (no password typed here); every server of the account is added
 const live = new Map<string, string>();
-const pxHead = (token?: string): Record<string, string> => ({ 'X-Plex-Client-Identifier': device(), 'X-Plex-Product': 'Orbo', 'X-Plex-Version': '1.0', 'X-Plex-Platform': /Mac/.test(navigator.userAgent) ? 'macOS' : 'Windows', 'X-Plex-Device': 'PC', 'X-Plex-Device-Name': 'Orbo', ...(token ? { 'X-Plex-Token': token } : {}) });
+const pxHead = (token?: string): Record<string, string> => ({ 'X-Plex-Client-Identifier': device(), 'X-Plex-Product': 'Orbo', 'X-Plex-Version': '1.0', 'X-Plex-Platform': OS === 'Mac' ? 'macOS' : OS, 'X-Plex-Device': 'PC', 'X-Plex-Device-Name': 'Orbo', ...(token ? { 'X-Plex-Token': token } : {}) });
 /** All connections at once; the best-ranked one that answers wins. */
 async function probe(uris: string[], token: string) { const ok = await Promise.all(uris.map((u) => call(u + '/identity', pxHead(token), undefined, 5).then(() => true, () => false))), i = ok.indexOf(true); return i < 0 ? null : uris[i]; }
 async function plexLogin(gone: () => boolean): Promise<Server[]> {
