@@ -48,8 +48,10 @@ export class Feature {
   }
   private text(m: Meta, final: boolean) {
     setLogo(this.logo, m, final); clear(this.ml); const y = yearOf(m); if (y) this.ml.appendChild(h('span', y)); if (m.runtime) this.ml.appendChild(h('span', m.runtime)); if (m.imdbRating) this.ml.appendChild(h('span.rt', h('span.imdb', 'IMDb'), String(m.imdbRating)));
-    this.gen.textContent = (m.genres ?? []).slice(0, 3).join(' · '); this.desc.textContent = m.description ?? '';
+    this.gen.textContent = (m.genres ?? []).slice(0, 3).join(' · '); this.desc.textContent = m.description ?? ''; this.drop();
   }
+  /** How far the logo glides down when the text under it goes away: the text's real height. */
+  private drop() { this.el.style.setProperty('--drop', this.facts.offsetHeight + 12 + 'px'); }
   private picture(src?: string) {
     const olds = Array.from(this.pic.querySelectorAll('img')); const out = () => olds.forEach((o) => { o.classList.remove('on'); setTimeout(() => o.remove(), 520); }); if (!src) { out(); return; }
     const s = this.seq, i = new Image(); i.onload = () => { if (s !== this.seq) return; this.pic.insertBefore(i, this.pic.lastChild); requestAnimationFrame(() => requestAnimationFrame(() => i.classList.add('on'))); out(); }; i.onerror = out; i.src = src;
@@ -61,7 +63,7 @@ export class Feature {
       if (!u || s !== this.tseq || this.muted) return; const v = document.createElement('video'), box = h('div.trl', v, h('div.fade')); this.video = box; v.preload = 'auto'; v.src = u;
       const end = () => { if (s !== this.tseq) return; box.classList.remove('on'); this.el.classList.remove('playing', 'nodesc'); setTimeout(() => this.free(box, v), 700); };
       v.onloadedmetadata = () => { box.style.width = Math.min(1688, Math.round(PIC_H * (v.videoWidth || 16) / (v.videoHeight || 9))) + 'px'; };
-      v.onplaying = () => { v.onplaying = null; box.classList.add('on'); this.el.classList.add('playing'); at(3500, () => this.el.classList.add('nodesc')); }; v.onended = v.onerror = end;
+      v.onplaying = () => { v.onplaying = null; box.classList.add('on'); this.el.classList.add('playing'); at(3500, () => { this.drop(); this.el.classList.add('nodesc'); }); }; v.onended = v.onerror = end;
       this.el.insertBefore(box, this.inf); at(Math.max(0, TRAILER_AT - (Date.now() - t0)), () => { v.play()?.catch?.(end); });
     }); });
   }
