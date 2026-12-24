@@ -66,10 +66,22 @@ export function confirmBox(q: string): Promise<boolean> {
     (s.querySelector('#cb-no') as HTMLElement).onclick = () => (s as any).close(); (s.querySelector('#cb-yes') as HTMLElement).onclick = () => { s.remove(); res(true); };
   });
 }
+/** iOS PinGate: the account's password shows the PIN. Desktop app only. */
+function forgotPin(s: HTMLElement, pin: string) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.id = 'fpin'; b.textContent = t('forgotPin'); s.querySelector('#pe')!.after(b);
+  b.onclick = () => {
+    const f = document.createElement('form'); f.innerHTML = `<p class="note" style="margin:0 0 12px">${esc(t('forgotPinDesc'))}</p><input class="field" type="password" id="fpw" autocomplete="current-password" placeholder="${esc(t('password'))}"><div class="err" id="fpe"></div><button class="btn">${esc(t('showPin'))}</button>`; b.replaceWith(f);
+    const i = f.querySelector<HTMLInputElement>('#fpw')!; i.focus();
+    f.onsubmit = async (e) => {
+      e.preventDefault(); if (!i.value) return; const go = f.querySelector('button')!; go.disabled = true;
+      try { const sb = await import('./supabase'); await sb.signIn(sb.email(), i.value); f.innerHTML = `<p id="pinis" style="text-align:center;font-size:40px;letter-spacing:.3em;margin:6px 0">${esc(pin)}</p>`; s.querySelector<HTMLElement>('#pin')!.focus(); } catch (x) { f.querySelector('#fpe')!.textContent = t((x as { kind?: string }).kind === 'network' ? 'errNetwork' : 'wrongPassword'); go.disabled = false; }
+    };
+  };
+}
 export function askPin(expected: string): Promise<boolean> {
   return new Promise((res) => {
     const s = sheet(`<h3>${esc(t('enterPin'))}</h3><input class="field" inputmode="numeric" maxlength="4" type="password" id="pin" style="text-align:center;letter-spacing:.6em;font-size:22px"><div class="err" id="pe"></div>`, () => res(false));
-    const inp = s.querySelector('#pin') as HTMLInputElement; inp.focus();
+    const inp = s.querySelector('#pin') as HTMLInputElement; inp.focus(); if (DESKTOP) forgotPin(s, expected);
     inp.addEventListener('input', () => {
       if (inp.value.length === 4) { if (inp.value === expected) { s.remove(); res(true); } else { inp.value = ''; (s.querySelector('#pe') as HTMLElement).textContent = t('wrongPin'); } }
     });
