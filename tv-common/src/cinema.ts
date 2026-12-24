@@ -26,9 +26,12 @@ function infoLine(e: HTMLElement, m: Meta) { clear(e); const parts = [m.type ===
 /** Row whose focused card stays at the same place on the left. Places are counted from closed cards: the open one is always the one at that place. */
 class CineRail extends Rail {
   constructor(cells: HTMLElement[], targets: HTMLElement[], private pos: number[], private lead: number, private key: string) { super('div', cells, targets, PAD); }
+  protected place(i: number): [number, number] { return [this.pos[i], CARD]; }
+  /** Opened by the pointer: the wide card fits on the screen too. */
+  widened() { this.fit(this.idx, WIDE * 1.11 - CARD); }
   go(n: number) {
     this.idx = Math.max(0, Math.min(n, this.targets.length - 1)); const w = wide() ? WIDE : CARD, end = this.pos[this.pos.length - 1] + CARD + (w - CARD) + w * 0.11 + 800 - 1920;
-    this.track.style.transform = `translate3d(${-Math.max(0, Math.min(this.pos[this.idx] - this.lead, end))}px,0,0)`; rowAt.set(this.key, this.idx); this.load();
+    this.shift(Math.min(this.pos[this.idx] - this.lead, end)); rowAt.set(this.key, this.idx); this.load();
   }
 }
 const wide = () => trailersOn();
@@ -65,7 +68,7 @@ export class CineHome implements Page {
   private onCard(row: Row, m: Meta, c: HTMLElement) {
     const r = this.rows.indexOf(row); if (r < 0) return; this.stop(); this.onCardNow = { row, m, c }; if (r !== this.r) { this.scroll(r); void this.fill(r + 4); }
     const text = (x: Meta) => { infoLine(row.line, x); row.text.textContent = x.description ?? ''; }, wait = Math.max(0, 300 - (Date.now() - this.moved)); let now = m; this.later(wait, () => text(now)); const mouse = document.body.classList.contains('ptr');
-    if (wide()) { if (mouse) this.later(700, () => this.widen(m, c, () => now)); else this.widen(m, c, () => now); }
+    if (wide()) { if (mouse) this.later(700, () => { this.widen(m, c, () => now); row.rail.widened(); }); else this.widen(m, c, () => now); }
     this.later(mouse ? 750 : 200, () => { const s = this.seq; void full(m).then((f) => { if (s !== this.seq) return; now = f; if (Date.now() - this.moved >= 300) text(f); if (this.open?.c === c) this.dress(this.open.wd, f, true); }); });
   }
   private widen(m: Meta, c: HTMLElement, now: () => Meta) { const wd = h('div.wd', h('div.ws'), logoBox()); c.appendChild(wd); c.classList.add('open'); this.open = { c, wd }; this.dress(wd, now(), false); this.trailer(m, wd, wd.lastChild as HTMLElement); }
