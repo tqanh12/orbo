@@ -62,15 +62,17 @@ html.app-desktop .gdesc2 { line-height:24px; color:rgba(255,255,255,.86); } html
 html.app-desktop.glass #dcard .gback { position:fixed; left:24px; top:20px; right:auto; z-index:8; } html.app-desktop #dview.on { transform:translateZ(0); } html.app-desktop .gdbody { padding-top:12px; }
 html.app-desktop .gsec { margin-bottom:34px; position:relative; } html.app-desktop .gsec h3 { margin:0 var(--gut) 14px; font-size:20px; } html.app-desktop .gstrip { padding:8px var(--gut) 12px; margin-top:-8px; scroll-padding-left:var(--gut); gap:16px; scroll-snap-type:none; }
 html.app-desktop .gtag { padding:0 var(--gut); }
-html.app-desktop .gelist { max-width:none; display:grid; grid-template-columns:repeat(auto-fill, minmax(290px,1fr)); gap:18px; padding:0 var(--gut); align-items:start; }
-html.app-desktop .gelist .gep { display:block; padding:0; border-radius:16px; overflow:hidden; transition:background .15s, transform .15s; } html.app-desktop .gelist .gep:hover { background:rgba(255,255,255,.13); transform:translateY(-3px); }
+/* the episodes of a season: one row that scrolls sideways, like the rows below it */
+html.app-desktop .gelist { max-width:none; flex-direction:row; align-items:flex-start; gap:18px; margin-top:-8px; padding:8px var(--gut) 12px; overflow-x:auto; scroll-padding:0 var(--gut); scrollbar-width:none; overscroll-behavior-x:contain; } html.app-desktop .gelist::-webkit-scrollbar { display:none; }
+html.app-desktop .gelist .gep { flex:0 0 clamp(290px,18vw,360px); display:block; padding:0; border-radius:16px; overflow:hidden; transition:background .15s, transform .15s; } html.app-desktop .gelist .gep:hover { background:rgba(255,255,255,.13); transform:translateY(-3px); }
 html.app-desktop .gelist .gepimg { width:100%; aspect-ratio:16/9; border-radius:0; } html.app-desktop .gelist .geptx { padding:12px 14px 0; } html.app-desktop .gelist .geptx b { font-size:15.5px; } html.app-desktop .gelist .gepw { padding:6px 14px 14px; } html.app-desktop .gelist .gepov { font-size:13.5px; }
 html.app-desktop .gdbody .rarrow { top:calc(50% - 20px); }
 
-/* search */
+/* search: large posters; the magnifier lies above the blurred field */
+html.app-desktop #res .sgrid { grid-template-columns:repeat(auto-fill, minmax(min(var(--poster), 40vw), 1fr)); } html.app-desktop .searchbox svg { z-index:1; pointer-events:none; }
 html.app-desktop.glass .page:has(.searchbox) > .searchbox { margin:0 var(--gut) 24px; max-width:640px; top:16px; } html.app-desktop .page:has(.searchbox) > .sbig { padding-left:var(--gut); } html.app-desktop.glass .page:has(.searchbox)::before { display:none; }
 html.app-desktop .page:has(.searchbox) #res > .sec, html.app-desktop .page:has(.searchbox) #res > .rec, html.app-desktop .page:has(.searchbox) .rec { padding-left:var(--gut); padding-right:var(--gut); }
-html.app-desktop .page:has(.searchbox) #res :is(.recl,#recl) { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px,1fr)); gap:12px; padding:0 var(--gut) 40px; } html.app-desktop .page:has(.searchbox) :is(.recl,#recl) .recitem { padding:10px; border-radius:16px; background:rgba(255,255,255,.05); min-width:0; } html.app-desktop :is(.recl,#recl) .recitem:hover { background:rgba(255,255,255,.12); }
+html.app-desktop .page:has(.searchbox) #res .recl { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px,1fr)); gap:12px; padding:0 var(--gut) 40px; } html.app-desktop .page:has(.searchbox) .recl .recitem { padding:10px; border-radius:16px; background:rgba(255,255,255,.05); min-width:0; } html.app-desktop .recl .recitem:hover { background:rgba(255,255,255,.12); }
 
 /* settings: list of topics, then the topic */
 #setnav { position:fixed; z-index:20; left:var(--side); top:0; bottom:0; width:262px; box-sizing:border-box; padding:30px 14px 24px; overflow-y:auto; border-right:1px solid rgba(255,255,255,.07); background:#050506; transition:left .22s ease; } #setnav h1 { margin:0 13px 16px; font-size:24px; } #setnav hr { width:calc(100% - 26px); margin:8px 13px; border:0; border-top:1px solid rgba(255,255,255,.08); }

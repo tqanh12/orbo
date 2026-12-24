@@ -348,7 +348,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     </div></div>`;
   scroller.scrollTop = keepY;
   el.querySelectorAll<HTMLElement>('[data-row]').forEach((r) => { const x = keepX.get(r.dataset.row!); if (x != null) r.scrollLeft = x; });
-  if (isSeries && nx && !keepX.has(`eps${c.season}`)) { const card = el.querySelector<HTMLElement>(`.gep[data-v="${CSS.escape(nx.id)}"]`); const strip = card?.parentElement; if (card && strip) strip.scrollLeft = card.offsetLeft - strip.offsetLeft - 16; }
+  if (isSeries && nx && !keepX.has(`eps${c.season}`)) { const card = el.querySelector<HTMLElement>(`.gep[data-v="${CSS.escape(nx.id)}"]`); const strip = card?.parentElement; if (card && strip) strip.scrollLeft = DESKTOP ? strip.scrollLeft + card.getBoundingClientRect().left - strip.getBoundingClientRect().left - parseFloat(getComputedStyle(strip).paddingLeft) : card.offsetLeft - strip.offsetLeft - 16; }
   // episode summaries: two lines + "…"; MORE opens the card downwards (animated), LESS closes it
   requestAnimationFrame(() => el.querySelectorAll<HTMLElement>('.gepw').forEach((w) => {
     const p = w.querySelector<HTMLElement>('.gepov')!, b = w.querySelector<HTMLButtonElement>('.gepexp')!;
