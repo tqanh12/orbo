@@ -1,6 +1,7 @@
 import SwiftUI
 import AVKit
 import Libmpv
+import MediaPlayer
 
 // Apple TV player: ONE control UI (Android TV layout: title, episode, purple progress bar, icon row, side panels) on top of either engine,
 // AVPlayer (MP4 / HLS, display + audio matching by the system) or mpv (MKV, external subtitles).
@@ -327,6 +328,8 @@ struct TVPlayerView<M: TVEngine>: View {
     @State private var sources: [StreamItem] = []
     @State private var loadingSources = false
     @State private var subLang: String?
+    @State private var swipeBlockUntil = Date.distantPast
+    @State private var swipePeak: CGFloat = 0
     @State private var lastSub: TVSubOpt?
     @State private var subDelay = 0.0
 
@@ -368,13 +371,17 @@ struct TVPlayerView<M: TVEngine>: View {
             if showGuide && !guide.isEmpty { guideView }
             if let a = skipAct, panel == nil { skipPill(a) }
             if show && panel == nil { controls }
+            TVSwipe { dx, vx, ended in swipe(dx, vx, ended) }.frame(width: 0, height: 0)
             if let pn = panel { if pn == "subs" { subsPanel } else { panelView(pn) } }
             if !m.started { loading }
         }
         .defaultFocus($focus, .root)
         .onAppear { focus = .root }
         .onExitCommand { exit() }
-        .onDisappear { m.stop() }   // however the player goes away (second play request, fallback, Menu), the old engine never keeps playing
+        .onChange(of: m.started) { _, s in if s { installSiri() } }
+        .onChange(of: Int(m.pos)) { _, _ in updateNowPlaying() }
+        .onChange(of: m.paused) { _, _ in updateNowPlaying() }
+        .onDisappear { m.stop(); TVSiri.clear() }   // however the player goes away (second play request, fallback, Menu), the old engine never keeps playing
         .task {
             m.onFailed = { m.stop(); onFailed() }   // the engine that failed must be silent before the other one starts
             m.onProgress = { p, d, w in tv.saveProgress(ctx, position: p, duration: d, watched: w) }
@@ -642,11 +649,37 @@ struct TVPlayerView<M: TVEngine>: View {
     private func reveal(_ at: F = .bar) { show = true; DispatchQueue.main.async { focus = at }; scheduleHide() }
     private func scheduleHide() { hideTask?.cancel(); hideTask = Task { try? await Task.sleep(nanoseconds: 4_500_000_000); if !Task.isCancelled, panel == nil { show = false; focus = .root } } }
     private func nudge(_ d: Double) {
+        guard Date() > swipeBlockUntil else { return }   // a swipe on the touch pad also sends ◀▶ moves: the swipe already seeks
         m.seek(to: m.pos + d)
         let side = d < 0 ? "back" : "fwd"
         flashTotal = flash == side ? flashTotal + Int(abs(d)) : Int(abs(d)); flash = side
         flashTask?.cancel(); flashTask = Task { try? await Task.sleep(nanoseconds: 800_000_000); if !Task.isCancelled { flash = nil } }
     }
+    /// Swipe on the Siri Remote touch pad = seek: ~2 min per full-pad swipe, up to 4x more when it is fast; a click on the edge keeps the 10 s step.
+    private func swipe(_ dx: CGFloat, _ vx: CGFloat, _ ended: Bool) {
+        guard panel == nil else { return }
+        swipePeak = max(swipePeak, abs(vx))
+        if abs(dx) > 30 { swipeBlockUntil = Date().addingTimeInterval(ended ? 0.4 : 0.8) }
+        guard abs(dx) >= 60 else { if ended { swipePeak = 0 }; return }
+        let secs = Double(dx) / 1000 * 120 * Double(1 + min(3, swipePeak / 1500))
+        flash = dx < 0 ? "back" : "fwd"; flashTotal = Int(abs(secs))
+        if ended {
+            m.seek(to: m.pos + secs); swipePeak = 0
+            flashTask?.cancel(); flashTask = Task { try? await Task.sleep(nanoseconds: 800_000_000); if !Task.isCancelled { flash = nil } }
+        }
+    }
+
+    // MARK: Siri / Now Playing ("skip forward 10 minutes", "pause"): commands go to whichever engine is playing
+    private func installSiri() {
+        TVSiri.install(play: { if m.paused { m.toggle() } }, pause: { if !m.paused { m.toggle() } }, toggle: { m.toggle() },
+                       seekBy: { m.seek(to: m.pos + $0) }, seekTo: { m.seek(to: $0) })
+        updateNowPlaying()
+    }
+    private func updateNowPlaying() {
+        guard m.started else { return }
+        TVSiri.update(title: ctx.meta.name, pos: m.pos, dur: m.dur, rate: m.paused ? 0 : m.speed)
+    }
+
     private func exit() {
         if let p = panel { panel = nil; show = true; focus = p == "subs" ? .subs : p == "audio" ? .audio : p == "speed" ? .speed : p == "sources" ? .src : .eps; scheduleHide(); return }
         if show { show = false; focus = .root; return }
@@ -712,5 +745,84 @@ struct TVPlayerView<M: TVEngine>: View {
         guide = Array(top); showGuide = true; guideStep = 0
         for i in 1...guide.count { try? await Task.sleep(nanoseconds: i == 1 ? 150_000_000 : 450_000_000); guideStep = i }
         try? await Task.sleep(nanoseconds: 7_000_000_000); showGuide = false
+    }
+}
+
+
+// MARK: Siri Remote touch pad swipe + Siri / Now Playing commands
+
+/// Reports horizontal swipes on the touch pad (translation in pad points, velocity, ended). The recogniser sits on the window: the focused view, not this one, is what the pad's touches reach.
+struct TVSwipe: UIViewRepresentable {
+    let onPan: (CGFloat, CGFloat, Bool) -> Void
+    func makeCoordinator() -> Coord { Coord(onPan) }
+    func makeUIView(context: Context) -> Host { let v = Host(); v.coord = context.coordinator; return v }
+    func updateUIView(_ v: Host, context: Context) { context.coordinator.onPan = onPan }
+    static func dismantleUIView(_ v: Host, coordinator: Coord) { coordinator.detach() }
+
+    final class Host: UIView {
+        weak var coord: Coord?
+        override func didMoveToWindow() { super.didMoveToWindow(); if let w = window { coord?.attach(w) } else { coord?.detach() } }
+    }
+    final class Coord: NSObject, UIGestureRecognizerDelegate {
+        var onPan: (CGFloat, CGFloat, Bool) -> Void
+        private var pan: UIPanGestureRecognizer?
+        private weak var win: UIWindow?
+        init(_ f: @escaping (CGFloat, CGFloat, Bool) -> Void) { onPan = f }
+        func attach(_ w: UIWindow) {
+            guard pan == nil else { return }
+            let p = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
+            p.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
+            p.cancelsTouchesInView = false
+            p.delegate = self
+            w.addGestureRecognizer(p); pan = p; win = w
+        }
+        func detach() { if let p = pan { win?.removeGestureRecognizer(p) }; pan = nil }
+        @objc func handle(_ g: UIPanGestureRecognizer) {
+            let t = g.translation(in: g.view), v = g.velocity(in: g.view)
+            switch g.state {
+            case .changed: onPan(t.x, v.x, false)
+            case .ended, .cancelled, .failed: onPan(t.x, v.x, true)
+            default: break
+            }
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
+/// Registers play / pause / skip / scrub with the system so Siri ("skip forward 10 minutes", "rewind 30 seconds", "pause") and the Control Centre reach the player.
+@MainActor
+enum TVSiri {
+    private static var tokens: [(MPRemoteCommand, Any)] = []
+    static func install(play: @escaping () -> Void, pause: @escaping () -> Void, toggle: @escaping () -> Void, seekBy: @escaping (Double) -> Void, seekTo: @escaping (Double) -> Void) {
+        clear()
+        let c = MPRemoteCommandCenter.shared()
+        func add(_ cmd: MPRemoteCommand, _ h: @escaping (MPRemoteCommandEvent) -> Void) {
+            cmd.isEnabled = true
+            tokens.append((cmd, cmd.addTarget { e in Task { @MainActor in h(e) }; return .success }))
+        }
+        add(c.playCommand) { _ in play() }
+        add(c.pauseCommand) { _ in pause() }
+        add(c.togglePlayPauseCommand) { _ in toggle() }
+        c.skipForwardCommand.preferredIntervals = [10, 30, 60, 600]
+        c.skipBackwardCommand.preferredIntervals = [10, 30, 60, 600]
+        add(c.skipForwardCommand) { e in seekBy((e as? MPSkipIntervalCommandEvent)?.interval ?? 10) }
+        add(c.skipBackwardCommand) { e in seekBy(-((e as? MPSkipIntervalCommandEvent)?.interval ?? 10)) }
+        add(c.changePlaybackPositionCommand) { e in if let t = (e as? MPChangePlaybackPositionCommandEvent)?.positionTime { seekTo(t) } }
+    }
+    static func update(title: String, pos: Double, dur: Double, rate: Double) {
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyPlaybackDuration: dur,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: pos,
+            MPNowPlayingInfoPropertyPlaybackRate: rate,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
+        ]
+        MPNowPlayingInfoCenter.default().playbackState = rate == 0 ? .paused : .playing
+    }
+    static func clear() {
+        for (cmd, t) in tokens { cmd.removeTarget(t); cmd.isEnabled = false }
+        tokens = []
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 }

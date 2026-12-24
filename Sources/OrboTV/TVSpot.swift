@@ -156,6 +156,7 @@ struct TVSpotHomePage: View {
     @State private var ffull: Meta?
     @State private var flogo: String?
     @State private var heroMode = true
+    @State private var hideDesc = false
     @State private var firstCard: TVFocus?
     private var onPage: Bool { switch focus.wrappedValue { case .tab?, .avatar?, nil: return false; default: return true } }
 
@@ -189,13 +190,13 @@ struct TVSpotHomePage: View {
                 if let m = shown {
                     VStack(alignment: .leading, spacing: 6 * U) {
                         Spacer(minLength: 0)
-                        TVLogo(meta: m, logo: logo, width: 340 * U, height: 110 * U, fontSize: 34 * U)
+                        TVLogo(meta: m, logo: logo, width: 340 * U, height: 110 * U, fontSize: 34 * U).scaleEffect(hideDesc ? 0.7 : 1, anchor: .bottomLeading)
                         HStack(spacing: 12 * U) {
                             if let y = m.yearText { Text(y) }; if let r = m.runtime { Text(r) }
                             if let r = m.imdbRating, !r.isEmpty { Text("IMDb \(r)").font(.system(size: 12 * U, weight: .bold)).foregroundColor(.black).padding(.horizontal, 5 * U).background(RoundedRectangle(cornerRadius: 3 * U).fill(Color(red: 0.96, green: 0.77, blue: 0.09))) }
                         }.font(.system(size: 15 * U, weight: .medium)).foregroundColor(.white.opacity(0.7))
                         if let gs = m.genres, !gs.isEmpty { Text(gs.prefix(3).joined(separator: " · ")).font(.system(size: 15 * U)).foregroundColor(.white.opacity(0.6)).lineLimit(1) }
-                        if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 14 * U)).lineSpacing(3 * U).foregroundColor(.white.opacity(0.85)).lineLimit(3) }
+                        if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 14 * U)).lineSpacing(3 * U).foregroundColor(.white.opacity(0.85)).lineLimit(3).opacity(hideDesc ? 0 : 1).frame(maxHeight: hideDesc ? 0 : nil).clipped() }
                         if heroMode, let hm = hero {
                             HStack(spacing: 12 * U) {
                                 Button { tv.open(hm, from: .play, autoPlay: true) } label: { HStack(spacing: 8 * U) { Image(systemName: "play.fill"); Text(tv.t("play")) } }
@@ -207,6 +208,7 @@ struct TVSpotHomePage: View {
                     }
                     .frame(width: 440 * U, height: topH, alignment: .bottomLeading).padding(.leading, 40 * U).padding(.bottom, 10 * U)
                     .animation(.easeInOut(duration: 0.4), value: heroMode)
+                    .modifier(TVHideDesc(id: m.id, hide: $hideDesc))
                 }
 
                 // lower half: the rows, fixed in place
@@ -266,30 +268,43 @@ struct TVUIChooser: View {
                 TVWordmark(size: 28 * U)
                 Text(tv.tr("Chọn giao diện cho TV", "Choose your TV layout")).font(.system(size: 30 * U, weight: .bold)).padding(.top, 10 * U)
                 Text(tv.tr("Đổi lại lúc nào cũng được trong Cài đặt", "You can change it any time in Settings")).font(.system(size: 15 * U)).foregroundColor(.white.opacity(0.6)).padding(.top, 6 * U)
-                HStack(spacing: 24 * U) {
-                    card("Orbo Spotlight", tv.tr("Khuyên dùng", "Recommended"), [
-                        tv.tr("Logo và thông tin bên trái, ảnh và trailer ở góc trên bên phải", "Logo and details on the left, picture and trailer top right"),
-                        tv.tr("Hàng poster đứng yên ở nửa dưới màn hình", "Poster rows stay put in the lower half"),
-                        tv.tr("Trailer 21:9 hiện đủ, không bị cắt", "21:9 trailers show whole, never cropped")], .cine, AnyView(CineSketch()))
-                    card("Orbo Cinema", "", [
-                        tv.tr("Ảnh lớn đầu trang, phim đang chọn nở thành thẻ ngang", "Big banner on top, the focused title opens into a wide card"),
-                        tv.tr("Trailer phát ngay trong thẻ đang chọn", "Its trailer plays right inside the card"),
-                        tv.tr("Như rạp chiếu tại nhà", "Feels like a cinema at home")], .full, AnyView(FullSketch()))
-                }.padding(.top, 30 * U).focusSection()
+                TVUIPicker(focus: $f, ids: (F.cine, F.full), current: nil) { tv.setUI($0) }.padding(.top, 30 * U).focusSection()
                 Spacer(minLength: 0)
             }.padding(.top, 34 * U)
         }
         .defaultFocus($f, .cine).onAppear { f = .cine }
         .onExitCommand { }
     }
-    private func card(_ title: String, _ badge: String, _ lines: [String], _ k: F, _ sketch: AnyView) -> some View {
-        Button { tv.setUI(k == .cine ? "cine" : "full") } label: {
+}
+
+/// The two layout cards (picture + three lines), shared by the first-launch chooser and Settings > Appearance; `current` is marked.
+struct TVUIPicker<V: Hashable>: View {
+    @EnvironmentObject var tv: TVState
+    var focus: FocusState<V?>.Binding
+    let ids: (V, V)
+    let current: String?
+    let onPick: (String) -> Void
+    var body: some View {
+                HStack(spacing: 24 * U) {
+                    card("Orbo Spotlight", tv.tr("Khuyên dùng", "Recommended"), [
+                        tv.tr("Logo và thông tin bên trái, ảnh và trailer ở góc trên bên phải", "Logo and details on the left, picture and trailer top right"),
+                        tv.tr("Hàng poster đứng yên ở nửa dưới màn hình", "Poster rows stay put in the lower half"),
+                        tv.tr("Trailer 21:9 hiện đủ, không bị cắt", "21:9 trailers show whole, never cropped")], "cine", ids.0, AnyView(CineSketch()))
+                    card("Orbo Cinema", "", [
+                        tv.tr("Ảnh lớn đầu trang, phim đang chọn nở thành thẻ ngang", "Big banner on top, the focused title opens into a wide card"),
+                        tv.tr("Trailer phát ngay trong thẻ đang chọn", "Its trailer plays right inside the card"),
+                        tv.tr("Như rạp chiếu tại nhà", "Feels like a cinema at home")], "full", ids.1, AnyView(FullSketch()))
+                }.focusSection()
+    }
+    private func card(_ title: String, _ badge: String, _ lines: [String], _ key: String, _ id: V, _ sketch: AnyView) -> some View {
+        Button { onPick(key) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 sketch.padding(11 * U).frame(maxWidth: .infinity).frame(height: 150 * U, alignment: .topLeading)
                     .background(Color(red: 0.043, green: 0.047, blue: 0.071)).clipShape(RoundedRectangle(cornerRadius: 10 * U))
                 HStack(spacing: 8 * U) {
                     Text(title).font(.system(size: 20 * U, weight: .heavy))
-                    if !badge.isEmpty { Text(badge).font(.system(size: 10 * U, weight: .bold)).padding(.horizontal, 7 * U).padding(.vertical, 3 * U).background(Capsule().fill(Color(red: 0.275, green: 0.345, blue: 0.941))) }
+                    if current == key { Label(tv.tr("Đang dùng", "In use"), systemImage: "checkmark").font(.system(size: 10 * U, weight: .bold)).padding(.horizontal, 7 * U).padding(.vertical, 3 * U).background(Capsule().fill(Color(red: 0.19, green: 0.82, blue: 0.35))).foregroundColor(.black) }
+                    else if !badge.isEmpty { Text(badge).font(.system(size: 10 * U, weight: .bold)).padding(.horizontal, 7 * U).padding(.vertical, 3 * U).background(Capsule().fill(Color(red: 0.275, green: 0.345, blue: 0.941))) }
                 }.padding(.top, 14 * U)
                 VStack(alignment: .leading, spacing: 5 * U) {
                     ForEach(lines, id: \.self) { l in
@@ -301,7 +316,8 @@ struct TVUIChooser: View {
                 }.padding(.top, 8 * U)
                 Spacer(minLength: 0)
             }.padding(18 * U).frame(width: 280 * U, height: 340 * U, alignment: .topLeading)
-        }.buttonStyle(TVTileStyle(radius: 16 * U)).focused($f, equals: k)
+                .overlay(RoundedRectangle(cornerRadius: 16 * U).stroke(Color.white.opacity(current == key ? 0.7 : 0), lineWidth: 2 * U))
+        }.buttonStyle(TVTileStyle(radius: 16 * U)).focused(focus, equals: id)
     }
 }
 
