@@ -3,7 +3,7 @@ import './style.css';
 try { localStorage.removeItem('orbo.accent'); } catch { /* app colour option removed 18/12 */ }
 import * as sb from './supabase';
 import { $, esc, haptic, trimMemory } from './util';
-import { boot, state, pull, select, refreshOnForeground } from './store';
+import { boot, state, pull, pullOrSaved, select, refreshOnForeground } from './store';
 import { t, setLang } from './i18n';
 import { I, sheet } from './ui';
 import { DESKTOP } from './config';
@@ -224,7 +224,7 @@ async function start() {
   void preloadArt(); warmHome();
   let ok = sb.signedIn();
   if (ok) ok = (await sb.token()) !== null;
-  if (ok) { try { await pull(); } catch { /* offline: pick again later */ } }
+  if (ok) await pullOrSaved(() => { if (state.current) { applyPosterScale(); dispatchEvent(new HashChangeEvent('hashchange')); } });
   if (ok) { const last = state.profiles.find((x) => x.id === localStorage.getItem('orbo.last')); if (last) warmProfile(last as any); }
   await introDone;
   const afterLogin = async () => { await pull(); gate(); };
