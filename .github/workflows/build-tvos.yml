@@ -11,6 +11,10 @@ on:
         description: 'Version, e.g. 1.0.0: publish the IPA now in latest-tv, the one that was tried on a real Apple TV, as the official release (nothing is built). Empty = build and test.'
         required: false
         default: ''
+      tests:
+        description: 'Which remote tests to run in the simulator, as a JSON list, e.g. ["PlayerTests"] or ["CinemaTests/testSettings"]'
+        required: false
+        default: '["PlayerTests", "SpotlightTests", "CinemaTests"]'
       notes:
         description: 'What is new (official release only)'
         required: false
@@ -19,7 +23,7 @@ permissions:
   contents: write
 jobs:
   build:
-    if: ${{ !inputs.official }}
+    if: ${{ !inputs.official && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +91,7 @@ jobs:
 
   # The app in the Apple TV simulator with made-up servers: presses the remote on every screen and checks what is selected (UITests/RemoteTests.swift)
   remote-test:
-    if: ${{ github.event_name != 'push' && !inputs.official }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.official }}   # by hand: macOS runners are scarce
     runs-on: macos-latest
     timeout-minutes: 75
     permissions:
@@ -95,7 +99,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [CinemaTests, SpotlightTests, PlayerTests]
+        part: ${{ fromJSON(inputs.tests || '["PlayerTests"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Install tools
@@ -123,7 +127,7 @@ jobs:
           xcrun simctl boot "$ID" || true; xcrun simctl bootstatus "$ID" -b | tail -1
           set -o pipefail
           xcodebuild test-without-building -project OrboTV.xcodeproj -scheme OrboTV -destination "id=$ID" -derivedDataPath build \
-            -only-testing:OrboTVUITests/${{ matrix.part }} 2>&1 | grep -E "Test Case|error:|^AT |Executed|\*\* TEST|failed|crash" 
+            -only-testing:OrboTVUITests/${{ matrix.part }} 2>&1 | grep -E "Test Case|error:|^AT |Executed|\*\* TEST|TREE|failed|crash" 
       - name: Small copies of the screenshots in the log (base64 JPEG)
         if: always()
         run: |
@@ -132,7 +136,7 @@ jobs:
           for f in small/*.jpg; do echo "SHOT $(basename "$f") $(base64 -i "$f" | tr -d '\n')"; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'screens-${{ matrix.part }}', path: shots, if-no-files-found: ignore }
+        with: { name: 'screens-${{ strategy.job-index }}', path: shots, if-no-files-found: ignore }
 
   # Official release: run by hand only, with a version. Fixed tag `appletv` (stable link) plus an archive tag, like Android TV.
   official:

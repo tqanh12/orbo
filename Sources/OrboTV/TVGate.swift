@@ -121,32 +121,31 @@ struct TVProfiles: View {
             Color.black.ignoresSafeArea()
             art.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 4 * U) {   // same left edge as the avatars (pencil column 60), not centred over the column
-                    TVWordmark(size: 34 * U)
-                    Text(tv.t("whoIsWatching")).font(.system(size: 16 * U, weight: .medium)).foregroundColor(.white.opacity(0.85))
-                }.padding(.leading, 60 * U)
-                Spacer().frame(height: 14 * U)
-                VStack(alignment: .leading, spacing: 0) {   // profiles and + sit right against each other (Cane 24/12)
+                VStack(spacing: 5) {   // centred over the avatars, like Samsung / LG (pencil 120 + avatars 200)
+                    TVWordmark(size: 68)
+                    Text(tv.t("whoIsWatching")).font(.system(size: 32)).foregroundColor(.white.opacity(0.85))
+                }.frame(width: 440).padding(.bottom, 36)
+                VStack(alignment: .leading, spacing: 20) {
                     ForEach(tv.profiles) { p in
                         HStack(spacing: 0) {
                             // pencil on the left of the focused profile (◀ then OK = edit)
                             Button { editing = p.id } label: { Image(systemName: "pencil").font(.system(size: 22 * U)).frame(width: 40 * U, height: 40 * U) }
-                                .buttonStyle(TVPencilStyle()).opacity(active == p.id ? 1 : 0).disabled(active != p.id).focused($focus, equals: .edit(p.id)).frame(width: 60 * U)
-                            Button { if p.pin != nil { pinFor = p } else { tv.pick(p) } } label: { PickRow(p: p) }
+                                .buttonStyle(TVPencilStyle()).opacity(active == p.id ? 1 : 0).disabled(active != p.id).focused($focus, equals: .edit(p.id)).frame(width: 120)
+                            Button { if p.pin != nil { pinFor = p } else { tv.pick(p) } } label: { PickRow(p: p, on: active == p.id) }
                                 .buttonStyle(PickStyle()).focused($focus, equals: .p(p.id))
                         }
                     }
                     if tv.profiles.count < TVState.maxProfiles && !tv.profiles.isEmpty {
                         HStack(spacing: 0) {
-                            Color.clear.frame(width: 60 * U)
-                            Button { adding = true } label: { PickRow(p: nil) }.buttonStyle(PickStyle()).focused($focus, equals: .add)
+                            Color.clear.frame(width: 120, height: 1)   // a height: without one it fills the page and pushes + away from the profiles
+                            Button { adding = true } label: { PickRow(p: nil, on: focus == .add) }.buttonStyle(PickStyle()).focused($focus, equals: .add)
                         }
                     }
                 }.focusSection().disabled(pinFor != nil || adding || editing != nil)   // nothing underneath an overlay can take focus
                 if tv.profiles.isEmpty {
                     Text(tv.tr("Chưa có hồ sơ. Tạo trên app Orbo (điện thoại).", "No profiles yet. Create one in the Orbo phone app.")).font(.system(size: 17 * U)).foregroundColor(.white.opacity(0.7)).frame(width: 300 * U)
                 }
-            }.padding(.leading, 24 * U).frame(maxHeight: .infinity, alignment: .center)
+            }.padding(.leading, 140).frame(maxHeight: .infinity, alignment: .center)
             if let p = pinFor { TVPin(p: p, onClose: { pinFor = nil; refocus(.p(p.id)) }) { pinFor = nil; tv.pick(p) } }
             if adding { TVNewProfile { adding = false; refocus(tv.profiles.last.map { .p($0.id) }) } }
             if let e = editing { TVProfileEditor(id: e, onSignOut: { editing = nil; Task { await tv.signOut() } }) { editing = nil; refocus(.p(e)) } }
@@ -225,16 +224,22 @@ struct TVProfiles: View {
     }
 
     struct PickRow: View {
+        @EnvironmentObject var tv: TVState
         let p: Profile?
+        /// This row is the open one: its avatar stays large while the pencil beside it has the focus; only the ring moves there.
+        let on: Bool
         @Environment(\.isFocused) private var f
         var body: some View {
-            HStack(spacing: 14 * U) {
+            let size: CGFloat = on || f ? 176 : 112
+            HStack(spacing: 28) {
                 Group {
-                    if let p { TVMascot(index: p.avatar, size: (f ? 72 : 56) * U) }
-                    else { RoundedRectangle(cornerRadius: 11 * U).fill(Color.white.opacity(0.12)).frame(width: (f ? 72 : 56) * U, height: (f ? 72 : 56) * U).overlay(Image(systemName: "plus").font(.system(size: (f ? 34 : 26) * U))) }
-                }.frame(width: 72 * U, height: 72 * U)
-                if f { HStack(spacing: 6 * U) { Text(p?.name ?? "Add profile").font(.system(size: 22 * U, weight: .bold)).lineLimit(1); if p?.pin != nil { Image(systemName: "lock.fill").font(.system(size: 18 * U)).opacity(0.7) } } }
-            }.frame(width: 360 * U, height: 72 * U, alignment: .leading).animation(.easeOut(duration: 0.18), value: f)
+                    if let p { TVMascot(index: p.avatar, size: size) }
+                    else { RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).fill(Color.white.opacity(0.12)).frame(width: size, height: size).overlay(Image(systemName: "plus").font(.system(size: size * 0.36, weight: .medium))) }
+                }
+                .overlay(RoundedRectangle(cornerRadius: size * 0.2 + 6, style: .continuous).stroke(Color.white, lineWidth: 6).padding(-3).opacity(f ? 1 : 0))
+                .frame(width: 200)
+                if on || f { HStack(spacing: 6 * U) { Text(p?.name ?? tv.t("addProfile")).font(.system(size: 22 * U, weight: .bold)).lineLimit(1); if p?.pin != nil { Image(systemName: "lock.fill").font(.system(size: 18 * U)).opacity(0.7) } } }
+            }.frame(width: 860, height: size, alignment: .leading).animation(.easeOut(duration: 0.18), value: size)
         }
     }
     struct TVPencilStyle: ButtonStyle {

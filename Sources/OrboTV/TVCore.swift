@@ -171,15 +171,15 @@ struct TVHideDesc: ViewModifier {
 
 /// "Series · Drama · 2023 · 2 h 10 min · IMDb 7.8"
 struct TVInfoLine: View {
+    @EnvironmentObject var tv: TVState
     let meta: Meta
     var size: CGFloat = 15 * U
     var body: some View {
-        let parts = [meta.isSeries ? "Series" : "Film", meta.genres?.first, meta.yearText, meta.runtime].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [meta.isSeries ? tv.t("series") : tv.tr("Phim", "Film"), meta.genres?.first, meta.yearText, meta.runtime].compactMap { $0 }.filter { !$0.isEmpty }
         HStack(spacing: 8 * U) {
             Text(parts.joined(separator: "  ·  ")).font(.system(size: size, weight: .semibold)).foregroundColor(.white).lineLimit(1)
             if let r = meta.imdbRating, !r.isEmpty {
-                Text("IMDb \(r)").font(.system(size: size * 0.8, weight: .bold)).foregroundColor(.black)
-                    .padding(.horizontal, 5 * U).padding(.vertical, 1 * U).background(RoundedRectangle(cornerRadius: 3 * U).fill(Color(red: 0.96, green: 0.77, blue: 0.09)))
+                TVImdb(rating: r, size: size * 0.87)
             }
         }
     }

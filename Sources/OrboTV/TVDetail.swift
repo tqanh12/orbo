@@ -129,8 +129,8 @@ struct TVDetail: View {
         HStack(spacing: 24) {
             Button { start(nil) } label: { HStack(spacing: 16) { if busy { ProgressView() } else { Image(systemName: "play.fill") }; Text(playLabel) } }
                 .buttonStyle(TVPageButtonStyle()).focused($focus, equals: .play).accessibilityIdentifier("detail.play")
-            if history != nil { Button { start(nil, fromStart: true) } label: { HStack(spacing: 16) { Image(systemName: "arrow.counterclockwise"); Text(tv.tr("Xem từ đầu", "From the start")) } }.buttonStyle(TVPageButtonStyle()).focused($focus, equals: .restart) }
-            if trailerURL != nil { Button { TVTrailers.shared.stop(); trailerOpen = true } label: { HStack(spacing: 16) { Image(systemName: "film"); Text("Trailer") } }.buttonStyle(TVPageButtonStyle()).focused($focus, equals: .trailer) }
+            if history != nil { Button { start(nil, fromStart: true) } label: { HStack(spacing: 16) { Image(systemName: "arrow.counterclockwise"); Text(tv.tr("Xem từ đầu", "From the start")) } }.buttonStyle(TVPageButtonStyle()).focused($focus, equals: .restart).accessibilityIdentifier("detail.restart") }
+            if trailerURL != nil { Button { TVTrailers.shared.stop(); trailerOpen = true } label: { HStack(spacing: 16) { Image(systemName: "film"); Text("Trailer") } }.buttonStyle(TVPageButtonStyle()).focused($focus, equals: .trailer).accessibilityIdentifier("detail.trailer") }
             Button { toggleList() } label: { HStack(spacing: 16) { Image(systemName: inList ? "checkmark" : "plus"); Text(tv.t("myList")) } }.buttonStyle(TVPageButtonStyle()).focused($focus, equals: .list).accessibilityIdentifier("detail.list")
             if rateOpen {
                 HStack(spacing: 12) {
@@ -144,7 +144,7 @@ struct TVDetail: View {
                     Image(systemName: tv.rating(meta) == 1 ? "hand.thumbsdown.fill" : (tv.rating(meta) == 3 ? "heart.fill" : (tv.rating(meta) == 2 ? "hand.thumbsup.fill" : "hand.thumbsup")))
                 }.buttonStyle(TVPageButtonStyle(round: true)).focused($focus, equals: .rate).accessibilityIdentifier("detail.rate")
             }
-        }.focusSection()
+        }.focusSection().defaultFocus($focus, .play, priority: .userInitiated)   // ▲ from the seasons or the posters: always Play, not the button above by chance
     }
 
     private var episodes: some View {

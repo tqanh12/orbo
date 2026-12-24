@@ -18,13 +18,13 @@ class RemoteCase: XCTestCase {
     var tabs: [String] { cine ? ["search", "home", "movie", "series", "list", "settings"] : ["search", "home", "series", "movie", "list", "settings"] }
 
     override func setUp() { continueAfterFailure = false }
-    override func tearDown() { if let r = testRun, r.failureCount > 0 { shot("FAILED"); print("AT \(place) / \(focusedID) / \(focusedText)") }; app.terminate() }
+    override func tearDown() { if let r = testRun, r.failureCount > 0 { shot("FAILED"); print("AT \(place) / \(focusedID) / \(focusedText)"); for l in app.debugDescription.split(separator: "\n").prefix(140) { print("TREE \(l)") } }; app.terminate() }
 
     func launch(_ more: [String: String] = [:]) {
         app.launchEnvironment = ["ORBO_TEST": "1", "ORBO_UI": ui].merging(more) { $1 }
         app.launch()
         XCTAssertTrue(wait(30) { self.focusedText.contains("Cane") || self.focusedID.contains("Cane") }, "profile picker: \(focusedText)")
-        shot("profiles")
+        if name.contains("AvatarMenu") { Thread.sleep(forTimeInterval: 4); shot("profiles") }
         press(.select)
         at("home|hero|0", 30)
     }
@@ -34,7 +34,7 @@ class RemoteCase: XCTestCase {
     var key: XCUIElement { app.descendants(matching: .any)["orbo.focus"].firstMatch }
     var place: String { key.exists ? (key.value as? String ?? "") : "" }
     var parts: [String] { place.split(separator: "|", omittingEmptySubsequences: false).map(String.init) }
-    var focused: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch }
+    var focused: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND (identifier != '' OR label != '')")).firstMatch }
     var focusedID: String { let f = focused; return f.exists ? f.identifier : "" }
     var focusedText: String { let f = focused; return f.exists ? f.label : "" }
 
@@ -70,7 +70,7 @@ class RemoteCase: XCTestCase {
 /// Every test runs in both layouts (`SpotlightTests` below).
 class CinemaTests: RemoteCase {
     func testHomeRows() {
-        launch(); shot("hero")
+        launch(); Thread.sleep(forTimeInterval: 1.5); shot("hero")
         press(.right); at("home|hero|1"); press(.right); at("home|hero|1"); press(.left); at("home|hero|0")
         press(.down); at("home|0|0|"); Thread.sleep(forTimeInterval: 3.5); shot("row0")
     }
@@ -87,7 +87,7 @@ class CinemaTests: RemoteCase {
         if cine { at("menu|home|home"); shot("menu"); press(.right); at("home|2|0|") } else { still(0.6); at("home|2|0|") }
         press(.down, 6); at("home|8|", 10); still(); shot("row8")
         press(.down, 12); let end = parts[1]; still(); press(.down); at("home|\(end)|"); shot("last")
-        press(.up, 25); at("home|hero|0"); shot("top")
+        press(.up, Int(end)! + 1); at("home|hero|0"); shot("top")
         press(.up); if cine { still(0.6); at("home|hero|0") } else { at("menu|home|home"); shot("menu"); press(.down); at("home|hero|0") }
     }
 
@@ -138,7 +138,7 @@ class CinemaTests: RemoteCase {
         press(.menu); at("menu|avatar|"); press(.select); at("avatar|0"); press(.select)
         XCTAssertTrue(wait(8) { self.focusedText.contains("Cane") }, "switch profile shows the picker: \(focusedText)")
         press(.down); XCTAssertTrue(wait(4) { self.focusedText.contains("Bi") }, "second profile: \(focusedText)")
-        press(.select); at("home|hero|0", 20); shot("other-profile")
+        press(.select); at("home|hero|0", 20); Thread.sleep(forTimeInterval: 1.5); shot("other-profile")
     }
 
     func testSearch() {
@@ -177,7 +177,7 @@ class CinemaTests: RemoteCase {
         press(.right, 3); XCTAssertTrue(wait(3) { self.focusedText.contains("Tập 1-4") }, focusedText)
         press(.up); XCTAssertTrue(wait(3) { self.focusedText.hasSuffix("1") }, focusedText); press(.right); XCTAssertTrue(wait(3) { self.focusedText.hasSuffix("2") }, focusedText)
         press(.down); XCTAssertTrue(wait(3) { self.focusedText.contains("Tập 2-1") }, "season 2: \(focusedText)"); shot("season2")
-        press(.up, 2); XCTAssertTrue(wait(3) { self.focusedID.hasPrefix("detail.") }, focusedID); shot("up-again")
+        press(.up, 2); XCTAssertTrue(wait(3) { self.focusedID == "detail.play" }, focusedID); shot("up-again")
         // rating opens in place and closes on Back
         for _ in 0..<6 where focusedID != "detail.rate" { press(.right) }
         focus("detail.rate"); press(.select); Thread.sleep(forTimeInterval: 0.6); shot("rate"); press(.menu); focus("detail.rate"); press(.menu); at("series|0|0|")

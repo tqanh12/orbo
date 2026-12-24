@@ -71,9 +71,9 @@ struct TVSettingsPage: View {
     private func row(_ id: String, _ title: String, _ value: String = "", _ hint: String? = nil, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             VStack(alignment: .leading, spacing: 3 * U) {
-                HStack(spacing: 30) { Text(title).font(.system(size: 36, weight: .medium)).multilineTextAlignment(.leading); Spacer(); Text(value).font(.system(size: 32)).opacity(0.65).lineLimit(1) }
+                HStack(spacing: 30) { Text(title).font(.system(size: 36, weight: .medium)).multilineTextAlignment(.leading); Spacer(); Text(value).font(.system(size: 32)).opacity(0.65).lineLimit(1) }.frame(minHeight: hint == nil ? 68 : 44)
                 if let hint { Text(hint).font(.system(size: 28)).opacity(0.55).lineLimit(2) }
-            }
+            }.padding(.horizontal, 12)
         }.buttonStyle(TVRowStyle()).focused($focus, equals: .item(id)).accessibilityIdentifier(id)
     }
     private func toggle(_ id: String, _ title: String, _ on: Bool, _ hint: String? = nil, _ set: @escaping (Bool) -> Void) -> some View {
@@ -112,9 +112,9 @@ struct TVSettingsPage: View {
     // MARK: sections
     @ViewBuilder private func account(_ p: Profile) -> some View {
         row(first, "Email", tv.email ?? "") {}
-        row("c0b", tv.tr("Đồng bộ lại từ tài khoản", "Sync from account now")) { Task { await tv.loadProfiles(); tv.phase = .home; await tv.pullTrackers(); msg = "✓" } }
-        row("c0c", tv.tr("Đổi hồ sơ", "Switch profile")) { tv.switchProfile() }
-        row("c0d", tv.t("signOut"), p.name) { Task { await tv.signOut() } }
+        row("c0b", tv.tr("Đổi hồ sơ", "Switch profile"), p.name) { tv.switchProfile() }
+        row("c0c", tv.tr("Đồng bộ lại từ tài khoản", "Sync from account now")) { Task { await tv.loadProfiles(); tv.phase = .home; await tv.pullTrackers(); msg = "✓" } }
+        row("c0d", tv.t("signOut")) { Task { await tv.signOut() } }
         note(tv.tr("Hồ sơ, danh sách, lịch sử, add-on và key được đồng bộ với điện thoại qua tài khoản Orbo.", "Profiles, lists, history, add-ons and keys sync with your phone through your Orbo account."))
     }
 
