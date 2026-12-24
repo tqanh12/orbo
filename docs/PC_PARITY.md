@@ -135,7 +135,7 @@ Mac dùng chung code trang với Windows. Cột Mac chỉ ghi ✅ khi bài thử
 | Tự chọn nguồn: tay, đầu tiên, cao nhất, regex | ✅ | 👁 |  |
 | Phạm vi, thời gian chờ, tự sang nguồn khác | ✅ | 👁 |  |
 | Ẩn file phụ đề, chỉ link debrid, addon được dùng | ✅ | 👁 | Addon được dùng: 👁 |
-| Cho phép P2P | ➖ | ➖ | Trên iOS công tắc này cũng không làm gì |
+| Cho phép P2P | ➖ | ➖ | Cane quyết định bỏ P2P trên mọi nền tảng (24/12): không có công tắc. Nguồn torrent chỉ xem được qua debrid, không có debrid thì ẩn |
 | Thứ tự ngôn ngữ phụ đề | ✅ | 👁 |  |
 | Tự bật, ưu tiên phụ đề của luồng, chỉ ngôn ngữ ưu tiên | ✅ | 👁 |  |
 | Tự đồng bộ, dung sai, SDH, forced | ✅ | 👁 |  |
