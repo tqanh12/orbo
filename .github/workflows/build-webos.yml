@@ -38,4 +38,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete latest-webos --cleanup-tag --yes || true
-          gh release create latest-webos Orbo-webos.ipk --target "$GITHUB_SHA" --prerelease --title "Orbo for LG TV (latest)" --notes "Install on a TV in Developer Mode: ares-install --device TV Orbo-webos.ipk"
+          gh release create latest-webos Orbo-webos.ipk --target "$GITHUB_SHA" --prerelease --title "Orbo for LG TV (store build)" --notes "Install on a TV in Developer Mode: ares-install --device TV Orbo-webos.ipk"
