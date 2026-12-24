@@ -183,9 +183,11 @@ const S = {
     for (const cine of [false, true]) {
       if (cine) { await x.p.evaluate(() => localStorage.setItem('orbo.tvUi', 'full')); await x.p.reload(); await x.is(/^pav/, 'profile picker', 15000); await x.k('Enter'); await x.is(/^btn pill pri\|Play/, 'Home', 8000); } else await x.home();
       const track = (on) => x.p.evaluate(([q, on]) => new Promise((ok) => { const e = document.querySelector(q), l = e.querySelector('.logo'), out = [], end = performance.now() + 15000; let t0 = 0; const f = (t) => { if (!t0 && e.classList.contains('nodesc') === on) t0 = t; if (t0) out.push([Math.round(t - t0), l.getBoundingClientRect().bottom]); if ((t0 && t - t0 > 1000) || t > end) ok(out); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), [cine ? '.hc' : '.feat', on]);
+      const width = () => x.p.evaluate((q) => { const e = document.querySelector(q); return [e.classList.contains('playing'), e.classList.contains('nodesc'), Math.round(e.querySelector('.logo').getBoundingClientRect().width)].join(); }, cine ? '.hc' : '.feat');
       const at = (v) => { const w = Math.min(1, Math.max(0, v)); return 3 * w * w - 2 * w * w * w; };
       const smooth = (l, n) => { x.ok(l.length > 15, n + ': frames ' + l.length); const d = l[l.length - 1][1] - l[0][1]; x.ok(Math.abs(d) > 40, n + ' moves ' + d); const bad = l.filter(([t, y]) => { const u = t / 800, p = (y - l[0][1]) / d; return p < at(u - 0.12) - 0.02 || p > at(u + 0.12) + 0.02; }); x.ok(!bad.length, n + ': ' + JSON.stringify(bad.slice(0, 5)) + ' of ' + l.length); return d; };
-      const n = cine ? 'Cinema' : 'Spotlight', down = smooth(await track(true), n + ' down'); await x.shot('42-' + n + '-down');
+      const n = cine ? 'Cinema' : 'Spotlight', gone = track(true), full = +(await width()).split(',')[2]; for (let i = 0; i < 100 && !(await width()).startsWith('true'); i++) await x.w(100); await x.w(1200); x.ok((await width()) === 'true,false,' + full, n + ': the logo keeps its size while the text is there: ' + (await width()) + ', full ' + full);
+      const down = smooth(await gone, n + ' down'); x.ok(+(await width()).split(',')[2] === Math.round(full * (cine ? 1 : 0.8)), n + ': its size without the text ' + (await width())); await x.shot('42-' + n + '-down');
       const later = track(false); await x.w(100); await x.k(cine ? 'ArrowUp' : 'ArrowLeft'); const up = smooth(await later, n + ' up'); x.ok(Math.abs(down + up) < 3, n + ': down ' + down + ', up ' + up);
     }
   },
