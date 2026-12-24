@@ -10,13 +10,12 @@ const appModules = (): Plugin => ({
   name: 'orbo-app-modules', enforce: 'pre',
   resolveId(id) { if (id.startsWith('@web/')) return ID + id.slice(5); if (id === './player') return this.resolve(resolve(__dirname, 'engine.ts').replaceAll('\\', '/')); /* same spelling as in main.ts, else it would run twice */ return null; },
   load(id) {
-    if (!id.startsWith(ID)) return null; const n = id.slice(ID.length); if (!new RegExp(`__orbo \\?\\?= \\{[^}]*\\b${n}\\b`).test(readFileSync(resolve(WEB, 'src/desktop.ts'), 'utf8'))) this.error(`add ${n} to window.__orbo in web/src/desktop.ts`); const src = readFileSync(resolve(WEB, 'src', n + '.ts'), 'utf8'), names = [...src.matchAll(/^export (?:async )?(?:function\*?|const|let|class) (\w+)/gm)].map((m) => m[1]);
+    if (!id.startsWith(ID)) return null; const n = id.slice(ID.length); if (n === 'ui') return 'export const ADMIN_AVATAR = -1;'; /* pages only: the player shows no profile pictures */ if (!new RegExp(`__orbo \\?\\?= \\{[^}]*\\b${n}\\b`).test(readFileSync(resolve(WEB, 'src/desktop.ts'), 'utf8'))) this.error(`add ${n} to window.__orbo in web/src/desktop.ts`); const src = readFileSync(resolve(WEB, 'src', n + '.ts'), 'utf8'), names = [...src.matchAll(/^export (?:async )?(?:function\*?|const|let|class) (\w+)/gm)].map((m) => m[1]);
     return `const M = parent.__orbo[${JSON.stringify(n)}];\nexport const { ${names.join(', ')} } = M;`;
   },
 });
 /** Places where the TV code does something only right for a TV, and what a mouse needs in it. The build stops when that code changed, so nobody forgets this file. */
 const PATCHES: Record<string, [string, string][]> = {
-  'dom.ts': [["import { ADMIN_AVATAR } from '@web/ui';", 'const ADMIN_AVATAR = -1;']],   // no profile pictures in the player, and the app page does not hand over its ui module
   // the user's own files and media servers (web/src/desk-sources.ts): the place is kept on this computer; nothing goes into the account's history or to other services
   'data.ts': [['position: number, duration: number, watched: number) {', "position: number, duration: number, watched: number) { if (vid.startsWith('ext:')) { (parent as any).__orboExt?.(vid, position, duration); return; }"], ["if (/^https?:/i.test(url) && state.current?.lastLinks", "if (!vid.startsWith('ext:') && /^https?:/i.test(url) && state.current?.lastLinks"],
     ['function playableHere(s: Stream): boolean {', 'function playableHere(s: Stream): boolean { if (s) return true;   // mpv opens every format\n']],
