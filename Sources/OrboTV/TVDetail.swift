@@ -6,8 +6,12 @@ struct TVStackHost: View {
     @EnvironmentObject var tv: TVState
     var body: some View {
         ZStack {
-            if let i = tv.stack.lastIndex(where: { if case .detail = $0 { return true }; return false }), case .detail(let m, let auto) = tv.stack[i] {
-                TVDetail(meta: m, autoPlay: auto).id("\(i)|\(m.id)")   // stays alive behind the player
+            // every title page stays alive under the one on top (and under the player), so Back from "More like this" returns to the page as it was
+            let top = tv.stack.lastIndex(where: { if case .detail = $0 { return true }; return false })
+            ForEach(Array(tv.stack.enumerated()), id: \.offset) { i, r in
+                if case .detail(let m, let auto) = r {
+                    TVDetail(meta: m, autoPlay: auto).id("\(i)|\(m.id)").opacity(i == top ? 1 : 0).disabled(i != top)
+                }
             }
         }
         .fullScreenCover(isPresented: Binding(get: { if case .player = tv.stack.last { return true }; return false },
