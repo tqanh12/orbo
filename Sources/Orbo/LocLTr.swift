@@ -111,6 +111,7 @@ extension Strings {
         "notifications": "Bildirimler",
         "noNotifications": "Yeni bir şey yok",
         "noStreams": "Oynatılabilir yayın yok. Profil'den bir yayın eklentisi ekle.",
+        "noSource": "Eklentilerinde bu yapım için henüz kaynak yok. Başka bir eklenti eklemeyi dene.",
         "subtitles": "Altyazılar",
         "primarySub": "Ana altyazı",
         "secondarySub": "İkinci altyazı",

@@ -226,7 +226,7 @@ private fun TvStreamPicker(meta: Meta, videoID: String, title: String, all: List
         Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(560.dp).background(Color(0xF2101014)).padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(t("streams"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             TvDim(title, size = 15)
-            if (list.isEmpty()) { if (loading) TvSpinner() else TvDim(t("noStreams")) }
+            if (list.isEmpty()) { if (loading) TvSpinner() else TvDim(noSource()) }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(list.take(80)) { s ->
                     val label = s.info.label
