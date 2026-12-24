@@ -586,7 +586,7 @@ struct TVPlayerView<M: TVEngine>: View {
                             }
                         }
                     }
-                }
+.padding(8 * U) }
             }.padding(20 * U).frame(width: (pn == "eps" || pn == "sources" ? 440 : 340) * U).frame(maxHeight: .infinity).background(Color(red: 0.082, green: 0.086, blue: 0.11).opacity(0.92)).focusSection()
         }
         .onAppear {
@@ -693,7 +693,8 @@ struct TVPlayerView<M: TVEngine>: View {
                                         .buttonStyle(TVCardRowStyle(selected: g.name == sel)).focused($focus, equals: .item("lang:\(g.name)"))
                                 }
                                 if groups.isEmpty { Text(tv.tr("Không có phụ đề", "No subtitles")).font(.system(size: 15 * U)).opacity(0.6) }
-                            } }
+                            }
+.padding(8 * U) }
                         }.frame(width: 215 * U).focusSection()
                         VStack(alignment: .leading, spacing: 8 * U) {
                             Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)
@@ -712,7 +713,8 @@ struct TVPlayerView<M: TVEngine>: View {
                                         }
                                     }.buttonStyle(TVCardRowStyle(selected: mark != nil)).focused($focus, equals: .item(o.id))
                                 }
-                            } }
+                            }
+.padding(8 * U) }
                         }.frame(maxWidth: .infinity).focusSection()
                     } else { Spacer() }
                     if m.canStyle {
@@ -765,7 +767,8 @@ struct TVPlayerView<M: TVEngine>: View {
                     .buttonStyle(TVLinkStyle()).focused($focus, equals: .item("seasonMenu"))
                 ScrollView { VStack(spacing: 6 * U) {
                     ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in epRow(v) }
-                } }
+                }
+.padding(8 * U) }
             }.padding(20 * U).frame(width: 440 * U).frame(maxHeight: .infinity).background(Color(red: 0.082, green: 0.086, blue: 0.11).opacity(0.92)).focusSection()
         }
         .onAppear { hideTask?.cancel(); focus = .item("ep\(ctx.videoID)") }
