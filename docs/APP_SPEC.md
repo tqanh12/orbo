@@ -1105,7 +1105,7 @@ Chỉ có trong app Windows / Mac: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-se
 - **Link** như 17.2: `orbo://open/search|downloads|continue`, `orbo://title/<loại>/<id>`, `orbo://resume/<videoID>`. Bấm chuột phải vào icon ở thanh tác vụ (Mac: Dock) có ba lối tắt Tìm kiếm, Tiếp tục xem, Tải xuống.
 - **Tiến độ tải** hiện trên icon ở thanh tác vụ (Mac: Dock).
 - **Dò tập mới**: khi mở app và mỗi 3 giờ trong lúc app mở.
-- **Tắt từ xa, thông báo chung** đọc `docs/remote.json` như 2.4. Mục riêng, không bắt buộc: `desktop: {version, build, url, notes, minBuild}`; `build` là số lần chạy của `build-desktop.yml`. Chưa có mục này thì app không nhắc cập nhật; trang Giới thiệu có nút Kiểm tra bản mới.
+- **Tắt từ xa, thông báo chung** đọc `docs/remote.json` như 2.4. Mục riêng, không bắt buộc: `desktop: {version, build, url, notes, minBuild}`; `build` là số lần chạy của `build-desktop.yml`. Chưa có mục này thì app không nhắc cập nhật; trang Giới thiệu có nút Kiểm tra bản mới. Trên Windows nút này so với bản chính thức (release `windows`, làm tay, tên có `(build N)`); chỉ bản đang dùng mới hơn bản chính thức, tức bản test, mới so với `latest-desktop`. Mac chưa có bản chính thức nên vẫn so với `latest-desktop`.
 
 ### 19.8 Mở app khi không có mạng
 App giữ một bản sao hồ sơ trên máy (`orbo.profiles`, xoá khi đăng xuất). Không gọi được tài khoản thì dùng bản sao: vào hồ sơ, xem phim đã tải. Lúc đó không gửi gì lên; có mạng lại thì lấy bản mới của tài khoản và chỉ gộp thêm lịch sử xem, nên cài đặt đổi lúc mất mạng không được giữ.
