@@ -14,6 +14,8 @@ import { askExternalResume } from './extresume';
 import { lang } from './i18n';
 import { toast } from './util';
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
+// macOS 11 to 12.2: WebKit there has no randomUUID yet
+(crypto as { randomUUID?: () => string }).randomUUID ??= () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128; return [...b].map((x, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + x.toString(16).padStart(2, '0')).join(''); };
 /** The computer's system. */
 export const OS: 'Windows' | 'Mac' | 'Linux' = /Mac/.test(navigator.userAgent) ? 'Mac' : /Linux/.test(navigator.userAgent) ? 'Linux' : 'Windows';
 interface Tauri { core: { invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> }; event: { listen(name: string, f: (e: { payload: any }) => void): Promise<unknown> } }
