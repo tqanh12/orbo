@@ -61,9 +61,9 @@ Mac dùng chung code trang với Windows. Cột Mac chỉ ghi ✅ khi bài thử
 | Tua, dừng, tốc độ 0.25–4×, vừa khung / đầy khung | ✅ | 👁 | Đầy khung: 👁 |
 | Tự sang nguồn khác khi hỏng, hộp lỗi | ✅ | 👁 | |
 | Đổi nguồn, tập, tiếng trong lúc xem | 👁 | 👁 | Tập tiếp theo, danh sách tiếng: ✅ |
-| Phụ đề: tự chọn, đổi, trễ, cỡ, vị trí, song ngữ | 👁 | 👁 | Phụ đề tự hiện: ✅ trên cả hai |
+| Phụ đề: tự chọn, đổi, trễ, cỡ, vị trí, song ngữ | ✅ | 👁 | Tự hiện: ✅ trên cả hai. Trễ: 👁 |
 | Phụ đề khớp bản phát hành, tự đồng bộ, forced, SDH | 👁 | 👁 | Cùng code với app TV, đã thử ở đó |
-| Phụ đề ASS giữ kiểu gốc | 👁 | 👁 | |
+| Phụ đề ASS giữ kiểu gốc | ✅ | 👁 | File rời; ASS nằm trong phim dùng cùng cách vẽ |
 | Phụ đề hình (PGS) | 👁 | 👁 | Không chỉnh được cỡ, như iOS |
 | Bỏ qua intro, tập tiếp theo, hướng dẫn phụ huynh | 👁 | 👁 | Tập tiếp theo: ✅ |
 | Nhớ chỗ đang xem | ✅ | 👁 | |
