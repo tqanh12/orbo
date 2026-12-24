@@ -115,15 +115,16 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     val rowFr = remember { FocusRequester() }
     val heroScope = rememberCoroutineScope()
     // a new title (or a page opened on top): trailer off at once; its trailer starts loading hidden right away
-    LaunchedEffect(m?.id, covered) {
+    val onMenu = TvBarPreview.menu || TvBarPreview.active   // standing on the menu only previews the page: no trailer until you enter it (APP_SPEC 16.12b)
+    LaunchedEffect(m?.id, covered, onMenu) {
         key = null; started = false; playing = false; hideDesc = false; chosenAt = System.currentTimeMillis()
-        if (m == null || covered || !TvFeature.trailersOn || !m.imdbID.startsWith("tt")) return@LaunchedEffect
+        if (m == null || covered || onMenu || !TvFeature.trailersOn || !m.imdbID.startsWith("tt")) return@LaunchedEffect
         delay(250)   // focus only passing through: nothing loads
         val kk = withContext(Dispatchers.IO) { CineKeys.get(m) } ?: return@LaunchedEffect
         aspect = TrailerAspect.of(kk)   // read from the trailer's thumbnails (cached): the box's width, before it plays
         key = kk
     }
-    LaunchedEffect(started) { if (started) { delay((1000L - (System.currentTimeMillis() - chosenAt)).coerceAtLeast(0L)); playing = true } }
+    LaunchedEffect(started) { if (started) { delay((2000L - (System.currentTimeMillis() - chosenAt)).coerceAtLeast(0L)); playing = true } }
     LaunchedEffect(playing) { if (playing) { delay(3500); hideDesc = true } }
 
     // coming in from the menu (OK or ▶ on a tab) lands on the hero's Play while the hero shows; from the rows' side the rows
