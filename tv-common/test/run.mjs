@@ -171,6 +171,12 @@ const S = {
       await edge('.layer:last-of-type .sim .card', n + 'pointed similar title'); await x.p.mouse.move(5, 1075); for (let i = 0; i < 6 && !/^btn/.test(await x.foc()); i++) await x.k('ArrowUp'); await x.is(/^btn/, 'the buttons'); await x.w(400); x.ok((await top()) === 0, n + 'and its top again'); await x.k('Escape');
     }
   },
+  /** Top 10: the poster covers a little of every number, also when the page is drawn before the font of the numbers is there. */
+  async rank(x) {
+    await x.p.route('**/rank*.woff2', async (r) => { await x.w(4000); await r.continue(); }); await x.home(); for (let i = 0; i < 9 && !(await x.p.$('.row.near .rk .foc')); i++) await x.k('ArrowDown'); await x.w(4500);
+    const l = await x.p.evaluate(async () => { await document.fonts.load('183px Rank'); const c = document.createElement('canvas').getContext('2d'); c.font = '183px Rank'; return [...document.querySelector('.rk .foc').closest('.row').querySelectorAll('.rk')].map((e, i) => { const n = e.querySelector('.n'); return Math.round(c.measureText(String(i + 1)).actualBoundingBoxRight - (i > 8 ? 5 : 0) - n.offsetWidth); }); });
+    x.ok(l.length > 5 && l[0] >= 4 && l[0] <= 8 && l.slice(1).every((v) => v >= 11 && v <= 24), 'covered: ' + l); await x.shot('39-numbers');
+  },
   /** A TV with little memory: light mode, no trailers until the user asks for them; the choice stays on this TV. */
   async weak(x) {
     await x.set('trailers=1');
