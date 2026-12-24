@@ -13,8 +13,8 @@ import { trailerURL } from './tmdb';
 import { openDetail } from './detail';
 import { trailersOn, weak } from './platform';
 import { continueWatching } from './play';
-import { shell, type Page } from './shell';
-import { rowKeys, rowData, playNow, kidOpts, rankWidth, type Kind } from './home';
+import { shell, type Page, type Kept, type Spot } from './shell';
+import { rowKeys, rowData, playNow, kidOpts, rankWidth, sigOf, madeOf, KEEP_MS, TRAILER_AT, TRAILER_LOAD, type Kind } from './home';
 import { art, place, blurred } from './art';
 
 const HERO_H = 836, HW = 1728, HH = 812, ROW_H = 760, PAD = 96, CARD = 300, WIDE = 800, LEAD = 112;
@@ -35,14 +35,14 @@ class CineRail extends Rail {
   }
 }
 const wide = () => trailersOn();
-interface Row { key: string; rail: CineRail; metas: Meta[]; el: HTMLElement; line: HTMLElement; text: HTMLElement }
+interface Row { sig?: string; key: string; rail: CineRail; metas: Meta[]; el: HTMLElement; line: HTMLElement; text: HTMLElement }
 
 export class CineHome implements Page {
   el = h('div.page.cin'); private glow = h('div.glow'); private box = h('div.cbox'); private inner = h('div.cin-in'); private hero = h('div.hc'); private inf = h('div.hi'); private logo = logoBox(); private ml = h('div.il'); private desc = h('div.hd'); private btns = h('div.btns'); private playB: HTMLElement; private infoB: HTMLElement;
   private rows: Row[] = []; private r = -1; private keys: string[] = []; private at = 0; private loading = false; private dead = false; private m: Meta | null = null; private wantEnter = false; private retry: HTMLElement | null = null; private spinner = h('div.center', h('div.spin'));
-  private seq = 0; private timers: number[] = []; private vid: HTMLElement | null = null; private open: { c: HTMLElement; wd: HTMLElement } | null = null; private moved = 0; private onCardNow: { row: Row; m: Meta; c: HTMLElement } | null = null; private muted = false;
-  constructor(private kind: Kind) {
-    this.playB = button(t('play'), 'play', () => this.m && playNow(this.m), { focus: () => this.toHero(), blur: () => this.leaveHero() }); this.infoB = button(tr('Thông tin', 'More info'), null, () => this.m && openDetail(this.m), { focus: () => this.toHero(), blur: () => this.leaveHero() }); this.playB.classList.add('pill', 'pri'); this.infoB.classList.add('pill');
+  private seq = 0; private timers: number[] = []; private vid: HTMLElement | null = null; private open: { c: HTMLElement; wd: HTMLElement } | null = null; private moved = 0; private onCardNow: { row: Row; m: Meta; c: HTMLElement } | null = null; private muted = false; private made: string; private born = Date.now();
+  constructor(private kind: Kind, private left: Spot | null = null) {
+    this.made = madeOf(kind); this.playB = button(t('play'), 'play', () => this.m && playNow(this.m), { focus: () => this.toHero(), blur: () => this.leaveHero() }); this.infoB = button(tr('Thông tin', 'More info'), null, () => this.m && openDetail(this.m), { focus: () => this.toHero(), blur: () => this.leaveHero() }); this.playB.classList.add('pill', 'pri'); this.infoB.classList.add('pill');
     this.btns.appendChild(this.playB); this.btns.appendChild(this.infoB); for (const x of [this.logo, this.ml, this.desc, this.btns]) this.inf.appendChild(x); this.hero.appendChild(h('div.hs')); this.hero.appendChild(this.inf); this.hero.style.visibility = 'hidden';
     this.inner.appendChild(this.hero); this.box.appendChild(this.inner); for (const x of [this.glow, this.box, this.spinner]) this.el.appendChild(x);
     group(this.btns, { enter: () => this.playB, move: (d, cur) => { if (d === 'right') return cur === this.playB ? this.infoB : true; if (d === 'left') return cur === this.infoB ? this.playB : true; if (d === 'up') return false; return this.rows.length ? this.cell(0) : true; } });
@@ -78,9 +78,9 @@ export class CineHome implements Page {
   // ---- trailer, in the banner or in the open card
   private trailer(m: Meta, host: HTMLElement, before: HTMLElement, shown?: () => void) {
     if (!trailersOn() || this.muted) return; const t0 = Date.now();
-    this.later(250, () => { const s = this.seq; void trailerURL(imdbOf(m.id)).then((u) => {
+    this.later(TRAILER_LOAD, () => { const s = this.seq; void trailerURL(imdbOf(m.id)).then((u) => {
       if (!u || s !== this.seq || this.dead) return; const v = document.createElement('video'), box = h('div.tv', v); this.vid = box; v.preload = 'auto'; v.src = u; const end = () => { if (s !== this.seq) return; host.classList.remove('playing', 'nodesc'); box.classList.remove('on'); setTimeout(() => this.free(box), 600); };
-      v.onplaying = () => { v.onplaying = null; this.later(Math.max(0, 1000 - (Date.now() - t0)), () => { box.classList.add('on'); host.classList.add('playing'); shown?.(); }); }; v.onended = v.onerror = end; host.insertBefore(box, before.parentElement === host ? host.querySelector(':scope > .hs, :scope > .ws') : null); v.play()?.catch?.(end);
+      v.onplaying = () => { v.onplaying = null; box.classList.add('on'); host.classList.add('playing'); shown?.(); }; v.onended = v.onerror = end; host.insertBefore(box, before.parentElement === host ? host.querySelector(':scope > .hs, :scope > .ws') : null); this.later(Math.max(0, TRAILER_AT - (Date.now() - t0)), () => { v.play()?.catch?.(end); });
     }); });
   }
   private free(box: HTMLElement) { const v = box.querySelector('video')!; v.onended = v.onerror = v.onplaying = null; v.pause(); v.removeAttribute('src'); v.load(); box.remove(); }
@@ -97,8 +97,14 @@ export class CineHome implements Page {
   }
   private async start() {
     const p = state.current!, hk = `${p.id}|${this.kind}|${lang()}`; this.keys = rowKeys(this.kind); let m: Meta | null = heroMemo.get(hk) ?? null; if (m && !unhidden([m]).length) m = null; const rows = this.fill(3); if (!m) m = await this.pick(); if (this.dead) return;
-    const set = (x: Meta) => { this.m = x; heroMemo.set(hk, x); void this.drawHero(x); this.spinner.remove(); if (this.wantEnter) this.enter(true); }; if (m) set(m); await rows; if (this.dead) return; this.spinner.remove(); if (!this.m && this.rows[0]) set(this.rows[0].metas[0]);
-    if (this.wantEnter) this.enter(true); if (!this.rows.length && !this.m) { const b = button(tr('Thử lại', 'Try again'), null, () => shell?.rebuild(true)); this.retry = b; this.el.appendChild(h('div.center', h('div', t('errNetwork')), b)); if (this.wantEnter) { this.wantEnter = false; if (!shell?.menuFocused()) focus(b); } }
+    const set = (x: Meta) => { this.m = x; heroMemo.set(hk, x); if (!this.left) { this.spinner.remove(); void this.drawHero(x); if (this.wantEnter) this.enter(false); } }; if (m) set(m); await rows; if (this.left) { await this.goBack(); if (!this.dead && m) void this.drawHero(m); } if (this.dead) return; this.spinner.remove(); if (!this.m && this.rows[0]) set(this.rows[0].metas[0]);
+    if (this.wantEnter) this.enter(false); if (!this.rows.length && !this.m) { const b = button(tr('Thử lại', 'Try again'), null, () => shell?.rebuild(true)); this.retry = b; this.el.appendChild(h('div.center', h('div', t('errNetwork')), b)); if (this.wantEnter) { this.wantEnter = false; if (!shell?.menuFocused()) focus(b); } }
+  }
+  /** The page was built again: back to the row and title it was left on. */
+  private async goBack() {
+    const b = this.left!; if (this.keys.includes(b.key)) while (!this.dead && !this.rows.some((x) => x.key === b.key) && this.at < this.keys.length) { const n = this.at; await this.fill(this.rows.length + 1); if (this.at === n) await new Promise((r) => setTimeout(r, 50)); }
+    this.left = null; const r = this.rows.findIndex((x) => x.key === b.key), f = focused(); if (this.dead || r < 0 || (f && this.el.contains(f))) return;
+    const x = this.rows[r], i = x.metas.findIndex((m) => m.id === b.id); x.rail.go(i < 0 ? b.idx : i); this.scroll(r); void this.fill(r + 4);
   }
   private async fill(n: number) {
     if (this.loading || this.dead) return; this.loading = true;
@@ -106,7 +112,7 @@ export class CineHome implements Page {
     this.near(Math.max(0, this.r));
   }
   private add(key: string, title: string, metas: Meta[], hist: Hist[] | undefined, at: number): Row {
-    const ranked = /^(top|netflix|prov:)/.test(key), targets: HTMLElement[] = [], pos: number[] = [], row = { key, metas } as Row, lead = PAD + (ranked ? LEAD : 0); let x0 = PAD;
+    const ranked = /^(top|netflix|prov:)/.test(key), targets: HTMLElement[] = [], pos: number[] = [], row = { key, metas, sig: sigOf(hist) } as Row, lead = PAD + (ranked ? LEAD : 0); let x0 = PAD;
     const cells = metas.map((m, i) => {
       const x = hist?.[i], n = x && epNum(x.videoID), c: HTMLElement = card(m, { focus: () => { row.rail.touch(c); this.onCard(row, m, c); }, blur: () => this.offCard(row, c), ok: () => { if (!x) { openDetail(m); return; } if (c.querySelector('.busy')) return; busy(c, true); void continueWatching(x, m).then(() => busy(c, false)); }, badge: n ? `S${n[0]} E${n[1]}` : null, progress: x ? progress(x) : 0 }); targets.push(c);
       const w = ranked ? Math.max(28, Math.round((rankWidth(i + 1) * 264) / 183 - CARD * (i >= 9 ? 0.2 : 0.14))) : 0; pos.push(x0 + w); x0 += w + CARD + (ranked ? 20 : 24); if (!ranked) return c; const num = h('div.n', h('span', String(i + 1))); num.style.width = w + 'px'; return h('div.rk' + (i >= 9 ? '.two' : ''), num, c);
@@ -114,17 +120,19 @@ export class CineHome implements Page {
     const id = `${state.current!.id}|${this.kind}|${key}`; row.rail = new CineRail(cells, targets, pos, lead, id); row.line = h('div.il'); row.text = h('div.rt3'); const info = h('div.ri', row.line, row.text); info.style.paddingLeft = lead + 'px'; row.el = h('div.crow', h('h3.one', title), row.rail.el, info); const was = rowAt.get(id); if (was) row.rail.go(was); this.rows.splice(at, 0, row); return row;
   }
   enter(top: boolean) {
-    if (!top && this.r >= 0 && this.rows[this.r]) { focus(this.cell(this.r)); return; } if (this.retry) { focus(this.retry); return; } if (!this.m && !this.rows.length) { this.wantEnter = true; return; } this.wantEnter = false;
-    if ((shell?.menuFocused() || !focused() || top) && (topLayer() === shell?.layer || !shell)) focus(this.m ? this.playB : this.cell(0));
+    const f = focused(), free = !f || !f.isConnected || !!shell?.menuFocused(); if (shell && topLayer() !== shell.layer) return; if (this.left) { this.wantEnter = true; return; }
+    if (!top && this.r >= 0 && this.rows[this.r]) { this.wantEnter = false; if (free) focus(this.cell(this.r)); return; } if (this.retry) { focus(this.retry); return; } if (!this.m && !this.rows.length) { this.wantEnter = true; return; } this.wantEnter = false;
+    if (free || top) focus(this.m ? this.playB : this.cell(0));
   }
   pause() { this.muted = true; this.stop(); } resume() { this.muted = false; this.refreshContinue(); } destroy() { this.dead = true; this.stop(); }
+  kept: Kept = { calm: () => { if (this.vid) this.stop(); }, hide: () => { this.wantEnter = false; this.stop(); }, show: () => { if (this.r >= 0) this.cell(this.r); this.refreshContinue(); }, fresh: () => !this.retry && this.made === madeOf(this.kind) && Date.now() - this.born < KEEP_MS, spot: () => { const x = this.rows[this.r]; return x ? { key: x.key, id: x.metas[x.rail.idx].id, idx: x.rail.idx } : this.left; } };
   refresh() { shell?.rebuild(!shell.menuFocused()); }
   /** After a film: the Continue row follows the new progress without rebuilding the page. */
   private refreshContinue() {
     if (this.kind !== 'all' || !this.keys.includes('continue')) return; void rowData('continue').then((g) => {
-      if (this.dead || !g) return; const i = this.rows.findIndex((x) => x.key === 'continue'), old = this.rows[i], sig = (l?: Hist[]) => JSON.stringify(l?.map((x) => [x.videoID, Math.round(progress(x) * 100)])); if ((old as any)?.sig === sig(g.hist) || (!old && !g.metas.length)) return;
-      const f = focused(), inside = !!old && !!f && old.el.contains(f), id = inside ? old.metas[old.rail.idx]?.id : null, at = Math.max(0, i); if (old) { this.rows.splice(at, 1); old.el.remove(); }
-      if (g.metas.length) { const x = this.add('continue', g.title, g.metas, g.hist, at); (x as any).sig = sig(g.hist); this.inner.insertBefore(x.el, this.rows[at + 1]?.el ?? null); const k = id ? g.metas.findIndex((y) => y.id === id) : -1; if (k >= 0) x.rail.idx = k; }
+      if (this.dead || !g) return; const i = this.rows.findIndex((x) => x.key === 'continue'), old = this.rows[i]; if ((old && old.sig === sigOf(g.hist)) || (!old && !g.metas.length)) return;
+      const f = focused(), inside = !!old && !!f && old.el.contains(f), id = old?.metas[old.rail.idx]?.id, at = Math.max(0, i); if (old) { this.rows.splice(at, 1); old.el.remove(); }
+      if (g.metas.length) { const x = this.add('continue', g.title, g.metas, g.hist, at); this.inner.insertBefore(x.el, this.rows[at + 1]?.el ?? null); const k = id ? g.metas.findIndex((y) => y.id === id) : -1; x.rail.go(Math.max(0, k)); }
       const by = (g.metas.length ? 1 : 0) - (old ? 1 : 0); if (by && this.r >= at && !inside) this.scroll(this.r + by); this.near(Math.max(0, this.r)); if (inside) { const n = Math.min(at, this.rows.length - 1); if (n < 0) focus(this.playB); else focus(this.cell(n)); }
     });
   }
