@@ -351,7 +351,7 @@ private fun ColumnScope.StreamList(streams: List<StreamItem>, loading: Boolean, 
     val clip = LocalClipboardManager.current
     Text(t("streams"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
     if (loading) Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) { CircularProgressIndicator(color = Color.White) }
-    if (!loading && ok.isEmpty()) Text(t("noStreams"), color = Theme.text.copy(alpha = 0.6f), modifier = Modifier.padding(18.dp))
+    if (!loading && ok.isEmpty()) Text(noSource(), color = Theme.text.copy(alpha = 0.6f), modifier = Modifier.padding(18.dp))
     LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
         items(ok) { s ->
             var menu by remember { mutableStateOf(false) }

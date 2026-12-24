@@ -111,6 +111,7 @@ extension Strings {
         "notifications": "Meldingen",
         "noNotifications": "Niets nieuws",
         "noStreams": "Geen afspeelbare streams. Voeg een streamaddon toe bij Profiel.",
+        "noSource": "Je addons hebben nog geen bron voor deze titel. Probeer een andere addon toe te voegen.",
         "subtitles": "Ondertitels",
         "primarySub": "Primaire ondertitel",
         "secondarySub": "Secundaire ondertitel",
