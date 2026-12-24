@@ -17,7 +17,7 @@
     await step('players', async () => JSON.stringify(await window.__TAURI__.core.invoke('players')));
     await step('orbo-player', async () => {
       const d = () => $('#orbo-player')?.contentDocument, q = (s) => d()?.querySelector(s), secs = () => { const m = /^(?:(\d+):)?(\d+):(\d+)/.exec(q('.pl .tm')?.textContent || ''); return m ? +(m[1] || 0) * 3600 + +m[2] * 60 + +m[3] : -1; };
-      const key = (k) => d().dispatchEvent(new (d().defaultView.KeyboardEvent)('keydown', { key: k, code: k, keyCode: { ArrowUp: 38, Escape: 27 }[k], bubbles: true, cancelable: true }));
+      const key = (k) => { for (const t of ['keydown', 'keyup']) d()?.dispatchEvent(new (d().defaultView.KeyboardEvent)(t, { key: k, code: k, keyCode: { ArrowUp: 38, Escape: 27 }[k], bubbles: true, cancelable: true })); };   // without keyup the next one counts as a held key
       localStorage.setItem('orbo.volume', '0'); location.hash = '#/title/movie/tt9900012'; (await until(() => byText('#dcard button', /Play/))).click();
       await until(() => q('.pl') && q('.pl .load')?.style.display === 'none', 40000); await until(() => q('.pl .subs')?.innerText.trim(), 20000); await wait(2500); await say('film', true, q('.pl .subs')?.innerText); await wait(2500);   // the runner takes a picture of the screen
       key('ArrowUp'); await wait(500); const a = secs(); await wait(3000); key('ArrowUp'); const b = secs(); if (!(b > a)) throw new Error(`the film does not run: ${a} ${b}`); await say('film-controls', true, a + ' -> ' + b); await wait(1500);
