@@ -90,11 +90,14 @@ struct TVMain: View {
                 if !isBar(old) && old != nil && i != tab { focus = .tab(tab); return }
                 pending = i
             } else { pending = nil }
-            if !isBar(new), let n = new { memo[tab] = n }
+            // entering a page from the bar: the focus engine's own pick must NOT overwrite the remembered spot (that was why Home always started from
+            // the top again: memo[tab] became the hero button before it was read below)
+            let entering = isBar(old) && new != nil && !isBar(new)
+            if !isBar(new), let n = new, !entering { memo[tab] = n }
             // going down from the bar enters the page at its remembered / default entry; the page was rebuilt by the tab change,
             // so its row may not exist yet: scroll it into view and retry until focus really sits there (else Home started from the top again)
             if isBar(old), new != nil, !isBar(new) {
-                if let m = memo[tab], m != new { restoreFocus(m) } else { enter += 1 }
+                if let m = memo[tab] { if m != new { restoreFocus(m) } } else { enter += 1 }
             }
         }
         .task(id: pending) {
