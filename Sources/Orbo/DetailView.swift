@@ -625,7 +625,7 @@ struct DetailView: View {
         List {
             if loadingStreams { ProgressView() }
             if !loadingStreams && streams.filter({ $0.playable }).isEmpty {
-                Text(app.t("noStreams")).foregroundColor(.secondary)
+                Text(app.t(app.addons.contains { $0.has("stream") } ? "noSource" : "noStreams")).foregroundColor(.secondary)
             }
             ForEach(StreamPicker.pickFirst(streams.filter { $0.playable }, app.seriesPick(meta))) { s in
                 HStack {

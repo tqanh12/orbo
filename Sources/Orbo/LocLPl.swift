@@ -111,6 +111,7 @@ extension Strings {
         "notifications": "Powiadomienia",
         "noNotifications": "Nic nowego",
         "noStreams": "Brak strumieni do odtworzenia. Dodaj dodatek ze strumieniami w Profilu.",
+        "noSource": "Twoje dodatki nie mają jeszcze źródła dla tego tytułu. Spróbuj dodać inny dodatek.",
         "subtitles": "Napisy",
         "primarySub": "Napisy główne",
         "secondarySub": "Napisy dodatkowe",

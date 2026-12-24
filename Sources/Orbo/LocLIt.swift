@@ -111,6 +111,7 @@ extension Strings {
         "notifications": "Notifiche",
         "noNotifications": "Nessuna novità",
         "noStreams": "Nessun flusso riproducibile. Aggiungi un addon di flussi in Profilo.",
+        "noSource": "I tuoi addon non hanno ancora una fonte per questo titolo. Prova ad aggiungere un altro addon.",
         "subtitles": "Sottotitoli",
         "primarySub": "Sottotitolo principale",
         "secondarySub": "Sottotitolo secondario",

@@ -111,6 +111,7 @@ extension Strings {
         "notifications": "Notificações",
         "noNotifications": "Nada de novo",
         "noStreams": "Sem fontes reproduzíveis. Adicione um addon de streams em Perfil.",
+        "noSource": "Os seus addons ainda não têm fontes para este título. Experimente adicionar outro addon.",
         "subtitles": "Legendas",
         "primarySub": "Legenda principal",
         "secondarySub": "Legenda secundária",
