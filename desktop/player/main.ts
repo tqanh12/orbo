@@ -49,7 +49,7 @@ function mute() { muted = !muted; engine()?.volume(muted ? 0 : vol); draw(); }
 /** What a mouse needs and a remote control has: back, volume, full screen. */
 function deskBar() {
   let castB: HTMLElement; const pl = document.querySelector<HTMLElement>('.pl'); if (!pl) return; const b = (el: HTMLElement, title: string, f: () => void) => { el.title = title; el.addEventListener('click', (e) => { e.stopPropagation(); f(); }); return el; };
-  volB = b(h('div.db'), 'M', mute); fsB = b(h('div.db'), 'F', fullscreen); bar = document.createElement('input'); bar.type = 'range'; bar.min = '0'; bar.max = '100'; bar.tabIndex = -1; bar.oninput = () => setVol(+bar!.value); bar.onchange = () => bar?.blur();
+  volB = b(h('div.db'), 'M', mute); fsB = b(h('div.db'), tr('Toàn màn hình (F)', 'Full screen (F)'), fullscreen); bar = document.createElement('input'); bar.type = 'range'; bar.min = '0'; bar.max = '100'; bar.tabIndex = -1; bar.oninput = () => setVol(+bar!.value); bar.onchange = () => bar?.blur();
   const v = h('div.vol', bar, volB); v.addEventListener('click', (e) => e.stopPropagation());
   pl.appendChild(h('div.dk', b(h('div.db.bk', svg('M20 11H7.800l5.600-5.600L12 4l-8 8 8 8 1.400-1.400L7.800 13H20v-2z')), 'Esc', () => leave()), castB = b(h('div.db.cst', castIcon()), tr('Truyền tới TV', 'Cast to TV'), () => castMenu(castB)), v, fsB)); draw();
 }
