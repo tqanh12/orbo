@@ -36,5 +36,5 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/phone/debug/app-phone-debug.apk Orbo-android.apk
           gh release delete latest-android --cleanup-tag --yes || true
-          gh release create latest-android Orbo-android.apk --target "$GITHUB_SHA" --title "Orbo Android build ${{ github.run_number }}" \
+          gh release create latest-android Orbo-android.apk --target "$GITHUB_SHA" --prerelease --title "Orbo for Android (test, build ${{ github.run_number }})" \
             --notes "Debug-signed APK (installable directly) from commit $GITHUB_SHA."

@@ -61,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest Orbo.ipa Orbo-b${{ github.run_number }}.ipa --target "$GITHUB_SHA" --title "Orbo build ${{ github.run_number }}" \
+          gh release create latest Orbo.ipa Orbo-b${{ github.run_number }}.ipa --target "$GITHUB_SHA" --prerelease --title "Orbo for iOS (test, build ${{ github.run_number }})" \
             --notes "Unsigned IPA from commit $GITHUB_SHA. Re-sign with Feather/KSign."
       - name: Update AltStore / SideStore source
         continue-on-error: true
