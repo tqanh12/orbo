@@ -180,6 +180,7 @@ struct TVUIPicker<V: Hashable>: View {
     var focus: FocusState<V?>.Binding
     let ids: (V, V)
     let current: String?
+    var names = ("ui.cine", "ui.full")
     let onPick: (String) -> Void
     var body: some View {
                 HStack(spacing: 24 * U) {
@@ -214,7 +215,7 @@ struct TVUIPicker<V: Hashable>: View {
                 Spacer(minLength: 0)
             }.padding(18 * U).frame(width: 280 * U, height: 340 * U, alignment: .topLeading)
                 .overlay(RoundedRectangle(cornerRadius: 16 * U).stroke(Color(red: 0.275, green: 0.345, blue: 0.941).opacity(current == key ? 1 : 0), lineWidth: 2 * U))
-        }.buttonStyle(TVTileStyle(radius: 16 * U)).focused(focus, equals: id)
+        }.buttonStyle(TVTileStyle(radius: 16 * U)).focused(focus, equals: id).accessibilityIdentifier(key == "cine" ? names.0 : names.1)
     }
 }
 

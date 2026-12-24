@@ -402,9 +402,6 @@ struct TVPlayerView<M: TVEngine>: View {
         ZStack {
             Color.black.ignoresSafeArea()
             m.surfaceView
-            TVRemoteCatcher(active: at != .buttons && panel == nil, onKey: key, onRelease: released, onSwipe: swipe,
-                            spoken: { at == .bar ? fmt(shownPos) + " / " + fmt(m.dur) : ctx.meta.name },
-                            place: { "player|\(at.rawValue)|\(Int(shownPos))|\(target == nil ? "" : "seeking")|\(m.paused ? "paused" : "playing")|\(show ? "controls" : "")" }).frame(width: 2, height: 2)
             if let f = flash {
                 HStack { if f == "fwd" { Spacer() }
                     VStack(spacing: 4 * U) { Image(systemName: f == "back" ? "backward.fill" : "forward.fill").font(.system(size: 34 * U)); Text("\(flashTotal) s").font(.system(size: 15 * U, weight: .bold)) }
@@ -415,6 +412,10 @@ struct TVPlayerView<M: TVEngine>: View {
             bilingualOverlay
             if show { controls }
             if !m.started { loading }
+            // on top of everything: tvOS refuses the focus to a view that lies under others, and the controls cover the whole screen
+            TVRemoteCatcher(active: at != .buttons && panel == nil, onKey: key, onRelease: released, onSwipe: swipe,
+                            spoken: { at == .bar ? fmt(shownPos) + " / " + fmt(m.dur) : ctx.meta.name },
+                            place: { "player|\(at.rawValue)|\(Int(shownPos))|\(target == nil ? "" : "seeking")|\(m.paused ? "paused" : "playing")|\(show ? "controls" : "")" }).frame(width: 2, height: 2)
         }
         .onAppear { wheel.onTurn = { turned($0) }; wheel.start() }
         .onExitCommand { exit() }
