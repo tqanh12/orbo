@@ -136,7 +136,7 @@ enum Strings {
         "contentDiscovery": ["en": "Content & Discovery", "vi": "Nội dung & khám phá", "de": "Inhalte & Entdecken"],
         "contentSub": ["en": "Addons and Cinesense", "vi": "Addon và Cinesense", "de": "Addons und Cinesense"],
         "playback": ["en": "Playback", "vi": "Phát video", "de": "Wiedergabe"],
-        "playbackSub": ["en": "Subtitles, stream selection, P2P", "vi": "Phụ đề, chọn nguồn, P2P", "de": "Untertitel, Streamwahl, P2P"],
+        "playbackSub": ["en": "Subtitles, stream selection", "vi": "Phụ đề, chọn nguồn", "de": "Untertitel, Streamwahl"],
         "integrations": ["en": "Integrations", "vi": "Tích hợp", "de": "Integrationen"],
         "integrationsSub": ["en": "Connected services", "vi": "Các dịch vụ đã kết nối", "de": "Verbundene Dienste"],
         "tracking": ["en": "Tracking", "vi": "Theo dõi", "de": "Tracking"],

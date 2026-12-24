@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "Content en ontdekken",
         "contentSub": "Addons en Cinesense",
         "playback": "Afspelen",
-        "playbackSub": "Ondertitels, streamselectie, P2P",
+        "playbackSub": "Ondertitels, streamselectie",
         "integrations": "Integraties",
         "integrationsSub": "Gekoppelde diensten",
         "tracking": "Bijhouden",
