@@ -25,7 +25,7 @@ struct TVSettingsPage: View {
                     }
                 }.frame(width: 300 * U).focusSection()
                 ScrollView(.vertical, showsIndicators: false) { content.frame(maxWidth: 640 * U, alignment: .leading).padding(.top, 52 * U).padding(.bottom, 40 * U) }.focusSection()
-                    .onMoveCommand { if $0 == .left { focus.wrappedValue = .item("sec\(sec)") } }   // ◀ from any row goes to the OPEN section, not the one nearest on screen (Cane 24/12)
+                    .onMoveCommand { if $0 == .left { focus.wrappedValue = (sec == 7 && focus.wrappedValue == .item("c7b")) ? .item("c7first") : .item("sec\(sec)") } }   // the second layout card goes to the first, not out to the sections   // ◀ from any row goes to the OPEN section, not the one nearest on screen (Cane 24/12)
             }.padding(.horizontal, ROW_PAD).padding(.top, 12 * U).disabled(editing != nil)   // nothing underneath the profile editor can take focus
             if let e = editing { TVProfileEditor(id: e, onSignOut: nil) { editing = nil; refocus(lastRow.isEmpty ? "sec1" : lastRow) } }
         }
@@ -95,7 +95,8 @@ struct TVSettingsPage: View {
     }
 
     @ViewBuilder private func appearance(_ p: Profile) -> some View {
-        row(first, tv.tr("Giao diện ứng dụng", "App layout"), tv.ui == "cine" ? "Orbo Spotlight" : "Orbo Cinema", tv.tr("OK để đổi: Orbo Spotlight ↔ Orbo Cinema", "OK switches: Orbo Spotlight ↔ Orbo Cinema")) { tv.setUI(tv.ui == "cine" ? "full" : "cine") }
+        // the same two cards as the first-launch "Choose your TV layout" screen, the one in use marked (◀▶ move, OK picks)
+        TVUIPicker(focus: focus, ids: (TVFocus.item(first), TVFocus.item("c7b")), current: tv.ui) { tv.setUI($0) }
         note(tv.tr("Đổi giao diện sẽ áp dụng ngay.", "The new layout applies right away."))
     }
 
