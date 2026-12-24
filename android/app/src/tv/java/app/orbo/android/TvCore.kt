@@ -166,10 +166,12 @@ fun TvFocalCanvas(img: androidx.compose.ui.graphics.ImageBitmap, fx: Float, fy: 
         val fill = maxOf(w / iw, h / ih)
         var s = fill * zoom
         s = maxOf(s, tx * w / (fx.coerceAtLeast(0.05f) * iw), (1f - tx) * w / ((1f - fx).coerceAtLeast(0.05f) * iw))
-        s = minOf(s, fill * (if (noFace) 1.15f else 1.6f))   // no face found: barely any zoom (Cane 24/12, same as Samsung/LG)
+        s = minOf(s, fill * 1.6f)
+        if (noFace) s = fill   // no face found: a backdrop is already composed, so show it as whole as the box allows: no zoom (Cane 24/12)
         val sw = iw * s; val sh = ih * s
-        val x = (tx * w - fx * sw).coerceIn(w - sw, 0f)
-        val y = if (noFace) 0f else (ty * h - fy * sh).coerceIn(h - sh, 0f)   // no face: the picture's TOP edge stays, only a sideways shift, so a masked head is never cut
+        // no face: centred sideways, and the unavoidable crop (the box is wider than 16:9) comes 1/4 off the top, 3/4 off the bottom, so heads near the top stay in
+        val x = if (noFace) ((w - sw) / 2f).coerceAtMost(0f) else (tx * w - fx * sw).coerceIn(w - sw, 0f)
+        val y = if (noFace) ((h - sh) * 0.25f).coerceAtMost(0f) else (ty * h - fy * sh).coerceIn(h - sh, 0f)
         drawImage(img, srcOffset = androidx.compose.ui.unit.IntOffset.Zero, srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
             dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()), dstSize = androidx.compose.ui.unit.IntSize(sw.toInt() + 1, sh.toInt() + 1),
             filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
