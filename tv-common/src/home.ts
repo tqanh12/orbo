@@ -21,8 +21,12 @@ import { shell, type Page } from './shell';
 export type Kind = 'all' | 'movie' | 'series';
 const ROW_H = 417, PIC_H = 651;
 const heroMemo = new Map<string, Meta>();
-let pen: CanvasRenderingContext2D | null = null;
-export const rankWidth = (s: string) => { pen ??= document.createElement('canvas').getContext('2d')!; pen.font = '183px Rank, Impact, sans-serif'; return pen.measureText(s).width - (s.length > 1 ? 183 * 0.03 * s.length : 0); };
+/** Digits 1 to 10 of fonts/rank.woff2 in em: advance, and where the ink ends on the right. Written down, not measured: before the font has loaded a measurement gives another font's widths, the same for every digit, and the thin 1 stood away from its poster.
+ *  The 1 has Android TV's room on its right (0.105 em instead of this font's 0.046), or its stem would be under the poster. */
+const ADV = [0.449, 0.599, 0.62, 0.657, 0.6, 0.617, 0.55, 0.614, 0.617, 1.04 - 0.06], INK = [0.344, 0.563, 0.594, 0.641, 0.578, 0.594, 0.531, 0.594, 0.594, 1.015 - 0.03];
+export const rankWidth = (n: number) => ADV[n - 1] * 183;
+/** Room for the number in Orbo Spotlight (206 px poster): the poster covers 7 % of its own width of every digit (10: 10 %; the thin 1: 2.5 %, the focused poster grows over more of it). */
+const rankSlot = (n: number) => Math.round(INK[n - 1] * 183 - 206 * (n >= 10 ? 0.1 : n === 1 ? 0.025 : 0.07));
 export const kidOpts = () => { const p = state.current!; return { kid: p.kid, maxAge: p.kidMaxAge ?? 12, onlyReleased: p.onlyReleased === true, hidden: hiddenIds() }; };
 
 /** Picture, logo, facts and trailer of the title the focus is on. */
@@ -114,7 +118,7 @@ export class Home implements Page {
       const x = hist?.[i], n = x && epNum(x.videoID), c = card(m, { focus: () => { row.rail.touch(c); this.onCard(row, m); }, ok: () => { if (!x) { openDetail(m); return; } if (c.querySelector('.busy')) return; busy(c, true); void continueWatching(x, m).then(() => busy(c, false)); }, badge: n ? `S${n[0]} E${n[1]}` : null, progress: x ? progress(x) : 0 }); targets.push(c);
       return ranked ? h('div.rk' + (i >= 9 ? '.two' : ''), h('div.n', h('span', String(i + 1))), c) : c;
     });
-    row.rail = new Rail('div', cells, targets, 80); row.el = h('div.row', h('h3', title), row.rail.el); this.rows.push(row); this.inner.appendChild(row.el); if (ranked) row.el.querySelectorAll<HTMLElement>('.rk .n').forEach((n, i) => { n.style.width = Math.max(28, Math.round(rankWidth(String(i + 1)) - 206 * 0.3 * (i >= 9 ? 0.2 : 0.14))) + 'px'; });
+    row.rail = new Rail('div', cells, targets, 80); row.el = h('div.row', h('h3', title), row.rail.el); this.rows.push(row); this.inner.appendChild(row.el); if (ranked) row.el.querySelectorAll<HTMLElement>('.rk .n').forEach((n, i) => { n.style.width = rankSlot(i + 1) + 'px'; });
   }
   enter(top: boolean) {
     if (!top && this.r >= 0 && this.rows[this.r]) { focus(this.cell(this.r)); return; } if (this.retry) { focus(this.retry); return; } if (!this.hero && !this.rows.length) { this.wantEnter = true; return; } this.wantEnter = false;
