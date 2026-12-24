@@ -41,6 +41,8 @@ certified by TMDB. Available in all regions; what can be played depends only on 
 > add-on "Orbo demo (open films)" with seven open films by the Blender Foundation (Creative Commons Attribution): Big Buck Bunny, Sintel,
 > Tears of Steel, Elephants Dream, Cosmos Laundromat, Spring, Caminandes: Gran Dillama. They are in the row "Open films" on Home, and Search finds them too. Open one and press Play. Sintel also
 > has English subtitles. Other titles have no source in the test account.
+>
+> On the first start the app asks for one of two layouts, "Orbo Spotlight" (recommended, used in the screenshots) or "Orbo Cinema". Both have the same functions; Settings > Profile & language > App layout switches between them.
 
 Before submitting: add `https://orbo-tv.pages.dev/demo-addon/manifest.json` to the test account (Orbo web, Add-ons). On the TV an add-on can only
 be added through a phone.
