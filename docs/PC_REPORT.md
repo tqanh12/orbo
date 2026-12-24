@@ -8,10 +8,10 @@
 | Giống Android TV | Xong | So từng màn với app Android TV trong giả lập; khác biệt còn lại ghi ở `docs/APP_SPEC.md` 18.3 | Bảng trong player so theo code Android, không chụp được trên giả lập Android |
 | TV yếu | Xong | PR 395: chế độ nhẹ, tài khoản tải trong lúc chạy intro; `tv-common/test/perf.mjs` | Đo bằng bộ xử lý giả chậm trên PC, chưa đo trên TV thật |
 | Web cho giống iOS | Xong | PR 396 (tracker dùng chung qua tài khoản, gửi đánh giá), 397 (trang diễn viên, hãng phim, bình luận), 398 (thông báo tập mới, chuông); `web/test/run.mjs` chạy trong CI | WeTrakr không làm được trên web vì máy chủ của họ chặn trang web; thông báo chỉ kiểm lúc đang mở Orbo |
-| Windows, macOS (`desktop/`) | Xong | PR 392; `build-desktop.yml` build hai hệ mỗi PR và cho app tự chạy trên máy Mac của GitHub; `desktop/test/run.mjs` đạt trên PC này | Chưa thử tài khoản và đăng nhập Google thật; Mac chỉ thử trên máy của GitHub với VLC giả; app chưa có chữ ký trả phí nên Windows và Mac cảnh báo khi mở lần đầu |
-| Trình phát trong app (Windows) | Xong | PR 399; `desktop/test/player.mjs` đạt với file MKV nhiều tiếng, nhiều phụ đề | Mac chưa có; chưa thử phim HDR, phụ đề dạng hình và nguồn thật |
-| Đủ chức năng như iOS cho Windows và Mac | Xong phần làm được | PR 408, 413; từng mục ở `docs/PC_PARITY.md`; `player`, `downloads`, `sources`, `cast`, `pages --settings` trong `desktop/test` đạt trên PC này | TV, Chromecast, Jellyfin, Emby, Plex, debrid mới thử với đồ giả |
-| Giao diện máy tính, cài đặt Phát video như iPhone | Xong | `desktop/test/pages.mjs` chụp từng trang ở 900, 1440, 1920 px; `desktop/test/player.mjs` bật cài đặt rồi phát thử | Key debrid mới thử với dịch vụ giả; Mac chưa xem bằng mắt |
+| Windows, macOS (`desktop/`) | Xong | PR 392; `build-desktop.yml` build hai hệ mỗi PR và cho app tự chạy trên máy Mac của GitHub; `desktop/test/run.mjs` đạt trên PC này | Chưa thử tài khoản và đăng nhập Google thật; Mac chỉ thử trên máy của GitHub (chip Apple và Intel); app chưa có chữ ký trả phí nên Windows và Mac cảnh báo khi mở lần đầu |
+| Trình phát trong app (Windows, Mac) | Xong | PR 399, 413; `desktop/test/player.mjs` đạt với file MKV nhiều tiếng, nhiều phụ đề | Mac có từ PR 413, chiếu phim HDR như phim thường; chưa thử phim HDR, phụ đề dạng hình và nguồn thật |
+| Đủ chức năng như iOS cho Windows và Mac | Xong phần làm được | PR 408, 413; từng mục ở `docs/PC_PARITY.md`; `player`, `downloads`, `sources`, `cast`, `pages --settings`, `pages --actions` trong `desktop/test` đạt trên PC này | TV, Chromecast, Jellyfin, Emby, Plex, debrid mới thử với đồ giả |
+| Giao diện máy tính, cài đặt Phát video như iPhone | Xong | `desktop/test/pages.mjs` chụp từng trang ở 900, 1440, 1920 px; `desktop/test/player.mjs` bật cài đặt rồi phát thử | Key debrid mới thử với dịch vụ giả; Mac chỉ xem qua ảnh chụp trên máy của GitHub, màn hình 1024 px |
 
 ## Khác Android TV do TV không cho
 
