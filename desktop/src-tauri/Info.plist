@@ -5,5 +5,10 @@
   <!-- add-ons and media servers at home are often plain http -->
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+  <!-- finding a TV in the home network (src/cast.rs) -->
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Orbo looks for TVs in your home network to play films on them, and opens your own media server.</string>
+  <key>NSBonjourServices</key>
+  <array><string>_orbo._tcp</string><string>_googlecast._tcp</string></array>
 </dict>
 </plist>
