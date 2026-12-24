@@ -80,7 +80,7 @@ struct TVMain: View {
                     VStack(spacing: 0) { bar.frame(height: 64 * U); pages.focusSection() }   // a section: ▼ from the centred tabs reaches the page even when nothing sits straight below
                 }
             }
-            .disabled(covered)
+            .disabled(covered || menu)
             if menu { TVAvatarMenu { menu = false; focus = .tab(tab) } }
             TVStackHost()
         }
@@ -104,7 +104,7 @@ struct TVMain: View {
         .onChange(of: tv.stack.count) { old, new in
             // back from a title page / the player: focus returns to exactly the poster it came from
             if new == 0, old > 0, let f = tv.lastFocus {
-                Task { for _ in 0..<8 { try? await Task.sleep(nanoseconds: 120_000_000); if focus == f { return }; focus = f } }
+                Task { for _ in 0..<10 { try? await Task.sleep(nanoseconds: 150_000_000); if focus == f { return }; tv.requestRestore(f); focus = f } }
             }
         }
         .onExitCommand {
@@ -156,7 +156,8 @@ struct TVMain: View {
             try? await Task.sleep(nanoseconds: 120_000_000)
             // back on the spot where the page was left: its row may still be building, so try again for ~1.5 s before falling back to the top entry
             if let m = memo[tab] {
-                for _ in 0..<10 { focus = m; try? await Task.sleep(nanoseconds: 150_000_000); if focus == m { return } }
+                // the page was rebuilt (tab change): ask it to scroll the remembered card into view first, the lazy rows may not have built it yet
+                for _ in 0..<12 { tv.requestRestore(m); focus = m; try? await Task.sleep(nanoseconds: 200_000_000); if focus == m { return } }
                 if isBar(focus) { enter += 1 }
             } else { enter += 1 }
         }
@@ -223,6 +224,9 @@ struct TVHomePage: View {
                         }
                         Color.clear.frame(height: g.size.height)
                     }
+                }
+                .onChange(of: tv.restoreReq) { _, r in
+                    if let k = r?.split(separator: "#", maxSplits: 1).last?.components(separatedBy: "|").first { proxy.scrollTo(k, anchor: .top) }
                 }
                 .onChange(of: focus.wrappedValue) { _, f in
                     guard let f else { return }
@@ -329,6 +333,10 @@ struct TVCardRow: View {
                         }.padding(.vertical, 14 * U)
                     }
                     .padding(.leading, ROW_PAD).scrollClipDisabled()
+                    .onChange(of: tv.restoreReq) { _, r in
+                        guard let s = r?.split(separator: "#", maxSplits: 1).last.map(String.init), s.hasPrefix(spec.key + "|") else { return }
+                        proxy.scrollTo(String(s.dropFirst(spec.key.count + 1)), anchor: .leading)
+                    }
                     .onChange(of: focus.wrappedValue) { _, f in
                         // Netflix: the focused card stays at the fixed place on the left, the row slides
                         guard case .card(let s) = f, s.hasPrefix(spec.key + "|") else { return }
