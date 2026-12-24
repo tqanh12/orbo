@@ -18,6 +18,8 @@ const appModules = (): Plugin => ({
 const PATCHES: Record<string, [string, string][]> = {
   'data.ts': [['function playableHere(s: Stream): boolean {', 'function playableHere(s: Stream): boolean { if (s) return true;   // mpv opens every format\n']],
   'playerui.ts': [['syncing = true; player.setText(e.id);', 'syncing = true; player.setText(e.id, true);'],   // listening only: never draw a picture subtitle for it
+    // the subtitle look of iOS that the TV leaves out: text opacity, outline, shadow and background colour
+    ["${bg ? `background:rgba(0,0,0,${bg});` : ''}", "${sec || +pref('sub_textOp', 1) >= 1 ? '' : `color:${c}${Math.round(+pref('sub_textOp', 1) * 255).toString(16).padStart(2, '0')};`}${bg ? `background:${hex('sub_bg', '000000')}${Math.round(bg * 255).toString(16).padStart(2, '0')};` : ''}text-shadow:${[pref('sub_outline', true) ? '0 0 4px #000,0 0 4px #000,0 0 6px #000' : '', pref('sub_shadow', true) ? '2px 2px 6px rgba(0,0,0,.9)' : ''].filter(Boolean).join(',') || 'none'};"],
     ['function drawTime() { if (!showCtl) return;', 'function drawTime() { if (!showCtl && !panel) return;'],   // the bar stays in sight under a popup
     ["h('div.ln', ln, kn2), pl)", "bar, pl)"], ["const rd = (ic: 'minus' | 'plus', d: number)", "const bar = h('div.ln', ln, kn2); bar.addEventListener('click', (e) => { const r = bar.getBoundingClientRect(); set(0.25 + 3.75 * (e.clientX - r.left) / r.width); }); const rd = (ic: 'minus' | 'plus', d: number)"]],   // the speed line can be clicked and dragged
 };
