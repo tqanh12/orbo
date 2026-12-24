@@ -247,15 +247,18 @@ object Backdrop {
     /** Subject of landscape art, like iOS Focus.point: faces first (ML Kit, which also finds faces in profile / tilted;
      *  the old android.media.FaceDetector missed most of them, so many heroes fell back to the centre and cut faces, Cane 19/12),
      *  union of the two biggest; else a saliency guess (edge energy); else (0.5, 0.4). Call off the main thread. */
-    fun focal(b: Bitmap): Pair<Float, Float> {
+    fun focal(b: Bitmap): Pair<Float, Float> = focalInfo(b).let { it.first to it.second }
+
+    /** [focal] plus whether a FACE was found (false = saliency guess / centre): the TV hero keeps the picture's top edge and zooms barely when there is none, so it never cuts a masked head (Cane 24/12). */
+    fun focalInfo(b: Bitmap): Triple<Float, Float, Boolean> {
         val s = 640f / maxOf(b.width, b.height, 1); val w = maxOf(2, (b.width * minOf(1f, s)).toInt() and 1.inv()); val h = maxOf(2, (b.height * minOf(1f, s)).toInt())
-        val small = runCatching { Bitmap.createScaledBitmap(b, w, h, true) }.getOrNull() ?: return 0.5f to 0.4f
+        val small = runCatching { Bitmap.createScaledBitmap(b, w, h, true) }.getOrNull() ?: return Triple(0.5f, 0.4f, false)
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) runCatching {
             val faces = com.google.android.gms.tasks.Tasks.await(faceClient.process(com.google.mlkit.vision.common.InputImage.fromBitmap(small, 0)), 5, java.util.concurrent.TimeUnit.SECONDS)
             if (faces.isNotEmpty()) {
                 val big = faces.map { it.boundingBox }.sortedByDescending { it.width() * it.height() }.take(2)
                 val r = android.graphics.Rect(big[0]); big.drop(1).forEach { r.union(it) }
-                return (r.exactCenterX() / w).coerceIn(0f, 1f) to (r.exactCenterY() / h).coerceIn(0f, 1f)
+                return Triple((r.exactCenterX() / w).coerceIn(0f, 1f), (r.exactCenterY() / h).coerceIn(0f, 1f), true)
             }
         }
         runCatching {
@@ -264,10 +267,10 @@ object Backdrop {
             val n = android.media.FaceDetector(w, h, 2).findFaces(rgb, faces)
             if (n > 0) {
                 val pts = faces.filterNotNull().map { f -> val p = android.graphics.PointF(); f.getMidPoint(p); p }
-                return (pts.map { it.x }.average().toFloat() / w) to (pts.map { it.y }.average().toFloat() / h)
+                return Triple(pts.map { it.x }.average().toFloat() / w, pts.map { it.y }.average().toFloat() / h, true)
             }
         }
-        return runCatching { salient(small) }.getOrDefault(0.5f to 0.4f)
+        return runCatching { salient(small) }.getOrDefault(0.5f to 0.4f).let { Triple(it.first, it.second, false) }
     }
 
     /** Cheap attention guess: where the detail (luminance edges) is, centre-weighted. Stands in for Vision's saliency on iOS. */
