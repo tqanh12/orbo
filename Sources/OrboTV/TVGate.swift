@@ -126,7 +126,7 @@ struct TVProfiles: View {
                     Text(tv.t("whoIsWatching")).font(.system(size: 16 * U, weight: .medium)).foregroundColor(.white.opacity(0.85))
                 }.frame(width: 420 * U)
                 Spacer().frame(height: 18 * U)
-                VStack(alignment: .leading, spacing: 10 * U) {
+                VStack(alignment: .leading, spacing: 0) {   // profiles and + sit right against each other (Cane 24/12)
                     ForEach(tv.profiles) { p in
                         HStack(spacing: 0) {
                             // pencil on the left of the focused profile (◀ then OK = edit)
