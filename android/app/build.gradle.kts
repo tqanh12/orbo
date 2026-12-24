@@ -73,10 +73,10 @@ dependencies {
     // QR codes for the TV sign-in / linking screens
     "tvImplementation"("com.google.zxing:core:3.5.3")
     // Quest: immersive cinema room + panels (Meta Spatial SDK)
-    "questImplementation"("com.meta.spatial:meta-spatial-sdk:0.7.2")
-    "questImplementation"("com.meta.spatial:meta-spatial-sdk-vr:0.7.2")
-    "questImplementation"("com.meta.spatial:meta-spatial-sdk-compose:0.7.2")
-    "questImplementation"("com.meta.spatial:meta-spatial-sdk-toolkit:0.7.2")
+    "questImplementation"("com.meta.spatial:meta-spatial-sdk:0.10.1")
+    "questImplementation"("com.meta.spatial:meta-spatial-sdk-vr:0.10.1")
+    "questImplementation"("com.meta.spatial:meta-spatial-sdk-compose:0.10.1")
+    "questImplementation"("com.meta.spatial:meta-spatial-sdk-toolkit:0.10.1")
     // Android TV home screen "Continue watching" (Watch Next)
     "tvImplementation"("androidx.tvprovider:tvprovider:1.0.0")
 }
