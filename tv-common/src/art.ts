@@ -17,10 +17,11 @@ export async function art(src: string): Promise<Art | null> {
   } catch { /* not readable */ }
   return out;
 }
-/** Puts the subject at (tx, ty) of a box, zooming in at most 1.6 times the filling size, never showing an edge. */
-export function place(a: Art, w: number, h: number, tx = 0.68, ty = 0.38) {
-  const iw = a.im.naturalWidth || 16, ih = a.im.naturalHeight || 9, fill = Math.max(w / iw, h / ih), s = Math.min(fill * 1.6, Math.max(fill * 1.08, (tx * w) / (Math.max(a.x, 0.05) * iw), ((1 - tx) * w) / (Math.max(1 - a.x, 0.05) * iw))), sw = iw * s, sh = ih * s, clamp = (v: number, lo: number) => Math.min(0, Math.max(lo, v));
-  Object.assign(a.im.style, { width: Math.ceil(sw) + 'px', height: Math.ceil(sh) + 'px', left: Math.round(clamp(tx * w - a.x * sw, w - sw)) + 'px', top: Math.round(clamp(ty * h - a.y * sh, h - sh)) + 'px' });
+/** Puts the subject at tx across the box, zooming in at most 1.15 times the filling size, never showing an edge. Up and down the picture keeps its top:
+ *  there is no face finder here, the strongest part of a picture is mostly a body, and following it cut off the heads (Cane 24/12). */
+export function place(a: Art, w: number, h: number, tx = 0.68) {
+  const iw = a.im.naturalWidth || 16, ih = a.im.naturalHeight || 9, fill = Math.max(w / iw, h / ih), s = Math.min(fill * 1.15, Math.max(fill, (tx * w) / (Math.max(a.x, 0.05) * iw), ((1 - tx) * w) / (Math.max(1 - a.x, 0.05) * iw))), sw = iw * s, sh = ih * s;
+  Object.assign(a.im.style, { width: Math.ceil(sw) + 'px', height: Math.ceil(sh) + 'px', left: Math.round(Math.min(0, Math.max(w - sw, tx * w - a.x * sw))) + 'px', top: '0px' });
 }
 /** A tiny copy, drawn large: a blur that costs a TV nothing. */
 export function blurred(im: HTMLImageElement): HTMLCanvasElement { const c = document.createElement('canvas'); c.width = 16; c.height = 9; c.getContext('2d')!.drawImage(im, 0, 0, 16, 9); return c; }

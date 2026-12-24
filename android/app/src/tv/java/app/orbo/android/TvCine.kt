@@ -166,9 +166,10 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
             // (Cane 20/12: the Play / More info pills were cut in half)
             Column(Modifier.align(Alignment.BottomStart).wrapContentHeight(Alignment.Bottom, unbounded = true).padding(start = 40.dp, bottom = 10.dp).widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // original size; shrinks a little into its corner while the trailer plays (Cane 19/12)
-                val ls by animateFloatAsState(if (playing) 0.8f else 1f, cineTween(), label = "logo")
+                // Cane 24/12 (as Samsung/LG): it shrinks only when the summary has gone, at the same moment and pace as the slide down
+                val ls by animateFloatAsState(if (hideDesc) 0.8f else 1f, tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE), label = "logo")
                 LogoView(m, 340.dp, 110.dp, Modifier.graphicsLayer { scaleX = ls; scaleY = ls; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }, fontSize = 34)
-                AnimatedVisibility(!hideDesc, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
+                AnimatedVisibility(!hideDesc, enter = fadeIn(cineTween()) + expandVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE)), exit = fadeOut(cineTween()) + shrinkVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE))) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             m.yearText?.let { TvDim(it) }; m.runtime?.let { TvDim(it) }; m.imdbRating?.let { IMDbBadge(it) }

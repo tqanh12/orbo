@@ -3,7 +3,7 @@ import * as sb from '@web/supabase';
 import * as cine from '@web/cinesense';
 import { state, edit, pref, setPref, pull, changeLanguage, flush } from '@web/store';
 import { CINESENSE } from '@web/config';
-import { uiMode, uiName, setUi } from './layout';
+import { uiCards, uiMode, uiName, setUi } from './layout';
 import { loadAddon } from '@web/addons';
 import { syncRows } from '@web/rows';
 import { trackingKeys } from '@web/tracking';
@@ -24,12 +24,13 @@ declare const __BUILD__: string;
 const onOff = (b: boolean) => (b ? tr('Bật', 'On') : tr('Tắt', 'Off'));
 export class Settings implements Page {
   el = h('div.page.set'); private cats: HTMLElement[] = []; private body = h('div.body.scroll'); private sec = 0; private stopLink = () => {}; private sub: (() => void) | null = null; private gen = 0; private entered = false;
-  private secs: [string, () => void][] = [[tr('Tài khoản', 'Account'), () => this.account()], [tr('Hồ sơ & ngôn ngữ', 'Profile & language'), () => this.profile()], [t('playback'), () => this.playback()], [tr('Phụ đề', 'Subtitles'), () => this.subtitles()], [t('tracking'), () => this.tracking()], [t('addons'), () => this.addons()], ['Debrid', () => this.debrid()], [t('about'), () => this.about()]];
+  private secs: [string, () => void][] = [[tr('Tài khoản', 'Account'), () => this.account()], [tr('Hồ sơ & ngôn ngữ', 'Profile & language'), () => this.profile()], [t('playback'), () => this.playback()], [tr('Phụ đề', 'Subtitles'), () => this.subtitles()], [t('tracking'), () => this.tracking()], [t('addons'), () => this.addons()], ['Debrid', () => this.debrid()], [tr('Giao diện', 'Appearance'), () => this.appearance()], [t('about'), () => this.about()]];
   constructor() {
     const col = h('div.cat', h('h1', t('settings'))); this.secs.forEach(([n], i) => { const c = focusable(h('div.c', n), { ok: () => this.intoBody(), focus: () => { if (this.sec !== i) this.open(i); } }); this.cats.push(c); col.appendChild(c); });
-    group(col, { enter: () => this.cats[this.sec] }); group(this.body, { enter: () => firstIn(this.body), move: (d) => (d === 'left' ? this.cats[this.sec] : undefined) }); this.el.appendChild(col); this.el.appendChild(this.body); this.open(0);
+    group(col, { enter: () => this.cats[this.sec] }); group(this.body, { enter: () => this.first(), move: (d) => (d === 'left' ? this.cats[this.sec] : undefined) }); this.el.appendChild(col); this.el.appendChild(this.body); this.open(0);
   }
-  private intoBody() { const f = firstIn(this.body); if (f) focus(f); }
+  private intoBody() { const f = this.first(); if (f) focus(f); }
+  private first() { return this.body.querySelector<HTMLElement>('.uic.cur') ?? firstIn(this.body); }
   private open(i: number) { this.sec = i; this.sub = null; this.cats.forEach((c, k) => c.classList.toggle('sel', k === i)); this.redraw(); }
   /** Draws the section again and keeps the focus on the same row. */
   private redraw(at?: number) { const rows = Array.from(this.body.querySelectorAll('.f')), i = at ?? rows.indexOf(focused() as any), sc = this.body.scrollTop; this.wipe(); (this.sub ?? this.secs[this.sec][1])(); if (i >= 0 && this.entered) { const l = this.body.querySelectorAll<HTMLElement>('.f'); this.body.scrollTop = at === undefined ? sc : 0; if (l.length) focus(l[Math.min(i, l.length - 1)]); else focus(this.cats[this.sec]); } }
@@ -49,11 +50,11 @@ export class Settings implements Page {
   }
   private profile() {
     const p = state.current!; this.row(tr('Sửa hồ sơ', 'Edit profile'), p.name + (p.kid ? '  ·  ' + t('kidProfile') : ''), tr('Tên, ảnh đại diện, ngôn ngữ, mã PIN, trẻ em, xoá', 'Name, avatar, language, PIN, kids, delete'), () => editor(p, () => shell?.drawMenu(), false)); this.row(t('language'), LANGS.find((l) => l.code === p.language)?.name ?? p.language, null, () => pickLanguage(p.language, (c) => void changeLanguage(c, () => shell?.rebuild(true))));
-    this.row(tr('Giao diện ứng dụng', 'App layout'), uiName(), tr('OK để đổi: Orbo Spotlight ↔ Orbo Cinema', 'OK switches: Orbo Spotlight ↔ Orbo Cinema'), () => { setUi(uiMode() === 'full' ? 'cine' : 'full'); shell?.relayout(); });
     this.row(t('hiddenTitles'), String((p.hidden ?? []).length), null, () => this.into(() => { if (!p.hidden?.length) this.note(t('noHidden')); for (const x of [...(p.hidden ?? [])]) this.row(x.name, t('unhide'), null, () => { edit((q) => { q.hidden = (q.hidden ?? []).filter((y: any) => y.id !== x.id); }); this.redraw(); }); }));
     this.row(tr('Lịch sử xem', 'Watch history'), String((p.history ?? []).length), null, () => this.into(() => { if (!p.history?.length) this.note(t('empty')); for (const x of (p.history ?? []).slice(0, 200)) { const n = epNum(x.videoID); this.row(x.name + (n ? ` · S${n[0]} E${n[1]}` : ''), x.completed ? '✓' : Math.round(progress(x) * 100) + '%', null, () => openDetail({ id: x.imdb, type: x.type, name: x.name, poster: x.poster ?? undefined } as Meta)); } }));
     this.tog(t('onlyReleased'), p.onlyReleased === true, null, (v) => { edit((q) => { q.onlyReleased = v; }); if (p.cinesenseToken) void cine.saveFlags(p.cinesenseToken, v); }); this.note(tr('Hàng trang chủ và nguồn tìm kiếm: chỉnh trên điện thoại.', 'Home rows and search sources: edit them on your phone.'));
   }
+  private appearance() { this.body.appendChild(uiCards(uiMode() ?? 'cine', (m) => { if (m === uiMode()) return; setUi(m); shell?.relayout(); })); }
   private playback() {
     const s = streamPrefs(); this.tog(tr('Tự chọn nguồn chất lượng cao nhất', 'Pick the best quality source'), s.mode !== 'manual', tr('Tắt: bấm Phát sẽ mở danh sách nguồn để chọn', 'Off: Play opens the source list'), (v) => setStreamPrefs({ mode: v ? 'highest' : 'manual' })); this.tog(tr('Chỉ link debrid', 'Only debrid links'), s.onlyDebrid, null, (v) => setStreamPrefs({ onlyDebrid: v })); this.tog(t('reuseLast'), s.reuseLast, null, (v) => setStreamPrefs({ reuseLast: v }));
     this.tog(tr('Phát trailer khi chọn poster', 'Play trailers on focus'), trailersOn(), tr('Tắt: poster đang chọn không mở rộng, không phát trailer (giao diện vẫn giữ nguyên)', "Off: the focused poster doesn't open wide and no trailer plays (the layout stays)"), setTrailers); this.tog(t('autoNext'), pref('autoNext', false), null, (v) => setPref('autoNext', v)); this.tog(t('autoSkipIntro'), pref('autoSkipIntro', false), null, (v) => setPref('autoSkipIntro', v));

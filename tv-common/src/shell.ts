@@ -15,16 +15,20 @@ import { Search } from './search';
 import { MyList } from './mylist';
 import { Settings } from './settings';
 
-export interface Page { el: HTMLElement; /** Focus into the page: top = its first item, else where it was. */ enter(top: boolean): void; destroy(): void; back?(): boolean; key?(k: KeyInfo): boolean | void; pause?(): void; resume?(): void; refresh?(): void }
+export interface Page { el: HTMLElement; /** Focus into the page: top = its first item, else where it was. */ enter(top: boolean): void; destroy(): void; back?(): boolean; key?(k: KeyInfo): boolean | void; pause?(): void; resume?(): void; refresh?(): void;
+  /** Home, Films, Series are kept when another tab opens and come back exactly as they were left. */ kept?: Kept }
+/** Where a page was left: row, title in it. */
+export interface Spot { key: string; id: string; idx: number }
+export interface Kept { /** The focus went to the menu: only a preview now, no trailer. */ calm(): void; hide(): void; show(): void; /** Nothing it was built from has changed. */ fresh(): boolean; spot(): Spot | null }
 type Tab = 'search' | 'home' | 'movie' | 'series' | 'list' | 'settings';
-const TABS: { id: Tab; ic: Parameters<typeof icon>[0]; name: () => string; make: () => Page }[] = [
-  { id: 'search', ic: 'search', name: () => t('search'), make: () => new Search() }, { id: 'home', ic: 'home', name: () => t('home'), make: () => new Home('all') },
-  { id: 'movie', ic: 'film', name: () => t('films'), make: () => new Home('movie') }, { id: 'series', ic: 'tv', name: () => t('series'), make: () => new Home('series') },
+const TABS: { id: Tab; ic: Parameters<typeof icon>[0]; name: () => string; make?: () => Page }[] = [
+  { id: 'search', ic: 'search', name: () => t('search'), make: () => new Search() }, { id: 'home', ic: 'home', name: () => t('home') },
+  { id: 'movie', ic: 'film', name: () => t('films') }, { id: 'series', ic: 'tv', name: () => t('series') },
   { id: 'list', ic: 'list', name: () => t('myList'), make: () => new MyList() }, { id: 'settings', ic: 'gear', name: () => t('settings'), make: () => new Settings() },
 ];
 export let shell: Shell | null = null;
 export class Shell {
-  el: HTMLElement; private cinema = uiMode() === 'full'; private menu = h(this.cinema ? 'div.topbar' : 'div.menu'); private host = h('div'); private page!: Page; private tab: Tab = 'home'; private items = new Map<Tab, HTMLElement>(); private rest = 0; /** The open page had the focus since it was opened (not just previewed from the menu). */ private used = false; private av!: HTMLElement; layer: Layer;
+  el: HTMLElement; private cinema = uiMode() === 'full'; private menu = h(this.cinema ? 'div.topbar' : 'div.menu'); private host = h('div'); private page!: Page; private tab: Tab = 'home'; private items = new Map<Tab, HTMLElement>(); private rest = 0; /** The open page had the focus since it was opened (not just previewed from the menu). */ private used = false; private kept = new Map<Tab, Page>(); private av!: HTMLElement; layer: Layer;
   constructor(private switchProfile: () => void) {
     this.el = h('div.layer.bg' + (this.cinema ? '.cinema' : ''), this.host, this.menu);
     this.layer = { el: this.el, back: () => { if (this.inMenu()) confirmExit(); else if (!this.page.back?.()) focus(this.items.get(this.tab)); }, key: (k) => (this.inMenu() ? undefined : this.page.key?.(k)), paused: () => this.page.pause?.(), resumed: () => this.page.resume?.() };
@@ -36,8 +40,8 @@ export class Shell {
   private entered() { const f = focused(); if (f && this.page.el.contains(f)) this.used = true; }
   private inMenu() { const f = focused(); return !!f && this.menu.contains(f); }
   drawMenu() {
-    while (this.menu.firstChild) this.menu.removeChild(this.menu.firstChild); if (this.cinema) { this.drawBar(); return; } const p = state.current!; const on = () => this.menu.classList.add('open'), off = () => { clearTimeout(this.rest); setTimeout(() => { this.entered(); if (!this.inMenu()) this.menu.classList.remove('open'); }, 0); };
-    this.av = focusable(h('div.mi.av', avatar(p.avatar), h('span', p.name)), { ok: () => this.avatarMenu(), focus: on, blur: off }); this.menu.appendChild(this.av); this.menu.appendChild(h('div.sp1'));
+    while (this.menu.firstChild) this.menu.removeChild(this.menu.firstChild); if (this.cinema) { this.drawBar(); return; } const p = state.current!; const on = () => { this.menu.classList.add('open'); this.page?.kept?.calm(); }, off = () => { clearTimeout(this.rest); setTimeout(() => { this.entered(); if (!this.inMenu()) this.menu.classList.remove('open'); }, 0); };
+    this.av = focusable(h('div.mi.av', avatar(p.avatar), h('span', p.name, h('small', t('switchProfile')))), { ok: () => this.avatarMenu(), focus: on, blur: off }); this.menu.appendChild(this.av); this.menu.appendChild(h('div.sp1'));
     for (const x of TABS) { const e = focusable(h('div.mi' + (x.id === this.tab ? '.sel' : ''), icon(x.ic), h('span', x.name())), { ok: () => this.go(e), focus: () => { on(); clearTimeout(this.rest); this.rest = window.setTimeout(() => { if (this.inMenu() && topLayer() === this.layer) this.open(x.id); }, 300); }, blur: off }); this.items.set(x.id, e); this.menu.appendChild(e); } this.menu.appendChild(h('div.sp2'));
   }
   /** Orbo Cinema: the menu is a bar across the top, tabs in the middle. */
@@ -48,17 +52,19 @@ export class Shell {
   }
   /** The other layout was chosen in Settings: start again on Home with it. */
   relayout() { const sw = this.switchProfile; this.leave(); new Shell(sw); }
-  /** OK or ▶ on a menu item: its page, on the top-left item; the page that is already open: back to where it was left. */
-  private go(e: HTMLElement) { if (e === this.av) { this.avatarMenu(); return; } const id = [...this.items].find(([, x]) => x === e)?.[0]; if (!id) return; clearTimeout(this.rest); const same = id === this.tab && this.used; this.open(id); this.used = true; this.page.enter(!same); }
+  /** OK or ▶ on a menu item: Home, Films, Series and the page that is already open go on where they were left, another page starts on its top-left item. */
+  private go(e: HTMLElement) { if (e === this.av) { this.avatarMenu(); return; } const id = [...this.items].find(([, x]) => x === e)?.[0]; if (!id) return; clearTimeout(this.rest); const same = id === this.tab && this.used; this.open(id); this.used = true; this.page.enter(!same && !this.page.kept); }
   open(id: Tab, force = false) {
-    if (this.page && this.tab === id && !force) return; this.page?.destroy(); this.page?.el.remove(); this.tab = id; this.items.forEach((e, k) => e.classList.toggle('sel', k === id));
-    this.used = false; this.page = this.cinema && (id === 'home' || id === 'movie' || id === 'series') ? new CineHome(id === 'home' ? 'all' : id) : TABS.find((x) => x.id === id)!.make(); this.host.appendChild(this.page.el);
+    if (this.page && this.tab === id && !force) return; let spot: Spot | null = null; const old = this.page;
+    if (old) { if (force) spot = old.kept?.spot() ?? null; if (old.kept && !force) { old.kept.hide(); this.kept.set(this.tab, old); } else old.destroy(); old.el.remove(); } this.tab = id; this.items.forEach((e, k) => e.classList.toggle('sel', k === id));
+    this.used = false; const was = this.kept.get(id); this.kept.delete(id); if (was?.kept!.fresh()) { this.page = was; this.host.appendChild(was.el); was.kept!.show(); return; } if (was) { spot = was.kept!.spot(); was.destroy(); }
+    const kind = id === 'home' ? 'all' : id; this.page = kind === 'all' || kind === 'movie' || kind === 'series' ? new (this.cinema ? CineHome : Home)(kind, spot) : TABS.find((x) => x.id === id)!.make!(); this.host.appendChild(this.page.el);
   }
   /** Language, rows or hidden titles changed: build the open page again. */
-  rebuild(enter = false) { this.drawMenu(); this.open(this.tab, true); if (enter) { this.used = true; this.page.enter(true); } }
+  rebuild(enter = false) { this.drawMenu(); this.open(this.tab, true); if (enter) { this.used = true; this.page.enter(!this.page.kept); } }
   /** The menu is in use: a page that finishes loading must not take the focus (APP_SPEC 16.11). */
   menuFocused() { return this.inMenu(); }
-  leave() { clearTimeout(this.rest); this.page.destroy(); shell = null; flush(); resetLayers(); }
+  leave() { clearTimeout(this.rest); this.page.destroy(); this.kept.forEach((p) => p.destroy()); this.kept.clear(); shell = null; flush(); resetLayers(); }
   private avatarMenu() {
     const p = state.current!, close = () => popLayer(layer), it = (ic: HTMLElement, a: string, b: string | null, ok: () => void) => focusable(h('div.it', ic, h('div', a, b && h('small', b))), { ok });
     const a = it(avatar(p.avatar), p.name, t('switchProfile'), () => { this.leave(); this.switchProfile(); }), b = it(icon('exit'), tr('Thoát Orbo', 'Exit Orbo'), null, () => { flush(); exitApp(); });
