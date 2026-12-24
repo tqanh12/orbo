@@ -1,5 +1,5 @@
 name: Release housekeeping
-# One-off, run by hand: consistent release titles/notes, test channels as pre-release, archive assets = current official files.
+# One-off, run by hand: archive releases get an "(archive)" suffix; fixes two test-channel titles.
 on:
   workflow_dispatch:
 permissions:
@@ -11,24 +11,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Official releases
-        run: |
-          IOS=$'Stable release 1.0.0 (build 1006). Unsigned IPA for Feather, SideStore, AltStore or LiveContainer.\n\n- Cinesense moved to a new server (saved links keep working)\n- Subtitle +/- also resizes the 2nd subtitle in dual mode\n- P2P switch removed (torrents only through debrid)\n- Clearer message when no source is found'
-          AND=$'Official Android release 1.0.0.\n\n- Cinesense moved to a new server (saved links keep working)\n- Subtitle +/- also resizes the 2nd subtitle; P2P switch removed; clearer no-source message\n- Rounded launcher icon on Android 7 and older'
-          TV=$'Official Android TV release 1.0.0.\n\n- Cinesense moved to a new server (saved links keep working)\n- Appearance settings page fix; details page scrolls to top; no zoom button; clearer no-source message'
-          gh release edit stable --title "Orbo for iOS 1.0.0" --notes "$IOS"
-          gh release edit android --title "Orbo for Android 1.0.0" --notes "$AND"
-          gh release edit android-v1.0.0 --title "Orbo for Android 1.0.0" --notes "$AND"
-          gh release edit androidtv --title "Orbo for Android TV 1.0.0" --notes "$TV"
-          gh release edit androidtv-v1.0.0 --title "Orbo for Android TV 1.0.0" --notes "$TV"
-          mkdir dl && cd dl
-          gh release download android -p Orbo-android.apk && gh release upload android-v1.0.0 Orbo-android.apk --clobber && rm Orbo-android.apk
-          gh release download androidtv -p Orbo-androidtv.apk && gh release upload androidtv-v1.0.0 Orbo-androidtv.apk --clobber
-      - name: Test channels
-        run: |
-          for t in latest latest-android latest-androidtv latest-tv latest-external; do
-            n=$(gh release view $t --json name -q .name 2>/dev/null) || continue
-            b=$(echo "$n" | grep -oE '[0-9]+$' || true)
-            case $t in latest) p="iOS";; latest-android) p="Android";; latest-androidtv) p="Android TV";; latest-tv) p="Apple TV";; latest-external) p="iOS external display";; esac
-            gh release edit $t --prerelease --title "Orbo for $p (test, build $b)"
-          done
+      - run: |
+          gh release edit android-v1.0.0 --title "Orbo for Android 1.0.0 (archive)"
+          gh release edit androidtv-v1.0.0 --title "Orbo for Android TV 1.0.0 (archive)"
+          gh release edit latest-android --title "Orbo for Android (test, build 323)"
+          gh release edit latest-androidtv --title "Orbo for Android TV (test, build 432)"
