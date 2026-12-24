@@ -1,5 +1,5 @@
 // Trakt, Simkl, MDBList and WeTrakr on the website and the TV apps (ports of Sync.kt, TrackerPull.kt, Trackers.kt; APP_SPEC 8.3):
-// logins travel with the account, what was watched in other apps comes in, ratings go out. WeTrakr can only be linked in the TV apps: its server refuses requests from web pages.
+// logins travel with the account, what was watched in other apps comes in, ratings go out. WeTrakr can only be linked in the TV apps and the Windows / Mac app: its server refuses requests from web pages.
 import { state, edit, persist, HIST_CAP, type Hist, type Profile } from './store';
 import { links, trackingKeys, importOnce as webImport, startSimkl, type Pin } from './tracking';
 import { metas } from './metas';
@@ -38,7 +38,12 @@ export function syncLogins() {
 // ---- requests
 const WTR = 'https://api.wetrakr.com', WID = String(import.meta.env.VITE_WETRAKR_CLIENT_ID ?? '').trim(), enc = encodeURIComponent, REDIRECT = 'https://orbo-tv.pages.dev/trakt/callback', iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z/, 'Z');
 type Res = { code: number; j: any; next: string | null };
-async function send(url: string, headers: Record<string, string>, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<Res> { const c = new AbortController(), tm = setTimeout(() => c.abort(), 25_000); try { const r = await fetch(url, { method, signal: c.signal, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }); return { code: r.status, j: await r.json().catch(() => ({})), next: r.headers.get('X-Pagination-Next') }; } catch { return { code: 0, j: {}, next: null }; } finally { clearTimeout(tm); } }
+/** Windows / Mac app: the app itself asks WeTrakr (files.rs). Also from the film page, which sits in a frame. */
+const appInvoke = (): ((c: string, a: object) => Promise<ArrayBuffer>) | undefined => { try { return ((window as any).__TAURI__ ?? (parent as any).__TAURI__)?.core.invoke; } catch { return undefined; } };
+async function send(url: string, headers: Record<string, string>, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<Res> {
+  const ask = url.startsWith(WTR) ? appInvoke() : undefined;
+  if (ask) try { const b = new Uint8Array(await ask('fetch_server', { method, url, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? '' : JSON.stringify(body), secs: 25 })), i = b.indexOf(10), [code, next] = new TextDecoder().decode(b.subarray(0, i)).split(' '); let j: any = {}; try { j = JSON.parse(new TextDecoder().decode(b.subarray(i + 1))); } catch { /* no JSON */ } return { code: +code, j, next: next || null }; } catch { return { code: 0, j: {}, next: null }; }
+  const c = new AbortController(), tm = setTimeout(() => c.abort(), 25_000); try { const r = await fetch(url, { method, signal: c.signal, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }); return { code: r.status, j: await r.json().catch(() => ({})), next: r.headers.get('X-Pagination-Next') }; } catch { return { code: 0, j: {}, next: null }; } finally { clearTimeout(tm); } }
 const wtr = (tok?: string): Record<string, string> => ({ 'wetrakr-api-version': '1', 'wetrakr-api-key': WID, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) });
 const simklQS = (cid: string) => `client_id=${enc(cid)}&app-name=orbo&app-version=1.0`;
 async function ids() { const k = await trackingKeys(); return { trakt: k?.traktClientId ?? '', simkl: k?.simklClientId ?? '' }; }
