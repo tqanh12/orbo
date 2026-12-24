@@ -307,8 +307,14 @@ export async function searchView(el: HTMLElement) {
     res.innerHTML = (rc.length ? `<div class="rec"><div class="rechead"><b>${esc(t('recent'))}</b><button class="v" id="clr">${esc(t('clear'))}</button></div>${rc.map((x) => `<button class="recrow" data-q="${esc(x)}">${I.search}<span>${esc(x)}</span></button>`).join('')}</div>` : '') + `<h3 class="sec">${esc(t('recommended'))}</h3><div id="recl"><div class="spin"></div></div>`;
     res.querySelectorAll<HTMLElement>('.recrow').forEach((b) => (b.onclick = () => { q.value = b.dataset.q!; void run(); }));
     const clr = $('#clr', res); if (clr) clr.onclick = () => { localStorage.removeItem(recentKey); void showHome(); };
-    if (!recs) { const cats = A.CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 2); recs = (await Promise.all(cats.map((c) => A.catalog(A.CINEMETA_ADDON, c)))).flatMap((x) => x.slice(0, 8)); const hid = hiddenIds(); recs = recs.filter((m) => !hid.has(m.id)); }
+    if (!recs) { const cats = A.CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 2); const got = await Promise.all(cats.map((c) => A.catalog(A.CINEMETA_ADDON, c))), hid = hiddenIds();
+      if (DESKTOP) { recs = Array.from({ length: 50 }, (_, i) => got.map((x) => x[i])).flat().filter((m) => m?.poster && !hid.has(m.id)).slice(0, 72); if (state.current?.kid) recs = await kidFilter(recs, state.current.kidMaxAge ?? 12); }   // the lists are here anyway: enough to fill a window
+      else recs = got.flatMap((x) => x.slice(0, 8)).filter((m) => !hid.has(m.id)); }
     if (my !== seq) return;
+    if (DESKTOP) {   // large posters over the whole width; a last line that is not full is left out
+      const g = $('#recl', res)!; g.className = 'grid sgrid'; g.innerHTML = recs.map((m) => posterCard(m, `<span class="tbadge">${esc(m.type === 'series' ? t('series') : t('films'))}</span>`)).join(''); const cards = [...g.children] as HTMLElement[];
+      const whole = () => { const n = getComputedStyle(g).gridTemplateColumns.split(' ').length, keep = Math.max(n, cards.length - cards.length % n); cards.forEach((c, i) => { c.style.display = i < keep ? '' : 'none'; }); }; new ResizeObserver(whole).observe(g); whole(); return;
+    }
     $('#recl', res)!.innerHTML = recs.map((m) => `<a class="recitem" href="#/title/${m.type}/${encodeURIComponent(m.id)}"><img loading="lazy" decoding="async" src="${esc(imgUrl(m.background || m.poster))}" alt=""><span><b>${esc(m.name)}</b><small>${esc([(m.year ?? m.releaseInfo), m.type === 'series' ? t('series') : t('films')].filter(Boolean).join(' · '))}</small></span><i class="rplay">${I.play}</i></a>`).join('');
   };
   const wide = () => innerWidth >= 700; // iPad / tablets: live search, three horizontal rows
