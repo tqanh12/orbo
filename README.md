@@ -44,7 +44,7 @@ A cinematic streaming app for the add-ons you already use. Rows that know your t
   <img src="docs/readme/tv-top.webp" width="420" alt="Orbo TV, top bar">
 </p>
 
-<p align="center"><sub>Films shown: open movies © Blender Foundation (CC BY) and Sita Sings the Blues by Nina Paley. <a href="docs/readme/CREDITS.md">Picture credits</a></sub></p>
+<p align="center"><sub>Films shown: open movies © Blender Foundation (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>) and Sita Sings the Blues by Nina Paley (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>). Pictures cropped, titles set in our own fonts. <a href="docs/readme/CREDITS.md">Picture credits</a></sub></p>
 
 ## Get Orbo
 
