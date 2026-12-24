@@ -140,7 +140,7 @@ export function isDebrid(s: Stream): boolean {
 /** Smart stream filter + merge (APP_SPEC 5.6d; same rules as iOS StreamFilter / Android). Never empties a non-empty list. */
 const EP_RX = /\bs(\d{1,2})\s?e(\d{1,3})\b/gi;
 const SEASON_RX = /\bs(\d{1,2})\b(?!\s?e\d)/gi;
-const YEAR_RX = /(?<!\d)(?<!\d[.,])(19\d{2}|20\d{2})(?!\d)(?!\s?(?:kbps|mbps|mb|gb|hz|p\b|k\b))/gi;
+const YEAR_RX = /(?:^|[^\d.,]|(?:^|[^\d])[.,])(19\d{2}|20\d{2})(?!\d)(?!\s?(?:kbps|mbps|mb|gb|hz|p\b|k\b))/gi;
 const streamTexts = (s: Stream) => [s.filename ?? '', ...s.detail.split('\n'), s.name];
 function wrongEpisode(s: Stream, season: number, episode: number): boolean {
   const eps: [number, number][] = [], seasons: number[] = [];
