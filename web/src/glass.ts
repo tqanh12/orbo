@@ -475,7 +475,7 @@ addEventListener('hashchange', () => requestAnimationFrame(syncNav));
 
 
 // ---- extra ratings from MDBList (same as iOS/Android: only the enabled `rate_*` ones, needs the MDBList key, 24 h cache) ----
-export const RATE_SOURCES: [string, string][] = [['tomatoes', '🍅 RT'], ['tomatoesaudience', '🍿 RT audience'], ['metacritic', 'MC'], ['trakt', 'Trakt'], ['letterboxd', 'LB'], ['tmdb', 'TMDB']];
+export const RATE_SOURCES: [string, string][] = [['tomatoes', '🍅 RT'], ['tomatoesaudience', '🍿'], ['metacritic', 'MC'], ['trakt', 'Trakt'], ['letterboxd', 'LB'], ['tmdb', 'TMDB']];
 /** Desktop app: the sources' own logos and full names. Windows draws the emoji of the phone app in its own style, so they did not look like the originals. */
 const RATE_NAMES: Record<string, string> = { tomatoes: 'Rotten Tomatoes', tomatoesaudience: 'Rotten Tomatoes Audience', metacritic: 'Metacritic', trakt: 'Trakt', letterboxd: 'Letterboxd', tmdb: 'TMDB' };
 const rateLogo = (k: string) => (k === 'tmdb' ? '<i class="rl tm">TMDB</i>' : `<img class="rl" src="${k === 'trakt' ? '/trackers/trakt.png' : `/ratings/${k === 'tomatoesaudience' ? 'audience' : k}.svg`}" alt="${RATE_NAMES[k]}">`);
