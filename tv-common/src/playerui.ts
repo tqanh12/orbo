@@ -1,5 +1,6 @@
 // The film screen with the remote control of APP_SPEC 16.6: starts bare (only the parents guide), OK = pause, ◀▶ = 10 s, hold = fast seek, ▲▼ = controls.
 import * as A from '@web/addons';
+import { DESKTOP } from '@web/config';
 import { state, edit, pref, setPref, flush } from '@web/store';
 import { getJSON } from '@web/util';
 import { LANGS, t } from '@web/i18n';
@@ -139,7 +140,7 @@ export function openPlayer(req: PlayReq) {
   // ---- controls
   let showCtl = false, hideT = 0, speed = 1, fill = false, opener: HTMLElement | null = null; const btn = (ic: Parameters<typeof icon>[0], ok: () => void) => { const b = focusable(h('div.i', icon(ic)), { ok: () => { poke(); ok(); }, focus: poke }); return b; };
   const toggle = () => { if (player.playing()) player.pause(); else player.play(); }, playB = btn('pause', toggle), speedB = btn('speed', () => openPanel('speed', speedB)), fillB = btn('fill', () => { fill = !fill; player.setFill(fill); clear(fillB); fillB.appendChild(icon(fill ? 'unfill' : 'fill')); }), nextB = btn('next', () => { const n = nextOf(); if (n) playEpisode(n); });
-  const ccB = btn('cc', () => openPanel('subs', ccB)), auB = btn('audio', () => openPanel('audio', auB)), srcB = btn('cloud', () => openPanel('sources', srcB)), epB = btn('layers', () => openPanel('episodes', epB)); for (const b of [playB, nextB, ccB, auB, srcB, speedB, fillB, epB]) ib.appendChild(b); ib.appendChild(tm); if (!eps.length) epB.remove();
+  const ccB = btn('cc', () => openPanel('subs', ccB)), auB = btn('audio', () => openPanel('audio', auB)), srcB = btn('cloud', () => openPanel('sources', srcB)), epB = btn('layers', () => openPanel('episodes', epB)); for (const b of [playB, nextB, ccB, auB, srcB, speedB, fillB, epB]) ib.appendChild(b); ib.appendChild(tm); if (!eps.length) epB.remove(); if (!DESKTOP) fillB.remove();   // a TV always shows the whole picture; the button is for the desktop app's window
   let pi = ''; const playIcon = () => { const n = player.playing() ? 'pause' : 'play'; if (n === pi) return; pi = n; clear(playB); playB.appendChild(icon(n)); };
   function caption() { const v = epOf(vid); st.textContent = v ? `S${v.season} E${v.episode}${v.title ? ' • ' + v.title : ''}` : ''; nextB.style.display = nextOf() ? '' : 'none'; } caption();
   focusable(seek, { focus: poke, blur: () => { barAt = null; seek.classList.remove('scrub'); }, ok: toggle, click: (e) => { const r = seek.getBoundingClientRect(); if (ready && dur) { go(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur); poke(); } } }); let barAt: number | null = null;
