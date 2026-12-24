@@ -11,7 +11,7 @@ import * as debrid from '../../tv-common/src/debrid';
 
 const T = (parent as any).__TAURI__, stage = document.getElementById('stage')!, root = document.documentElement;
 /** The 1920x1080 stage keeps its proportions; what a wider or taller window has more is added to the stage. */
-const fit = () => { const k = Math.min(innerWidth / 1920, innerHeight / 1080) || 1; stage.style.transform = `scale(${k})`; root.style.setProperty('--w', innerWidth / k + 'px'); root.style.setProperty('--h', innerHeight / k + 'px'); root.style.setProperty('--pz', String(0.55 / Math.min(1, k))); place(); shape(); };   // --pz: popups keep their size in a small window
+const fit = () => { const k = Math.min(innerWidth / 1920, innerHeight / 1080); if (!k) return; stage.style.transform = `scale(${k})`; root.style.setProperty('--w', innerWidth / k + 'px'); root.style.setProperty('--h', innerHeight / k + 'px'); root.style.setProperty('--pz', String(0.55 / Math.min(1, k))); place(); shape(); };   // --pz: popups keep their size in a small window
 /** The panels of the TV screen are small popups here, above the button that opened them. */
 const POPUP = '.speedp,.panel,.subp'; let opener: HTMLElement | null = null;
 function place() {
@@ -22,7 +22,9 @@ function place() {
 new MutationObserver((l) => { const pl = stage.querySelector('.pl'); pl?.classList.toggle('pan', !!pl.querySelector('.shd,.subp')); if (l.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && (n.matches(POPUP) || n.querySelector(POPUP))))) place(); }).observe(stage, { childList: true, subtree: true });
 /** A picture as wide as the window has no black bars: the zoom button would do nothing, so it is not there. */
 function shape() { const a = engine()?.aspect; root.classList.toggle('nofill', !!a && Math.abs(a / (innerWidth / innerHeight) - 1) < 0.01); }
-whenShape(shape); addEventListener('resize', fit); fit();
+whenShape(shape); fit();
+// this page is made while its frame is hidden and has no size; WebKit does not always send `resize` when the frame appears, and then nothing of the player showed or took the mouse
+addEventListener('resize', fit); new ResizeObserver(fit).observe(root);
 
 /** Subtitle hosts and film servers rarely let a page read them: ask the app when the page itself may not. */
 const native = window.fetch.bind(window);
@@ -87,7 +89,7 @@ stage.addEventListener('wheel', (e) => { e.stopImmediatePropagation(); if (!docu
 initKeys(stage);
 
 (window as any).orboPlay = (req: PlayReq, isFull: boolean, closed: () => void) => {
-  full = isFull; whenClosed(() => { if (full) fullscreen(); closed(); }); openPlayer(req); shape(); deskBar(); castOnOpen(); engine()?.volume(muted ? 0 : vol); window.focus();
+  full = isFull; whenClosed(() => { if (full) fullscreen(); closed(); }); openPlayer(req); fit(); shape(); deskBar(); castOnOpen(); engine()?.volume(muted ? 0 : vol); window.focus();
 };
 (window as any).orboTools = { ...data, ...debrid };
 (parent as any).__orboPlayerReady?.();
