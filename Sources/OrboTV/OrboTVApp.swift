@@ -35,6 +35,8 @@ final class TVState: ObservableObject {
     func setUI(_ m: String) { UserDefaults.standard.set(m, forKey: "tvUi"); lastFocus = nil; ui = m }
     /// Where focus was on the main screen when a title page / player opened (restored when it closes).
     var lastFocus: TVFocus?
+    /// When the account's profiles were last read (profile list or a foreground refresh): a refresh waits 30 s, like Android.
+    var lastPull = Date.distantPast
     /// "<n>#<rowKey>|<metaID>": asks the open page to scroll that card into view (its row and the row inside), so focus can land on a card that lazy stacks have not built yet
     @Published var restoreReq: String?
     private var restoreN = 0
@@ -77,6 +79,7 @@ final class TVState: ObservableObject {
     func loadProfiles() async {
         let list = (try? await backend.loadProfiles()) ?? []
         profiles = list.sorted { $0.createdKey < $1.createdKey }
+        lastPull = Date()
         Trackers.onChange = { [weak self] pid, svc, secret in self?.edit(pid) { if let x = secret { $0.trackerSecrets[svc] = x } else { $0.trackerSecrets.removeValue(forKey: svc) } } }
         syncTrackerSecrets()
         phase = .profiles
@@ -123,6 +126,8 @@ struct RootTV: View {
             tv.open(Meta(id: id, type: q("type") ?? "movie", name: q("name") ?? "", poster: q("poster").flatMap { $0.isEmpty ? nil : $0 }), from: nil)
         }
         .onAppear { TVLan.shared.tv = tv }
+        // back in the app: other devices' changes (add-ons, rows, settings, history) arrive without a restart (APP_SPEC 9.11)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in Task { await tv.refreshOnForeground(); await tv.pullTrackers() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in TVTrailers.shared.stop() }
         .onChange(of: tv.phase) { _, p in TVLan.shared.tv = tv; if p == .home { TVLan.shared.start() } else { TVLan.shared.stop() } }
     }
