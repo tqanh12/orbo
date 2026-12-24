@@ -47,7 +47,7 @@ class RemoteCase: XCTestCase {
         if !wait(s, { self.place.hasPrefix(p) }) { XCTFail("expected \(p), is at '\(place)' / '\(focusedID)' '\(focusedText)'", file: file, line: line) }
     }
     func focus(_ id: String, _ s: Double = 5, _ file: StaticString = #filePath, _ line: UInt = #line) {
-        if !wait(s, { self.focusedID == id }) { shot("lost"); press(.down); Thread.sleep(forTimeInterval: 0.5); shot("lost-down"); XCTFail("expected the focus on \(id), is on '\(focusedID)' '\(focusedText)' / '\(place)'", file: file, line: line) }
+        if !wait(s, { self.focusedID == id }) { shot("lost"); XCTFail("expected the focus on \(id), is on '\(focusedID)' '\(focusedText)' / '\(place)'", file: file, line: line) }
     }
     /// Nothing may move by itself: the same place now and after `s` seconds.
     func still(_ s: Double = 1.5, _ file: StaticString = #filePath, _ line: UInt = #line) {

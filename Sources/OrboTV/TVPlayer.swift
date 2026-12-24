@@ -505,7 +505,8 @@ struct TVPlayerView<M: TVEngine>: View {
                     Spacer()
                     Text("\(fmt(shownPos)) / \(fmt(m.dur))").font(.system(size: 32)).monospacedDigit().opacity(panel == nil ? 1 : 0.4)
                 }
-                .padding(.top, 14).focusSection().disabled(panel != nil).onMoveCommand { if $0 == .up { focusTask?.cancel(); at = .bar; focus = nil } }
+                // disabled while the bar has the remote: else tvOS leaves the focus on the last button and the next key is lost
+                .padding(.top, 14).focusSection().disabled(panel != nil || at != .buttons).onMoveCommand { if $0 == .up { focusTask?.cancel(); at = .bar; focus = nil } }
             }.padding(.horizontal, 150).padding(.bottom, 44)
         }
         .foregroundColor(.white).frame(width: 1920, height: 1080)

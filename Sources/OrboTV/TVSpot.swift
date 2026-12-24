@@ -11,7 +11,7 @@ struct TVSideMenu: View {
         let open = nav.zone == .menu
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 28) {
-                TVMascot(index: tv.current?.avatar ?? 0, size: 80)
+                TVMascot(index: tv.current?.avatar ?? 0, size: 80, round: true)
                 VStack(alignment: .leading, spacing: 0) { Text(tv.current?.name ?? "").font(.system(size: 36, weight: .semibold)); Text(tv.t("switchProfile")).font(.system(size: 24)).opacity(0.6) }.lineLimit(1).fixedSize().opacity(open ? 1 : 0)
             }.padding(.horizontal, 8).frame(width: open ? 424 : 96, height: 96, alignment: .leading).foregroundColor(open && nav.at == nil ? .black : .white)
             .background(RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(open && nav.at == nil ? 1 : 0))).clipShape(RoundedRectangle(cornerRadius: 20))
@@ -96,7 +96,7 @@ private struct TVSpotText: View {
                     if let r = m.imdbRating, !r.isEmpty { TVImdb(rating: r) }
                 }.font(.system(size: 32)).foregroundColor(.white.opacity(0.65)).frame(minHeight: 54).lineLimit(1)
                 if let g = m.genres, !g.isEmpty { Text(g.prefix(3).joined(separator: " · ")).font(.system(size: 30)).foregroundColor(.white.opacity(0.6)).lineLimit(1) }
-                if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 28)).lineSpacing(5).foregroundColor(.white.opacity(0.85)).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
+                if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 28)).lineSpacing(5).padding(.top, 4).foregroundColor(.white.opacity(0.85)).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
             }
             .background(GeometryReader { g in Color.clear.onAppear { factsH = g.size.height }.onChange(of: g.size.height) { _, h in factsH = h } })
             .padding(.top, 12).opacity(hide ? 0 : 1)
@@ -114,7 +114,7 @@ struct TVImdb: View {
         HStack(spacing: 8) {
             Text("IMDb").font(.system(size: size * 0.77, weight: .black)).foregroundColor(.black).padding(.horizontal, 8).padding(.vertical, 3).background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.96, green: 0.77, blue: 0.09)))
             Text(rating).font(.system(size: size, weight: .semibold)).foregroundColor(.white)
-        }
+        }.lineLimit(1).fixedSize()   // else the row above shortens it to "IM…"
     }
 }
 

@@ -121,10 +121,11 @@ struct TVTileStyle: ButtonStyle {
 struct TVMascot: View {
     let index: Int
     var size: CGFloat
+    var round = false
     var body: some View {
         let n = index == Mascot.adminAvatar ? Mascot.photoCount : (index >= Mascot.photoBase ? index - Mascot.photoBase : index % Mascot.photoCount)
         Image("mascot\(min(n, Mascot.photoCount))").resizable().scaledToFill()
-            .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
+            .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * (round ? 0.5 : 0.2), style: round ? .circular : .continuous))
     }
 }
 
