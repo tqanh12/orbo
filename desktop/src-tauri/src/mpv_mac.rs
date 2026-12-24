@@ -1,5 +1,5 @@
 //! macOS: libmpv draws into an OpenGL layer (`OrboFilmLayer`) of a view that lies under the page. docs/APP_SPEC.md 19.4.
-use std::{ffi::{c_char, c_int, c_void}, ptr::null_mut, sync::atomic::{AtomicIsize, AtomicUsize, Ordering::SeqCst}};
+use std::{ffi::{c_char, c_int, c_void}, ptr::null_mut, sync::{atomic::{AtomicIsize, AtomicUsize, Ordering::SeqCst}, Condvar, Mutex, MutexGuard, Once}};
 use objc2::{class, msg_send, rc::Retained, runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel}, sel};
 use objc2_foundation::{NSRect, NSString};
 use tauri::WebviewWindow;
@@ -42,7 +42,13 @@ impl Render {
     }
 }
 
-// One film at a time. The layer may be copied by Core Animation, so its state lives here and not in the object. All but LAYER are only used on the main thread.
+// One film at a time. The layer may be copied by Core Animation, so its state lives here and not in the object.
+// Pictures are drawn on a thread of their own: a slow one (large film, weak graphics) must not hold up the main thread, which carries the page's messages.
+// DRAW: held while libmpv draws or is let go. KEEP: held for the moment in which the layer is taken or given away. Neither is ever held during a Core Animation call.
+static DRAW: Mutex<()> = Mutex::new(());
+static KEEP: Mutex<()> = Mutex::new(());
+static NEW: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 static PF: AtomicUsize = AtomicUsize::new(0);
 static GL: AtomicUsize = AtomicUsize::new(0);
 static RC: AtomicUsize = AtomicUsize::new(0);
@@ -54,21 +60,30 @@ fn api() -> Option<&'static Render> { unsafe { (API.load(SeqCst) as *const Rende
 unsafe extern "C" fn proc_address(_: *mut c_void, name: *const c_char) -> *mut c_void { dlsym(-2isize as *mut c_void, name) }   // RTLD_DEFAULT: OpenGL is linked
 /// Called by libmpv from its own threads: a new picture is there.
 unsafe extern "C" fn wake(_: *mut c_void) {
-    let l = LAYER.load(SeqCst) as *mut AnyObject; if l.is_null() { return; }
-    let _: () = msg_send![l, performSelectorOnMainThread: sel!(setNeedsDisplay), withObject: null_mut::<AnyObject>(), waitUntilDone: Bool::NO];
+    *lock(&NEW.0) = true; NEW.1.notify_one();
+}
+fn drawer() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| { let _ = std::thread::Builder::new().name("orbo-film".into()).spawn(|| loop {
+        { let mut n = lock(&NEW.0); while !*n { n = NEW.1.wait(n).unwrap_or_else(|e| e.into_inner()); } *n = false; }
+        objc2::rc::autoreleasepool(|_| unsafe {
+            let l = { let _k = lock(&KEEP); let l = LAYER.load(SeqCst) as *mut AnyObject; if l.is_null() { return; } let l: *mut AnyObject = msg_send![l, retain]; l };
+            let _: () = msg_send![l, display]; let _: () = msg_send![class!(CATransaction), flush]; let _: () = msg_send![l, release];
+        });
+    }); });
 }
 unsafe extern "C-unwind" fn copy_pf(_: *mut AnyObject, _: Sel, _: u32) -> *mut c_void { CGLRetainPixelFormat(PF.load(SeqCst) as *mut c_void) }
 unsafe extern "C-unwind" fn copy_gl(_: *mut AnyObject, _: Sel, _: *mut c_void) -> *mut c_void { CGLRetainContext(GL.load(SeqCst) as *mut c_void) }
 unsafe extern "C-unwind" fn can_draw(_: *mut AnyObject, _: Sel, _: *mut c_void, _: *mut c_void, _: f64, _: *const c_void) -> Bool { Bool::YES }
 unsafe extern "C-unwind" fn draw(_: *mut AnyObject, _: Sel, gl: *mut c_void, _: *mut c_void, _: f64, _: *const c_void) {
-    CGLSetCurrentContext(gl);
+    let _d = lock(&DRAW); CGLSetCurrentContext(gl);
     let (mut fbo, mut v) = (0, [0; 4]); glGetIntegerv(0x8CA6, &mut fbo); glGetIntegerv(0x0BA2, v.as_mut_ptr());   // GL_DRAW_FRAMEBUFFER_BINDING, GL_VIEWPORT
     let rc = RC.load(SeqCst) as *mut c_void;
     match api() {
         Some(a) if !rc.is_null() => {
             (a.update)(rc);
             let (mut f, mut flip, mut wait) = (Fbo { fbo, w: v[2], h: v[3], format: 0 }, 1 as c_int, 0 as c_int);
-            // MPV_RENDER_PARAM_OPENGL_FBO, FLIP_Y, BLOCK_FOR_TARGET_TIME (off: this is the main thread)
+            // MPV_RENDER_PARAM_OPENGL_FBO, FLIP_Y, BLOCK_FOR_TARGET_TIME (off: the main thread may wait for this one)
             let mut p = [Param { kind: 3, data: &mut f as *mut _ as *mut c_void }, Param { kind: 4, data: &mut flip as *mut _ as *mut c_void }, Param { kind: 12, data: &mut wait as *mut _ as *mut c_void }, Param { kind: 0, data: null_mut() }];
             (a.render)(rc, p.as_mut_ptr()); glFlush(); (a.swapped)(rc);
         }
@@ -110,7 +125,7 @@ pub fn open(w: &WebviewWindow) -> Result<isize, String> {
         let view: *mut AnyObject = msg_send![class!(NSView), alloc]; let view: *mut AnyObject = msg_send![view, initWithFrame: bounds];
         let _: () = msg_send![view, setAutoresizingMask: 18usize]; let _: () = msg_send![view, setLayer: layer]; let _: () = msg_send![view, setWantsLayer: Bool::YES];
         let _: () = msg_send![content, addSubview: view, positioned: -1isize, relativeTo: null_mut::<AnyObject>()];   // NSWindowBelow
-        LAYER.store(layer as usize, SeqCst); Ok(view as isize)
+        LAYER.store(layer as usize, SeqCst); drawer(); Ok(view as isize)
     }
 }
 /// Main thread, after mpv_initialize: connects libmpv with the layer.
@@ -119,8 +134,8 @@ pub fn attach(r: &'static Render, ctx: Ctx) -> Result<(), String> {
     let mut p = [Param { kind: 1, data: c"opengl".as_ptr() as *mut c_void }, Param { kind: 2, data: &mut init as *mut _ as *mut c_void }, Param { kind: 0, data: null_mut() }];   // API_TYPE, OPENGL_INIT_PARAMS
     // SAFETY: the context is current while libmpv sets itself up
     unsafe {
-        CGLSetCurrentContext(GL.load(SeqCst) as *mut c_void); let e = (r.create)(&mut rc, ctx, p.as_mut_ptr()); if e < 0 { return Err(format!("picture output: {e}")); }
-        API.store(r as *const _ as usize, SeqCst); RC.store(rc as usize, SeqCst); (r.on_update)(rc, Some(wake), null_mut());
+        let _d = lock(&DRAW); CGLSetCurrentContext(GL.load(SeqCst) as *mut c_void); let e = (r.create)(&mut rc, ctx, p.as_mut_ptr()); if e < 0 { CGLSetCurrentContext(null_mut()); return Err(format!("picture output: {e}")); }
+        API.store(r as *const _ as usize, SeqCst); RC.store(rc as usize, SeqCst); (r.on_update)(rc, Some(wake), null_mut()); CGLSetCurrentContext(null_mut());
     }
     Ok(())
 }
@@ -128,10 +143,10 @@ pub fn attach(r: &'static Render, ctx: Ctx) -> Result<(), String> {
 pub fn close(_: &WebviewWindow, host: isize) {
     awake(false);
     unsafe {
-        let (view, layer) = (host as *mut AnyObject, LAYER.swap(0, SeqCst) as *mut AnyObject); let _: () = msg_send![view, removeFromSuperview];
-        let gl = GL.swap(0, SeqCst) as *mut c_void; let rc = RC.swap(0, SeqCst) as *mut c_void; CGLSetCurrentContext(gl);
+        let layer = { let _k = lock(&KEEP); LAYER.swap(0, SeqCst) as *mut AnyObject }; let view = host as *mut AnyObject; let _: () = msg_send![view, removeFromSuperview];
+        let d = lock(&DRAW); let gl = GL.swap(0, SeqCst) as *mut c_void; let rc = RC.swap(0, SeqCst) as *mut c_void; CGLSetCurrentContext(gl);
         if let (Some(a), false) = (api(), rc.is_null()) { (a.on_update)(rc, None, null_mut()); (a.free)(rc); }
-        CGLSetCurrentContext(null_mut()); let _: () = msg_send![view, release]; let _: () = msg_send![layer, release]; CGLReleaseContext(gl); CGLReleasePixelFormat(PF.swap(0, SeqCst) as *mut c_void);
+        CGLSetCurrentContext(null_mut()); drop(d); let _: () = msg_send![view, release]; let _: () = msg_send![layer, release]; CGLReleaseContext(gl); CGLReleasePixelFormat(PF.swap(0, SeqCst) as *mut c_void);
     }
 }
 /// Main thread: the window was resized or moved to a screen with another density.
