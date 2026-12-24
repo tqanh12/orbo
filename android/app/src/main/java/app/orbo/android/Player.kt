@@ -499,7 +499,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         val pf = prof?.stream ?: StreamPrefs()
         val all = withContext(Dispatchers.IO) { collectStreams(App.addons.filter { pf.allowedAddons.isEmpty() || it.id in pf.allowedAddons }, cur.meta.type, v.id, pf.timeout) }
         val ranked = StreamPicker.order(all, pf, App.seriesPick(cur.meta)); val f = ranked.firstOrNull()
-        if (f?.url == null) { switching = false; App.showToast(t("noStreams")); return@launch }
+        if (f?.url == null) { switching = false; App.showToast(noSource()); return@launch }
         videoID = v.id; sources = ranked; nextCancelled = false; nextCountdown = null; userPicked = false; subs = emptyList(); primary = null; secondary = null; pCues = emptyList(); sCues = emptyList()
         cur = PlayRequest(cur.meta, v.id, "${cur.meta.name} S${v.season}E${v.episode}", f.url, 0.0, ranked, pf.fallback, f.subs, f); App.rememberLink(v.id, f.url)
         load(f.url, 0.0); switching = false; loadSubs(v.id, f.subs)
@@ -813,7 +813,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                     if (menu) HoldMenu(episodes.map { it.season }.distinct().sorted().map { sn -> MenuItem(t("season") + " " + sn) { epSeason = sn } }, { menu = false }) }
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (panel) {
-                        "sources" -> { if (sources.none { it.playable }) Text(if (loadingSources) t("findingSources") else t("noStreams"), color = Color.White.copy(alpha = 0.6f)); sources.filter { it.playable }.take(60).forEach { s -> val l = s.info.label; PRow(s.addon + " · " + (l.ifEmpty { s.name }), s.detail, s.url == cur.url) { switchTo(s); panel = null; scheduleHide() } } }
+                        "sources" -> { if (sources.none { it.playable }) Text(if (loadingSources) t("findingSources") else noSource(), color = Color.White.copy(alpha = 0.6f)); sources.filter { it.playable }.take(60).forEach { s -> val l = s.info.label; PRow(s.addon + " · " + (l.ifEmpty { s.name }), s.detail, s.url == cur.url) { switchTo(s); panel = null; scheduleHide() } } }
                         "audio" -> { if (audio.isEmpty()) Text(t("none"), color = Color.White.copy(alpha = 0.6f)); audio.forEach { a -> PRow(a.title, null, a.selected) { selectAudio(a) } } }
                         else -> episodes.filter { it.season == epSeason }.sortedBy { it.episode }.forEach { v -> EpRow(v, v.id == videoID, cur.meta.background) { panel = null; playEpisode(v) } }
                     }

@@ -111,6 +111,7 @@ extension Strings {
         "notifications": "الإشعارات",
         "noNotifications": "لا جديد",
         "noStreams": "لا توجد بثوث قابلة للتشغيل. أضف إضافة بث من الملف الشخصي.",
+        "noSource": "لا يوجد في إضافاتك مصدر لهذا العنوان بعد. جرّب إضافة أخرى.",
         "subtitles": "الترجمة",
         "primarySub": "الترجمة الأساسية",
         "secondarySub": "الترجمة الثانوية",

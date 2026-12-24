@@ -50,4 +50,6 @@ object I18n {
 fun t(key: String): String { I18n.rev; return I18n.t(key) }
 fun t(key: String, vararg a: Any): String { I18n.rev; return I18n.t(key, *a) }
 /** Inline strings for screens that have no table key: Vietnamese, else English. */
+/** Nothing to play: "add a stream addon" only for those who have none. */
+fun noSource(): String = t(if (App.addons.any { it.has("stream") }) "noSource" else "noStreams")
 fun tr(vi: String, en: String): String = if (I18n.code == "vi") vi else en
