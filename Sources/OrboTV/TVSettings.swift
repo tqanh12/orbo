@@ -9,6 +9,7 @@ struct TVSettingsPage: View {
     @State private var editing: UUID?
     @State private var sub: String?      // an open sub-screen inside the section (QR, picker...)
     @State private var msg: String?
+    @State private var lastRow = ""        // the row that opened the sub-screen: Back / closing it returns focus there
     @State private var tick = 0          // forces a redraw after UserDefaults-backed switches
 
     private var names: [String] { [tv.tr("Tài khoản", "Account"), tv.tr("Hồ sơ & ngôn ngữ", "Profile & language"), tv.t("playback"), tv.tr("Phụ đề", "Subtitles"), tv.t("tracking"), tv.t("addons"), "Debrid", tv.tr("Giao diện", "Appearance"), tv.t("about")] }
@@ -25,14 +26,22 @@ struct TVSettingsPage: View {
                 }.frame(width: 300 * U).focusSection()
                 ScrollView(.vertical, showsIndicators: false) { content.frame(maxWidth: 640 * U, alignment: .leading).padding(.top, 52 * U).padding(.bottom, 40 * U) }.focusSection()
                     .onMoveCommand { if $0 == .left { focus.wrappedValue = .item("sec\(sec)") } }   // ◀ from any row goes to the OPEN section, not the one nearest on screen (Cane 24/12)
-            }.padding(.horizontal, ROW_PAD).padding(.top, 12 * U)
-            if let e = editing { TVProfileEditor(id: e, onSignOut: nil) { editing = nil; focus.wrappedValue = .item("sec1") } }
+            }.padding(.horizontal, ROW_PAD).padding(.top, 12 * U).disabled(editing != nil)   // nothing underneath the profile editor can take focus
+            if let e = editing { TVProfileEditor(id: e, onSignOut: nil) { editing = nil; refocus(lastRow.isEmpty ? "sec1" : lastRow) } }
         }
         .onChange(of: enter) { _, _ in focus.wrappedValue = .item("sec\(sec)") }
         .onChange(of: sec) { _, _ in sub = nil; msg = nil }
-        .onExitCommand { if sub != nil { sub = nil; focus.wrappedValue = .item("c\(sec)first") } else if editing == nil { focus.wrappedValue = .item("sec\(sec)") } }
+        .onChange(of: focus.wrappedValue) { _, f in if sub == nil, editing == nil, case .item(let id)? = f, id.hasPrefix("c") { lastRow = id } }
+        .onChange(of: sub) { old, new in
+            if new != nil { refocus("c\(sec)first") }                                   // a sub-list opens on its first item
+            else if old != nil { refocus(lastRow.hasPrefix("c\(sec)") ? lastRow : "c\(sec)first") }   // closing it returns to the row that opened it
+        }
+        .onExitCommand { if sub != nil { sub = nil } else if editing == nil { focus.wrappedValue = .item("sec\(sec)") } }
         // no .id(tick): rebuilding the page reset the open section and dropped the focus to the profile cell (Cane 24/12); the state change alone redraws it
     }
+
+    /// Sets focus after the rows of the new state exist (setting it in the same update as the state change can be dropped).
+    private func refocus(_ id: String) { Task { try? await Task.sleep(nanoseconds: 120_000_000); focus.wrappedValue = .item(id) } }
 
     // MARK: building blocks
     private func row(_ id: String, _ title: String, _ value: String = "", _ hint: String? = nil, _ act: @escaping () -> Void) -> some View {

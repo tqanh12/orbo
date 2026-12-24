@@ -66,6 +66,9 @@ struct TVSearchPage: View {
                         }
                     }.padding(.horizontal, 8 * U).padding(.vertical, 14 * U).padding(.bottom, 40 * U)
                 }.focusSection()
+                .onMoveCommand { d in   // ◀ out of the first poster column goes back to the key used last, like Android TV
+                    if d == .left, case .grid(let id)? = focus.wrappedValue, let i = list.firstIndex(where: { $0.id == id }), i % 4 == 0 { focus.wrappedValue = .key(lastKey) }
+                }
             }.frame(maxWidth: .infinity)
         }
         .padding(.leading, 40 * U).padding(.trailing, 24 * U).padding(.top, 20 * U)
