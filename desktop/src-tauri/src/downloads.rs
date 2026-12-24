@@ -179,11 +179,11 @@ pub fn dl_folder(app: AppHandle, st: State<Downloads>, pick: bool) -> String {
     if pick { use tauri_plugin_dialog::DialogExt; if let Some(p) = app.dialog().file().set_directory(folder(&app, &st.book())).blocking_pick_folder().and_then(|p| p.into_path().ok()) { let mut b = st.book(); b.folder = Some(p); save(&app, &b); } }
     folder(&app, &st.book()).to_string_lossy().into_owned()
 }
-/// Shows the file, or the folder, in Explorer / Finder.
+/// Shows the file, or the folder, in Explorer / Finder / the file manager.
 #[tauri::command(async)]
 pub fn dl_show(app: AppHandle, st: State<Downloads>, id: Option<String>) -> Result<(), String> {
     let f = { let b = st.book(); match id.and_then(|id| b.items.iter().find(|i| i.id == id && i.state == "done").map(|i| i.dir.join(&i.file))) { Some(f) => f, None => folder(&app, &b) } };
-    if f.is_dir() { tauri_plugin_opener::open_path(f, None::<&str>) } else if f.exists() { tauri_plugin_opener::reveal_item_in_dir(f) } else { return Err("the file is gone".into()) }.map_err(|e| e.to_string())
+    if f.is_dir() { return crate::open_outside(f.to_string_lossy().into_owned()); } else if f.exists() { tauri_plugin_opener::reveal_item_in_dir(f) } else { return Err("the file is gone".into()) }.map_err(|e| e.to_string())
 }
 
 /// `orbo-file://dl/<id>` = the film, `orbo-file://dl/<id>/<n>` = its n-th subtitle.

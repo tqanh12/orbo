@@ -1,4 +1,4 @@
-//! Orbo for Windows and macOS: the web app in a window, plus what a browser cannot do
+//! Orbo for Windows, macOS and Linux: the web app in a window, plus what a browser cannot do
 //! (open an installed player, fetch a subtitle file for it, come back from the Google sign-in).
 mod players;
 mod downloads;
@@ -9,7 +9,7 @@ mod tune;
 mod jumplist;
 #[cfg(target_os = "macos")]
 mod dockmenu;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod mpv;
 
 use std::{io::Read, path::PathBuf, process::Command, sync::Mutex, time::Duration};
@@ -29,7 +29,7 @@ struct PlayerInfo { id: &'static str, name: &'static str }
 #[tauri::command]
 fn players(app: AppHandle) -> Vec<PlayerInfo> {
     let mut l: Vec<PlayerInfo> = players::installed().into_iter().map(|p| PlayerInfo { id: p.id, name: p.name }).collect();
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     if mpv::available(&app) { l.insert(0, PlayerInfo { id: "orbo", name: "Orbo" }); }
     let _ = &app;
     l
@@ -42,7 +42,9 @@ fn play(app: AppHandle, player: String, url: String, sub: Option<String>, start:
     let p = players::installed().into_iter().find(|p| p.id == player).ok_or("player not found")?;
     // only a file this app wrote itself may be passed on
     let sub = sub.and_then(|s| if s.starts_with("orbo-file:") { own(&s) } else { Some(s).filter(|s| sub_dir().is_ok_and(|d| std::path::Path::new(s).parent() == Some(d.as_path()))) });
-    let mut child = Command::new(&p.path)
+    let mut cmd = Command::new(&p.path);
+    #[cfg(target_os = "linux")] mpv::surface::clean(&mut cmd);
+    let mut child = cmd
         .args(players::args(p.id, &url, sub.as_deref(), start.unwrap_or(0), title.as_deref().unwrap_or("Orbo")))
         .current_dir(p.path.parent().unwrap_or(std::path::Path::new(".")))
         .spawn().map_err(|e| e.to_string())?;
@@ -51,7 +53,10 @@ fn play(app: AppHandle, player: String, url: String, sub: Option<String>, start:
 }
 
 fn sub_dir() -> std::io::Result<PathBuf> {
-    let d = std::env::temp_dir().join("orbo-subtitles");
+    #[cfg(not(target_os = "linux"))] let d = std::env::temp_dir();
+    // Linux: /tmp belongs to everybody and is hidden from players installed as Flatpak
+    #[cfg(target_os = "linux")] let d = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache"))).unwrap_or_else(std::env::temp_dir);
+    let d = d.join("orbo-subtitles");
     std::fs::create_dir_all(&d)?;
     Ok(d)
 }
@@ -126,7 +131,14 @@ fn fetch_sub(url: String, name: String, keep_bold: bool) -> Result<String, Strin
 #[tauri::command]
 fn open_link(url: String) -> Result<(), String> {
     if !players::web_url(&url) { return Err("not a web link".into()); }
-    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+    open_outside(url)
+}
+/// A link, file or folder in the program the system has for it.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn open_outside(what: String) -> Result<(), String> { tauri_plugin_opener::open_url(what, None::<&str>).map_err(|e| e.to_string()) }
+#[cfg(target_os = "linux")]
+pub(crate) fn open_outside(what: String) -> Result<(), String> {
+    let mut c = Command::new("xdg-open"); mpv::surface::clean(&mut c); let mut child = c.arg(what).spawn().map_err(|e| format!("xdg-open: {e}"))?; std::thread::spawn(move || { let _ = child.wait(); }); Ok(())
 }
 
 #[tauri::command]
@@ -161,7 +173,7 @@ fn shortcuts(app: AppHandle, items: Vec<(String, String)>) -> Result<(), String>
     { let _ = &app; return std::thread::spawn(move || jumplist::set(&items)).join().map_err(|_| "jump list".to_string())?; }
     #[cfg(target_os = "macos")]
     return dockmenu::set(&app, items);
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]   // they are in the menu of the installed program (orbo.desktop)
     { let _ = (app, items); Ok(()) }
 }
 
@@ -170,6 +182,9 @@ fn front(app: &AppHandle) {
 }
 
 pub fn run() {
+    // NVIDIA's own driver: the page stays empty or the window closes with WebKit's fast way of handing over pictures (tauri-apps/tauri#9394)
+    #[cfg(target_os = "linux")]
+    if std::path::Path::new("/proc/driver/nvidia/version").exists() { for (k, v) in [("WEBKIT_DISABLE_DMABUF_RENDERER", "1"), ("__NV_DISABLE_EXPLICIT_SYNC", "1")] { if std::env::var_os(k).is_none() { std::env::set_var(k, v); } } }
     tauri::Builder::default()
         // must be the first plugin: a second start (also by an orbo:// link) hands over to the running window
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| front(app)))
@@ -187,17 +202,22 @@ pub fn run() {
             cast::cast_find, cast::cast_find_end, cast::cast_orbo, cast::cast_open, cast::cast_do, tune::tune_get, tune::tune_on, tune::tune_run,
             downloads::dl_list, downloads::dl_start, downloads::dl_toggle, downloads::dl_remove, downloads::dl_folder, downloads::dl_show,
             files::files_roots, files::files_add, files::files_forget, files::files_list, files::files_open, files::fetch_server,
-            #[cfg(any(windows, target_os = "macos"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_sub, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_close])
+            #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_sub, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_close])
         .setup(|app| {
             // a screen smaller than the window (13" laptop with large text): fit it in
             if let Some(w) = app.get_webview_window("main") { if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) { let (o, a, k) = (m.work_area().position, m.work_area().size, m.scale_factor()); if (a.width as f64) < 1290.0 * k || (a.height as f64) < 850.0 * k {
                 let (x, y) = (s.width.min(a.width), s.height.min(a.height.saturating_sub((40.0 * k) as u32))); let _ = w.set_size(tauri::PhysicalSize::new(x, y));
                 let _ = w.set_position(tauri::PhysicalPosition::new(o.x + ((a.width - x) / 2) as i32, o.y)); } } }   // macOS may already have made it smaller, but leaves it where 1280 x 800 would have been centred
+            #[cfg(target_os = "linux")]
+            if let Some(w) = app.get_webview_window("main") { mpv::surface::prepare(&w); }
             downloads::begin(app.handle());
-            #[cfg(any(windows, target_os = "macos"))]
+            #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
             app.manage(mpv::Mpv::default());
             #[cfg(all(windows, debug_assertions))]
             app.deep_link().register_all()?;
+            // an AppImage is not installed, so nobody told the system about orbo:// links
+            #[cfg(target_os = "linux")]
+            if app.env().appimage.is_some() { let _ = app.deep_link().register_all(); }
             let h = app.handle().clone();
             { use tauri_plugin_notification::NotificationExt; let h = h.clone();
               app.notification().on_action(move |a| { let to = a.notification().and_then(|n| h.state::<Notes>().0.lock().ok()?.1.get(&n.id()).cloned()); match to { Some(t) if a.action_id() == "tap" => open_in_page(&h, t), _ => front(&h) } })?; }
@@ -212,7 +232,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, e| {
-            #[cfg(any(windows, target_os = "macos"))]
+            #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
             if matches!(e, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }) { mpv::resized(w.app_handle()); }
             let _ = (w, e);
         })

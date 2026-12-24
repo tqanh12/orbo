@@ -28,8 +28,8 @@ pub fn args(id: &str, url: &str, sub: Option<&str>, start: u32, title: &str) -> 
             a.push(format!("--meta-title={title}"));
             a.push(url.into());
         }
-        "mpv" | "iina" => {
-            let p = if id == "iina" { "--mpv-" } else { "--" };
+        "mpv" | "iina" | "celluloid" => {
+            let p = if id != "mpv" { "--mpv-" } else { "--" };
             if start > 0 { a.push(format!("{p}start={start}")); }
             if let Some(s) = sub { a.push(format!("{p}sub-file={s}")); }
             a.push(format!("{p}force-media-title={title}"));
@@ -88,8 +88,19 @@ pub fn installed() -> Vec<Player> {
     out
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
-pub fn installed() -> Vec<Player> { vec![] }
+/// Programs of the system, then those installed as Flatpak or Snap (small start scripts with these names).
+#[cfg(target_os = "linux")]
+pub fn installed() -> Vec<Player> {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).filter(|p| p.is_absolute()).collect()).unwrap_or_default();
+    dirs.extend(["/usr/bin", "/usr/local/bin", "/snap/bin", "/var/lib/flatpak/exports/bin"].map(PathBuf::from)); if let Some(h) = std::env::var_os("HOME") { dirs.push(PathBuf::from(h).join(".local/share/flatpak/exports/bin")); }
+    let find = |names: &[&str]| names.iter().flat_map(|n| dirs.iter().map(move |d| d.join(n))).find(|p| p.is_file());
+    let mut out = vec![];
+    let mut add = |id, name, path: Option<PathBuf>| if let Some(path) = path { out.push(Player { id, name, path }) };
+    add("vlc", "VLC", find(&["vlc", "org.videolan.VLC"]));
+    add("mpv", "mpv", find(&["mpv", "io.mpv.Mpv"]));
+    add("celluloid", "Celluloid", find(&["celluloid", "io.github.celluloid_player.Celluloid"]));
+    out
+}
 
 /// Request headers a page may set for a film.
 pub fn header_ok(k: &str, v: &str) -> bool { !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !v.contains(['\r', '\n', '\0']) && !k.eq_ignore_ascii_case("range") && !k.eq_ignore_ascii_case("host") }
@@ -115,6 +126,7 @@ mod tests {
     fn mpv_and_iina() {
         assert_eq!(args("mpv", U, None, 10, "A"), ["--start=10", "--force-media-title=A", "--", U]);
         assert_eq!(args("iina", U, Some("/t/a.srt"), 0, "A"), ["--mpv-sub-file=/t/a.srt", "--mpv-force-media-title=A", U]);
+        assert_eq!(args("celluloid", U, None, 5, "A"), ["--mpv-start=5", "--mpv-force-media-title=A", U]);
     }
     #[test]
     fn potplayer() {

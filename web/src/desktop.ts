@@ -14,6 +14,8 @@ import { askExternalResume } from './extresume';
 import { lang } from './i18n';
 import { toast } from './util';
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
+/** The computer's system. */
+export const OS: 'Windows' | 'Mac' | 'Linux' = /Mac/.test(navigator.userAgent) ? 'Mac' : /Linux/.test(navigator.userAgent) ? 'Linux' : 'Windows';
 interface Tauri { core: { invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> }; event: { listen(name: string, f: (e: { payload: any }) => void): Promise<unknown> } }
 const T = () => (window as unknown as { __TAURI__: Tauri }).__TAURI__;
 export const listen = <R>(name: string, f: (x: R) => void) => T().event.listen(name, (e) => f(e.payload as R));
@@ -71,7 +73,7 @@ async function takeAuth(): Promise<boolean> {
 /** Trakt only returns to the live site: use the same hand-over as Orbo TV (APP_SPEC 16.2), with the browser of this computer instead of a phone. */
 export async function traktInBrowser(clientId: string, profile: string): Promise<{ access: string; refresh?: string; user?: string }> {
   const post = async (p: string, body: unknown) => { const r = await fetch(CINESENSE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { code: r.status, j: await r.json().catch(() => ({})) }; };
-  const s = (await post('/api/tv/start', { kind: 'trakt', device: navigator.userAgent.includes('Mac') ? 'Mac' : 'Windows PC', service: clientId, profile })).j; if (!s.code || !s.secret || !String(s.url).startsWith(SITE + '/')) throw new Error('Trakt');
+  const s = (await post('/api/tv/start', { kind: 'trakt', device: OS === 'Windows' ? 'Windows PC' : OS, service: clientId, profile })).j; if (!s.code || !s.secret || !String(s.url).startsWith(SITE + '/')) throw new Error('Trakt');
   openLink(s.url); toast(tr('Đăng nhập Trakt trong trình duyệt vừa mở, rồi quay lại đây.', 'Sign in to Trakt in the browser that just opened, then come back here.'));
   for (const until = Date.now() + 10 * 60_000; Date.now() < until;) {
     await new Promise((r) => setTimeout(r, 3000)); const r = await post(`/api/tv/${s.code}/poll`, { secret: s.secret }).catch(() => null); if (r?.code === 404) break;
@@ -92,7 +94,7 @@ function pictureHandlers() {
 
 const CSS = `#orbo-player { position:fixed; inset:0; width:100%; height:100%; border:0; z-index:2147483000; display:none; background:transparent; }
 html.playing, html.playing body { background:transparent !important; } html.playing body > * { visibility:hidden !important; } html.playing body > #orbo-player { display:block; visibility:visible !important; }`;
-/** The web view refuses page notifications (Windows) or has none (Mac): the same interface over the system's own. Off until the person turns it on, as in a browser. */
+/** The web view refuses page notifications (Windows) or has none (Mac, Linux): the same interface over the system's own. Off until the person turns it on, as in a browser. */
 class Notice {
   static get permission() { return localStorage.getItem('orbo.desk.notify') === '1' ? 'granted' : 'default'; }
   static async requestPermission() { localStorage.setItem('orbo.desk.notify', '1'); return 'granted'; }
