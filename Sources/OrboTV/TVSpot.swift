@@ -156,6 +156,7 @@ struct TVSpotHomePage: View {
     @State private var ffull: Meta?
     @State private var flogo: String?
     @State private var heroMode = true
+    @State private var hideDesc = false
     @State private var firstCard: TVFocus?
     private var onPage: Bool { switch focus.wrappedValue { case .tab?, .avatar?, nil: return false; default: return true } }
 
@@ -189,13 +190,13 @@ struct TVSpotHomePage: View {
                 if let m = shown {
                     VStack(alignment: .leading, spacing: 6 * U) {
                         Spacer(minLength: 0)
-                        TVLogo(meta: m, logo: logo, width: 340 * U, height: 110 * U, fontSize: 34 * U)
+                        TVLogo(meta: m, logo: logo, width: 340 * U, height: 110 * U, fontSize: 34 * U).scaleEffect(hideDesc ? 0.7 : 1, anchor: .bottomLeading)
                         HStack(spacing: 12 * U) {
                             if let y = m.yearText { Text(y) }; if let r = m.runtime { Text(r) }
                             if let r = m.imdbRating, !r.isEmpty { Text("IMDb \(r)").font(.system(size: 12 * U, weight: .bold)).foregroundColor(.black).padding(.horizontal, 5 * U).background(RoundedRectangle(cornerRadius: 3 * U).fill(Color(red: 0.96, green: 0.77, blue: 0.09))) }
                         }.font(.system(size: 15 * U, weight: .medium)).foregroundColor(.white.opacity(0.7))
                         if let gs = m.genres, !gs.isEmpty { Text(gs.prefix(3).joined(separator: " · ")).font(.system(size: 15 * U)).foregroundColor(.white.opacity(0.6)).lineLimit(1) }
-                        if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 14 * U)).lineSpacing(3 * U).foregroundColor(.white.opacity(0.85)).lineLimit(3) }
+                        if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 14 * U)).lineSpacing(3 * U).foregroundColor(.white.opacity(0.85)).lineLimit(3).opacity(hideDesc ? 0 : 1).frame(maxHeight: hideDesc ? 0 : nil).clipped() }
                         if heroMode, let hm = hero {
                             HStack(spacing: 12 * U) {
                                 Button { tv.open(hm, from: .play, autoPlay: true) } label: { HStack(spacing: 8 * U) { Image(systemName: "play.fill"); Text(tv.t("play")) } }
@@ -207,6 +208,7 @@ struct TVSpotHomePage: View {
                     }
                     .frame(width: 440 * U, height: topH, alignment: .bottomLeading).padding(.leading, 40 * U).padding(.bottom, 10 * U)
                     .animation(.easeInOut(duration: 0.4), value: heroMode)
+                    .modifier(TVHideDesc(id: m.id, hide: $hideDesc))
                 }
 
                 // lower half: the rows, fixed in place
