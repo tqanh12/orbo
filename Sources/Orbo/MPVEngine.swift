@@ -132,8 +132,9 @@ final class MPVHostView: UIView {
         startIfReady()
     }
 
+    private var stopped = false
     private func startIfReady() {
-        guard let p = pending, window != nil, bounds.width > 1, bounds.height > 1 else { return }
+        guard !stopped, let p = pending, window != nil, bounds.width > 1, bounds.height > 1 else { return }
         pending = nil
         layoutIfNeeded()
         reallyLoad(p.url, start: p.start, headers: p.headers, paused: p.paused)
@@ -188,7 +189,7 @@ final class MPVHostView: UIView {
         let textOp = d.object(forKey: "sub_textOp") as? Double ?? 1
         let bgOp = d.object(forKey: "sub_bgOp") as? Double ?? 0
         let pos = d.object(forKey: "subPos") as? Double ?? 0.05
-        set("sub-font-size", String(Int(size * 2.75)))     // 20 = mpv's default 55
+        set("sub-font-size", String(Int(size * 1.9)))     // 20 -> 38 (about 5 % of the screen height; the old 2.75 factor was far too big on a TV)
         set("sub-color", argb("sub_color", "FFFFFF", textOp))
         set("sub-bold", d.bool(forKey: "sub_bold") ? "yes" : "no")
         let outline = d.object(forKey: "sub_outline") as? Bool ?? true
@@ -276,6 +277,7 @@ final class MPVHostView: UIView {
     func seek(to s: Double) { run(["seek", String(s), "absolute"]) }
 
     func stop() {
+        stopped = true; pending = nil   // a load still waiting for the layout must never start after the player was closed
         guard let h = mpv else { return }
         mpv_set_wakeup_callback(h, nil, nil)
         mpv = nil
