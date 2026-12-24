@@ -395,8 +395,7 @@ private fun DebridSec() {
 
 @Composable
 private fun AppearanceSec() = SecList {
-    item { TvRow(tr("Giao diện ứng dụng", "App layout"), TvUi.label(), tr("OK để đổi: Orbo Spotlight ↔ Orbo Cinema", "OK switches: Orbo Spotlight ↔ Orbo Cinema")) {
-        TvUi.set(if (TvUi.mode == "cine") "full" else "cine") } }
+    item { TvUiCards(TvUi.mode ?: "cine") }   // the same two cards as the first-launch chooser, the one in use marked (Cane 24/12)
 }
 
 @Composable
