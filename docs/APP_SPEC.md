@@ -997,6 +997,8 @@ Một app web viết riêng cho remote, dùng chung cho hai hãng. `tv-common/` 
 - **Danh sách tiếng trên Samsung**: AVPlay luôn báo track đầu là track đang phát, nên app tự nhớ track người dùng chọn. Đổi track chỉ có tác dụng khi đang phát; chọn lúc tạm dừng thì áp dụng ngay khi phát tiếp.
 - **Bảo vệ màn hình, phát tunnelled, đo tốc độ debrid, tuỳ chọn xoá cache**: không có; TV tự lo hoặc trình duyệt của TV không cho app can thiệp.
 - **Xoá / sắp xếp add-on, hàng trang chủ**: làm trên điện thoại, TV nhận qua tài khoản.
+- **Trỏ bằng Magic Remote / chuột**: mục đang trỏ mà bị cắt ở mép thì hàng hoặc trang cuộn vừa đủ để thấy trọn; mục đã thấy trọn thì không cuộn.
+- **Player trên TV không có nút phóng hình** (Cane 24/12): luôn hiện đủ hình. App máy tính dùng chung mã vẫn giữ nút này.
 - **Avatar chỉ admin (28) trên Samsung/LG**: ảnh tải từ `https://orbo-tv.pages.dev/mascots/m16.jpg`, không nằm trong gói app, vì là nhân vật có bản quyền và gói này nộp store. Mất mạng thì hiện avatar 12.
 - Đời máy: Tizen 5.5 (2020) và webOS 5 (2020) trở lên; mã biên dịch cho Chromium 68.
 - **Con trỏ** (LG Magic Remote, chuột): bấm = OK, trừ ba chỗ: thanh tua chỉ tua (OK trên thanh vẫn là dừng/phát); bấm vào hình phim = dừng/phát; bấm ra ngoài bảng chọn = Back. Phần tử có việc riêng khi bấm khai báo `click` trong `focusable` (`tv-common/src/focus.ts`).
@@ -1006,7 +1008,7 @@ Một app web viết riêng cho remote, dùng chung cho hai hãng. `tv-common/` 
 - **Tiếng Đức đủ trên Samsung/LG**: các dòng chỉ có Việt + Anh trong code (`tr`) có bản Đức ở `tv-common/src/de.ts`, vì LG kiểm từng ngôn ngữ khai trên store. Bài thử `german` báo lỗi khi thiếu. Web, iOS, Android vẫn hiện tiếng Anh ở các dòng đó.
 - **TV yếu** (RAM ≤ 1,5 GB hoặc ≤ 2 nhân): bỏ hiệu ứng mờ dần trên ảnh lớn, ảnh nền trang phim cỡ 1280, trailer mặc định tắt (bật lại được trong Cài đặt). Ngưỡng thấp hơn Android TV (≤ 2,5 GB) vì TV Samsung/LG thường có 1,5–2,5 GB mà vẫn giải mã trailer bằng phần cứng. Công tắc trailer lưu theo từng TV, không đồng bộ. Tài khoản được tải ngay trong lúc chạy intro.
 
-Giống Android TV (khác web, vì app đóng gói gọi thẳng được các dịch vụ này): key debrid riêng (TorBox, Real-Debrid, AllDebrid, Premiumize) theo hồ sơ, WeTrakr. Giống cả web: đăng nhập tracker dùng chung qua tài khoản, phim xem dở từ Trakt/Simkl vào Xem tiếp, đánh giá gửi về tracker (`web/src/trackers.ts`). Trang phim cuộn như Android: nút nằm ở 30 % chiều cao khi bên dưới đủ nội dung.
+Giống Android TV (khác web, vì app đóng gói gọi thẳng được các dịch vụ này): key debrid riêng (TorBox, Real-Debrid, AllDebrid, Premiumize) theo hồ sơ, WeTrakr. Giống cả web: đăng nhập tracker dùng chung qua tài khoản, phim xem dở từ Trakt/Simkl vào Xem tiếp, đánh giá gửi về tracker (`web/src/trackers.ts`). Trang phim (24/12, khác Android): khi đang ở hàng nút thì trang ở trên cùng, thấy đủ logo và thông tin; các hàng dưới cuộn như Android (mục đang chọn ở 30 % chiều cao).
 
 - **Không có trên Samsung/LG**: tìm bằng giọng nói (hãng không mở cho app ngoài), hàng "Xem tiếp" trên màn hình chính của TV, gửi phim từ điện thoại trong mạng nhà (`TvLan`: app TV không mở được cổng mạng), mở thẳng phim từ link.
 - **Cinema trên TV yếu**: ảnh lớn dùng cỡ 1280 thay vì ảnh gốc.
