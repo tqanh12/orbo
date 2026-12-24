@@ -127,7 +127,7 @@ jobs:
           xcrun simctl boot "$ID" || true; xcrun simctl bootstatus "$ID" -b | tail -1
           set -o pipefail
           xcodebuild test-without-building -project OrboTV.xcodeproj -scheme OrboTV -destination "id=$ID" -derivedDataPath build \
-            -only-testing:OrboTVUITests/${{ matrix.part }} 2>&1 | grep -E "Test Case|error:|^AT |Executed|\*\* TEST|TREE|failed|crash" 
+            -only-testing:OrboTVUITests/${{ matrix.part }} 2>&1 | grep -E "Test Case|error:|^AT |Executed|\*\* TEST|TREE|TRACE|failed|crash" 
       - name: Small copies of the screenshots in the log (base64 JPEG)
         if: always()
         run: |

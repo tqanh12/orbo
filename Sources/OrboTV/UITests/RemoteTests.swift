@@ -18,10 +18,11 @@ class RemoteCase: XCTestCase {
     var tabs: [String] { cine ? ["search", "home", "movie", "series", "list", "settings"] : ["search", "home", "series", "movie", "list", "settings"] }
 
     override func setUp() { continueAfterFailure = false }
-    override func tearDown() { if let r = testRun, r.failureCount > 0 { shot("FAILED"); print("AT \(place) / \(focusedID) / \(focusedText)"); for l in app.debugDescription.split(separator: "\n").prefix(140) { print("TREE \(l)") } }; app.terminate() }
+    override func tearDown() { if let r = testRun, r.failureCount > 0 { shot("FAILED"); print("AT \(place) / \(focusedID) / \(focusedText)"); for l in ((try? String(contentsOfFile: "/tmp/orbo-trace.txt", encoding: .utf8)) ?? "no trace").split(separator: "\n").suffix(90) { print("TRACE \(l)") }; for l in app.debugDescription.split(separator: "\n").prefix(140) { print("TREE \(l)") } }; app.terminate() }
 
     func launch(_ more: [String: String] = [:]) {
         app.launchEnvironment = ["ORBO_TEST": "1", "ORBO_UI": ui].merging(more) { $1 }
+        try? FileManager.default.removeItem(atPath: "/tmp/orbo-trace.txt")
         app.launch()
         XCTAssertTrue(wait(30) { self.focusedText.contains("Cane") || self.focusedID.contains("Cane") }, "profile picker: \(focusedText)")
         if name.contains("AvatarMenu") { Thread.sleep(forTimeInterval: 4); shot("profiles") }

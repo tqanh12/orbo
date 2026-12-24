@@ -12,6 +12,16 @@ import GameController
 /// `back` is not read here: SwiftUI's `onExitCommand` takes the Back button before any view sees it, so the page around the catcher passes it on.
 enum TVKey { case up, down, left, right, ok, back, play }
 
+/// What the remote did, for a failed simulator test (it prints the last lines). Nothing outside such a test.
+func tvTrace(_ s: @autoclosure () -> String) {
+    #if DEBUG
+    guard TVTest.on else { return }
+    let line = String(format: "%.3f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) + s() + "\n"
+    let path = "/tmp/orbo-trace.txt"
+    if let f = FileHandle(forWritingAtPath: path) { f.seekToEndOfFile(); f.write(Data(line.utf8)); try? f.close() } else { try? line.write(toFile: path, atomically: false, encoding: .utf8) }
+    #endif
+}
+
 struct TVRemoteCatcher: UIViewRepresentable {
     let active: Bool
     let onKey: (TVKey, Bool) -> Void
@@ -36,6 +46,7 @@ final class TVRemoteView: UIView {
     var active = false {
         didSet {
             guard active != oldValue else { return }
+            tvTrace("catcher active \(active)")
             isHidden = !active; isAccessibilityElement = active
             if active { claim() } else { release() }
         }
@@ -88,6 +99,7 @@ final class TVRemoteView: UIView {
             for _ in 0..<15 {
                 guard !Task.isCancelled, let self, self.active, self.window != nil, !self.isFocused else { return }
                 if let fs = UIFocusSystem.focusSystem(for: self) { fs.requestFocusUpdate(to: self); fs.updateFocusIfNeeded() }
+                tvTrace("claim -> \(self.isFocused)")
                 if self.isFocused { return }
                 try? await Task.sleep(nanoseconds: 80_000_000)
             }
@@ -116,6 +128,7 @@ final class TVRemoteView: UIView {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var rest = presses
         for p in presses {
+            tvTrace("press \(p.type.rawValue) active \(active)")
             if p.type == .menu { rest.remove(p); continue }
             guard active, let k = Self.key(p.type) else { continue }
             rest.remove(p)
