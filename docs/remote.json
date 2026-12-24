@@ -1,8 +1,8 @@
 {
   "stable": {
     "version": "1.0.0",
-    "build": 1005,
-    "notes": "First official release of Orbo: Liquid Glass design, profiles, addons, Top 10, Trakt/Simkl tracking, downloads and external players.",
+    "build": 1006,
+    "notes": "Cinesense moved to a new server (saved links keep working); subtitle +/- also resizes the 2nd subtitle; P2P switch removed (torrents only through debrid); clearer message when no source is found; rounded launcher icon on Android 7 and older.",
     "url": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa"
   },
   "minBuild": 0,
