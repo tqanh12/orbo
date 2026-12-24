@@ -436,7 +436,7 @@ export function profileView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
   if (p.kid) { el.innerHTML = `<div class="page prof"><div class="me"><img src="${avatarUrl(p.avatar)}" alt=""><b>${esc(p.name)}</b><small>${esc(t('kidProfile'))}</small><a class="swlink" id="sw" href="#/">${esc(t('switchProfile'))}</a></div></div>`; return; }
   if (params[0] === 'history' || params[0] === 'hidden') {
-    const hist = params[0] === 'history';
+    const hist = params[0] === 'history'; if (DESKTOP && hist && deskHooks.history) { deskHooks.history(el); return; }
     const items: any[] = hist ? (p.history ?? []) : (p.hidden ?? []);
     const fmt = (n: number) => new Date(n).toLocaleDateString(lang(), { day: 'numeric', month: 'short', year: 'numeric' });
     el.innerHTML = `<div class="page"><button class="backlink" id="pb">‹ ${esc(t('profile'))}</button><h3 class="sec">${esc(hist ? tr('Lịch sử xem', 'Watch history') : t('hiddenTitles'))}</h3>
@@ -572,6 +572,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { edit((x) => { x.avatar = +b.dataset.a!; }); (sh as any).close(); draw(); }));
     };
     $('#pin', el)!.onclick = (e) => {
+      if (DESKTOP && deskHooks.pin) { deskHooks.pin((e.target as HTMLElement).id === 'rmpin', draw); return; }
       if ((e.target as HTMLElement).id === 'rmpin') { edit((x) => { x.pin = null; }); draw(); return; }
       const sh = sheet(`<h3>${esc(t('setPin'))}</h3><input class="field" inputmode="numeric" maxlength="4" type="password" id="np" style="text-align:center;letter-spacing:.6em;font-size:22px">`);
       const inp = sh.querySelector('#np') as HTMLInputElement; inp.focus();

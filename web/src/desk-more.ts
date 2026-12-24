@@ -1,9 +1,11 @@
 // What the phone apps do outside their pages: orbo:// links and shortcuts (APP_SPEC 17.2), the remote switch and "new version" (2.4), About. Desktop only.
 import { DESKTOP } from './config';
-import { deskPages, invoke, listen, openLink } from './desktop';
+import { pinFlow } from './auth-views';
+import { deskHooks, deskPages, invoke, listen, openLink } from './desktop';
 import { lang, t } from './i18n';
-import { state } from './store';
-import { sheet } from './ui';
+import { scan } from './notifier';
+import { edit, mergeDel, state } from './store';
+import { askPin, sheet } from './ui';
 import { esc, toast } from './util';
 import { getPlayer, PLAYERS } from './views';
 
@@ -71,7 +73,22 @@ deskPages.about = (el) => {
   };
 };
 
+// ---- watch history as on iOS: episode, how far, when; a row can be taken out (also from Continue watching)
+deskHooks.history = (el) => {
+  const l = state.current?.history ?? [], when = (n: number) => new Date(n).toLocaleString(lang(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const sub = (h: typeof l[0]) => { const p = h.videoID.split(':'); return [h.type === 'series' && p.length >= 3 ? `S${p[p.length - 2]} E${p[p.length - 1]}` : '', h.completed ? tr('Đã xem xong', 'Watched') : `${h.duration > 0 ? Math.round((h.position / h.duration) * 100) : 0}%`, when(h.watchedAt)].filter(Boolean).join(' · '); };
+  el.innerHTML = `<div class="page"><h3 class="sec">${esc(tr('Lịch sử xem', 'Watch history'))}</h3>${l.length ? `<div class="list">${l.map((h) => `<div class="item hrow"><a href="#/title/${esc(h.type)}/${encodeURIComponent(h.imdb)}"><img src="${esc(h.poster ?? '')}" alt="" loading="lazy"><span>${esc(h.name || h.imdb)}<small>${esc(sub(h))}</small></span></a><button class="v" data-hd="${esc(h.videoID)}">${esc(t('delete'))}</button></div>`).join('')}</div>` : `<div class="empty">${esc(tr('Chưa có lịch sử xem.', 'No watch history yet.'))}</div>`}</div>`;
+  el.querySelectorAll<HTMLElement>('[data-hd]').forEach((b) => (b.onclick = () => { const id = b.dataset.hd!; edit((x) => { x.history = x.history.filter((h) => h.videoID !== id); x.histDel = mergeDel(x.histDel ?? {}, { [id]: Date.now() }); }); b.closest('.item')!.remove(); if (!el.querySelector('.hrow')) deskHooks.history!(el); dispatchEvent(new Event('orbo-hist')); }));
+};
+// a PIN is only changed or taken off by somebody who knows it, and a new one is typed twice
+deskHooks.pin = async (remove, done) => {
+  const cur = state.current?.pin ?? null;
+  if (remove) { if (!cur || (await askPin(cur))) edit((x) => { x.pin = null; }); } else { const n = await pinFlow(cur); if (n) edit((x) => { x.pin = n; }); }
+  done();
+};
+
 export function initMore() {
   if (!DESKTOP) return; wall(); void listen('deep-link', () => void take()); void take(); void remote(); addEventListener('focus', () => void remote()); setInterval(() => void remote(), 3600_000);
+  setInterval(() => void scan(), 1800_000);   // an app stays open for days; scan() itself waits 3 hours between two looks
   addEventListener('offline', () => toast(tr('Mất mạng. Phim đã tải vẫn xem được.', 'No connection. Downloaded films still play.')));
 }

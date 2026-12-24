@@ -4,7 +4,7 @@ import { pushWatched, pushRating, syncLogins } from './trackers';
 import * as sb from './supabase';
 import * as cine from './cinesense';
 import { Addon, OPENSUBTITLES, CINEMETA_ADDON, loadAddon, setCineLang } from './addons';
-import { CINESENSE } from './config';
+import { CINESENSE, DESKTOP } from './config';
 import { deviceLang, setLang } from './i18n';
 
 /** Profile JSON exactly as the iOS app stores it (we only touch known keys and keep the rest untouched). */
@@ -38,6 +38,19 @@ export function createdKey(p: Profile): number {
   return t.length ? Math.min(...t) : LEGACY_CREATED;
 }
 let lastPull = 0, savesInFlight = 0;
+/** Desktop app only: the profiles as last seen, so that the app opens and plays downloads without a network (iOS keeps them too).
+ *  `offline` = the profiles on screen are this copy: nothing is uploaded from it, or it would overwrite newer data in the account. */
+const COPY = 'orbo.profiles'; let offline = false;
+const keep = () => { if (DESKTOP) try { localStorage.setItem(COPY, JSON.stringify({ email: sb.email(), offline, list: state.profiles })); } catch { /* full */ } };
+export async function pullOrSaved(changed: () => void) {
+  if (!DESKTOP) { try { await pull(); } catch { /* offline: pick again later */ } return; }
+  let c: { email: string; offline?: boolean; list: Profile[] } | null = null; try { c = JSON.parse(localStorage.getItem(COPY) ?? 'null'); } catch { /* broken: ask the account */ }
+  if (c?.email !== sb.email() || !Array.isArray(c?.list)) c = null;
+  if (c?.offline) state.profiles = c.list;   // what was watched without a network: pull() merges it into the account
+  try { await pull(); return; } catch { if (!c?.list.length) return; }
+  state.profiles = c.list; offline = true;
+  const again = async () => { if (!offline || !sb.signedIn()) return; try { await pull(); changed(); } catch { return; } clearInterval(tm); removeEventListener('online', again); }, tm = setInterval(again, 20_000); addEventListener('online', again);
+}
 export async function pull(got?: Profile[]) {
   const list: Profile[] = got ?? await sb.loadProfiles();
   lastPull = Date.now();
@@ -53,7 +66,7 @@ export async function pull(got?: Profile[]) {
   state.profiles = list.map((p, i) => [p, i] as const).sort((a, b) => createdKey(a[0]) - createdKey(b[0]) || a[1] - b[1]).map((x) => x[0]);
   // older profiles get their creation time written once, so every device and platform agrees on the order
   for (const p of state.profiles) if (!(p.createdAt && p.createdAt > 0)) { p.createdAt = createdKey(p); persist(p); }
-  for (const p of push) persist(p);
+  offline = false; for (const p of push) persist(p); keep();
   syncLogins();   // tracker logins made or removed on another device
   // the language belongs to the PROFILE and comes from the account (Cane 21/12): changed on another device → follow it here
   const cur = state.current, was = cur && old.find((x) => x.id === cur.id);
@@ -97,7 +110,7 @@ export async function refreshOnForeground(): Promise<boolean> {
   return JSON.stringify(state.current ?? null) !== before;
 }
 const saveTimers = new Map<string, number>();
-const save = (p: Profile) => { savesInFlight++; sb.saveProfile(p).catch(() => {}).finally(() => { savesInFlight--; }); };
+const save = (p: Profile) => { keep(); if (offline) return; savesInFlight++; sb.saveProfile(p).catch(() => {}).finally(() => { savesInFlight--; }); };
 /** Debounced upsert so rapid edits (toggles, ratings) become one request. */
 export function persist(p: Profile) {
   clearTimeout(saveTimers.get(p.id));
