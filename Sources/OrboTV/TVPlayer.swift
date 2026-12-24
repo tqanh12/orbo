@@ -34,8 +34,10 @@ protocol TVEngine: ObservableObject, TVRemoteHook {
     func setSpeed(_ s: Double)
     func pickAudio(_ a: AudioTrack)
     func pickSub(_ o: TVSubOpt?)
+    func subStyleChanged()
     func stop()
 }
+extension TVEngine { func subStyleChanged() {} }
 
 // MARK: Host: picks the engine, falls back to the other one when it fails
 
@@ -283,6 +285,7 @@ final class TVMPVModel: TVEngine {
         else if o.id.hasPrefix("t:"), let t = subTracks.first(where: { "t:\($0.id)" == o.id }) { host.setSub(t.id, bitmap: true) }
         subID = o.id
     }
+    func subStyleChanged() { host.applySubStyle() }
     func setSpeed(_ s: Double) { speed = s; host.setSpeed(s) }
     func stop() { resetDisplay(); host.stop(); if TVLan.shared.hook === self { TVLan.shared.hook = nil } }
 }
@@ -494,6 +497,11 @@ struct TVPlayerView<M: TVEngine>: View {
                     VStack(alignment: .leading, spacing: 6 * U) {
                         switch pn {
                         case "subs":
+                            HStack(spacing: 10 * U) {
+                                Button { subSizeStep(-2) } label: { Image(systemName: "minus") }.buttonStyle(TVPillStyle()).focused($focus, equals: .item("size-"))
+                                Text("\(tv.tr("Cỡ chữ", "Size")) \(Int(subSizeNow))").font(.system(size: 15 * U, weight: .semibold))
+                                Button { subSizeStep(2) } label: { Image(systemName: "plus") }.buttonStyle(TVPillStyle()).focused($focus, equals: .item("size+"))
+                            }
                             row(tv.tr("Tắt", "Off"), nil, m.subID == nil, "off") { m.pickSub(nil); closePanel(.subs) }
                             ForEach(subList) { o in row(langName(o), o.label, m.subID == o.id, o.id) { m.pickSub(o); closePanel(.subs) } }
                         case "audio":
@@ -524,6 +532,14 @@ struct TVPlayerView<M: TVEngine>: View {
             default: focus = .item("ep\(ctx.videoID)")
             }
         }
+    }
+    @State private var sizeTick = 0
+    private var subSizeNow: Double { _ = sizeTick; return UserDefaults.standard.object(forKey: "subSize") as? Double ?? 20 }
+    /// Size buttons in the subtitle panel (same step and 12–40 range as the iOS/Android players, Cane 24/12); tvOS has no second subtitle, so only `subSize`.
+    private func subSizeStep(_ d: Double) {
+        let cur = UserDefaults.standard.object(forKey: "subSize") as? Double ?? 20
+        UserDefaults.standard.set(min(40, max(12, cur + d)), forKey: "subSize")
+        tv.capturePrefs(); m.subStyleChanged(); sizeTick += 1
     }
     private func closePanel(_ back: F) { panel = nil; show = true; focus = back; scheduleHide() }
 
