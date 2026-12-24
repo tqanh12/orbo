@@ -264,7 +264,7 @@ export async function pickerView(root: HTMLElement, done: () => void) {
 }
 
 /** 4-digit PIN flow: (old PIN when changing) -> new PIN -> repeat. */
-function pinFlow(existing: string | null): Promise<string | null> {
+export function pinFlow(existing: string | null): Promise<string | null> {
   return new Promise(async (res) => {
     if (existing && !(await askPin(existing))) { res(null); return; }
     let first = '';
