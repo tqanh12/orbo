@@ -127,7 +127,8 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
         OImage(meta.bgURL, Modifier.fillMaxWidth(0.8f).fillMaxHeight(0.85f).align(Alignment.TopEnd), maxPx = 1800, alignment = Alignment.TopCenter)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.2f to Theme.bg, 0.6f to Theme.bg.copy(alpha = 0.5f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 0.85f to Theme.bg)))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp)) {
+        val pageState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(Modifier.fillMaxSize(), state = pageState, contentPadding = PaddingValues(bottom = 60.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().heightIn(min = h * 0.78f).padding(start = 60.dp, top = 60.dp, end = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     LogoView(meta, 420.dp, 130.dp, fontSize = 40)
@@ -141,7 +142,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                     if (resume) ProgressBar(hist!!.progress, Modifier.width(260.dp).padding(top = 4.dp))
                     Spacer(Modifier.height(6.dp))
                     // ▲ from the seasons always lands on Play, never on the button that happens to sit above (Cane 19/12)
-                    Row(Modifier.focusProperties { enter = { playFr } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.focusProperties { enter = { playFr } }.onFocusChanged { if (it.hasFocus) scope.launch { pageState.animateScrollToItem(0) } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TvButton(if (resolving) t("findingSources") else playLabel, Icons.Filled.PlayArrow, Modifier.focusRequester(playFr)) { if (!resolving) startPick(playVideo, playTitle, false) }
                         if (resume) TvButton(tr("Xem từ đầu", "From the start"), Icons.Filled.Replay) {
                             App.mutate { pr -> pr.history = pr.history.map { x -> if (x.videoID == playVideo) x.copy(position = 0.0) else x } }; startPick(playVideo, playTitle, false) }
