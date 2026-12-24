@@ -15,7 +15,7 @@ import * as cine from './cinesense';
 import * as sb from './supabase';
 import { openDevices, openChangePassword } from './devices';
 import { CINESENSE, TMDB_KEY, DESKTOP } from './config';
-import { desktopPlayers, playIn, playHere, fetchSub, deskPages, playerTools } from './desktop';
+import { desktopPlayers, playIn, playHere, fetchSub, deskPages, deskHooks, playerTools } from './desktop';
 import { kidFilter, minAge, kidTopLike } from './kids';
 import { snapshot, top10 } from './top10';
 import { isCineRank, arrangedKeys, catKey, catalogRows, syncRows, searchCats, needsCine, searchLang, type HomeRow } from './rows';
@@ -436,7 +436,7 @@ export function profileView(el: HTMLElement, params: string[] = []) {
   const p = state.current!;
   if (p.kid) { el.innerHTML = `<div class="page prof"><div class="me"><img src="${avatarUrl(p.avatar)}" alt=""><b>${esc(p.name)}</b><small>${esc(t('kidProfile'))}</small><a class="swlink" id="sw" href="#/">${esc(t('switchProfile'))}</a></div></div>`; return; }
   if (params[0] === 'history' || params[0] === 'hidden') {
-    const hist = params[0] === 'history';
+    const hist = params[0] === 'history'; if (DESKTOP && hist && deskHooks.history) { deskHooks.history(el); return; }
     const items: any[] = hist ? (p.history ?? []) : (p.hidden ?? []);
     const fmt = (n: number) => new Date(n).toLocaleDateString(lang(), { day: 'numeric', month: 'short', year: 'numeric' });
     el.innerHTML = `<div class="page"><button class="backlink" id="pb">‹ ${esc(t('profile'))}</button><h3 class="sec">${esc(hist ? tr('Lịch sử xem', 'Watch history') : t('hiddenTitles'))}</h3>
@@ -572,6 +572,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { edit((x) => { x.avatar = +b.dataset.a!; }); (sh as any).close(); draw(); }));
     };
     $('#pin', el)!.onclick = (e) => {
+      if (DESKTOP && deskHooks.pin) { deskHooks.pin((e.target as HTMLElement).id === 'rmpin', draw); return; }
       if ((e.target as HTMLElement).id === 'rmpin') { edit((x) => { x.pin = null; }); draw(); return; }
       const sh = sheet(`<h3>${esc(t('setPin'))}</h3><input class="field" inputmode="numeric" maxlength="4" type="password" id="np" style="text-align:center;letter-spacing:.6em;font-size:22px">`);
       const inp = sh.querySelector('#np') as HTMLInputElement; inp.focus();
@@ -743,7 +744,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     onEp: (vid) => openStreams(m, vid, vid), onEpMenu: (vid) => epMenu(vid),
     onSeason: (sn) => { season = sn; void loadRt(sn); draw(); }, onMore: () => { more = !more; draw(); },
     onList: () => { toggleList('watchlist', m as any); haptic(); draw(); }, onRate: (b) => openRate(b),
-  }); if (DESKTOP) { const v = isSeries ? nextUnwatched?.id ?? m.id : m.id, b = document.createElement('button'); b.className = 'gplus gsrc'; b.title = t('streams'); b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 7h11M9 12h11M9 17h11M4.500 7h.1M4.500 12h.1M4.500 17h.1"/></svg>'; b.onclick = () => openStreams(m, v, v, true); el.querySelector('.gbtns')?.appendChild(b); } };
+  }); if (DESKTOP) { const v = isSeries ? nextUnwatched?.id ?? m.id : m.id, b = document.createElement('button'); b.className = 'gplus gsrc'; b.title = t('streams'); b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 7h11M9 12h11M9 17h11M4.500 7h.1M4.500 12h.1M4.500 17h.1"/></svg>'; b.onclick = () => openStreams(m, v, v, true); el.querySelector('.gbtns')?.appendChild(b); deskHooks.corner?.(el); if (!p.kid) deskHooks.decorate?.(el, v, (x) => openStreams(m, x, x, 'download')); } };
   const draw = () => {
     const r = p.ratings?.[m.id] ?? 0;
     if (isGlass()) { drawGlass(); void loadRt(season); return; }
@@ -828,7 +829,8 @@ function playerURL(kind: string, u: string, sub?: string, start = 0): string {
 }
 
 let rtLookup: (vid: string) => number = () => 0;   // minutes for a video id of the detail page that is open (TMDB episode runtime, else the show's)
-async function openStreams(m: A.Meta, videoID: string, streamID: string, manual = false) {
+async function openStreams(m: A.Meta, videoID: string, streamID: string, manual: boolean | 'download' = false) {
+  if (DESKTOP && !manual && deskHooks.saved?.(m, videoID)) return;
   if (DESKTOP) { const p = await playerTools(), h = (state.current?.history ?? []).find((x) => x.videoID === videoID), pf = (state.current?.stream ?? {}) as Record<string, any>, own = getPlayer() === 'orbo', scope = pf.scope ?? 'all';
     const u = !manual && pf.reuseLast && own ? p.lastLink(videoID) : undefined; if (u) { void playHere({ meta: m, vid: videoID, url: u, start: h && h.duration > 0 && h.position / h.duration < 0.95 ? h.position : 0, streams: [], stream: null, fallback: true }); return; }
     if (!manual && (pf.mode ?? 'highest') !== 'manual' && (scope === 'all' || (scope === 'series') === (m.type === 'series'))) autoPick = true; }
@@ -844,6 +846,8 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string, manual 
   if (desk && !s.isConnected) return;   // closed while searching
   const playable = desk ? desk.order(list.filter((x) => x.playable || !hideSubs), undefined, desk.seriesPick(m)) : A.pickFirst(list.filter((x) => (x.playable || (!hideSubs && !!x.url && /^https?:/i.test(x.url) && !x.infoHash)) && (!onlyDebrid || A.isDebrid(x))).sort((a, b) => A.streamScore(b) - A.streamScore(a)),
     m.type === 'series' ? picks()[imdb] : null);
+  const save = DESKTOP && manual === 'download' ? (st: A.Stream) => { (s as any).close(); deskHooks.download?.(m, videoID, st); } : null;
+  if (save && playable.filter((x) => x.playable).length === 1) { save(playable.find((x) => x.playable)!); return; }
   const launch = (st: A.Stream, sub?: string) => {
     // resume point of an unfinished title, sent to players that accept it (Infuse)
     const hh = (state.current?.history ?? []).find((x) => x.videoID === videoID);
@@ -937,7 +941,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string, manual 
   };
   /** Desktop's own player finds subtitles, saves the place and remembers the source itself. */
   const here = (st: A.Stream) => { const h = (state.current?.history ?? []).find((x) => x.videoID === videoID); (s as any).close(); void playHere({ meta: m, vid: videoID, url: st.url!, start: h && h.duration > 0 && h.position / h.duration < 0.95 ? h.position : 0, streams: playable.filter((x) => x.playable), stream: st, fallback: state.current?.stream?.fallback !== false }); };
-  const choose = async (st: A.Stream) => { if (DESKTOP && getPlayer() === 'orbo') { here(st); return; }
+  const choose = async (st: A.Stream) => { if (save) { save(st); return; } if (DESKTOP && getPlayer() === 'orbo') { here(st); return; }
     if (desk?.isPlaceholder(st.url ?? '')) { const u = await desk.resolve(st.url!, streamID); if (!u) { toast(tr('Nguồn này chưa sẵn sàng, chọn nguồn khác', 'This source is not ready, pick another')); return; } st = { ...st, url: u }; }
     if (['vlc', 'outplayer', 'infuse', 'mpv', 'iina', 'potplayer'].includes(getPlayer())) void pickSub(st); else launch(st); };
   const draw = () => {

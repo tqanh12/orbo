@@ -4,7 +4,7 @@ import { deleteProfile, edit, pref, setPref, state } from './store';
 import { syncRows } from './rows';
 import { confirmBox, makeSortable, sw } from './ui';
 import { clearCache, esc, toast } from './util';
-import { deskPages, playerTools } from './desktop';
+import { deskPages, invoke, listen, playerTools } from './desktop';
 import { getPlayer, PLAYERS } from './views';
 
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
@@ -65,31 +65,46 @@ function playback(el: HTMLElement) {
 }
 
 /** iOS SubtitleStyleView: same keys, so the look follows the profile to the phone and the TV. */
-const LOOK: [string, unknown][] = [['sub_font', 'default'], ['sub_bold', false], ['sub_color', 'FFFFFF'], ['sub_textOp', 1], ['sub_bg', '000000'], ['sub_bgOp', 0], ['sub_outline', true], ['sub_shadow', true], ['subSize', 20], ['subPos', 0.05], ['sub2_color', 'FFD60A'], ['sub2_italic', true], ['sub2_bold', false], ['sub2_size', 18]];
+const LOOK: [string, unknown][] = [['sub_font', 'default'], ['sub_bold', false], ['sub_color', 'FFFFFF'], ['sub_textOp', 1], ['sub_bg', '000000'], ['sub_bgOp', 0], ['sub_outline', true], ['sub_shadow', true], ['subSize', 20], ['subPos', 0.05], ['sub2_pos', 'below'], ['sub2_color', 'FFD60A'], ['sub2_italic', true], ['sub2_bold', false], ['sub2_size', 18]];
 function subtitleLook(el: HTMLElement) {
   const g = <V>(k: string) => pref(k, LOOK.find((x) => x[0] === k)![1]) as V, pct = (v: number) => Math.round(v * 100) + '%';
   const paint = () => {
     const box = el.querySelector<HTMLElement>('.sprev'); if (!box) return; const a = (hex: string, o: number) => `rgba(${[0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',')},${o})`;
     const line = (x: string, two: boolean) => `<div><span style="font-size:${g<number>(two ? 'sub2_size' : 'subSize') * 1.1}px;color:${two ? '#' + g('sub2_color') : a(g('sub_color'), g('sub_textOp'))};font-weight:${g(two ? 'sub2_bold' : 'sub_bold') ? 800 : 600};font-style:${two && g('sub2_italic') ? 'italic' : 'normal'};font-family:${({ serif: 'serif', mono: 'monospace', rounded: 'ui-rounded,"Segoe UI Variable Display",sans-serif' } as Record<string, string>)[g<string>('sub_font')] ?? 'inherit'};background:${a(g('sub_bg'), g('sub_bgOp'))};text-shadow:${[g('sub_outline') && '0 0 2px #000,0 0 2px #000,0 0 3px #000', g('sub_shadow') && '1px 2px 4px rgba(0,0,0,.9)'].filter(Boolean).join(',') || 'none'}">${esc(x)}</span></div>`;
-    box.innerHTML = `<div style="bottom:${6 + g<number>('subPos') * 60}%">${line('The name is Sherlock Holmes.', false)}${pref('bilingual', false) ? line('And the address is 221B Baker Street.', true) : ''}</div>`;
+    const two = pref('bilingual', false) ? line('And the address is 221B Baker Street.', true) : '', top = g('sub2_pos') === 'top';
+    box.innerHTML = `${top && two ? `<div style="top:8%;bottom:auto">${two}</div>` : ''}<div style="bottom:${6 + g<number>('subPos') * 60}%">${line('The name is Sherlock Holmes.', false)}${top ? '' : two}</div>`;
   };
   const tog = (k: string, a: string) => ptog(k, g<boolean>(k), a), col = (k: string, a: string) => color(a, g(k), (v) => setPref(k, v)), sl = (k: string, a: string, min: number, max: number, step: number, show: (v: number) => string) => slider(a, min, max, step, g(k), show, (v) => setPref(k, v));
   page(el, 'subtitles', () => `<div class="sprev"></div>` + note(tr('Áp dụng cho phụ đề chữ. Phụ đề dạng hình (PGS) giữ nguyên kiểu gốc.', 'Applies to text subtitles. Picture subtitles (PGS) keep their original look.'))
     + sec(tr('Phụ đề chính', 'Main subtitle')) + list(choice(tr('Phông chữ', 'Font'), '', [['default', tr('Mặc định', 'Default')], ['rounded', 'Rounded'], ['serif', 'Serif'], ['mono', 'Mono']], g('sub_font'), (v) => setPref('sub_font', v)), sl('subSize', tr('Cỡ chữ', 'Size'), 12, 40, 1, String), tog('sub_bold', tr('In đậm', 'Bold')), col('sub_color', tr('Màu chữ', 'Text colour')), sl('sub_textOp', tr('Độ đậm màu chữ', 'Text opacity'), 0.2, 1, 0.05, pct),
       tog('sub_outline', tr('Viền chữ', 'Outline')), tog('sub_shadow', tr('Bóng đổ', 'Shadow')), col('sub_bg', tr('Màu nền', 'Background colour')), sl('sub_bgOp', tr('Độ đậm nền', 'Background opacity'), 0, 1, 0.05, pct), sl('subPos', tr('Vị trí dọc (từ đáy)', 'Vertical position (from bottom)'), 0, 1, 0.01, pct))
-    + sec(tr('Phụ đề thứ hai (song ngữ)', 'Second subtitle (dual)')) + list(ptog('bilingual', false, tr('Hiện phụ đề song ngữ', 'Show dual subtitles')), ...(pref('bilingual', false) ? [col('sub2_color', tr('Màu chữ', 'Text colour')), tog('sub2_bold', tr('In đậm', 'Bold')), tog('sub2_italic', tr('In nghiêng', 'Italic')), sl('sub2_size', tr('Cỡ chữ', 'Size'), 10, 40, 1, String)] : []))
+    + sec(tr('Phụ đề thứ hai (song ngữ)', 'Second subtitle (dual)')) + list(ptog('bilingual', false, tr('Hiện phụ đề song ngữ', 'Show dual subtitles')), ...(pref('bilingual', false) ? [choice(tr('Vị trí', 'Placement'), '', [['below', tr('Dưới phụ đề chính', 'Below main subtitle')], ['top', tr('Trên đầu video', 'Top of the video')]], g('sub2_pos'), (v) => setPref('sub2_pos', v)), col('sub2_color', tr('Màu chữ', 'Text colour')), tog('sub2_bold', tr('In đậm', 'Bold')), tog('sub2_italic', tr('In nghiêng', 'Italic')), sl('sub2_size', tr('Cỡ chữ', 'Size'), 10, 40, 1, String)] : []))
     + `<div class="list" style="margin-top:14px"><button class="item danger" ${act((x) => { x.onclick = () => { LOOK.forEach(([k, v]) => setPref(k, v)); toast(tr('Đã đặt lại kiểu phụ đề', 'Subtitle style reset')); redraw(); }; })}>${label(tr('Đặt lại về mặc định', 'Reset to defaults'))}</button></div>`, () => { after = paint; paint(); });
 }
 
+interface Tuned { on: boolean; best: { conns: number; chunkMb: number; mbps: number; base: number } | null }
+let tuned: Tuned | null = null, testing = '', verdict = '';
+/** iOS "Playback speed": best number of connections for the user's own debrid link (APP_SPEC 6.14). */
+const tune = () => { const b = tuned?.best, worth = !!b && b.conns > 1 && b.mbps / Math.max(b.base, 0.01) >= 1.25;
+  return sec(tr('Tốc độ phát', 'Playback speed')) + list(`<button class="item" ${testing ? 'disabled' : ''} ${act((x) => { x.onclick = async () => {
+      testing = tr('Đang thử…', 'Testing…'); verdict = ''; redraw(); const off = listen<string>('tune', (s) => { testing = s; const e = document.querySelector('.tst'); if (e) e.textContent = s; });
+      await invoke<Tuned>('tune_run').then((t) => { tuned = t; }, (e) => { verdict = e === 'none' ? tr('Hãy phát một nguồn debrid trước, rồi quay lại đây.', 'Play a debrid source first, then come back.') : tr('Không thử được: link không cho tải từng phần hoặc file dưới 512 MB.', 'Could not test: the link does not support ranged downloads or the file is under 512 MB.'); }); void off.then((f) => (f as () => void)()); testing = ''; redraw(); }; })}>${label(tr('Chạy thử tốc độ', 'Run speed test'))}<span class="v tst">${esc(testing)}</span></button>`, worth && toggle(tr('Dùng khi phát debrid', 'Use when playing debrid'), '', () => tuned!.on, (v) => { tuned!.on = v; void invoke('tune_on', { on: v }); }))
+    + note(verdict || (b ? (worth ? tr(`Nhanh nhất: ${b.conns} kết nối × ${b.chunkMb} MB · ${b.mbps.toFixed(1)} MB/s (gấp ${(b.mbps / b.base).toFixed(1)} lần một kết nối)`, `Fastest: ${b.conns} connections × ${b.chunkMb} MB · ${b.mbps.toFixed(1)} MB/s (${(b.mbps / b.base).toFixed(1)}× one connection)`) : tr('Trên mạng này không nhanh hơn rõ rệt, nên Orbo vẫn dùng một kết nối.', 'Not clearly faster on this network, so Orbo keeps using one connection.')) : tr('Đo tốc độ link debrid của bạn với 1 đến 8 kết nối (khoảng 25 giây) và dùng cách nhanh nhất trên máy này.', 'Measures your debrid link with 1 to 8 connections (about 25 seconds) and uses the fastest on this computer.'))); };
 function debrid(el: HTMLElement) {
-  void playerTools().then((T) => page(el, 'debrid', () => note(tr('Mỗi người tự mua gói và dán key của mình ở đây. Khi addon trả nguồn torrent, Orbo đổi nó thành link phát được qua dịch vụ của bạn; nguồn kèm ⚡ là file đã có sẵn.', 'Everyone brings their own plan and pastes their own key here. When an addon returns a torrent source, Orbo turns it into a playable link through your service; a source marked ⚡ is already cached.'))
+  void Promise.all([playerTools(), invoke<Tuned>('tune_get').catch(() => null)]).then(([T, x]) => { tuned = x; page(el, 'debrid', () => note(tr('Mỗi người tự mua gói và dán key của mình ở đây. Khi addon trả nguồn torrent, Orbo đổi nó thành link phát được qua dịch vụ của bạn; nguồn kèm ⚡ là file đã có sẵn.', 'Everyone brings their own plan and pastes their own key here. When an addon returns a torrent source, Orbo turns it into a playable link through your service; a source marked ⚡ is already cached.'))
     + T.SERVICES.map(([id, name]) => sec(name) + list(`<div class="item"><input class="rx key" type="password" autocomplete="off" placeholder="API key" value="${esc(T.debridKey(id) ?? '')}"><button class="btn small" ${act((b) => { const i = b.previousElementSibling as HTMLInputElement, say = b.nextElementSibling!; const save = async () => {
       const k = i.value.trim(); if (!k) { T.setDebridKey(id, ''); say.textContent = tr('Đã xoá key', 'Key removed'); return; } say.textContent = '…'; const who = await T.verifyKey(id, k); if (who) T.setDebridKey(id, k); say.textContent = who ? '✓ ' + who : tr('Key không đúng hoặc không kết nối được', 'Invalid key or no connection'); };
-      b.onclick = () => void save(); i.onkeydown = (e) => { if (e.key === 'Enter') void save(); }; })}>${esc(tr('Lưu và kiểm tra', 'Save and test'))}</button><small class="kst">${T.debridKey(id) ? '✓' : ''}</small></div>`)).join('')));
+      b.onclick = () => void save(); i.onkeydown = (e) => { if (e.key === 'Enter') void save(); }; })}>${esc(tr('Lưu và kiểm tra', 'Save and test'))}</button><small class="kst">${T.debridKey(id) ? '✓' : ''}</small></div>`)).join('') + tune()); });
 }
+let dir = '';
 function storage(el: HTMLElement) {
+  if (!dir) void invoke<string>('dl_folder', { pick: false }).then((d) => { dir = d; if (el.isConnected && el.querySelector('[data-g=advanced]')) redraw(); }).catch(() => {});
   const btn = (a: string, b: string, f: () => void, cls = '') => `<button class="item ${cls}" ${act((x) => { x.onclick = f; })}>${label(a, b)}</button>`;
-  page(el, 'advanced', () => list(btn(t('clearCache'), '', () => { clearCache(); toast(tr('Đã xoá bộ nhớ đệm', 'Cache cleared')); }),
+  page(el, 'advanced', () => sec(tr('Tải xuống', 'Downloads')) + list(`<a class="item" href="#/downloads">${label(tr('Phim đã tải', 'Downloaded films'), dir)}<span class="v">›</span></a>`,
+      btn(tr('Đổi thư mục lưu', 'Change the folder'), tr('Chỉ áp dụng cho phim tải sau này.', 'For new downloads only.'), () => { void invoke<string>('dl_folder', { pick: true }).then((d) => { dir = d; redraw(); }); }),
+      ptog('askDownloadSubs', false, tr('Hỏi chọn phụ đề khi tải', 'Ask which subtitles to download'), tr('Tắt: tự tải phụ đề của hai ngôn ngữ ưu tiên đầu.', 'Off: subtitles of your first two languages are saved.')),
+      ptog('smartDownloads', false, tr('Tải thông minh', 'Smart downloads'), tr('Với phim bộ đã có tập tải về: xem xong một tập thì xóa file tập đó và tải tập tiếp theo.', 'For a series with downloaded episodes: after you finish one, its file is deleted and the next episode is downloaded.')))
+    + sec(tr('Bộ nhớ', 'Storage')) + list(btn(t('clearCache'), '', () => { clearCache(); toast(tr('Đã xoá bộ nhớ đệm', 'Cache cleared')); }),
       btn(t('resetHomeRows'), '', () => { edit((p) => { p.homeRows = []; }); syncRows(prof()); clearCache(); toast(t('done')); }))
     + sec(t('profile')) + list(btn(t('deleteProfile'), t('deleteProfileNote'), () => { void confirmBox(t('deleteProfile') + '?').then(async (yes) => { if (!yes) return; await deleteProfile(prof().id); location.hash = '#/'; location.reload(); }); }, 'danger')));
 }

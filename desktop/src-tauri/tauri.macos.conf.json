@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": { "licenses/libmpv-mac.txt": "licenses/libmpv.txt" },
+    "macOS": {
+      "hardenedRuntime": false,
+      "frameworks": ["mpv/libass.dylib", "mpv/libavcodec.dylib", "mpv/libavfilter.dylib", "mpv/libavformat.dylib", "mpv/libavutil.dylib", "mpv/libdav1d.dylib", "mpv/libfreetype.dylib", "mpv/libfribidi.dylib", "mpv/libharfbuzz.dylib", "mpv/libmbedcrypto.dylib", "mpv/libmbedtls.dylib", "mpv/libmbedx509.dylib", "mpv/libmpv.dylib", "mpv/libpng16.dylib", "mpv/libswresample.dylib", "mpv/libswscale.dylib", "mpv/libuchardet.dylib", "mpv/libxml2.dylib"]
+    }
+  }
+}

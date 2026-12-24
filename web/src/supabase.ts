@@ -128,6 +128,7 @@ export async function updatePassword(pw: string) {
   if (code >= 300) throw failure(code, data);
 }
 export async function signOut() {
+  localStorage.removeItem('orbo.profiles');   // desktop: the offline copy (store.ts)
   const t = sess?.access;
   store(null);
   if (t) { try { await raw('POST', '/auth/v1/logout?scope=local', undefined, t); } catch { /* ignore */ } }

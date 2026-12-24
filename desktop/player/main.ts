@@ -5,6 +5,7 @@ import { h, toast, tr } from '../../tv-common/src/dom';
 import { initKeys, topLayer, layerCount } from '../../tv-common/src/focus';
 import { openPlayer, type PlayReq } from '../../tv-common/src/playerui';
 import { engine, whenClosed } from './engine';
+import { castBack, castIcon, castMenu, castOnOpen, casting } from './cast';
 import * as data from '../../tv-common/src/data';
 import * as debrid from '../../tv-common/src/debrid';
 
@@ -29,9 +30,9 @@ window.fetch = async (input, init) => {
     const b = new Uint8Array(await T.core.invoke('fetch_api', { method: init?.method ?? 'GET', url, auth: new Headers(init?.headers).get('authorization') ?? '', body: String(init?.body ?? '') })), nl = b.indexOf(10);
     return new Response(b.subarray(nl + 1), { status: +new TextDecoder().decode(b.subarray(0, nl)) });
   }
-  const range = new Headers(init?.headers).get('range') ?? '';
-  try { if (range) throw new TypeError('range'); return await native(input, init); } catch (e) {   // Content-Range is hidden from a page even where it may read the file
-    if (!get || !/^https?:/i.test(url) || init?.signal?.aborted) throw e;
+  const own = /^orbo-file:/.test(url), range = new Headers(init?.headers).get('range') ?? '';
+  try { if (range || own) throw new TypeError('range'); return await native(input, init); } catch (e) {   // Content-Range is hidden from a page even where it may read the file
+    if (!get || !/^(https?|orbo-file):/i.test(url) || init?.signal?.aborted) throw e;
     const b = new Uint8Array(await T.core.invoke('fetch_part', { url, range })), nl = b.indexOf(10), [status, ...cr] = new TextDecoder().decode(b.subarray(0, nl)).split(' ');
     return new Response(b.subarray(nl + 1), { status: +status, headers: cr[0] ? { 'content-range': cr.join(' ') } : {} });
   }
@@ -47,10 +48,10 @@ function mute() { muted = !muted; engine()?.volume(muted ? 0 : vol); draw(); }
 
 /** What a mouse needs and a remote control has: back, volume, full screen. */
 function deskBar() {
-  const pl = document.querySelector<HTMLElement>('.pl'); if (!pl) return; const b = (el: HTMLElement, title: string, f: () => void) => { el.title = title; el.addEventListener('click', (e) => { e.stopPropagation(); f(); }); return el; };
+  let castB: HTMLElement; const pl = document.querySelector<HTMLElement>('.pl'); if (!pl) return; const b = (el: HTMLElement, title: string, f: () => void) => { el.title = title; el.addEventListener('click', (e) => { e.stopPropagation(); f(); }); return el; };
   volB = b(h('div.db'), 'M', mute); fsB = b(h('div.db'), 'F', fullscreen); bar = document.createElement('input'); bar.type = 'range'; bar.min = '0'; bar.max = '100'; bar.tabIndex = -1; bar.oninput = () => setVol(+bar!.value); bar.onchange = () => bar?.blur();
   const v = h('div.vol', bar, volB); v.addEventListener('click', (e) => e.stopPropagation());
-  pl.appendChild(h('div.dk', b(h('div.db.bk', svg('M20 11H7.800l5.600-5.600L12 4l-8 8 8 8 1.400-1.400L7.800 13H20v-2z')), 'Esc', () => leave()), v, fsB)); draw();
+  pl.appendChild(h('div.dk', b(h('div.db.bk', svg('M20 11H7.800l5.600-5.600L12 4l-8 8 8 8 1.400-1.400L7.800 13H20v-2z')), 'Esc', () => leave()), castB = b(h('div.db.cst', castIcon()), tr('Truyền tới TV', 'Cast to TV'), () => castMenu(castB)), v, fsB)); draw();
 }
 /** The film bar and the speed line: they take a click; a mouse may also drag, which is a row of such clicks. */
 let drag: HTMLElement | null = null, dragAt = 0;
@@ -61,7 +62,7 @@ addEventListener('mouseup', (e) => { if (!drag) return; seekTo(e.clientX); drag 
 const leave = () => { const base = layerCount(); for (let i = 0; i < 6 && layerCount() >= base && document.querySelector('.pl'); i++) topLayer()?.back?.(); };
 
 let timer = 0;
-stage.addEventListener('click', (e) => {   // on the film itself: once = pause, twice = full screen (the TV screen, which only knows the first, must not see it)
+stage.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.castbox, .cst') && castBack()) { e.stopPropagation(); return; } if ((e.target as HTMLElement).closest('.castbox, .castov')) return;   // on the film itself: once = pause, twice = full screen (the TV screen, which only knows the first, must not see it)
   const el = e.target as HTMLElement, pl = el.closest('.pl'), btn = el.closest<HTMLElement>('.ib .i');
   if (pl?.querySelector(POPUP)) {   // beside a popup: it closes, and another button or the bar works at once
     if (el.closest(POPUP)) return; const same = btn === opener; topLayer()?.back?.(); if (same || !el.closest('.ib .i, .seek, .dk')) e.stopPropagation(); else if (btn) opener = btn; return;
@@ -72,6 +73,8 @@ stage.addEventListener('click', (e) => {   // on the film itself: once = pause, 
   if (timer) { clearTimeout(timer); timer = 0; fullscreen(); return; } timer = window.setTimeout(() => { timer = 0; const p = engine(); if (p) { if (p.playing()) p.pause(); else p.play(); } }, 230);
 }, true);
 addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && castBack()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (casting()) { if (e.key === ' ') { void (parent as any).__orboCast.toggle(); } if (e.key !== 'Escape' && e.key !== 'F11' && e.key.toLowerCase() !== 'f') { e.preventDefault(); e.stopImmediatePropagation(); return; } }   // the TV plays: the keys of the film screen would start it here
   if (!document.querySelector(POPUP)) opener = document.querySelector<HTMLElement>('.ib .i.foc');
   if (e.key === 'F11' || (e.key.toLowerCase() === 'f' && !e.ctrlKey)) { e.preventDefault(); if (!e.repeat) fullscreen(); } else if (e.key.toLowerCase() === 'm') mute(); else if (e.key === '+' || e.key === '=') setVol(vol + 5, true); else if (e.key === '-') setVol(vol - 5, true);
   else if (e.key === 'Escape' && full && !document.querySelector('.shd,.subp')) { e.preventDefault(); e.stopImmediatePropagation(); fullscreen(); }   // Esc leaves full screen first, as everywhere on a computer
@@ -82,7 +85,7 @@ stage.addEventListener('wheel', (e) => { e.stopImmediatePropagation(); if (!docu
 initKeys(stage);
 
 (window as any).orboPlay = (req: PlayReq, isFull: boolean, closed: () => void) => {
-  full = isFull; whenClosed(() => { if (full) fullscreen(); closed(); }); openPlayer(req); deskBar(); engine()?.volume(muted ? 0 : vol); window.focus();
+  full = isFull; whenClosed(() => { if (full) fullscreen(); closed(); }); openPlayer(req); deskBar(); castOnOpen(); engine()?.volume(muted ? 0 : vol); window.focus();
 };
 (window as any).orboTools = { ...data, ...debrid };
 (parent as any).__orboPlayerReady?.();
