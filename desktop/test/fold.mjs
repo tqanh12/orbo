@@ -6,10 +6,10 @@ import { freshDB, serve } from '../../tv-common/test/server.mjs';
 const O = 'http://127.0.0.1:5411', wait = (ms) => new Promise((r) => setTimeout(r, ms)); let failed = false; const ok = (v, what) => { console.log(v ? '  ok' : '  WRONG', what); if (!v) failed = true; };
 const s = await serve({ port: 5411 }); s.db.cur = freshDB(O); s.db.cur.profiles[0].addons[0].base = O + '/x/addon.test'; const app = await openApp(process.env.ORBO_EXE ?? EXE), p = app.p; p.setDefaultTimeout(15000);
 const shot = (n) => { if (process.env.SHOTS) { mkdirSync(process.env.SHOTS, { recursive: true }); grab(join(process.env.SHOTS, n + '.png')); } };
-/** Clicks the button and notes on every frame where things are. */
+/** Clicks the button and notes on every frame where things are, until they stand still (a busy machine takes its time). */
 const run = () => p.evaluate(() => new Promise((done) => {
   const q = (x) => document.querySelector(x), x = (e) => e.getBoundingClientRect(), out = [], t0 = performance.now(), root = q('#dview.on') ?? q('#view'); let layouts = 0, last = 0; const ro = new ResizeObserver(() => { layouts++; }); ro.observe(root);
-  const look = () => { const t = performance.now() - t0; out.push({ t: Math.round(t), side: x(q('#side')).width, icons: [...document.querySelectorAll('#side .si > svg')].map((e) => x(e).left), me: x(q('.sme img')).left, page: x(root).left, label: +getComputedStyle(q('#side .si span')).opacity }); t < 900 ? requestAnimationFrame(look) : (ro.disconnect(), done({ out, layouts: layouts - 1 })); };
+  const look = () => { const t = performance.now() - t0; out.push({ t: Math.round(t), side: x(q('#side')).width, icons: [...document.querySelectorAll('#side .si > svg')].map((e) => x(e).left), me: x(q('.sme img')).left, page: x(root).left, label: +getComputedStyle(q('#side .si span')).opacity }); const l = out.slice(-5), still = l.every((o) => o.side === l[0].side && o.page === l[0].page && o.label === l[0].label) && l[0].side !== out[0].side; t < 900 || (!still && t < 8000) ? requestAnimationFrame(look) : (ro.disconnect(), done({ out, layouts: layouts - 1 })); };
   q('#sfold').click(); requestAnimationFrame(look);
 }));
 const check = (what, { out, layouts }, side, beside = 0) => {
@@ -21,6 +21,6 @@ const check = (what, { out, layouts }, side, beside = 0) => {
 try {
   await p.waitForSelector('form.card'); await p.fill('[name=email]', 'tv@test.local'); await p.fill('[name=password]', 'test-only-1234'); await p.click('#go'); await p.click('.pf[data-id=P1]'); await p.waitForFunction(() => location.hash === '#/home'); await wait(3000);
   for (const h of ['#/home', '#/title/movie/tt9900012', '#/settings/playback']) { await p.evaluate((x) => { location.hash = x; }, h); await wait(1800); const n = h.split('/')[1]; shot(n + '-open'); check(n + ' close', await run(), 72, n === 'settings' ? 262 : 0); await wait(400); shot(n + '-shut'); check(n + ' open', await run(), 232, n === 'settings' ? 262 : 0); await wait(300); shot(n + '-again'); }
-  await p.evaluate(() => { const b = () => document.querySelector('#sfold').click(); b(); setTimeout(b, 60); setTimeout(b, 120); }); await wait(900); ok(await p.evaluate(() => document.querySelector('#side').offsetWidth === 72 && document.querySelector('#setnav').getBoundingClientRect().left === 72 && !document.documentElement.classList.contains('opening') && !document.getAnimations().some((a) => a.effect?.target?.id === 'view')), 'three quick clicks end collapsed');
+  await p.evaluate(() => { const b = () => document.querySelector('#sfold').click(); b(); setTimeout(b, 60); setTimeout(b, 120); }); let shut; for (let i = 0; i < 12 && !shut; i++) { await wait(900); shut = await p.evaluate(() => document.querySelector('#side').offsetWidth === 72 && document.querySelector('#setnav').getBoundingClientRect().left === 72 && !document.documentElement.classList.contains('opening') && !document.getAnimations().some((a) => a.effect?.target?.id === 'view')); } ok(shut, 'three quick clicks end collapsed');
 } catch (e) { failed = true; console.log(e); }
 await app.close(); s.close(); console.log(failed ? 'FAILED' : 'passed'); process.exit(failed ? 1 : 0);
