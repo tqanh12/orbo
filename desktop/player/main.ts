@@ -19,7 +19,7 @@ function place() {
   const r = p.getBoundingClientRect(), gap = Math.max(12, innerWidth * 0.02), x = Math.max(gap, Math.min(innerWidth - gap - r.width, b.left + b.width / 2 - r.width / 2));
   p.style.left = x * (stage.offsetWidth / stage.getBoundingClientRect().width) + 'px';   // real pixels -> those of the scaled stage. The popup is scaled, not zoomed: older WebKit (Safari, Linux) measures zoomed elements in other pixels than the mouse
 }
-new MutationObserver((l) => { if (l.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && (n.matches(POPUP) || n.querySelector(POPUP))))) place(); }).observe(stage, { childList: true, subtree: true });
+new MutationObserver((l) => { const pl = stage.querySelector('.pl'); pl?.classList.toggle('pan', !!pl.querySelector('.shd,.subp')); if (l.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && (n.matches(POPUP) || n.querySelector(POPUP))))) place(); }).observe(stage, { childList: true, subtree: true });
 /** A picture as wide as the window has no black bars: the zoom button would do nothing, so it is not there. */
 function shape() { const a = engine()?.aspect; root.classList.toggle('nofill', !!a && Math.abs(a / (innerWidth / innerHeight) - 1) < 0.01); }
 whenShape(shape); addEventListener('resize', fit); fit();
