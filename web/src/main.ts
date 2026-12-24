@@ -299,7 +299,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && innerWidth >= 700
 /** Desktop (mouse) only: ‹ › buttons on every horizontal row, since scrollbars are hidden and a wheel only scrolls vertically. */
 function rowArrows() {
   if (!document.documentElement.classList.contains('desk')) return;
-  document.querySelectorAll<HTMLElement>(DESKTOP ? 'section > .strip, section > .gstrip' : 'section > .strip').forEach((strip) => {
+  document.querySelectorAll<HTMLElement>(DESKTOP ? 'section > .strip, section > .gstrip, section > .gelist' : 'section > .strip').forEach((strip) => {
     const sec = strip.parentElement as HTMLElement; if (sec.dataset.arrows) return; sec.dataset.arrows = '1';
     const mk = (cls: string, path: string) => { const b = document.createElement('button'); b.className = 'rarrow ' + cls; b.setAttribute('aria-label', cls === 'l' ? 'Previous' : 'Next'); b.innerHTML = `<svg viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`; sec.appendChild(b); return b; };
     const l = mk('l', 'M17 6 5 24l12 18'), r = mk('r', 'M7 6l12 18L7 42');
