@@ -5,7 +5,7 @@ import * as sb from './supabase';
 import * as cine from './cinesense';
 import { Addon, OPENSUBTITLES, CINEMETA_ADDON, loadAddon, setCineLang } from './addons';
 import { CINESENSE, DESKTOP } from './config';
-import { deviceLang, setLang, t } from './i18n';
+import { deviceLang, setLang } from './i18n';
 
 /** Profile JSON exactly as the iOS app stores it (we only touch known keys and keep the rest untouched). */
 export interface Profile {
@@ -26,9 +26,6 @@ export const state = {
   get current(): Profile | undefined { return this.profiles.find((p) => p.id === this.currentID); },
   get addons(): Addon[] { return [...(this.current?.addons ?? [OPENSUBTITLES]).filter((a) => a.disabled !== true), CINEMETA_ADDON]; },
 };
-
-/** Nothing to play: "add a stream addon" only for those who have none. */
-export const noSource = () => t(state.addons.some((a) => a.provides.includes('stream')) ? 'noSource' : 'noStreams');
 
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID().toUpperCase() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); }).toUpperCase());
 
