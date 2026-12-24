@@ -35,6 +35,10 @@ final class TVState: ObservableObject {
     func setUI(_ m: String) { UserDefaults.standard.set(m, forKey: "tvUi"); lastFocus = nil; ui = m }
     /// Where focus was on the main screen when a title page / player opened (restored when it closes).
     var lastFocus: TVFocus?
+    /// "<n>#<rowKey>|<metaID>": asks the open page to scroll that card into view (its row and the row inside), so focus can land on a card that lazy stacks have not built yet
+    @Published var restoreReq: String?
+    private var restoreN = 0
+    func requestRestore(_ f: TVFocus) { if case .card(let s) = f { restoreN += 1; restoreReq = "\(restoreN)#\(s)" } }
     /// What the player is playing (set by `play`, read by the player screen).
     @Published var playCtx: TVPlayCtx?
     var saveTasks: [UUID: Task<Void, Never>] = [:]
