@@ -19,7 +19,9 @@ await p.addInitScript(() => { const cb = {}; window.__calls = []; window.__TAURI
 await p.route(/images\.metahub\.space\/(background|poster)/, (r) => { const m = /tt99([01])(\d{4})/.exec(r.request().url()), b = /background/.test(r.request().url()); return m ? r.fulfill({ contentType: 'image/svg+xml', body: art(+m[2], m[1] === '1', b ? 1280 : 342, b ? 720 : 513) }) : r.continue(); });
 p.on('pageerror', (e) => errors.push(e.stack ?? e.message));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), go = async (h, ms = 1500) => { await p.evaluate((x) => { location.hash = x; }, h); await wait(ms); };
+const half = async (h) => { await p.evaluate(() => document.getAnimations().forEach((x) => { if (x.effect.getTiming().duration === 220) x.finish(); })); await go(h, 2000); await p.evaluate(() => { document.querySelector('#sfold').click(); return new Promise((r) => { const look = () => { const l = document.getAnimations().filter((x) => x.effect.getTiming().duration === 220); if (document.querySelector('#side').getAnimations().length) { l.forEach((x) => { x.pause(); x.currentTime = 70; }); r(); } else requestAnimationFrame(look); }; look(); }); }); };   // the sidebar halfway, held still
 const pages = {
+  foldHome: () => half('#/home'), foldTitle: () => half('#/title/movie/tt9900012'),
   downloads: () => go('#/downloads', 1200), storage: () => go('#/settings/advanced', 900),
   homeMid: async () => { await go('#/home', 1500); await p.mouse.move(W / 2, H / 2); await p.mouse.wheel(0, H * 0.45); await wait(900); }, person: () => go('#/person/1', 2000),
   home: () => go('#/home', 2200), homeDown: async () => { await go('#/home', 1500); await p.mouse.move(W / 2, H / 2); await p.mouse.wheel(0, H * 0.9); await wait(900); },

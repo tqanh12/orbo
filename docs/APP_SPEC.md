@@ -1079,7 +1079,7 @@ Bản web (`web/`) chạy trong cửa sổ Tauri v2. Logic, tài khoản giống
 
 ### 19.4 Bố cục máy tính và cài đặt
 Chỉ có trong app Windows / Mac / Linux: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-settings.ts`, nạp từ `desktop.ts`; mọi luật CSS nằm dưới `html.app-desktop`, website không đổi.
-- **Thanh bên trái** thay thanh trên và thanh tab: Trang chủ, Tìm kiếm, Danh sách, Lịch sử xem, Addon, chuông, Cài đặt, hồ sơ. Thu gọn bằng nút hoặc Ctrl+B; cửa sổ hẹp hơn 1100 px tự thu gọn.
+- **Thanh bên trái** thay thanh trên và thanh tab: Trang chủ, Tìm kiếm, Danh sách, Lịch sử xem, Addon, chuông, Cài đặt, hồ sơ. Thu gọn bằng nút hoặc Ctrl+B; cửa sổ hẹp hơn 1100 px tự thu gọn. Đóng mở là một chuyển động 0,22 s: icon và ảnh hồ sơ đứng yên một chỗ, chữ mờ dần trong lúc thanh thu vào; nội dung chỉ xếp lại một lần (trước khi trượt sang trái, sau khi trượt sang phải), không xếp lại từng khung hình. Hệ máy bật giảm chuyển động thì đổi ngay.
 - **Trang phim** chiếm hết phần bên phải, chữ ở trái. Mở từ trang nào thì trang đó vẫn nằm dưới.
 - **Tập phim** của một mùa nằm trên một hàng cuộn ngang như hàng Trailers (nút ‹ ›, kéo chuột, Shift + lăn), mở ra ở tập đang xem (Cane 24/12).
 - **Tìm kiếm** khi chưa gõ gì: lưới poster lớn phủ hết chiều rộng, phim lẻ và phim bộ xen kẽ, dòng cuối không đủ poster thì bỏ (Cane 24/12). Dùng danh sách đã tải, không gọi thêm. Hồ sơ trẻ em lọc theo tuổi.
