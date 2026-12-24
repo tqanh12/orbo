@@ -4,14 +4,14 @@ import './desk.css';
 import { h, toast, tr } from '../../tv-common/src/dom';
 import { initKeys, topLayer, layerCount } from '../../tv-common/src/focus';
 import { openPlayer, type PlayReq } from '../../tv-common/src/playerui';
-import { engine, whenClosed } from './engine';
+import { engine, whenClosed, whenShape } from './engine';
 import { castBack, castIcon, castMenu, castOnOpen, casting } from './cast';
 import * as data from '../../tv-common/src/data';
 import * as debrid from '../../tv-common/src/debrid';
 
 const T = (parent as any).__TAURI__, stage = document.getElementById('stage')!, root = document.documentElement;
 /** The 1920x1080 stage keeps its proportions; what a wider or taller window has more is added to the stage. */
-const fit = () => { const k = Math.min(innerWidth / 1920, innerHeight / 1080) || 1; stage.style.transform = `scale(${k})`; root.style.setProperty('--w', innerWidth / k + 'px'); root.style.setProperty('--h', innerHeight / k + 'px'); root.style.setProperty('--pz', String(0.55 / Math.min(1, k))); place(); };   // --pz: popups keep their size in a small window
+const fit = () => { const k = Math.min(innerWidth / 1920, innerHeight / 1080) || 1; stage.style.transform = `scale(${k})`; root.style.setProperty('--w', innerWidth / k + 'px'); root.style.setProperty('--h', innerHeight / k + 'px'); root.style.setProperty('--pz', String(0.55 / Math.min(1, k))); place(); shape(); };   // --pz: popups keep their size in a small window
 /** The panels of the TV screen are small popups here, above the button that opened them. */
 const POPUP = '.speedp,.panel,.subp'; let opener: HTMLElement | null = null;
 function place() {
@@ -20,7 +20,9 @@ function place() {
   p.style.left = x * (p.offsetWidth / r.width) + 'px';   // real pixels -> those of the scaled popup
 }
 new MutationObserver((l) => { if (l.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && (n.matches(POPUP) || n.querySelector(POPUP))))) place(); }).observe(stage, { childList: true, subtree: true });
-addEventListener('resize', fit); fit();
+/** A picture as wide as the window has no black bars: the zoom button would do nothing, so it is not there. */
+function shape() { const a = engine()?.aspect; root.classList.toggle('nofill', !!a && Math.abs(a / (innerWidth / innerHeight) - 1) < 0.01); }
+whenShape(shape); addEventListener('resize', fit); fit();
 
 /** Subtitle hosts and film servers rarely let a page read them: ask the app when the page itself may not. */
 const native = window.fetch.bind(window);
@@ -85,7 +87,7 @@ stage.addEventListener('wheel', (e) => { e.stopImmediatePropagation(); if (!docu
 initKeys(stage);
 
 (window as any).orboPlay = (req: PlayReq, isFull: boolean, closed: () => void) => {
-  full = isFull; whenClosed(() => { if (full) fullscreen(); closed(); }); openPlayer(req); deskBar(); castOnOpen(); engine()?.volume(muted ? 0 : vol); window.focus();
+  full = isFull; whenClosed(() => { if (full) fullscreen(); closed(); }); openPlayer(req); shape(); deskBar(); castOnOpen(); engine()?.volume(muted ? 0 : vol); window.focus();
 };
 (window as any).orboTools = { ...data, ...debrid };
 (parent as any).__orboPlayerReady?.();
