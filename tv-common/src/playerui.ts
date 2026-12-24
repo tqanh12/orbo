@@ -112,7 +112,9 @@ export function openPlayer(req: PlayReq) {
   }
   function auto() {
     if (userPicked) return; if (prof.autoSubs === false || seriesSub() === 'off') { subsOn = false; if (primary) void choose(null, null); return; } const fo = forcedLang(); if (fo) { const f = subs.find((x) => S.isEmbedded(x) && x.forced && A.subMatches(x.lang, fo)) ?? null; subsOn = !!f; if (primary !== f) void choose(f, null); return; }
-    const p = prio(), f = S.autoPick(subs, p, prof.preferLooseSubs !== false); if (!f) { if (primary) void choose(null, null); return; } if (primary && (primary === f || primary.url === f.url || (S.rankSub(primary, p) <= S.rankSub(f, p) && !f.matched))) return; subsOn = true; void choose(f, null);
+    const p = prio(), loose = prof.preferLooseSubs !== false, f = S.autoPick(subs, p, loose); if (!f) { if (primary) void choose(null, null); return; }
+    const over = loose && S.isEmbedded(primary) && !S.isEmbedded(f) && S.isUnknownSub(f);   // the source's own file arrived after a built-in track was taken
+    if (primary && (primary === f || primary.url === f.url || (S.rankSub(primary, p) <= S.rankSub(f, p) && !f.matched && !over))) return; subsOn = true; void choose(f, null);
   }
   function trackSubs() { const emb: SubItem[] = player.text().map((x) => ({ id: 'e' + x.id, url: 'embedded:' + x.id, lang: x.lang || 'und', addon: 'Built-in', name: x.title || langName(x.lang) || '#' + (x.id + 1), stream: !x.lang, matched: false, forced: x.forced })); if (emb.length === subs.filter(S.isEmbedded).length) return; subs = [...emb, ...subs.filter((x) => !S.isEmbedded(x))]; auto(); drawSubsPanel(); }
   const toItems = (l: A.Sub[], own = false): SubItem[] => l.map((x) => ({ id: x.url, url: x.url, lang: x.lang, addon: x.addon, name: x.name || A.fileOf(x.url, x.lang), stream: own, matched: x.match === 1 }));
