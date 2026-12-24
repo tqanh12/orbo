@@ -12,9 +12,9 @@ import { getPlayer, PLAYERS } from './views';
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export const VERSION = '1.0.0', BUILD = +(import.meta.env.VITE_DESK_BUILD ?? 0) || 0;   // 0 = built by hand: never "too old"
 const REPO = 'https://github.com/tqanh12/orbo';
-// Windows has an official release, made by hand ("windows"); "latest-desktop" changes with every merge and is for testing. Mac and Linux have only the latter so far.
+// Windows and Linux have official releases, made by hand ("windows", "linux"); "latest-desktop" changes with every merge and is for testing. Mac has only the latter so far.
 // Linux has three package types, so it gets the release page to pick from.
-const TEST = 'latest-desktop', OFFICIAL = OS === 'Windows' ? 'windows' : TEST, file = (tag = OFFICIAL) => (OS === 'Linux' ? `${REPO}/releases/tag/${tag}` : `${REPO}/releases/download/${tag}/` + (OS === 'Mac' ? 'Orbo-mac.dmg' : 'Orbo-windows-setup.exe'));
+const TEST = 'latest-desktop', OFFICIAL = OS === 'Windows' ? 'windows' : OS === 'Linux' ? 'linux' : TEST, file = (tag = OFFICIAL) => (OS === 'Linux' ? `${REPO}/releases/tag/${tag}` : `${REPO}/releases/download/${tag}/` + (OS === 'Mac' ? 'Orbo-mac.dmg' : 'Orbo-windows-setup.exe'));
 /** The number in a release's title, "... (build 86)"; 0 = no such release, -1 = no connection. */
 const buildOf = (tag: string): Promise<number> => fetch(`https://api.github.com/repos/tqanh12/orbo/releases/tags/${tag}`).then((r) => r.json()).then((r) => +(/build (\d+)/.exec(String(r?.name))?.[1] ?? 0)).catch(() => -1);
 
