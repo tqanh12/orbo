@@ -31,7 +31,7 @@ import kotlinx.coroutines.*
 @Composable
 fun TvSettings() {
     var sec by remember { mutableIntStateOf(0) }
-    val sections = listOf(tr("Tài khoản", "Account"), tr("Hồ sơ & ngôn ngữ", "Profile & language"), t("playback"), tr("Phụ đề", "Subtitles"), t("tracking"), t("addons"), "Debrid", t("about"))
+    val sections = listOf(tr("Tài khoản", "Account"), tr("Hồ sơ & ngôn ngữ", "Profile & language"), t("playback"), tr("Phụ đề", "Subtitles"), t("tracking"), t("addons"), "Debrid", tr("Giao diện", "Appearance"), t("about"))
     Row(Modifier.fillMaxSize().padding(top = 8.dp)) {
         val secFr = remember { List(sections.size) { androidx.compose.ui.focus.FocusRequester() } }
         // coming back from the right side (◀) always lands on the open section, never the item at the same height (Cane 18/12)
@@ -47,7 +47,7 @@ fun TvSettings() {
         Box(Modifier.weight(1f).fillMaxHeight().padding(start = 30.dp, end = 50.dp)) {
             CompositionLocalProvider(LocalSecFocus provides { runCatching { secFr[sec].requestFocus() } }) {
                 when (sec) {
-                    0 -> AccountSec(); 1 -> ProfileSec(); 2 -> PlaybackSec(); 3 -> SubtitleSec(); 4 -> TrackingSec(); 5 -> AddonsSec(); 6 -> DebridSec(); else -> AboutSec()
+                    0 -> AccountSec(); 1 -> ProfileSec(); 2 -> PlaybackSec(); 3 -> SubtitleSec(); 4 -> TrackingSec(); 5 -> AddonsSec(); 6 -> DebridSec(); 7 -> AppearanceSec(); else -> AboutSec()
                 }
             }
         }
@@ -145,8 +145,6 @@ private fun ProfileSec() {
     SecList(grab = back.takeIf { it > 0 }) {
         item { TvRow(tr("Sửa hồ sơ", "Edit profile"), p.name + if (p.kid) "  ·  " + t("kidProfile") else "", tr("Tên, ảnh đại diện, ngôn ngữ, mã PIN, trẻ em, xoá", "Name, avatar, language, PIN, kids, delete")) { val pid = p.id; TvNav.push { TvProfileEditor(pid, null) { TvNav.pop() } } } }
         item { TvRow(t("language"), name(p.language)) { langPick = "ui" } }
-        item { TvRow(tr("Giao diện ứng dụng", "App layout"), TvUi.label(), tr("OK để đổi: Orbo Spotlight ↔ Orbo Cinema", "OK switches: Orbo Spotlight ↔ Orbo Cinema")) {
-            TvUi.set(if (TvUi.mode == "cine") "full" else "cine") } }
         item { TvRow(t("hiddenTitles"), "${p.hidden.size}") { sub = "hidden" } }
         item { TvRow(tr("Lịch sử xem", "Watch history"), "${p.history.size}") { sub = "history" } }
         item { TvToggleRow(tr("Chỉ hiện phim đã ra", "Released titles only"), p.onlyReleased) { on -> App.mutate { it.onlyReleased = on }; p.cinesenseToken?.let { tk -> App.scope.launch(Dispatchers.IO) { Cine.saveFlags(tk, on) } }; App.reloadTick++ } }
@@ -393,6 +391,12 @@ private fun DebridSec() {
         }
         item { Note(tr("Key theo từng hồ sơ và đồng bộ với điện thoại.", "Keys belong to the profile and sync with your phone.")) }
     }
+}
+
+@Composable
+private fun AppearanceSec() = SecList {
+    item { TvRow(tr("Giao diện ứng dụng", "App layout"), TvUi.label(), tr("OK để đổi: Orbo Spotlight ↔ Orbo Cinema", "OK switches: Orbo Spotlight ↔ Orbo Cinema")) {
+        TvUi.set(if (TvUi.mode == "cine") "full" else "cine") } }
 }
 
 @Composable
