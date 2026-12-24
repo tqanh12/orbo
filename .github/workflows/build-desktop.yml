@@ -79,8 +79,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           F="$RUNNER_TEMP/film.mkv"; bash test/film.sh "$F"; export ORBO_FILM="$F"
-          test/linux.sh node test/player.mjs --screen --shots=test/app/linux
-          for t in linux sources downloads cast; do echo "== $t"; test/linux.sh node test/$t.mjs --shots=test/app/linux; done
+          bad=; test/linux.sh node test/player.mjs --screen --shots=test/app/linux || bad=player
+          for t in linux sources downloads cast; do echo "== $t"; test/linux.sh node test/$t.mjs --shots=test/app/linux || bad="$bad $t"; done
+          [ -z "$bad" ] || { echo "failed: $bad"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with: { name: linux-screens, path: desktop/test/app/linux, if-no-files-found: ignore }
