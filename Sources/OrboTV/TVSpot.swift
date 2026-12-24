@@ -18,7 +18,7 @@ struct TVSideMenu: View {
     private var expanded: Bool { switch focus.wrappedValue { case .tab?, .avatar?: return true; default: return false } }
     var body: some View {
         VStack(alignment: .leading, spacing: 6 * U) {
-            Button(action: onAvatar) { row(AnyView(TVMascot(index: tv.current?.avatar ?? 0, size: 34 * U)), tv.current?.name ?? "", selected: false) }
+            Button(action: onAvatar) { row(AnyView(TVMascot(index: tv.current?.avatar ?? 0, size: 34 * U)), tv.current?.name ?? "", selected: false, caption: tv.t("switchProfile")) }
                 .buttonStyle(TVMenuStyle()).focused(focus, equals: .avatar)
             Spacer().frame(height: 14 * U)
             ForEach(0..<menuItems.count, id: \.self) { i in
@@ -35,10 +35,15 @@ struct TVSideMenu: View {
         .animation(.easeOut(duration: 0.18), value: expanded)
         .focusSection()
     }
-    private func row(_ icon: AnyView, _ label: String, selected: Bool) -> some View {
+    private func row(_ icon: AnyView, _ label: String, selected: Bool, caption: String? = nil) -> some View {
         HStack(spacing: 12 * U) {
             icon
-            if expanded { Text(label).font(.system(size: 17 * U, weight: selected ? .bold : .medium)).lineLimit(1) }
+            if expanded {
+                VStack(alignment: .leading, spacing: 1 * U) {
+                    Text(label).font(.system(size: 17 * U, weight: selected ? .bold : .medium)).lineLimit(1)
+                    if let caption { Text(caption).font(.system(size: 11 * U)).opacity(0.65).lineLimit(1) }
+                }
+            }
             Spacer(minLength: 0)
         }.padding(.horizontal, 8 * U).padding(.vertical, 6 * U).opacity(selected ? 1 : 0.8)
     }
@@ -148,6 +153,7 @@ struct TVSpotHomePage: View {
     @State private var flogo: String?
     @State private var heroMode = true
     @State private var firstCard: TVFocus?
+    private var onPage: Bool { switch focus.wrappedValue { case .tab?, .avatar?, nil: return false; default: return true } }
 
     var body: some View {
         GeometryReader { g in
@@ -169,8 +175,10 @@ struct TVSpotHomePage: View {
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
                 .animation(.easeInOut(duration: 0.7), value: shown?.background)
-                .onChange(of: shown?.id) { _, _ in if tv.stack.isEmpty { TVTrailers.shared.focus(shown) } }
-                .onChange(of: tv.stack.isEmpty) { _, empty in if empty { TVTrailers.shared.focus(shown) } }
+                .onChange(of: shown?.id) { _, _ in if tv.stack.isEmpty && onPage { TVTrailers.shared.focus(shown) } }
+                .onChange(of: tv.stack.isEmpty) { _, empty in if empty && onPage { TVTrailers.shared.focus(shown) } }
+                // the side menu only previews the page: its trailer starts once focus really enters the page (Cane 24/12)
+                .onChange(of: onPage) { _, on in if on { if tv.stack.isEmpty { TVTrailers.shared.focus(shown) } } else { TVTrailers.shared.stop() } }
                 .onDisappear { TVTrailers.shared.stop() }
 
                 // top left: logo + info + summary (+ Play / More info for the hero)

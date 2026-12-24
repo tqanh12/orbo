@@ -73,3 +73,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.orbo.OrboTV
         TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
