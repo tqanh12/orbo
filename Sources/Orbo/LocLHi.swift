@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "कंटेंट और खोज",
         "contentSub": "ऐडऑन और Cinesense",
         "playback": "प्लेबैक",
-        "playbackSub": "सबटाइटल, स्ट्रीम चयन, P2P",
+        "playbackSub": "सबटाइटल, स्ट्रीम चयन",
         "integrations": "इंटीग्रेशन",
         "integrationsSub": "जुड़ी हुई सेवाएँ",
         "tracking": "ट्रैकिंग",

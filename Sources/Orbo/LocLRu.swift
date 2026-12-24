@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "Контент и рекомендации",
         "contentSub": "Дополнения и Cinesense",
         "playback": "Воспроизведение",
-        "playbackSub": "Субтитры, выбор потока, P2P",
+        "playbackSub": "Субтитры, выбор потока",
         "integrations": "Интеграции",
         "integrationsSub": "Подключённые сервисы",
         "tracking": "Учёт просмотра",
