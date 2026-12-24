@@ -59,7 +59,7 @@ private struct SubsResponse: Decodable { var subtitles: [Lossy<SubRaw>]? }
 
 enum AddonClient {
     static func normalize(_ url: String) -> String {
-        var s = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        var s = Cinesense.host(url.trimmingCharacters(in: .whitespacesAndNewlines))
         if s.hasPrefix("stremio://") { s = "https://" + s.dropFirst("stremio://".count) }
         if s.hasSuffix("/manifest.json") { s = String(s.dropLast("/manifest.json".count)) }
         while s.hasSuffix("/") { s.removeLast() }

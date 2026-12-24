@@ -139,6 +139,21 @@ struct Addon: Codable, Identifiable, Hashable {
 
     func has(_ r: String) -> Bool { provides.contains(r) }
 
+    init(id: String, name: String, base: String, catalogs: [CatalogDef], provides: [String], builtin: Bool = false, disabled: Bool? = nil, about: String? = nil, logo: String? = nil) {
+        self.id = id; self.name = name; self.base = base; self.catalogs = catalogs; self.provides = provides
+        self.builtin = builtin; self.disabled = disabled; self.about = about; self.logo = logo
+    }
+
+    /// Saved links keep working after the Cinesense host moved: only the host is rewritten on load.
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id); name = try c.decode(String.self, forKey: .name)
+        base = Cinesense.host(try c.decode(String.self, forKey: .base))
+        catalogs = try c.decode([CatalogDef].self, forKey: .catalogs); provides = try c.decode([String].self, forKey: .provides)
+        builtin = try c.decodeIfPresent(Bool.self, forKey: .builtin) ?? false
+        disabled = try c.decodeIfPresent(Bool.self, forKey: .disabled); about = try c.decodeIfPresent(String.self, forKey: .about); logo = try c.decodeIfPresent(String.self, forKey: .logo)
+    }
+
     static let openSubtitles = Addon(id: "org.stremio.opensubtitlesv3", name: "OpenSubtitles", base: "https://opensubtitles-v3.strem.io", catalogs: [], provides: ["subtitles"], builtin: true)
     static let cinemeta = Addon(
         id: "com.linvo.cinemeta", name: "Cinemeta", base: "https://v3-cinemeta.strem.io",
