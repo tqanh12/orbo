@@ -266,20 +266,21 @@ struct TVHero: View {
     let logo: String?
     var focus: FocusState<TVFocus?>.Binding
     let h: CGFloat
+    @State private var hideDesc = false
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             RoundedRectangle(cornerRadius: 18 * U).fill(Theme.surface)
             if let m = meta {
                 GeometryReader { g in
-                    TVFocusArt(url: m.background, targetX: 0.68, targetY: 0.36, zoom: 1.0, keepTop: true).frame(width: g.size.width, height: g.size.height).clipped()
+                    TVFocusArt(url: m.background, targetX: 0.68, targetY: 0.36, zoom: 1.08, wholeIfNoFace: true).frame(width: g.size.width, height: g.size.height).clipped()
                 }
                 TVTrailerOverlay(id: m.id)
                 LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0), .init(color: .black.opacity(0.35), location: 0.42), .init(color: .clear, location: 0.62)], startPoint: .leading, endPoint: .trailing)
                 LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black.opacity(0.7), location: 1)], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 10 * U) {
-                    TVLogo(meta: m, logo: logo, width: 360 * U, height: 120 * U)
+                    TVLogo(meta: m, logo: logo, width: 360 * U, height: 120 * U).scaleEffect(hideDesc ? 0.7 : 1, anchor: .bottomLeading)
                     TVInfoLine(meta: m)
-                    if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 15 * U)).lineSpacing(3 * U).foregroundColor(.white.opacity(0.9)).lineLimit(3) }
+                    if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 15 * U)).lineSpacing(3 * U).foregroundColor(.white.opacity(0.9)).lineLimit(3).opacity(hideDesc ? 0 : 1).frame(maxHeight: hideDesc ? 0 : nil).clipped() }
                     HStack(spacing: 12 * U) {
                         Button { tv.open(m, from: .play, autoPlay: true) } label: { HStack(spacing: 8 * U) { Image(systemName: "play.fill"); Text(tv.t("play")) } }
                             .buttonStyle(TVPillStyle(primary: true)).focused(focus, equals: .play)
@@ -287,6 +288,7 @@ struct TVHero: View {
                             .buttonStyle(TVPillStyle(primary: false)).focused(focus, equals: .info)
                     }.padding(.top, 4 * U)
                 }.frame(maxWidth: 470 * U, alignment: .leading).padding(.leading, 34 * U).padding(.bottom, 28 * U)
+                .modifier(TVHideDesc(id: m.id, hide: $hideDesc))
             }
         }
         .frame(height: h).clipShape(RoundedRectangle(cornerRadius: 18 * U))

@@ -20,6 +20,18 @@ enum Focus {
         return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }.cgImage
     }
 
+    /// Whether Vision finds a face (tvOS hero: a picture without a face is shown nearly whole instead of being cropped around a guess).
+    static func hasFaceAsync(_ img: UIImage) async -> Bool {
+        await withCheckedContinuation { c in
+            queue.async { autoreleasepool {
+                guard let cg = small(img) else { c.resume(returning: false); return }
+                let r = VNDetectFaceRectanglesRequest()
+                try? VNImageRequestHandler(cgImage: cg, options: [:]).perform([r])
+                c.resume(returning: !(r.results ?? []).isEmpty)
+            } }
+        }
+    }
+
     /// Normalised point, origin top-left.
     static func point(_ img: UIImage) -> CGPoint {
         guard let cg = small(img) else { return CGPoint(x: 0.5, y: 0.4) }
