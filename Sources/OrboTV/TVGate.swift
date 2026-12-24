@@ -120,12 +120,12 @@ struct TVProfiles: View {
         ZStack(alignment: .leading) {
             Color.black.ignoresSafeArea()
             art.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).ignoresSafeArea()
-            VStack(spacing: 0) {
-                VStack(spacing: 4 * U) {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4 * U) {   // same left edge as the avatars (pencil column 60), not centred over the column
                     TVWordmark(size: 34 * U)
                     Text(tv.t("whoIsWatching")).font(.system(size: 16 * U, weight: .medium)).foregroundColor(.white.opacity(0.85))
-                }.frame(width: 420 * U)
-                Spacer().frame(height: 18 * U)
+                }.padding(.leading, 60 * U)
+                Spacer().frame(height: 14 * U)
                 VStack(alignment: .leading, spacing: 0) {   // profiles and + sit right against each other (Cane 24/12)
                     ForEach(tv.profiles) { p in
                         HStack(spacing: 0) {
@@ -177,22 +177,33 @@ struct TVProfiles: View {
         }
     }
 
-    private func loadTextless(_ ms: [Meta]) async {
-        for m in ms where textless[m.id] == nil {
-            if let u = await TmdbDetail.textlessBackdrop(imdb: m.imdbID, series: m.isSeries) { textless[m.id] = u }
+    /// Keeps only titles that have a text-free backdrop: the picker draws the title logo itself, so a backdrop with the title printed in
+    /// some other language (Cane 24/12: Vietnamese key art on an English profile) is never shown.
+    private func withTextless(_ ms: [Meta], limit: Int) async -> [Meta] {
+        var out: [Meta] = []
+        for m in ms {
+            if textless[m.id] == nil, let u = await TmdbDetail.textlessBackdrop(imdb: m.imdbID, series: m.isSeries) { textless[m.id] = u }
+            if textless[m.id] != nil { out.append(m) }
+            if out.count >= limit { break }
         }
+        return out
+    }
+
+    /// Nobody has picked a profile yet: the device language decides (not whichever profile happens to be first).
+    private var deviceLang: String {
+        let c = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "en"
+        return ["vi", "en", "de", "fr", "es"].contains(c) ? c : "en"
     }
 
     private func loadArt() async {
-        let lang = tv.profiles.first?.language ?? "en"
+        let lang = deviceLang
         let bearer = tv.backend.accessToken
         let a = await TVTop10.load(series: false, kidMaxAge: nil, onlyReleased: false, lang: lang, bearer: bearer)
         let b = await TVTop10.load(series: true, kidMaxAge: nil, onlyReleased: false, lang: lang, bearer: bearer)
-        let pool = (a.prefix(8) + b.prefix(8)).filter { $0.background != nil }.shuffled().prefix(6)
-        globalSlides = Array(pool)
+        let pool = Array((a.prefix(10) + b.prefix(10)).filter { $0.background != nil }.shuffled())
+        globalSlides = await withTextless(pool, limit: 6)
         if slides.isEmpty { slides = globalSlides }
         for m in globalSlides { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: lang) { logos[m.id] = l } }
-        await loadTextless(globalSlides)
     }
 
     /// Picker art follows the focused profile: what it watched last (backdrops), else the shared Top 10 key art.
@@ -202,11 +213,11 @@ struct TVProfiles: View {
             var seen = Set<String>(); var out: [Meta] = []
             for h in p.history.sorted(by: { $0.watchedAt > $1.watchedAt }) where seen.insert(h.imdb).inserted {
                 if let m = await AddonClient.meta([Addon.cinemeta], type: h.type, id: h.imdb), m.background != nil { out.append(m) }
-                if out.count >= 6 { break }
+                if out.count >= 10 { break }
             }
+            out = await withTextless(out, limit: 6)
             perProfile[id] = out
             for m in out { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: p.language) { logos[m.id] = l } }
-            await loadTextless(out)
         }
         let list = perProfile[id] ?? []
         guard active == id else { return }
@@ -219,11 +230,11 @@ struct TVProfiles: View {
         var body: some View {
             HStack(spacing: 14 * U) {
                 Group {
-                    if let p { TVMascot(index: p.avatar, size: (f ? 88 : 56) * U) }
-                    else { RoundedRectangle(cornerRadius: 11 * U).fill(Color.white.opacity(0.12)).frame(width: (f ? 88 : 56) * U, height: (f ? 88 : 56) * U).overlay(Image(systemName: "plus").font(.system(size: (f ? 40 : 26) * U))) }
-                }.frame(width: 88 * U, height: 88 * U)
+                    if let p { TVMascot(index: p.avatar, size: (f ? 72 : 56) * U) }
+                    else { RoundedRectangle(cornerRadius: 11 * U).fill(Color.white.opacity(0.12)).frame(width: (f ? 72 : 56) * U, height: (f ? 72 : 56) * U).overlay(Image(systemName: "plus").font(.system(size: (f ? 34 : 26) * U))) }
+                }.frame(width: 72 * U, height: 72 * U)
                 if f { HStack(spacing: 6 * U) { Text(p?.name ?? "Add profile").font(.system(size: 22 * U, weight: .bold)).lineLimit(1); if p?.pin != nil { Image(systemName: "lock.fill").font(.system(size: 18 * U)).opacity(0.7) } } }
-            }.frame(width: 360 * U, alignment: .leading).animation(.easeOut(duration: 0.18), value: f)
+            }.frame(width: 360 * U, height: 72 * U, alignment: .leading).animation(.easeOut(duration: 0.18), value: f)
         }
     }
     struct TVPencilStyle: ButtonStyle {
