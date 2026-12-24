@@ -1,4 +1,5 @@
 import { lang } from '@web/i18n';
+import { ADMIN_AVATAR } from '@web/ui';
 import { ICONS } from './icons';
 import { DE } from './de';
 /** Texts outside the shared tables. German comes from de.ts; texts with a value in them pass it themselves. Other languages read English. */
@@ -24,7 +25,8 @@ export function img(src: string | null | undefined, cls = '', fb?: string | null
   if (list[0]) e.src = list[0]; return e;
 }
 export const clock = (s: number) => { const v = Math.max(0, Math.floor(s || 0)), p = (n: number) => String(n).padStart(2, '0'); return v >= 3600 ? `${Math.floor(v / 3600)}:${p(Math.floor(v / 60) % 60)}:${p(v % 60)}` : `${Math.floor(v / 60)}:${p(v % 60)}`; };
-export const avatar = (i: number) => `mascots/m${(((i - 12) % 16) + 16) % 16}.jpg`;
+/** Profile picture. The one of the admin account is a character of someone else: it must not be inside a store package, so it comes from Orbo's own website. */
+export const avatar = (i: number, cls = '') => { const own = `mascots/m${(((i - 12) % 16) + 16) % 16}.jpg`; return i === ADMIN_AVATAR ? img('https://orbo-tv.pages.dev/mascots/m16.jpg', cls, own) : img(own, cls); };
 let toastTimer = 0;
 export function toast(msg: string) {
   let t = document.getElementById('tvtoast'); if (!t) { t = h('div'); t.id = 'tvtoast'; document.getElementById('stage')!.appendChild(t); }
