@@ -48,7 +48,8 @@ final class TVState: ObservableObject {
         #if DEBUG
         if TVTest.on { return TVTestBackend() }
         #endif
-        return Config.supabaseURL.isEmpty ? LocalBackend() : SupabaseBackend()
+        if Config.supabaseURL.isEmpty { return LocalBackend() }
+        return SupabaseBackend()
     }()
 
     var lang: String { current?.language ?? "en" }
