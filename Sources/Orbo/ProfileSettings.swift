@@ -434,9 +434,6 @@ struct ProfileSettingsView: View {
             }
                 .pickerStyle(.navigationLink)
             Text(app.tr("Orbo là trình phát tích hợp. Chọn ứng dụng khác thì link http(s) sẽ mở bằng ứng dụng đó (không ghi lịch sử xem, không dùng phụ đề của Orbo). File trên máy luôn dùng Orbo.", "Orbo is the built-in player. Pick another app and http(s) links open there (no watch history, Orbo subtitles not used). Local files always use Orbo.")).font(.caption).foregroundColor(.secondary)
-            Toggle(isOn: bind({ $0.stream.allowP2P }, { $0.stream.allowP2P = $1 }, fallback: false)) {
-                VStack(alignment: .leading) { Text(app.t("p2p")); Text(app.t("p2pDesc")).font(.caption).foregroundColor(.secondary) }
-            }
             Toggle(isOn: bind({ $0.stream.onlyDebrid }, { $0.stream.onlyDebrid = $1 }, fallback: false)) {
                 VStack(alignment: .leading) { Text(app.tr("Chỉ hiện link debrid", "Only debrid links")); Text(app.tr("Bật: danh sách nguồn chỉ giữ link qua dịch vụ debrid (TorBox, Real-Debrid...). Tắt: hiện mọi nguồn.", "On: the stream list keeps only links that go through a debrid service (TorBox, Real-Debrid…). Off: show every source.")).font(.caption).foregroundColor(.secondary) }
             }

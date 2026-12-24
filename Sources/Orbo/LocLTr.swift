@@ -87,7 +87,7 @@ extension Strings {
         "contentDiscovery": "İçerik ve keşif",
         "contentSub": "Eklentiler ve Cinesense",
         "playback": "Oynatma",
-        "playbackSub": "Altyazılar, yayın seçimi, P2P",
+        "playbackSub": "Altyazılar, yayın seçimi",
         "integrations": "Entegrasyonlar",
         "integrationsSub": "Bağlı hizmetler",
         "tracking": "Takip",
