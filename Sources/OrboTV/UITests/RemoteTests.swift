@@ -198,7 +198,7 @@ class CinemaTests: RemoteCase {
                 if b == .left || b == .right { XCTAssertEqual(r0, r1, "\(log.suffix(4))"); XCTAssertLessThanOrEqual(abs(Int(new[2])! - Int(old[2])!), 1, "\(log.suffix(4))") }
                 else { XCTAssertLessThanOrEqual(abs(r1 - r0), 1, "\(log.suffix(4))") }
             }
-            if i % 40 == 39 { press(.select); if !place.hasPrefix("menu") && !place.hasPrefix("home") { focus("detail.play", 8); press(.menu); XCTAssertTrue(wait(5) { self.place == new.joined(separator: "|") }, "back from the page: \(place), was \(new)") } }
+            if i % 30 == 29, new.count == 4, (Int(new[1]) ?? 0) > 0 { press(.select); focus("detail.play", 8); press(.menu); XCTAssertTrue(wait(5) { self.place == new.joined(separator: "|") }, "back from the page: \(place), was \(new)") }
         }
     }
 }

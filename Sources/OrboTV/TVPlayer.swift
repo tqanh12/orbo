@@ -377,7 +377,6 @@ struct TVPlayerView<M: TVEngine>: View {
     @State private var steps = 0
     @State private var seekTask: Task<Void, Never>?
     @State private var coast: Task<Void, Never>?
-    @State private var backByKey = false
     @State private var wheel = TVWheel()
     @State private var lastSub: TVSubOpt?
     @State private var subDelay = 0.0
@@ -415,8 +414,7 @@ struct TVPlayerView<M: TVEngine>: View {
             if !m.started { loading }
         }
         .onAppear { wheel.onTurn = { turned($0) }; wheel.start() }
-        // the key view reports Back itself; the system then says it once more
-        .onExitCommand { if backByKey { backByKey = false } else { exit() } }
+        .onExitCommand { exit() }
         .onChange(of: focus) { old, f in
             if panel == nil { scheduleHide() }
             if case .item(let id)? = f, id.hasPrefix("lang:") { subLang = String(id.dropFirst(5)) }   // resting on a language lists its subtitles
@@ -850,7 +848,6 @@ struct TVPlayerView<M: TVEngine>: View {
 
     /// Keys while the film or the progress bar has the remote.
     private func key(_ k: TVKey, _ held: Bool) {
-        if k == .back { backByKey = true; exit(); return }
         guard m.started else { return }
         switch k {
         case .left, .right: step(k == .left ? -1 : 1, held)
@@ -867,7 +864,6 @@ struct TVPlayerView<M: TVEngine>: View {
         }
     }
     private func released(_ k: TVKey) {
-        if k == .back { Task { try? await Task.sleep(nanoseconds: 80_000_000); backByKey = false } }
         if k == .left || k == .right, steps > 1 { commit() }   // letting go of a held arrow plays from there
     }
 

@@ -78,6 +78,7 @@ struct TVMain: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.easeOut(duration: 0.15), value: nav.zone == .avatar)
+        .onExitCommand { nav.key(.back, held: false) }   // title pages and Settings, further in, take their own
         .onChange(of: tv.stack.isEmpty) { _, empty in nav.cover(!empty) }
         .onChange(of: tv.reloadTick) { _, _ in nav.profileChanged() }
         .onReceive(tv.$current.dropFirst().debounce(for: .milliseconds(300), scheduler: RunLoop.main)) { _ in nav.profileChanged() }

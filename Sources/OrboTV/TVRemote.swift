@@ -9,6 +9,7 @@ import GameController
 // by itself or fight with our scrolling (the cause of every "Home jumps" bug up to build 88). Never add a Button / .focusable to these pages.
 // Title pages, Settings, sign-in and the player keep the normal tvOS focus: while they are open this view cannot be focused.
 
+/// `back` is not read here: SwiftUI's `onExitCommand` takes the Back button before any view sees it, so the page around the catcher passes it on.
 enum TVKey { case up, down, left, right, ok, back, play }
 
 struct TVRemoteCatcher: UIViewRepresentable {
@@ -97,7 +98,6 @@ final class TVRemoteView: UIView {
         case .leftArrow: return .left
         case .rightArrow: return .right
         case .select: return .ok
-        case .menu: return .back
         case .playPause: return .play
         default: return nil
         }
@@ -105,6 +105,7 @@ final class TVRemoteView: UIView {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var rest = presses
         for p in presses {
+            if p.type == .menu { rest.remove(p); continue }
             guard active, let k = Self.key(p.type) else { continue }
             rest.remove(p)
             glide?.cancel(); pressing += 1; restart()
@@ -121,7 +122,7 @@ final class TVRemoteView: UIView {
     private func finish(_ presses: Set<UIPress>, _ pass: (Set<UIPress>) -> Void) {
         if presses.contains(where: { $0.type == holding }) { repeatTask?.cancel(); repeatTask = nil; holding = nil }
         for p in presses { if let k = Self.key(p.type) { pressing = max(0, pressing - 1); restart(); onRelease(k) } }
-        let rest = presses.filter { Self.key($0.type) == nil }
+        let rest = presses.filter { Self.key($0.type) == nil && $0.type != .menu }
         if !rest.isEmpty { pass(rest) }
     }
     /// A held arrow keeps going (0.4 s, then 9 steps a second).
