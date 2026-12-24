@@ -554,12 +554,15 @@ struct TVPlayerView<M: TVEngine>: View {
         Button(action: action) {
             HStack { VStack(alignment: .leading, spacing: 2 * U) { Text(title).font(.system(size: 17 * U, weight: .semibold)).lineLimit(1); if let sub, !sub.isEmpty { Text(sub).font(.system(size: 13 * U)).opacity(0.65).lineLimit(1) } }
                 Spacer(); if selected { Image(systemName: "checkmark") } }
-        }.buttonStyle(TVRowStyle()).focused($focus, equals: .item(id))
+        }.buttonStyle(TVCardRowStyle(selected: selected)).focused($focus, equals: .item(id))
     }
 
     @ViewBuilder private func panelView(_ pn: String) -> some View {
-        ZStack(alignment: .trailing) {
-            Color.black.opacity(pn == "subs" ? 0.88 : 0.45).ignoresSafeArea().allowsHitTesting(false)
+        let popover = pn == "audio" || pn == "speed" || pn == "sources"
+        // the choice opens right above the bar button it came from (Apple style); Episodes stays a side sheet
+        let slot = pn == "audio" ? 2 : pn == "sources" ? 3 : 4
+        ZStack(alignment: popover ? .bottomLeading : .trailing) {
+            Color.black.opacity(popover ? 0.18 : 0.3).ignoresSafeArea().allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 10 * U) {
                 Text(pn == "subs" ? tv.tr("Phụ đề", "Subtitles") : pn == "audio" ? tv.tr("Âm thanh", "Audio") : pn == "speed" ? tv.tr("Tốc độ", "Speed") : pn == "sources" ? tv.tr("Nguồn", "Sources") : tv.tr("Tập", "Episodes")).font(.system(size: 20 * U, weight: .bold))
                 if pn == "eps" {
@@ -586,8 +589,12 @@ struct TVPlayerView<M: TVEngine>: View {
                             }
                         }
                     }
-                }
-            }.padding(20 * U).frame(width: (pn == "eps" || pn == "sources" ? 440 : 340) * U).frame(maxHeight: .infinity).background(Color(red: 0.082, green: 0.086, blue: 0.11).opacity(0.92)).focusSection()
+.padding(8 * U) }
+            }.padding(20 * U).frame(width: (pn == "eps" || pn == "sources" ? 440 : 300) * U)
+            .frame(maxHeight: popover ? 330 * U : .infinity).fixedSize(horizontal: false, vertical: false)
+            .tvGlass(24).padding(popover ? 0 : 14 * U)
+            .padding(.leading, popover ? max(40, 75 + CGFloat(slot + (nextID != nil ? 1 : 0)) * 62 - 20) * U : 0)
+            .padding(.bottom, popover ? 100 * U : 0).focusSection()
         }
         .onAppear {
             hideTask?.cancel()
@@ -674,7 +681,7 @@ struct TVPlayerView<M: TVEngine>: View {
         let on = m.subID != nil
         let bi = bilingualOn
         return ZStack {
-            Color.black.opacity(0.88).ignoresSafeArea().allowsHitTesting(false)
+            Color.black.opacity(0.3).ignoresSafeArea().allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 14 * U) {
                 HStack(spacing: 14 * U) {
                     Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 34 * U, weight: .bold))
@@ -693,7 +700,8 @@ struct TVPlayerView<M: TVEngine>: View {
                                         .buttonStyle(TVCardRowStyle(selected: g.name == sel)).focused($focus, equals: .item("lang:\(g.name)"))
                                 }
                                 if groups.isEmpty { Text(tv.tr("Không có phụ đề", "No subtitles")).font(.system(size: 15 * U)).opacity(0.6) }
-                            } }
+                            }
+.padding(8 * U) }
                         }.frame(width: 215 * U).focusSection()
                         VStack(alignment: .leading, spacing: 8 * U) {
                             Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)
@@ -712,7 +720,8 @@ struct TVPlayerView<M: TVEngine>: View {
                                         }
                                     }.buttonStyle(TVCardRowStyle(selected: mark != nil)).focused($focus, equals: .item(o.id))
                                 }
-                            } }
+                            }
+.padding(8 * U) }
                         }.frame(maxWidth: .infinity).focusSection()
                     } else { Spacer() }
                     if m.canStyle {
@@ -733,7 +742,7 @@ struct TVPlayerView<M: TVEngine>: View {
                         }.frame(width: 250 * U).focusSection()
                     }
                 }
-            }.padding(.horizontal, 60 * U).padding(.vertical, 30 * U)
+            }.padding(.horizontal, 28 * U).padding(.vertical, 22 * U).tvGlass(24).padding(.horizontal, 60 * U).padding(.vertical, 40 * U)
         }
         .onAppear {
             hideTask?.cancel()
@@ -756,7 +765,7 @@ struct TVPlayerView<M: TVEngine>: View {
     private var epsPanel: some View {
         let seasons = Array(Set(ctx.videos.compactMap { $0.season }.filter { $0 > 0 })).sorted()
         return ZStack(alignment: .trailing) {
-            Color.black.opacity(0.45).ignoresSafeArea().allowsHitTesting(false)
+            Color.black.opacity(0.3).ignoresSafeArea().allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 10 * U) {
                 Text(tv.tr("Tập", "Episodes")).font(.system(size: 20 * U, weight: .bold))
                 Menu {
@@ -765,8 +774,9 @@ struct TVPlayerView<M: TVEngine>: View {
                     .buttonStyle(TVLinkStyle()).focused($focus, equals: .item("seasonMenu"))
                 ScrollView { VStack(spacing: 6 * U) {
                     ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in epRow(v) }
-                } }
-            }.padding(20 * U).frame(width: 440 * U).frame(maxHeight: .infinity).background(Color(red: 0.082, green: 0.086, blue: 0.11).opacity(0.92)).focusSection()
+                }
+.padding(8 * U) }
+            }.padding(20 * U).frame(width: 440 * U).frame(maxHeight: .infinity).tvGlass(24).padding(14 * U).focusSection()
         }
         .onAppear { hideTask?.cancel(); focus = .item("ep\(ctx.videoID)") }
     }
@@ -967,7 +977,7 @@ enum TVSiri {
 }
 
 
-/// Dark rounded row (Android TV list card): white with black text when selected / focused ring when focused.
+/// Glass list row (tvOS look): translucent, the open choice slightly lighter, the focused row bright white and a touch larger.
 struct TVCardRowStyle: ButtonStyle {
     var selected = false
     func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, selected: selected) }
@@ -975,14 +985,25 @@ struct TVCardRowStyle: ButtonStyle {
         let label: L; let selected: Bool
         @Environment(\.isFocused) private var f
         var body: some View {
-            label.foregroundColor(selected ? .black : .white)
+            label.foregroundColor(f ? .black : .white)
                 .padding(.horizontal, 14 * U).padding(.vertical, 10 * U).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 12 * U).fill(selected ? Color.white : Color.white.opacity(f ? 0.22 : 0.1)))
-                .overlay(RoundedRectangle(cornerRadius: 12 * U).stroke(Color.white, lineWidth: f ? 3 * U : 0).padding(-3 * U))
-                .animation(.easeOut(duration: 0.1), value: f)
+                .background(RoundedRectangle(cornerRadius: 12 * U, style: .continuous).fill(f ? Color.white.opacity(0.92) : Color.white.opacity(selected ? 0.18 : 0.07)))
+                .shadow(color: .black.opacity(f ? 0.35 : 0), radius: 14 * U, y: 6 * U)
+                .scaleEffect(f ? 1.03 : 1)
+                .animation(.easeOut(duration: 0.12), value: f)
         }
     }
 }
+/// Frosted glass card for the player panels (material blur + hairline edge + soft shadow).
+struct TVGlass: ViewModifier {
+    var radius: CGFloat = 22
+    func body(content: Content) -> some View {
+        content.background(RoundedRectangle(cornerRadius: radius * U, style: .continuous).fill(.regularMaterial).environment(\.colorScheme, .dark))
+            .overlay(RoundedRectangle(cornerRadius: radius * U, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
+            .shadow(color: .black.opacity(0.4), radius: 30 * U, y: 12 * U)
+    }
+}
+extension View { func tvGlass(_ r: CGFloat = 22) -> some View { modifier(TVGlass(radius: r)) } }
 /// Small square (or round) control: dark grey, white ring when focused.
 struct TVSquareStyle: ButtonStyle {
     var round = false
@@ -991,8 +1012,9 @@ struct TVSquareStyle: ButtonStyle {
         let label: L; let round: Bool
         @Environment(\.isFocused) private var f
         var body: some View {
-            label.foregroundColor(.white).background(RoundedRectangle(cornerRadius: round ? 22 * U : 10 * U).fill(Color.white.opacity(f ? 0.3 : 0.12)))
-                .overlay(RoundedRectangle(cornerRadius: round ? 22 * U : 10 * U).stroke(Color.white, lineWidth: f ? 3 * U : 0).padding(-3 * U))
+            label.foregroundColor(f ? .black : .white)
+                .background(RoundedRectangle(cornerRadius: round ? 22 * U : 10 * U, style: .continuous).fill(f ? Color.white.opacity(0.92) : Color.white.opacity(0.14)))
+                .scaleEffect(f ? 1.06 : 1).animation(.easeOut(duration: 0.12), value: f)
         }
     }
 }
@@ -1005,7 +1027,7 @@ struct TVLinkStyle: ButtonStyle {
         @Environment(\.isFocused) private var f
         var body: some View {
             label.foregroundColor(.white).padding(.horizontal, ring ? 0 : 6 * U).padding(.vertical, ring ? 0 : 3 * U)
-                .overlay(RoundedRectangle(cornerRadius: ring ? 16 * U : 6 * U).stroke(Color.white, lineWidth: f ? 3 * U : 0).padding(-4 * U))
+                .background(RoundedRectangle(cornerRadius: ring ? 16 * U : 8 * U, style: .continuous).fill(Color.white.opacity(f ? 0.28 : 0)).padding(ring ? -4 * U : 0))
         }
     }
 }
