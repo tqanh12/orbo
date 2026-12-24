@@ -42,7 +42,11 @@ pub fn begin(app: &AppHandle) {
 /// Tells the page; progress alone at most twice a second.
 fn tell(app: &AppHandle, always: bool) {
     let st = app.state::<Downloads>(); { let mut t = st.told.lock().unwrap_or_else(|e| e.into_inner()); if !always && t.is_some_and(|t| t.elapsed() < Duration::from_millis(500)) { return; } *t = Some(Instant::now()); }
-    let l = st.book().items.clone(); let _ = app.emit_to("main", "downloads", l);
+    let l = st.book().items.clone();
+    // the taskbar button (Windows) or Dock icon (Mac) shows how far they are
+    let (have, size) = l.iter().filter(|i| i.state == "loading" && i.size > 0).fold((0, 0), |a, i| (a.0 + i.have, a.1 + i.size));
+    if let Some(w) = app.get_webview_window("main") { use tauri::window::{ProgressBarState, ProgressBarStatus::*}; let _ = w.set_progress_bar(ProgressBarState { status: Some(if size > 0 { Normal } else { None }), progress: (size > 0).then(|| (have * 100 / size) as u64) }); }
+    let _ = app.emit_to("main", "downloads", l);
 }
 fn change(app: &AppHandle, id: &str, f: impl FnOnce(&mut Item)) { let st = app.state::<Downloads>(); { let mut b = st.book(); if let Some(i) = b.items.iter_mut().find(|i| i.id == id) { f(i); } save(app, &b); } tell(app, true); }
 

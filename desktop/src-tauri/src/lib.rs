@@ -3,6 +3,10 @@
 mod players;
 mod downloads;
 mod files;
+mod cast;
+mod tune;
+#[cfg(windows)]
+mod jumplist;
 #[cfg(any(windows, target_os = "macos"))]
 mod mpv;
 
@@ -10,9 +14,12 @@ use std::{io::Read, path::PathBuf, process::Command, sync::Mutex, time::Duration
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_deep_link::DeepLinkExt;
 
-/// An `orbo://auth` link that arrived before the page was listening.
+/// Links that arrived before the page was listening: `orbo://auth…` (sign-in) and `orbo://open|title|resume/…`.
 #[derive(Default)]
-struct Pending(Mutex<Option<String>>);
+struct Pending { auth: Mutex<Option<String>>, link: Mutex<Option<String>> }
+/// What a click on each notification opens.
+#[derive(Default)]
+struct Notes(Mutex<(i32, std::collections::HashMap<i32, String>)>);
 
 #[derive(serde::Serialize)]
 struct PlayerInfo { id: &'static str, name: &'static str }
@@ -121,10 +128,11 @@ fn open_link(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+fn notify(app: AppHandle, notes: State<Notes>, title: String, body: String, href: Option<String>) -> Result<(), String> {
     use tauri_plugin_notification::NotificationExt;
     let cut = |s: &str| s.chars().take(200).collect::<String>();
-    app.notification().builder().title(cut(&title)).body(cut(&body)).show().map_err(|e| e.to_string())
+    let id = { let mut n = notes.0.lock().map_err(|e| e.to_string())?; n.0 += 1; let id = n.0; if let Some(h) = href.filter(|h| h.starts_with("#/") && h.len() < 300) { n.1.insert(id, h); } id };
+    app.notification().builder().id(id).title(cut(&title)).body(cut(&body)).show().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -136,7 +144,22 @@ fn toggle_fullscreen(window: WebviewWindow) -> Result<bool, String> {
 
 /// The sign-in link that opened the app, once.
 #[tauri::command]
-fn take_auth(p: State<Pending>) -> Option<String> { p.0.lock().ok()?.take() }
+fn take_auth(p: State<Pending>) -> Option<String> { p.auth.lock().ok()?.take() }
+/// The link (shortcut, notification, another program) the page should open, once.
+#[tauri::command]
+fn take_link(p: State<Pending>) -> Option<String> { p.link.lock().ok()?.take() }
+fn open_in_page(app: &AppHandle, link: String) {
+    if let Ok(mut p) = app.state::<Pending>().link.lock() { *p = Some(link); }
+    front(app); let _ = app.emit("deep-link", ());
+}
+/// Search, Continue watching and Downloads in the menu of the taskbar button (iOS: long press on the app icon). Named by the page, in its language.
+#[tauri::command]
+fn shortcuts(app: AppHandle, items: Vec<(String, String)>) -> Result<(), String> {
+    #[cfg(windows)]
+    { let _ = &app; return std::thread::spawn(move || jumplist::set(&items)).join().map_err(|_| "jump list".to_string())?; }
+    #[cfg(not(windows))]
+    { let _ = (app, items); Ok(()) }
+}
 
 fn front(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
@@ -153,10 +176,14 @@ pub fn run() {
         .manage(Pending::default())
         .manage(downloads::Downloads::default())
         .manage(files::Files::default())
-        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, fetch_api, open_link, notify, toggle_fullscreen, take_auth,
+        .manage(cast::Cast::default())
+        .manage(tune::Tune::default())
+        .manage(Notes::default())
+        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, fetch_api, open_link, notify, toggle_fullscreen, take_auth, take_link, shortcuts,
+            cast::cast_find, cast::cast_find_end, cast::cast_orbo, cast::cast_open, cast::cast_do, tune::tune_get, tune::tune_on, tune::tune_run,
             downloads::dl_list, downloads::dl_start, downloads::dl_toggle, downloads::dl_remove, downloads::dl_folder, downloads::dl_show,
             files::files_roots, files::files_add, files::files_forget, files::files_list, files::files_open, files::fetch_server,
-            #[cfg(any(windows, target_os = "macos"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_close])
+            #[cfg(any(windows, target_os = "macos"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_sub, #[cfg(any(windows, target_os = "macos"))] mpv::mpv_close])
         .setup(|app| {
             downloads::begin(app.handle());
             #[cfg(any(windows, target_os = "macos"))]
@@ -164,9 +191,11 @@ pub fn run() {
             #[cfg(all(windows, debug_assertions))]
             app.deep_link().register_all()?;
             let h = app.handle().clone();
+            { use tauri_plugin_notification::NotificationExt; let h = h.clone();
+              app.notification().on_action(move |a| { let to = a.notification().and_then(|n| h.state::<Notes>().0.lock().ok()?.1.get(&n.id()).cloned()); match to { Some(t) if a.action_id() == "tap" => open_in_page(&h, t), _ => front(&h) } })?; }
             let got = move |u: String| {
-                if !u.starts_with("orbo://auth") { return; }
-                if let Ok(mut p) = h.state::<Pending>().0.lock() { *p = Some(u); }
+                if !u.starts_with("orbo://auth") { if u.starts_with("orbo://") && u.len() < 300 { open_in_page(&h, u); } return; }
+                if let Ok(mut p) = h.state::<Pending>().auth.lock() { *p = Some(u); }
                 front(&h);
                 let _ = h.emit("auth-link", ());
             };

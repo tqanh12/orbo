@@ -3,6 +3,9 @@ import './desk-ui.css';
 import './desk-settings';
 import { active, initDownloads } from './desk-downloads';
 import './desk-sources';
+import { castButton, initCast } from './desk-cast';
+import { getUpdate, initMore, shortcuts, update, updateRow } from './desk-more';
+import { deskHooks } from './desktop';
 import { lang, t } from './i18n';
 import { inList, state, toggleList } from './store';
 import { openNotices, unseen } from './notifier';
@@ -37,7 +40,7 @@ const isSettings = (p: string) => /^(settings|addons|profile)(\/|$)/.test(p);
 let under = 'home';   // the page a film page lies over keeps its place in the sidebar lit
 
 function draw() {
-  const shell = $('.shell'), p = state.current; if (!shell || !p) return;
+  const shell = $('.shell'), p = state.current; if (!shell || !p) return; shortcuts();
   let side = $('#side'); if (!side) { side = Object.assign(document.createElement('aside'), { id: 'side' }); shell.prepend(side); }
   const now = path(); if (!/^(title|person|company)\//.test(now)) under = now;
   const a = ([k, icon, name]: Item, hint = '', on = under === k) => `<a class="si ${on ? 'on' : ''}" href="#/${k}" title="${esc(name)}">${icon}<span>${esc(name)}</span>${hint ? `<kbd>${hint}</kbd>` : ''}</a>`;
@@ -45,14 +48,19 @@ function draw() {
     <nav>${a(['home', I.home, t('home')], CTRL + '1')}${a(['search', I.search, t('search')], CTRL + 'F')}${a(['library', I.lib, t('myList')], CTRL + '3')}</nav>
     ${p.kid ? '' : `<nav>${a(['profile/history', IC.clock, tr('Lịch sử xem', 'Watch history')])}${a(['downloads', IC.down, tr('Tải xuống', 'Downloads')], active() ? String(active()) : '')}${a(['sources', IC.disk, tr('Nguồn ngoài', 'External sources')], '', /^sources(\/|$)/.test(under))}${a(['addons', IC.puzzle, t('addons')])}</nav>`}
     <div class="sgrow"></div>
-    <nav>${p.kid ? '' : `<button class="si ${unseen() ? 'new' : ''}" id="sbell" title="${esc(t('notifications'))}">${I.bell}<span>${esc(t('notifications'))}</span></button>${a(['settings/playback', I.gear, t('settings')], CTRL + ',', isSettings(under) && !['profile/history', 'addons'].includes(under))}`}</nav>
+    <nav>${p.kid ? '' : `<button class="si ${unseen() || update() ? 'new' : ''}" id="sbell" title="${esc(t('notifications'))}">${I.bell}<span>${esc(t('notifications'))}</span></button>${a(['settings/playback', I.gear, t('settings')], CTRL + ',', isSettings(under) && !['profile/history', 'addons'].includes(under))}`}</nav>
     <button class="sme" id="sme" title="${esc(p.name)}"><img src="${avatarUrl(p.avatar)}" alt=""><span><b>${esc(p.name)}</b><small>${esc(p.kid ? t('kidProfile') : sb.email())}</small></span></button>`;
-  $('#sfold', side)!.onclick = fold; const bell = $('#sbell', side); if (bell) bell.onclick = openNotices; $('#sme', side)!.onclick = meMenu;
+  $('#sfold', side)!.onclick = fold; const bell = $('#sbell', side); if (bell) bell.onclick = notices; $('#sme', side)!.onclick = meMenu;
   const view = $('#view')!, set = isSettings(under) && !p.kid; view.classList.toggle('two', set); let nav = $('#setnav');
   if (!set) { nav?.remove(); return; }
   if (!nav) { nav = Object.assign(document.createElement('aside'), { id: 'setnav' }); view.before(nav); }
   const l = settings(); nav.innerHTML = `<h1>${esc(t('settings'))}</h1>` + l.map((x) => (x ? a(x) : '<hr>')).join('');
   view.dataset.title = l.find((x) => x?.[0] === under)?.[2] ?? '';
+}
+/** The bell's list, with the new version on top. */
+function notices() {
+  openNotices(); const row = updateRow(), s = [...document.querySelectorAll<HTMLElement>('.scrim .sheet')].pop(); if (!row || !s) return;
+  const l = $('.list', s); if (l) l.insertAdjacentHTML('afterbegin', row); else { $('.empty', s)?.remove(); s.insertAdjacentHTML('beforeend', `<div class="list">${row}</div>`); } $('[data-upd]', s)!.onclick = getUpdate;
 }
 function fold() { const c = document.documentElement.classList.toggle('rail'); localStorage.setItem('orbo.desk.rail', c ? '1' : '0'); setTimeout(() => dispatchEvent(new Event('resize')), 260); }
 const switchProfile = () => { sessionStorage.removeItem('orbo.cur'); state.currentID = ''; location.hash = '#/'; location.reload(); };
@@ -113,7 +121,7 @@ export function initDeskUi() {
   const root = document.documentElement; if (localStorage.getItem('orbo.desk.rail') === '1') root.classList.add('rail');
   const narrow = matchMedia('(max-width:1099px)'), fit = () => root.classList.toggle('narrow', narrow.matches); fit(); narrow.addEventListener('change', fit);
   addEventListener('hashchange', () => { if (/^(settings|profile)\/?$/.test(path()) && !state.current?.kid) { history.replaceState(null, '', '#/settings/account'); } draw(); }, true);
-  addEventListener('orbo-notif', draw); addEventListener('keydown', keys, true); posterButtons(); popups(); void initDownloads(draw).catch((e) => console.warn('[orbo] downloads', e));
+  addEventListener('orbo-notif', draw); addEventListener('keydown', keys, true); posterButtons(); popups(); initMore(); initCast(); deskHooks.corner = (el) => { if (!$('.gcast', el)) $('.gback', el)?.after(castButton()); }; void initDownloads(draw).catch((e) => console.warn('[orbo] downloads', e));
   new MutationObserver(() => { if ($('.shell') && !$('#side')) draw(); }).observe(document.getElementById('app') ?? document.body, { childList: true, subtree: true });
   document.addEventListener('change', () => setTimeout(draw, 60));   // a new name, picture or language shows at once
 }

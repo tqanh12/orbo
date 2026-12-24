@@ -1,0 +1,115 @@
+//! Debrid speed test and parallel download (iOS: DebridTune.swift; docs/APP_SPEC.md 6.14). Large films come faster over several range requests than over the one connection mpv opens.
+//! The test finds the best (connections x piece) on the user's own link; when clearly faster, debrid links play through a server on this computer that fetches the pieces side by side and hands them to mpv in order.
+use std::{collections::HashMap, io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, sync::{atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}, mpsc::{channel, Receiver}, Arc, Mutex, OnceLock}, time::{Duration, Instant}};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+type Headers = HashMap<String, String>;
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tuned { conns: usize, chunk_mb: u64, mbps: f64, base: f64 }
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct Saved { on: bool, best: Option<Tuned> }
+impl Default for Saved { fn default() -> Self { Saved { on: true, best: None } } }
+impl Saved { fn active(&self) -> Option<Tuned> { self.best.filter(|t| self.on && t.conns > 1 && t.base > 0.0 && t.mbps / t.base >= 1.25) } }
+#[derive(Default)]
+pub struct Tune { last: Mutex<Option<(String, Headers, Instant)>>, busy: AtomicBool }
+
+const MAX_MB: u64 = 96;   // connections x piece held in memory
+fn file(app: &AppHandle) -> Option<std::path::PathBuf> { app.path().app_data_dir().ok().map(|d| d.join("tune.json")) }
+fn saved(app: &AppHandle) -> Saved { file(app).and_then(|f| std::fs::read(f).ok()).and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default() }
+fn save(app: &AppHandle, s: Saved) { if let Some(f) = file(app) { let _ = f.parent().map(std::fs::create_dir_all); let _ = std::fs::write(f, serde_json::to_vec(&s).unwrap_or_default()); } }
+
+fn agent() -> &'static ureq::Agent { static A: OnceLock<ureq::Agent> = OnceLock::new(); A.get_or_init(|| ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(30)).max_idle_connections_per_host(16).build()) }
+fn ask(url: &str, h: &Headers, a: u64, b: u64) -> Option<ureq::Response> {
+    let mut r = agent().get(url); for (k, v) in h { if crate::players::header_ok(k, v) { r = r.set(k, v); } } r.set("range", &format!("bytes={a}-{b}")).call().ok().filter(|r| r.status() == 206)
+}
+/// Bytes a..=b, exactly that many; tried three times. `count` grows as they arrive.
+fn fetch(url: &str, h: &Headers, a: u64, b: u64, stop: &AtomicBool, count: Option<&AtomicU64>) -> Option<Vec<u8>> {
+    let want = (b - a + 1) as usize;
+    for _ in 0..3 {
+        if stop.load(Relaxed) { return None; } let Some(r) = ask(url, h, a, b) else { continue }; let (mut from, mut v, mut buf) = (r.into_reader(), Vec::with_capacity(want), [0u8; 65536]);
+        loop { if stop.load(Relaxed) { return None; } match from.read(&mut buf) { Ok(0) | Err(_) => break, Ok(n) => { v.extend(&buf[..n]); if let Some(c) = count { c.fetch_add(n as u64, Relaxed); } if v.len() > want { break; } } } }
+        if v.len() == want { return Some(v); }
+    }
+    None
+}
+/// Size and type, when the server lets one ask for a part.
+fn probe(url: &str, h: &Headers) -> Option<(u64, String)> { let r = ask(url, h, 0, 0)?; let n = r.header("content-range")?.rsplit('/').next()?.parse().ok().filter(|n| *n > 0)?; Some((n, r.header("content-type").unwrap_or("application/octet-stream").to_string())) }
+
+fn benchmark(url: &str, h: &Headers, min: u64, secs: f64, say: impl Fn(String)) -> Option<Tuned> {
+    let (total, _) = probe(url, h)?; if total <= min { return None; } let mut at = total / 5;   // every try reads bytes nobody has asked for yet
+    let mut measure = |conns: usize, mb: u64| {
+        let (chunk, base, sum, stop, t0) = (mb << 20, at, AtomicU64::new(0), AtomicBool::new(false), Instant::now()); at = (at + conns as u64 * chunk * 16) % (total * 4 / 5).max(1);
+        std::thread::scope(|s| { for c in 0..conns as u64 { let (sum, stop) = (&sum, &stop); s.spawn(move || { let mut off = base + c * chunk * 16; while !stop.load(Relaxed) { if off + chunk >= total { off %= total.saturating_sub(chunk).max(1); } if fetch(url, h, off, off + chunk - 1, stop, Some(sum)).is_none() { break; } off += chunk; } }); }
+            std::thread::sleep(Duration::from_secs_f64(secs)); stop.store(true, Relaxed); });
+        sum.load(Relaxed) as f64 / 1_048_576.0 / t0.elapsed().as_secs_f64().max(0.5)
+    };
+    let (mut best, mut base) = ((1usize, 8u64, 0.0f64), 0.0);
+    for c in [1, 2, 4, 8] { say(format!("{c} × 8 MB…")); let v = measure(c, 8); if c == 1 { base = v; } if v > best.2 { best = (c, 8, v); } }
+    let c = best.0; for mb in [2, 32] { if c as u64 * mb > MAX_MB { continue; } say(format!("{c} × {mb} MB…")); let v = measure(c, mb); if v > best.2 { best = (c, mb, v); } }
+    (best.2 > 0.0).then_some(Tuned { conns: best.0, chunk_mb: best.1, mbps: best.2, base })
+}
+
+// ---- the server on this computer
+#[derive(Clone)]
+struct Target { url: String, headers: Headers, total: u64, kind: String, conns: usize, chunk: u64 }
+type Targets = Mutex<Vec<(String, Target)>>;
+fn server() -> Option<(u16, &'static Targets)> {
+    static S: OnceLock<Option<u16>> = OnceLock::new(); static T: Targets = Mutex::new(vec![]);
+    let port = (*S.get_or_init(|| { let l = TcpListener::bind("127.0.0.1:0").ok()?; let p = l.local_addr().ok()?.port(); std::thread::spawn(move || { for c in l.incoming().flatten() { std::thread::spawn(move || { let _ = serve(c, &T); }); } }); Some(p) }))?; Some((port, &T))
+}
+fn wrap(url: &str, h: &Headers, t: Tuned) -> Option<String> {
+    let (total, kind) = probe(url, h)?; let (port, all) = server()?; let mut k = [0u8; 16]; #[allow(deprecated)] rustls::crypto::ring::default_provider().secure_random.fill(&mut k).ok()?; let token: String = k.iter().map(|b| format!("{b:02x}")).collect();
+    let mut l = all.lock().unwrap_or_else(|e| e.into_inner()); if l.len() > 7 { l.remove(0); } l.push((token.clone(), Target { url: url.into(), headers: h.clone(), total, kind, conns: t.conns, chunk: t.chunk_mb << 20 })); Some(format!("http://127.0.0.1:{port}/t/{token}"))
+}
+/// "bytes=a-b", "a-", "-n" within `total`: (first, last), None = not satisfiable.
+fn range(r: &str, total: u64) -> Option<(u64, u64)> {
+    let (a, b) = r.trim().strip_prefix("bytes=")?.split_once('-')?; let (a, b) = (a.trim(), b.trim());
+    let (a, b) = if a.is_empty() { (total.saturating_sub(b.parse().ok()?), total - 1) } else { (a.parse().ok()?, if b.is_empty() { total - 1 } else { b.parse::<u64>().ok()?.min(total - 1) }) }; (a <= b && a < total).then_some((a, b))
+}
+fn serve(mut c: TcpStream, all: &Targets) -> std::io::Result<()> {
+    c.set_read_timeout(Some(Duration::from_secs(10)))?; let mut r = BufReader::new(c.try_clone()?).take(16384); let (mut first, mut want) = (String::new(), None); r.read_line(&mut first)?;
+    loop { let mut l = String::new(); if r.read_line(&mut l)? == 0 || l.trim().is_empty() { break; } if let Some((k, v)) = l.split_once(':') { if k.eq_ignore_ascii_case("range") { want = Some(v.trim().to_string()); } } }
+    let mut w = first.split(' '); let (method, path) = (w.next().unwrap_or(""), w.next().unwrap_or("")); let t = all.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| path.strip_prefix("/t/") == Some(k)).map(|(_, t)| t.clone());
+    let Some(t) = t else { return write!(c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") };
+    let (a, b) = match &want { None => (0, t.total - 1), Some(x) => match range(x, t.total) { Some(x) => x, None => return write!(c, "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", t.total) } };
+    write!(c, "HTTP/1.1 {}\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}Connection: close\r\n\r\n", if want.is_some() { "206 Partial Content" } else { "200 OK" }, t.kind, b - a + 1, if want.is_some() { format!("Content-Range: bytes {a}-{b}/{}\r\n", t.total) } else { String::new() })?;
+    if method.eq_ignore_ascii_case("HEAD") { return Ok(()); }
+    let stop = Arc::new(AtomicBool::new(false)); struct End(Arc<AtomicBool>); impl Drop for End { fn drop(&mut self) { self.0.store(true, Relaxed); } } let _end = End(stop.clone());   // mpv went elsewhere: the pieces under way are dropped
+    let t = Arc::new(t); let mut next = a; let mut window: std::collections::VecDeque<Receiver<Option<Vec<u8>>>> = Default::default();
+    loop {
+        while next <= b && window.len() < t.conns { let (lo, hi) = (next, (next + t.chunk - 1).min(b)); let (tx, rx) = channel(); let (t, stop) = (t.clone(), stop.clone()); std::thread::spawn(move || { let _ = tx.send(fetch(&t.url, &t.headers, lo, hi, &stop, None)); }); window.push_back(rx); next = hi + 1; }
+        let Some(rx) = window.pop_front() else { return Ok(()) }; let Ok(Some(d)) = rx.recv() else { return Ok(()) }; c.write_all(&d)?;
+    }
+}
+
+/// Called for every debrid link that is about to play: remembers it for the test; answers the address mpv should open.
+pub fn debrid(app: &AppHandle, url: &str, h: &Headers) -> Option<String> {
+    *app.state::<Tune>().last.lock().unwrap_or_else(|e| e.into_inner()) = Some((url.into(), h.clone(), Instant::now())); wrap(url, h, saved(app).active()?)
+}
+#[tauri::command]
+pub fn tune_get(app: AppHandle) -> Saved { saved(&app) }
+#[tauri::command]
+pub fn tune_on(app: AppHandle, on: bool) { save(&app, Saved { on, ..saved(&app) }); }
+/// Errors: "none" = no debrid film played in the last 3 hours, "no" = this link does not allow it.
+#[tauri::command(async)]
+pub fn tune_run(app: AppHandle, st: State<Tune>) -> Result<Saved, String> {
+    let (url, h, at) = st.last.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or("none")?; if at.elapsed() > Duration::from_secs(3 * 3600) { return Err("none".into()); }
+    if st.busy.swap(true, Relaxed) { return Err("busy".into()); } let test = crate::cast::testing(); let r = benchmark(&url, &h, if test { 0 } else { 512 << 20 }, if test { 0.4 } else { 4.0 }, |s| { let _ = app.emit_to("main", "tune", s); }); st.busy.store(false, Relaxed);
+    let s = Saved { best: Some(r.ok_or("no")?), ..saved(&app) }; save(&app, s); Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn ranges() { assert_eq!(range("bytes=0-", 10), Some((0, 9))); assert_eq!(range("bytes=2-4", 10), Some((2, 4))); assert_eq!(range("bytes=-3", 10), Some((7, 9))); assert_eq!(range("bytes=5-99", 10), Some((5, 9))); assert_eq!(range("bytes=10-", 10), None); assert_eq!(range("x", 10), None); }
+    #[test] fn only_when_worth_it() { let t = |mbps, conns| Saved { on: true, best: Some(Tuned { conns, chunk_mb: 8, mbps, base: 10.0 }) }; assert!(t(13.0, 4).active().is_some()); assert!(t(12.0, 4).active().is_none()); assert!(t(20.0, 1).active().is_none()); assert!(Saved { on: false, ..t(30.0, 4) }.active().is_none()); }
+    /// A film of 3 MB from a small server, through the parallel one: every byte in its place, also from the middle.
+    #[test] fn pieces_come_in_order() {
+        let film: Arc<Vec<u8>> = Arc::new((0..3_000_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect()); let l = TcpListener::bind("127.0.0.1:0").unwrap(); let at = l.local_addr().unwrap(); let f = film.clone();
+        std::thread::spawn(move || for c in l.incoming().flatten() { let f = f.clone(); std::thread::spawn(move || { let mut c = c; let mut r = BufReader::new(c.try_clone().unwrap()); loop { let mut want = None; loop { let mut s = String::new(); if r.read_line(&mut s).unwrap_or(0) == 0 { return; } if s.trim().is_empty() { break; } if let Some(v) = s.to_lowercase().strip_prefix("range:") { want = range(v, f.len() as u64); } }
+            let (a, b) = want.unwrap(); if a % 3 == 0 { std::thread::sleep(Duration::from_millis(20)); } if write!(c, "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {a}-{b}/{}\r\n\r\n", b - a + 1, f.len()).and_then(|_| c.write_all(&f[a as usize..=b as usize])).is_err() { return; } } }); });
+        let u = wrap(&format!("http://{at}/film.mkv"), &Headers::new(), Tuned { conns: 4, chunk_mb: 0, mbps: 9.0, base: 1.0 }); let u = u.unwrap(); { let (_, all) = server().unwrap(); for (_, t) in all.lock().unwrap().iter_mut() { t.chunk = 100_000; } }
+        let get = |r: &str| { let mut v = vec![]; agent().get(&u).set("range", r).call().unwrap().into_reader().read_to_end(&mut v).unwrap(); v }; assert!(get("bytes=0-") == *film); assert!(get("bytes=1234567-2345678") == film[1234567..=2345678]); assert!(get("bytes=-10") == film[film.len() - 10..]);
+    }
+}
