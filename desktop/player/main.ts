@@ -17,7 +17,7 @@ const POPUP = '.speedp,.panel,.subp'; let opener: HTMLElement | null = null;
 function place() {
   const p = document.querySelector<HTMLElement>(POPUP), b = opener?.isConnected ? opener.getBoundingClientRect() : null; if (!p || !b) return;
   const r = p.getBoundingClientRect(), gap = Math.max(12, innerWidth * 0.02), x = Math.max(gap, Math.min(innerWidth - gap - r.width, b.left + b.width / 2 - r.width / 2));
-  p.style.left = x * (p.offsetWidth / r.width) + 'px';   // real pixels -> those of the scaled popup
+  p.style.left = x * (stage.offsetWidth / stage.getBoundingClientRect().width) + 'px';   // real pixels -> those of the scaled stage. The popup is scaled, not zoomed: older WebKit (Safari, Linux) measures zoomed elements in other pixels than the mouse
 }
 new MutationObserver((l) => { if (l.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && (n.matches(POPUP) || n.querySelector(POPUP))))) place(); }).observe(stage, { childList: true, subtree: true });
 addEventListener('resize', fit); fit();
