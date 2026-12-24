@@ -142,22 +142,24 @@ struct TVProfiles: View {
                             Button { adding = true } label: { PickRow(p: nil) }.buttonStyle(PickStyle()).focused($focus, equals: .add)
                         }
                     }
-                }.focusSection()
+                }.focusSection().disabled(pinFor != nil || adding || editing != nil)   // nothing underneath an overlay can take focus
                 if tv.profiles.isEmpty {
                     Text(tv.tr("Chưa có hồ sơ. Tạo trên app Orbo (điện thoại).", "No profiles yet. Create one in the Orbo phone app.")).font(.system(size: 17 * U)).foregroundColor(.white.opacity(0.7)).frame(width: 300 * U)
                 }
             }.padding(.leading, 24 * U).frame(maxHeight: .infinity, alignment: .center)
-            if let p = pinFor { TVPin(p: p, onClose: { pinFor = nil }) { pinFor = nil; tv.pick(p) } }
-            if adding { TVNewProfile { adding = false; focus = tv.profiles.last.map { .p($0.id) } } }
-            if let e = editing { TVProfileEditor(id: e, onSignOut: { editing = nil; Task { await tv.signOut() } }) { editing = nil; focus = .p(e) } }
+            if let p = pinFor { TVPin(p: p, onClose: { pinFor = nil; refocus(.p(p.id)) }) { pinFor = nil; tv.pick(p) } }
+            if adding { TVNewProfile { adding = false; refocus(tv.profiles.last.map { .p($0.id) }) } }
+            if let e = editing { TVProfileEditor(id: e, onSignOut: { editing = nil; Task { await tv.signOut() } }) { editing = nil; refocus(.p(e)) } }
         }
         .defaultFocus($focus, (tv.profiles.first(where: { $0.id.uuidString == UserDefaults.standard.string(forKey: "tv.lastProfile") })?.id ?? tv.profiles.first?.id).map { PF.p($0) })
         .onChange(of: focus) { _, f in switch f { case .p(let i)?, .edit(let i)?: active = i; case .add?: active = nil; default: break } }
         .task { await loadArt() }
         .task(id: active) { await profileArt(active) }
         .task(id: slides.count) { while slides.count > 1, !Task.isCancelled { try? await Task.sleep(nanoseconds: 9_000_000_000); withAnimation(.easeInOut(duration: 1.4)) { idx = (idx + 1) % slides.count } } }
-        .onExitCommand { if pinFor != nil { pinFor = nil } }
+        .onExitCommand { if let p = pinFor { pinFor = nil; refocus(.p(p.id)) } }
     }
+
+    private func refocus(_ f: PF?) { Task { try? await Task.sleep(nanoseconds: 120_000_000); focus = f } }
 
     @ViewBuilder private var art: some View {
         if slides.indices.contains(idx) {

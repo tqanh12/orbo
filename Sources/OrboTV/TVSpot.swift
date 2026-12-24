@@ -122,6 +122,10 @@ struct TVSpotRow: View {
                         }.padding(.vertical, 12 * U)
                     }
                     .padding(.leading, ROW_PAD).scrollClipDisabled()
+                    .onChange(of: tv.restoreReq) { _, r in
+                        guard let s = r?.split(separator: "#", maxSplits: 1).last.map(String.init), s.hasPrefix(spec.key + "|") else { return }
+                        proxy.scrollTo(String(s.dropFirst(spec.key.count + 1)), anchor: .leading)
+                    }
                     .onChange(of: focus.wrappedValue) { _, f in
                         guard case .card(let s) = f, s.hasPrefix(spec.key + "|") else { return }
                         withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(String(s.dropFirst(spec.key.count + 1)), anchor: .leading) }
@@ -217,6 +221,9 @@ struct TVSpotHomePage: View {
                         }
                     }
                     .frame(height: viewH).clipped().offset(y: topH)
+                    .onChange(of: tv.restoreReq) { _, r in
+                        if let k = r?.split(separator: "#", maxSplits: 1).last?.components(separatedBy: "|").first { heroMode = false; proxy.scrollTo(k, anchor: .top) }
+                    }
                     .onChange(of: focus.wrappedValue) { _, f in
                         switch f {
                         case .card(let s)?: heroMode = false; if let k = s.components(separatedBy: "|").first { withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(k, anchor: .top) } }
