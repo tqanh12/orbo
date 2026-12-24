@@ -38,5 +38,5 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/tv/release/app-tv-release.apk Orbo-androidtv.apk
           gh release delete androidtv --cleanup-tag --yes || true
-          gh release create androidtv Orbo-androidtv.apk --target "$GITHUB_SHA" --latest=false --title "Orbo Android TV $VERSION" --notes "Official Android TV release $VERSION. ${NOTES}"
-          gh release create "androidtv-v$VERSION" Orbo-androidtv.apk --target "$GITHUB_SHA" --latest=false --title "Orbo Android TV $VERSION" --notes "Archive of official release $VERSION. ${NOTES}"
+          gh release create androidtv Orbo-androidtv.apk --target "$GITHUB_SHA" --latest=false --title "Orbo for Android TV $VERSION" --notes "Official Android TV release $VERSION. ${NOTES}"
+          gh release create "androidtv-v$VERSION" Orbo-androidtv.apk --target "$GITHUB_SHA" --latest=false --title "Orbo for Android TV $VERSION" --notes "Archive of official release $VERSION. ${NOTES}"
