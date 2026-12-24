@@ -35,12 +35,12 @@ export class Shell {
   private inMenu() { const f = focused(); return !!f && this.menu.contains(f); }
   drawMenu() {
     while (this.menu.firstChild) this.menu.removeChild(this.menu.firstChild); if (this.cinema) { this.drawBar(); return; } const p = state.current!; const on = () => this.menu.classList.add('open'), off = () => { clearTimeout(this.rest); setTimeout(() => { if (!this.inMenu()) this.menu.classList.remove('open'); }, 0); };
-    this.av = focusable(h('div.mi.av', img(avatar(p.avatar)), h('span', p.name)), { ok: () => this.avatarMenu(), focus: on, blur: off }); this.menu.appendChild(this.av); this.menu.appendChild(h('div.sp1'));
+    this.av = focusable(h('div.mi.av', avatar(p.avatar), h('span', p.name)), { ok: () => this.avatarMenu(), focus: on, blur: off }); this.menu.appendChild(this.av); this.menu.appendChild(h('div.sp1'));
     for (const x of TABS) { const e = focusable(h('div.mi' + (x.id === this.tab ? '.sel' : ''), icon(x.ic), h('span', x.name())), { ok: () => this.go(e), focus: () => { on(); clearTimeout(this.rest); this.rest = window.setTimeout(() => { if (this.inMenu() && topLayer() === this.layer) this.open(x.id); }, 300); }, blur: off }); this.items.set(x.id, e); this.menu.appendChild(e); } this.menu.appendChild(h('div.sp2'));
   }
   /** Orbo Cinema: the menu is a bar across the top, tabs in the middle. */
   private drawBar() {
-    clear(this.menu); const p = state.current!, off = () => clearTimeout(this.rest), tabs = h('div.tabs'); this.av = focusable(h('div.av', img(avatar(p.avatar)), icon('drop')), { ok: () => this.avatarMenu(), blur: off }); this.menu.appendChild(this.av); this.items.clear();
+    clear(this.menu); const p = state.current!, off = () => clearTimeout(this.rest), tabs = h('div.tabs'); this.av = focusable(h('div.av', avatar(p.avatar), icon('drop')), { ok: () => this.avatarMenu(), blur: off }); this.menu.appendChild(this.av); this.items.clear();
     for (const id of ['search', 'home', 'series', 'movie', 'list', 'settings'] as Tab[]) { const x = TABS.find((y) => y.id === id)!, glyph = id === 'search' || id === 'settings', e = focusable(h('div.tb' + (glyph ? '.gl' : '') + (id === this.tab ? '.sel' : ''), glyph ? icon(x.ic) : x.name()), { ok: () => this.go(e), focus: () => { off(); this.rest = window.setTimeout(() => { if (this.inMenu() && topLayer() === this.layer) this.open(id); }, 300); }, blur: off }); this.items.set(id, e); tabs.appendChild(e); }
     this.menu.appendChild(tabs); this.menu.appendChild(h('div.brand', 'ORBO'));
   }
@@ -59,7 +59,7 @@ export class Shell {
   leave() { clearTimeout(this.rest); this.page.destroy(); shell = null; flush(); resetLayers(); }
   private avatarMenu() {
     const p = state.current!, close = () => popLayer(layer), it = (ic: HTMLElement, a: string, b: string | null, ok: () => void) => focusable(h('div.it', ic, h('div', a, b && h('small', b))), { ok });
-    const a = it(img(avatar(p.avatar)), p.name, t('switchProfile'), () => { this.leave(); this.switchProfile(); }), b = it(icon('exit'), tr('Thoát Orbo', 'Exit Orbo'), null, () => { flush(); exitApp(); });
+    const a = it(avatar(p.avatar), p.name, t('switchProfile'), () => { this.leave(); this.switchProfile(); }), b = it(icon('exit'), tr('Thoát Orbo', 'Exit Orbo'), null, () => { flush(); exitApp(); });
     const box = group(h('div.avmenu', a, b), { move: (d) => { if (d === 'left' || d === 'right') { close(); return true; } return d === 'down' ? b : a; } }), el = h('div.layer.scrim', box), layer: Layer = { el, back: close };
     document.getElementById('stage')!.appendChild(el); pushLayer(layer); focus(a);
   }
