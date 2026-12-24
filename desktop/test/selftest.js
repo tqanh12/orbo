@@ -28,7 +28,7 @@
     await step('pages', async () => {
       await page('home', '#/home'); await page('home-rows', '#/home', null, () => scrollTo(0, 700)); scrollTo(0, 0);
       await page('search', '#/search', () => $('#view input'), () => { const i = $('#view input'); i.value = 'a'; i.dispatchEvent(new Event('input', { bubbles: true })); return wait(1500); });
-      await page('list', '#/library'); await page('film', '#/title/movie/tt9900012', () => $('#dview.on #play')); await page('series', '#/title/series/tt9900100', () => $('#dview.on .gep') || $('#dview.on #play'), () => { const e = $('#dview .gep'); e?.scrollIntoView({ block: 'center' }); });
+      await page('list', '#/library'); await page('film', '#/title/movie/tt9900012', () => $('#dview.on #play')); await page('series', '#/title/series/tt9910003', () => $('#dview.on .gep') || $('#dview.on #play'), () => { const e = $('#dview .gep'); e?.scrollIntoView({ block: 'center' }); });
       await page('downloads', '#/downloads'); await page('sources', '#/sources'); await page('addons', '#/addons'); await page('history', '#/profile/history');
       for (const x of ['account', 'profile', 'catalogs', 'content', 'debrid', 'playback', 'subtitles', 'appearance', 'notifications', 'tracking', 'advanced', 'about']) await page('set-' + x, '#/settings/' + x);
       return 'all';
