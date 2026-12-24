@@ -226,7 +226,8 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
     infos.forEach((f, i) => { f.style.transition = 'none'; f.style.opacity = i === cur ? String(Math.max(0, 1 - t * 8)) : '0'; }); // old logo/text gone as soon as the swipe starts
   };
   const dur = () => SLIDE_MS;
-  const arm = () => { clearTimeout(gTimer); if (n > 1) gTimer = window.setTimeout(() => { if (hero.isConnected) go(cur + 1, 1); }, dur()); };
+  const arm = () => { clearTimeout(gTimer); if (n > 1) gTimer = window.setTimeout(() => { if (hero.isConnected) go(cur + 1, 1); else away(); }, dur()); };
+  const away = () => { gTimer = window.setTimeout(() => { if (!hero.isConnected) away(); else { dots.set(cur, dur()); arm(); } }, 500); };   // another page is open: Home comes back as the same element, so wait for it instead of stopping for good
   /** Finish a change to page k (from wherever the swipe left it): the dot switches right away, the pictures glide, the new text fades in. */
   const go = (k: number, dir: number, from = 0) => {
     if (n < 2 || busy) return;
