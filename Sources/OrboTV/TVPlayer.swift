@@ -35,9 +35,12 @@ protocol TVEngine: ObservableObject, TVRemoteHook {
     func pickAudio(_ a: AudioTrack)
     func pickSub(_ o: TVSubOpt?)
     func subStyleChanged()
+    /// Only mpv draws the subtitles itself (size, position, delay); AVPlayer's own system captions have none of these.
+    var canStyle: Bool { get }
+    func setSubDelay(_ d: Double)
     func stop()
 }
-extension TVEngine { func subStyleChanged() {} }
+extension TVEngine { func subStyleChanged() {}; var canStyle: Bool { false }; func setSubDelay(_ d: Double) {} }
 
 // MARK: Host: picks the engine, falls back to the other one when it fails
 
@@ -68,6 +71,7 @@ struct TVAVSurface: UIViewControllerRepresentable {
         return v
     }
     func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {}
+    static func dismantleUIViewController(_ vc: AVPlayerViewController, coordinator: ()) { vc.player?.pause(); vc.player = nil }
 }
 
 @MainActor
@@ -104,8 +108,10 @@ final class TVAVModel: NSObject, TVEngine {
     private var audioMap: [String: AVMediaSelectionOption] = [:]
     private var subMap: [String: AVMediaSelectionOption] = [:]
     private var ended = false
+    private var stopped = false
 
     func begin(_ c: TVPlayCtx) {
+        guard !stopped else { return }
         ctx = c
         TVMPVModel.configureAudioSession()
         TVLan.shared.hook = self
@@ -187,6 +193,8 @@ final class TVAVModel: NSObject, TVEngine {
         subID = o?.id
     }
     func stop() {
+        guard !stopped else { return }
+        stopped = true
         if let o = obs { player.removeTimeObserver(o); obs = nil }
         if let e = endObs { NotificationCenter.default.removeObserver(e); endObs = nil }
         kv.removeAll()
@@ -217,7 +225,7 @@ final class TVMPVModel: TVEngine {
     @Published var speed = 1.0
     @Published var segments: [TVSeg] = []
     var watched = 0.0
-    private var lastTick: Date?; private var lastSave = 0.0; private var ended = false
+    private var lastTick: Date?; private var lastSave = 0.0; private var ended = false; private var stopped = false
     var onFailed: () -> Void = {}
     var onProgress: (Double, Double, Double) -> Void = { _, _, _ in }
     var onEnd: () -> Void = {}
@@ -233,10 +241,11 @@ final class TVMPVModel: TVEngine {
         guard !started else { return }
         started = true
         matchDisplay()
-        Task { try? await Task.sleep(nanoseconds: 700_000_000); self.audio = self.host.audioTracks(); self.subTracks = self.host.subTracks() }
+        Task { try? await Task.sleep(nanoseconds: 700_000_000); guard !self.stopped else { return }; self.audio = self.host.audioTracks(); self.subTracks = self.host.subTracks() }
     }
 
     func begin(_ c: TVPlayCtx) {
+        guard !stopped else { return }
         ctx = c
         Self.configureAudioSession()
         TVLan.shared.hook = self
@@ -255,7 +264,7 @@ final class TVMPVModel: TVEngine {
         host.onStarted = { [weak self] in self?.markStarted() }
         host.onFailed = { [weak self] _ in guard let self, !self.started else { return }; self.onFailed() }
         host.load(c.url, start: c.start, headers: c.headers)
-        if let s = c.chosenSub { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); self.host.addSub(s.url); self.subID = "x:\(s.id)" } }
+        if let s = c.chosenSub { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); guard !self.stopped else { return }; self.host.addSub(s.url); self.subID = "x:\(s.id)" } }
     }
     /// Multichannel output to the AV receiver (5.1 / 7.1 PCM instead of a stereo downmix).
     static func configureAudioSession() {
@@ -276,7 +285,7 @@ final class TVMPVModel: TVEngine {
     func resetDisplay() {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first?.avDisplayManager.preferredDisplayCriteria = nil
     }
-    func toggle() { host.setPaused(!paused) }
+    func toggle() { guard !stopped else { return }; host.setPaused(!paused) }
     func seek(to t: Double) { let v = max(0, min(dur > 0 ? dur - 1 : .infinity, t)); host.seek(to: v); pos = v }
     func pickAudio(_ a: AudioTrack) { host.setAudio(a.id); audio = host.audioTracks() }
     func pickSub(_ o: TVSubOpt?) {
@@ -287,7 +296,9 @@ final class TVMPVModel: TVEngine {
     }
     func subStyleChanged() { host.applySubStyle() }
     func setSpeed(_ s: Double) { speed = s; host.setSpeed(s) }
-    func stop() { resetDisplay(); host.stop(); if TVLan.shared.hook === self { TVLan.shared.hook = nil } }
+    var canStyle: Bool { true }
+    func setSubDelay(_ d: Double) { host.setSubDelay(-d) }   // Orbo's offset > 0 shows a cue earlier; mpv's delay > 0 shows it later
+    func stop() { guard !stopped else { return }; stopped = true; resetDisplay(); host.stop(); if TVLan.shared.hook === self { TVLan.shared.hook = nil } }
 }
 
 // MARK: The control UI (same for both engines)
@@ -315,6 +326,9 @@ struct TVPlayerView<M: TVEngine>: View {
     @State private var epSeason = 1
     @State private var sources: [StreamItem] = []
     @State private var loadingSources = false
+    @State private var subLang: String?
+    @State private var lastSub: TVSubOpt?
+    @State private var subDelay = 0.0
 
     private var seg: TVSeg? { m.segments.first { m.pos >= $0.start - 1 && m.pos < $0.end - 1 } }
     private var nextID: String? { ctx.meta.isSeries ? tv.nextVideoID(after: ctx.videoID, in: ctx.videos) : nil }
@@ -353,14 +367,15 @@ struct TVPlayerView<M: TVEngine>: View {
             if showGuide && !guide.isEmpty { guideView }
             if let a = skipAct, panel == nil { skipPill(a) }
             if show && panel == nil { controls }
-            if let pn = panel { panelView(pn) }
+            if let pn = panel { if pn == "subs" { subsPanel } else { panelView(pn) } }
             if !m.started { loading }
         }
         .defaultFocus($focus, .root)
         .onAppear { focus = .root }
         .onExitCommand { exit() }
+        .onDisappear { m.stop() }   // however the player goes away (second play request, fallback, Menu), the old engine never keeps playing
         .task {
-            m.onFailed = onFailed
+            m.onFailed = { m.stop(); onFailed() }   // the engine that failed must be silent before the other one starts
             m.onProgress = { p, d, w in tv.saveProgress(ctx, position: p, duration: d, watched: w) }
             m.onEnd = { finish(ended: true) }
             m.begin(ctx)
@@ -496,14 +511,6 @@ struct TVPlayerView<M: TVEngine>: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6 * U) {
                         switch pn {
-                        case "subs":
-                            HStack(spacing: 10 * U) {
-                                Button { subSizeStep(-2) } label: { Image(systemName: "minus") }.buttonStyle(TVPillStyle()).focused($focus, equals: .item("size-"))
-                                Text("\(tv.tr("Cỡ chữ", "Size")) \(Int(subSizeNow))").font(.system(size: 15 * U, weight: .semibold))
-                                Button { subSizeStep(2) } label: { Image(systemName: "plus") }.buttonStyle(TVPillStyle()).focused($focus, equals: .item("size+"))
-                            }
-                            row(tv.tr("Tắt", "Off"), nil, m.subID == nil, "off") { m.pickSub(nil); closePanel(.subs) }
-                            ForEach(subList) { o in row(langName(o), o.label, m.subID == o.id, o.id) { m.pickSub(o); closePanel(.subs) } }
                         case "audio":
                             ForEach(m.audio) { a in row(a.title, nil, a.selected, a.id) { m.pickAudio(a); closePanel(.audio) } }
                         case "speed":
@@ -525,12 +532,98 @@ struct TVPlayerView<M: TVEngine>: View {
         .onAppear {
             hideTask?.cancel()
             switch pn {
-            case "subs": focus = .item(m.subID ?? "off")
             case "audio": focus = (m.audio.first(where: { $0.selected }) ?? m.audio.first).map { F.item($0.id) } ?? F.root
             case "speed": focus = .item("sp\(m.speed)")
             case "sources": focus = .item("src0")
             default: focus = .item("ep\(ctx.videoID)")
             }
+        }
+    }
+    // MARK: subtitles panel (Android TV layout: on/off switch, language groups, the subtitles of the chosen language, live style controls)
+
+    private var subGroups: [(name: String, items: [TVSubOpt])] {
+        var order: [String] = []; var by: [String: [TVSubOpt]] = [:]
+        for o in subList { let n = langName(o); if by[n] == nil { order.append(n) }; by[n, default: []].append(o) }
+        return order.map { ($0, by[$0] ?? []) }
+    }
+    private var subLangNow: String {
+        if let l = subLang, subGroups.contains(where: { $0.name == l }) { return l }
+        if let id = m.subID, let o = subList.first(where: { $0.id == id }) { return langName(o) }
+        return subGroups.first?.name ?? ""
+    }
+    private func setSubsOn(_ on: Bool) {
+        if on { if let o = lastSub ?? subList.first(where: { $0.id == m.subID }) ?? subGroups.first(where: { $0.name == subLangNow })?.items.first ?? subList.first { m.pickSub(o); lastSub = o } }
+        else { if let id = m.subID { lastSub = subList.first { $0.id == id } }; m.pickSub(nil) }
+    }
+    private func subDelayStep(_ d: Double) {
+        subDelay = d == 0 ? 0 : ((subDelay + d) * 10).rounded() / 10
+        m.setSubDelay(subDelay)
+        if let id = tv.current?.id { let v = ctx.videoID; let off = subDelay; tv.edit(id) { if off == 0 { $0.subOffsets[v] = nil } else { $0.subOffsets[v] = off } } }
+    }
+    private func subPosStep(_ d: Double) {
+        let cur = UserDefaults.standard.object(forKey: "subPos") as? Double ?? 0.05
+        UserDefaults.standard.set(min(0.4, max(0, ((cur + d) * 100).rounded() / 100)), forKey: "subPos")
+        tv.capturePrefs(); m.subStyleChanged(); sizeTick += 1
+    }
+    private var subPosNow: Int { _ = sizeTick; return Int(((UserDefaults.standard.object(forKey: "subPos") as? Double ?? 0.05) * 100).rounded()) }
+
+    private func stepper(_ icon: String, _ id: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: icon).font(.system(size: 18 * U, weight: .bold)).frame(width: 44 * U, height: 36 * U) }.buttonStyle(TVPillStyle()).focused($focus, equals: .item(id))
+    }
+
+    private var subsPanel: some View {
+        let groups = subGroups
+        let sel = subLangNow
+        let shown = groups.first { $0.name == sel }?.items ?? []
+        let on = m.subID != nil
+        return ZStack {
+            Color.black.opacity(0.88).ignoresSafeArea().allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 14 * U) {
+                HStack(spacing: 14 * U) {
+                    Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 30 * U, weight: .bold))
+                    Spacer()
+                    Button { setSubsOn(!on) } label: { HStack(spacing: 8 * U) { Image(systemName: on ? "captions.bubble.fill" : "captions.bubble"); Text(on ? tv.tr("Đang bật", "On") : tv.tr("Đang tắt", "Off")).font(.system(size: 16 * U, weight: .semibold)) } }
+                        .buttonStyle(TVPillStyle(selected: on)).focused($focus, equals: .item("tog"))
+                }
+                HStack(alignment: .top, spacing: 26 * U) {
+                    if on || !groups.isEmpty {
+                        VStack(alignment: .leading, spacing: 8 * U) {
+                            Text(tv.tr("Ngôn ngữ", "Languages")).font(.system(size: 14 * U, weight: .semibold)).opacity(0.6)
+                            ScrollView { VStack(spacing: 8 * U) {
+                                ForEach(groups, id: \.name) { g in
+                                    row("\(g.name)  (\(g.items.count))", nil, g.name == sel, "lang:\(g.name)") { subLang = g.name }
+                                }
+                                if groups.isEmpty { Text(tv.tr("Không có phụ đề", "No subtitles")).font(.system(size: 15 * U)).opacity(0.6) }
+                            } }
+                        }.frame(width: 250 * U).focusSection()
+                        VStack(alignment: .leading, spacing: 8 * U) {
+                            Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 14 * U, weight: .semibold)).opacity(0.6)
+                            ScrollView { VStack(spacing: 8 * U) {
+                                ForEach(Array(shown.enumerated()), id: \.element.id) { i, o in
+                                    row(o.label.isEmpty ? langName(o) : o.label + "  #\(i + 1)", o.label.isEmpty ? nil : langName(o), m.subID == o.id, o.id) { m.pickSub(o); lastSub = o }
+                                }
+                            } }
+                        }.frame(maxWidth: .infinity).focusSection()
+                    } else { Spacer() }
+                    if m.canStyle {
+                        VStack(alignment: .leading, spacing: 12 * U) {
+                            Text(tv.tr("Kiểu hiển thị", "Style")).font(.system(size: 14 * U, weight: .semibold)).opacity(0.6)
+                            Text(tv.tr("Độ trễ", "Delay")).font(.system(size: 15 * U))
+                            HStack(spacing: 8 * U) { stepper("minus", "d-") { subDelayStep(-0.1) }; Text(String(format: "%+.1fs", subDelay)).font(.system(size: 16 * U)).monospacedDigit().frame(width: 76 * U); stepper("plus", "d+") { subDelayStep(0.1) } }
+                            Button { subDelayStep(0) } label: { Text(tv.tr("Đặt lại", "Reset")).font(.system(size: 14 * U, weight: .semibold)) }.buttonStyle(TVPillStyle()).focused($focus, equals: .item("dr"))
+                            Text(tv.tr("Cỡ chữ", "Size")).font(.system(size: 15 * U))
+                            HStack(spacing: 8 * U) { stepper("minus", "size-") { subSizeStep(-2) }; Text("\(Int(subSizeNow))").font(.system(size: 16 * U)).monospacedDigit().frame(width: 76 * U); stepper("plus", "size+") { subSizeStep(2) } }
+                            Text(tv.tr("Vị trí (từ đáy)", "Position (from bottom)")).font(.system(size: 15 * U))
+                            HStack(spacing: 8 * U) { stepper("arrow.down", "pos-") { subPosStep(-0.05) }; Text("\(subPosNow)%").font(.system(size: 16 * U)).monospacedDigit().frame(width: 76 * U); stepper("arrow.up", "pos+") { subPosStep(0.05) } }
+                        }.frame(width: 250 * U).focusSection()
+                    }
+                }
+            }.padding(.horizontal, 60 * U).padding(.vertical, 30 * U)
+        }
+        .onAppear {
+            hideTask?.cancel()
+            if let id = m.subID, subList.contains(where: { $0.id == id }) { focus = .item(id) }
+            else if let g = subGroups.first { focus = .item("lang:\(g.name)") } else { focus = .item("tog") }
         }
     }
     @State private var sizeTick = 0
