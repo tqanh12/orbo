@@ -7,7 +7,9 @@ struct CinesenseError: LocalizedError {
 }
 
 enum Cinesense {
-    static let base = "https://cinesense-eta.vercel.app"
+    static let base = "https://cinesense.cinesense.workers.dev"
+    /// Addon links saved before the move to Cloudflare still carry the old host: only the host is rewritten.
+    static func host(_ u: String) -> String { u.hasPrefix("https://cinesense-eta.vercel.app") ? base + u.dropFirst("https://cinesense-eta.vercel.app".count) : u }
 
     private static func message(_ d: Data, _ code: Int) -> String {
         if let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let e = o["error"] as? String { return e }

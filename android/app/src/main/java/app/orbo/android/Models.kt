@@ -3,7 +3,9 @@ package app.orbo.android
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val CINESENSE = "https://cinesense-eta.vercel.app"
+const val CINESENSE = "https://cinesense.cinesense.workers.dev"
+/** Addon links saved before the move to Cloudflare still carry the old host: only the host is rewritten. */
+fun cineHost(u: String) = if (u.startsWith("https://cinesense-eta.vercel.app")) CINESENSE + u.removePrefix("https://cinesense-eta.vercel.app") else u
 const val CINEMETA = "https://v3-cinemeta.strem.io"
 
 data class Video(val id: String, val season: Int, val episode: Int, val title: String, val released: String? = null, val thumbnail: String? = null, val overview: String? = null)
@@ -80,7 +82,7 @@ data class Addon(
         .put("catalogs", catalogs.toJsonArr { JSONObject().put("type", it.type).put("id", it.id).put("name", it.name ?: JSONObject.NULL).put("searchable", it.searchable).put("searchOnly", it.searchOnly).put("requiresExtra", it.requiresExtra) })
 
     companion object {
-        fun parse(o: JSONObject): Addon = Addon(o.optString("id"), o.optString("name"), o.optString("base"),
+        fun parse(o: JSONObject): Addon = Addon(o.optString("id"), o.optString("name"), cineHost(o.optString("base")),
             o.optJSONArray("catalogs").objs().map { CatalogDef(it.optString("type"), it.optString("id"), it.str("name"), it.optBoolean("searchable"), it.optBoolean("searchOnly"), it.optBoolean("requiresExtra")) },
             o.optJSONArray("provides").strings(), o.optBoolean("builtin"), o.optBoolean("disabled"), o.str("about"), o.str("logo"))
         val openSubtitles = Addon("org.stremio.opensubtitlesv3", "OpenSubtitles", "https://opensubtitles-v3.strem.io", emptyList(), listOf("subtitles"), true)
