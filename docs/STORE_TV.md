@@ -70,6 +70,6 @@ LG's own forms (scenario document 4.3, self-checklist 5.0) come from https://web
 | Runs on Tizen 5.5 and newer | 🟡 | `required_version` 5.5 (TVs from 2020). On the 5.5 emulator everything up to the title page works; films could not be tried, it shows no picture |
 | Samsung certificate (author + distributor) | 👤 | needs a Samsung account; also asked for by TVs and by the Tizen 10 emulator |
 | Remote keys, Back and Exit | ✅ | media keys registered, Exit handled by the TV |
-| Icon 512×512 | ✅ | `tv-tizen/icon.png`; the store form also asks for its own icon and background sizes |
+| Icon 512×512 | ✅ | `tv-tizen/icon.png`. Keep it a full square: the TV fills transparent corners with white. The store form also asks for its own icon and background sizes |
 | Privileges | ✅ | internet, tv.inputdevice, network.public, avplay: nothing else |
 | Installed on a real Samsung TV | ❌ | HDR, HEVC, Dolby and changing the audio track can only be judged there |
