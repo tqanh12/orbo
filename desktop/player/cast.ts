@@ -3,7 +3,7 @@ import { h, tr } from '../../tv-common/src/dom';
 import { engine } from './engine';
 interface Now { m: { id: string; type: string; name: string; poster?: string; background?: string }; vid: string; title: string; sub: { url: string; lang: string; name: string } | null; file: string }
 const C = () => (parent as any).__orboCast, now = (): Now | undefined => (window as any).orboNow?.();
-const svg = (d: string, fill = false) => { const s = h('i.ic'); s.innerHTML = `<svg viewBox="0 0 24 24" ${fill ? '' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`; return s; };
+const svg = (d: string, fill = false) => { const s = h('i.ic'); s.innerHTML = `<svg viewBox="0 0 24 24" ${fill ? '' : 'style="fill:none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`; return s; };
 export const GLYPH = '<path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/><path d="M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/>';
 export const castIcon = () => svg(GLYPH);
 let over: HTMLElement | null = null, unwatch: (() => void) | null = null;
