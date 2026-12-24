@@ -303,7 +303,7 @@ struct TVUIPicker<V: Hashable>: View {
                     .background(Color(red: 0.043, green: 0.047, blue: 0.071)).clipShape(RoundedRectangle(cornerRadius: 10 * U))
                 HStack(spacing: 8 * U) {
                     Text(title).font(.system(size: 20 * U, weight: .heavy))
-                    if current == key { Label(tv.tr("Đang dùng", "In use"), systemImage: "checkmark").font(.system(size: 10 * U, weight: .bold)).padding(.horizontal, 7 * U).padding(.vertical, 3 * U).background(Capsule().fill(Color(red: 0.19, green: 0.82, blue: 0.35))).foregroundColor(.black) }
+                    if current == key { Text(tv.tr("Đang dùng", "In use")).font(.system(size: 10 * U, weight: .heavy)).padding(.horizontal, 8 * U).padding(.vertical, 3 * U).background(Capsule().fill(Color.white)).foregroundColor(.black) }
                     else if !badge.isEmpty { Text(badge).font(.system(size: 10 * U, weight: .bold)).padding(.horizontal, 7 * U).padding(.vertical, 3 * U).background(Capsule().fill(Color(red: 0.275, green: 0.345, blue: 0.941))) }
                 }.padding(.top, 14 * U)
                 VStack(alignment: .leading, spacing: 5 * U) {
@@ -316,7 +316,7 @@ struct TVUIPicker<V: Hashable>: View {
                 }.padding(.top, 8 * U)
                 Spacer(minLength: 0)
             }.padding(18 * U).frame(width: 280 * U, height: 340 * U, alignment: .topLeading)
-                .overlay(RoundedRectangle(cornerRadius: 16 * U).stroke(Color.white.opacity(current == key ? 0.7 : 0), lineWidth: 2 * U))
+                .overlay(RoundedRectangle(cornerRadius: 16 * U).stroke(Color(red: 0.275, green: 0.345, blue: 0.941).opacity(current == key ? 1 : 0), lineWidth: 2 * U))
         }.buttonStyle(TVTileStyle(radius: 16 * U)).focused(focus, equals: id)
     }
 }
