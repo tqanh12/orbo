@@ -11,7 +11,7 @@ struct TVSettingsPage: View {
     @State private var msg: String?
     @State private var tick = 0          // forces a redraw after UserDefaults-backed switches
 
-    private var names: [String] { [tv.tr("Tài khoản", "Account"), tv.tr("Hồ sơ & ngôn ngữ", "Profile & language"), tv.t("playback"), tv.tr("Phụ đề", "Subtitles"), tv.t("tracking"), tv.t("addons"), "Debrid", tv.t("about")] }
+    private var names: [String] { [tv.tr("Tài khoản", "Account"), tv.tr("Hồ sơ & ngôn ngữ", "Profile & language"), tv.t("playback"), tv.tr("Phụ đề", "Subtitles"), tv.t("tracking"), tv.t("addons"), "Debrid", tv.tr("Giao diện", "Appearance"), tv.t("about")] }
 
     var body: some View {
         ZStack {
@@ -24,13 +24,14 @@ struct TVSettingsPage: View {
                     }
                 }.frame(width: 300 * U).focusSection()
                 ScrollView(.vertical, showsIndicators: false) { content.frame(maxWidth: 640 * U, alignment: .leading).padding(.top, 52 * U).padding(.bottom, 40 * U) }.focusSection()
+                    .onMoveCommand { if $0 == .left { focus.wrappedValue = .item("sec\(sec)") } }   // ◀ from any row goes to the OPEN section, not the one nearest on screen (Cane 24/12)
             }.padding(.horizontal, ROW_PAD).padding(.top, 12 * U)
             if let e = editing { TVProfileEditor(id: e, onSignOut: nil) { editing = nil; focus.wrappedValue = .item("sec1") } }
         }
         .onChange(of: enter) { _, _ in focus.wrappedValue = .item("sec\(sec)") }
         .onChange(of: sec) { _, _ in sub = nil; msg = nil }
         .onExitCommand { if sub != nil { sub = nil; focus.wrappedValue = .item("c\(sec)first") } else if editing == nil { focus.wrappedValue = .item("sec\(sec)") } }
-        .id(tick)
+        // no .id(tick): rebuilding the page reset the open section and dropped the focus to the profile cell (Cane 24/12); the state change alone redraws it
     }
 
     // MARK: building blocks
@@ -67,6 +68,7 @@ struct TVSettingsPage: View {
                 case 4: tracking(p)
                 case 5: addons(p)
                 case 6: debrid(p)
+                case 7: appearance(p)
                 default: about
                 }
                 if let msg { note(msg) }
@@ -83,15 +85,27 @@ struct TVSettingsPage: View {
         note(tv.tr("Hồ sơ, danh sách, lịch sử, add-on và key được đồng bộ với điện thoại qua tài khoản Orbo.", "Profiles, lists, history, add-ons and keys sync with your phone through your Orbo account."))
     }
 
+    @ViewBuilder private func appearance(_ p: Profile) -> some View {
+        row(first, tv.tr("Giao diện ứng dụng", "App layout"), tv.ui == "cine" ? "Orbo Spotlight" : "Orbo Cinema", tv.tr("OK để đổi: Orbo Spotlight ↔ Orbo Cinema", "OK switches: Orbo Spotlight ↔ Orbo Cinema")) { tv.setUI(tv.ui == "cine" ? "full" : "cine") }
+        note(tv.tr("Đổi giao diện sẽ áp dụng ngay.", "The new layout applies right away."))
+    }
+
     @ViewBuilder private func profile(_ p: Profile) -> some View {
-        row(first, tv.tr("Sửa hồ sơ", "Edit profile"), p.name + (p.kid ? "  ·  " + tv.t("kidProfile") : ""), tv.tr("Tên, ảnh đại diện, ngôn ngữ, mã PIN, trẻ em, xoá", "Name, avatar, language, PIN, kids, delete")) { editing = p.id }
-        row("c1b", tv.tr("Giao diện ứng dụng", "App layout"), tv.ui == "cine" ? "Orbo Spotlight" : "Orbo Cinema", tv.tr("OK để đổi: Orbo Spotlight ↔ Orbo Cinema", "OK switches: Orbo Spotlight ↔ Orbo Cinema")) { tv.setUI(tv.ui == "cine" ? "full" : "cine") }
-        row("c1c", tv.tr("Lịch sử xem", "Watch history"), "\(p.history.count)") {}
-        toggle("c1d", tv.tr("Chỉ hiện phim đã ra", "Released titles only"), p.onlyReleased) { v in
-            tv.edit(p.id) { $0.onlyReleased = v }
-            if let t = p.cinesenseToken { Task { await Cinesense.saveFlags(token: t, releasedOnly: v, streamableOnly: false); TVMemo.reset(); tv.reloadTick += 1 } }
+        if sub == "__ui" {
+            Text(tv.t("language")).font(.system(size: 24 * U, weight: .bold)).padding(.bottom, 6 * U)
+            ForEach(Array(Langs.all.enumerated()), id: \.element.code) { i, l in
+                row(i == 0 ? first : "c1l\(i)", l.name, l.code == p.language ? "✓" : "") { tv.changeLanguage(p.id, to: l.code); sub = nil }
+            }
+        } else {
+            row(first, tv.tr("Sửa hồ sơ", "Edit profile"), p.name + (p.kid ? "  ·  " + tv.t("kidProfile") : ""), tv.tr("Tên, ảnh đại diện, ngôn ngữ, mã PIN, trẻ em, xoá", "Name, avatar, language, PIN, kids, delete")) { editing = p.id }
+            row("c1b", tv.t("language"), Langs.name(p.language), tv.tr("Ngôn ngữ giao diện của hồ sơ này, đồng bộ với điện thoại", "UI language of this profile, synced with your phone")) { sub = "__ui" }
+            row("c1c", tv.tr("Lịch sử xem", "Watch history"), "\(p.history.count)") {}
+            toggle("c1d", tv.tr("Chỉ hiện phim đã ra", "Released titles only"), p.onlyReleased) { v in
+                tv.edit(p.id) { $0.onlyReleased = v }
+                if let t = p.cinesenseToken { Task { await Cinesense.saveFlags(token: t, releasedOnly: v, streamableOnly: false); TVMemo.reset(); tv.reloadTick += 1 } }
+            }
+            note(tv.tr("Hàng trang chủ và nguồn tìm kiếm: chỉnh trên điện thoại.", "Home rows and search sources: edit them on your phone."))
         }
-        note(tv.tr("Hàng trang chủ và nguồn tìm kiếm: chỉnh trên điện thoại.", "Home rows and search sources: edit them on your phone."))
     }
 
     @ViewBuilder private func playback(_ p: Profile) -> some View {
@@ -109,7 +123,7 @@ struct TVSettingsPage: View {
         let list = p.preferredSubs
         if sub == "__style" {
             Text(tv.tr("Kiểu chữ phụ đề", "Subtitle style")).font(.system(size: 24 * U, weight: .bold)).padding(.bottom, 6 * U)
-            row(first, tv.tr("Cỡ chữ", "Size"), "\(Int(num("subSize", 20)))", tv.tr("OK: 16 → 20 → 24 → 28 → 32 → 40", "OK cycles 16 → 20 → 24 → 28 → 32 → 40")) { cycleNum("subSize", [16, 20, 24, 28, 32, 40], 20) }
+            row(first, tv.tr("Cỡ chữ", "Size"), "\(Int(num("subSize", 20)))", tv.tr("OK: 12 → 16 → 20 → 24 → 28 → 32 → 40", "OK cycles 12 → 16 → 20 → 24 → 28 → 32 → 40")) { cycleNum("subSize", [12, 16, 20, 24, 28, 32, 40], 20) }
             row("c3s2", tv.tr("Phông chữ", "Font"), styleFont) { cycleStr("sub_font", ["default", "rounded", "serif", "mono"], "default") }
             row("c3s3", tv.tr("Màu chữ", "Text colour"), colourName(str("sub_color", "FFFFFF"))) { cycleStr("sub_color", ["FFFFFF", "FFD60A", "64D2FF", "30D158"], "FFFFFF") }
             toggle("c3s4", tv.tr("In đậm", "Bold"), flag("sub_bold")) { setFlag("sub_bold", $0) }

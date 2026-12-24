@@ -7,9 +7,11 @@ import { castButton, initCast } from './desk-cast';
 import { getUpdate, initMore, shortcuts, update, updateRow } from './desk-more';
 import { deskHooks } from './desktop';
 import { lang, t } from './i18n';
-import { inList, state, toggleList } from './store';
+import { CINEMETA_ADDON, catalog } from './addons';
+import { kidFilter } from './kids';
+import { hiddenIds, inList, state, toggleList } from './store';
 import { openNotices, unseen } from './notifier';
-import { avatarUrl, I, sheet } from './ui';
+import { avatarUrl, I, posterCard, sheet } from './ui';
 import { esc } from './util';
 import * as sb from './supabase';
 
@@ -96,6 +98,13 @@ function posterButtons() {
     const r = b.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom + 6 }));
   });
 }
+/** Search page before typing: large posters over the whole width, films and series in turn; a last line that is not full is left out. The two lists are the ones the page loads anyway. */
+deskHooks.recommended = async (g, live) => {
+  const cats = CINEMETA_ADDON.catalogs.filter((c) => !c.searchOnly && !c.requiresExtra).slice(0, 2), got = await Promise.all(cats.map((c) => catalog(CINEMETA_ADDON, c))), hid = hiddenIds(), kid = state.current?.kid;
+  let l = Array.from({ length: 50 }, (_, i) => got.map((x) => x[i])).flat().filter((m) => m?.poster && !hid.has(m.id)).slice(0, 72); if (kid) l = await kidFilter(l, state.current?.kidMaxAge ?? 12);
+  if (!live()) return; g.className = 'grid sgrid'; g.innerHTML = l.map((m) => posterCard(m, `<span class="tbadge">${esc(m.type === 'series' ? t('series') : t('films'))}</span>`)).join(''); const cards = [...g.children] as HTMLElement[];
+  const whole = () => { const n = getComputedStyle(g).gridTemplateColumns.split(' ').length, keep = Math.max(n, cards.length - cards.length % n); cards.forEach((c, i) => { c.style.display = i < keep ? '' : 'none'; }); }; new ResizeObserver(whole).observe(g); whole();
+};
 /** Arrow keys walk over whatever can be opened, by place on the screen. */
 function arrows(e: KeyboardEvent) {
   const dir = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[e.key]; if (!dir) return;
