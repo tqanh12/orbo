@@ -240,14 +240,15 @@ fun TvUiChooser() {
 private fun UiCard(name: String, tag: String?, lines: List<String>, modifier: Modifier, sketch: @Composable () -> Unit, selected: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val sh = RoundedCornerShape(16.dp)
+    // "In use" REPLACES "Recommended": both beside the name overflowed the card and pushed the description out of it (Cane 24/12). The focus ring stays as it was.
     Column(modifier.width(280.dp).height(340.dp).onFocusChanged { f = it.isFocused }.tvClick(sh, 1.04f, onClick = onClick)
         .background(Color.White.copy(alpha = if (f) 0.12f else 0.07f), sh)
         .then(if (selected) Modifier.border(2.dp, Theme.brand, sh) else Modifier).padding(18.dp)) {
         Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0B0C12)).padding(11.dp)) { sketch() }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            if (tag != null) Text(tag, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(Theme.brand, RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
-            if (selected) Text(tr("Đang dùng", "In use"), color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(Color.White, RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
+            Text(name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f, fill = false))
+            if (selected) Text(tr("Đang dùng", "In use"), color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.background(Color.White, RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
+            else if (tag != null) Text(tag, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.background(Theme.brand, RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
         }
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             lines.forEach { l -> Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
