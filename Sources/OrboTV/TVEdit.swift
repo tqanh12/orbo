@@ -31,13 +31,13 @@ struct TVProfileEditor: View {
         }
         .onExitCommand { if sub != nil { sub = nil; focus = nil } else { onDone() } }
         .onAppear { focus = .item("name") }
-        .onChange(of: sub) { _, s in
+        .onChange(of: sub) { old, s in
             switch s {
             case "name": name = p?.name ?? ""; focus = .name
             case "avatar": focus = .avatar(Mascot.picker(email: tv.email).first ?? 0)
             case "lang": focus = .lang(Langs.all.first?.code ?? "en")
             case "pin": code = ""; focus = .key("1")
-            default: focus = .item("name")
+            default: focus = .item(old ?? "name")   // back from a sub-screen: the row that opened it
             }
         }
     }
