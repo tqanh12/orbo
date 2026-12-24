@@ -350,13 +350,14 @@ struct TVPlayerView<M: TVEngine>: View {
             m.surfaceView
             // key catcher while the controls are hidden: ◀▶ 10 s, OK = skip button or the controls, ▲▼ = controls
             Color.clear.contentShape(Rectangle()).focusable(!show && panel == nil).focused($focus, equals: .root)
-                .onTapGesture { if let a = skipAct { a.1() } else { reveal() } }
-                .onPlayPauseCommand { m.toggle(); reveal() }
+                .onTapGesture { if let a = skipAct { a.1() } else { let wasPlaying = !m.paused; m.toggle(); if wasPlaying { reveal(.play) } } }   // OK = pause / resume (Android TV); pausing shows the controls so the state is visible
+                .onPlayPauseCommand { m.toggle(); reveal(.play) }
                 .onMoveCommand { d in
                     switch d {
                     case .left: nudge(-10)
                     case .right: nudge(10)
-                    default: reveal()
+                    case .up: reveal(.play)      // ▲ opens the buttons on play / pause, ▼ on the progress bar (Android TV 16.6)
+                    default: reveal(.bar)
                     }
                 }
             if let f = flash {
@@ -638,7 +639,7 @@ struct TVPlayerView<M: TVEngine>: View {
 
     // MARK: actions
 
-    private func reveal() { show = true; DispatchQueue.main.async { focus = .bar }; scheduleHide() }
+    private func reveal(_ at: F = .bar) { show = true; DispatchQueue.main.async { focus = at }; scheduleHide() }
     private func scheduleHide() { hideTask?.cancel(); hideTask = Task { try? await Task.sleep(nanoseconds: 4_500_000_000); if !Task.isCancelled, panel == nil { show = false; focus = .root } } }
     private func nudge(_ d: Double) {
         m.seek(to: m.pos + d)
