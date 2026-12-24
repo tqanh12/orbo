@@ -55,7 +55,7 @@ jobs:
         run: |
           gh release delete stable --cleanup-tag --yes || true
           cp Orbo.ipa Orbo-v$VERSION.ipa
-          gh release create stable Orbo.ipa Orbo-v$VERSION.ipa --target "$GITHUB_SHA" --title "Orbo $VERSION" --notes "Stable release $VERSION (build $((1000 + ${{ github.run_number }}))). Unsigned IPA, re-sign with Feather/KSign."
+          gh release create stable Orbo.ipa Orbo-v$VERSION.ipa --target "$GITHUB_SHA" --title "Orbo for iOS $VERSION" --notes "Stable release $VERSION (build $((1000 + ${{ github.run_number }}))). Unsigned IPA, re-sign with Feather/KSign."
           git fetch origin main && git checkout -B main origin/main
           python3 - <<'PY'
           import json, os
