@@ -28,9 +28,9 @@ function open(link: string) {
 function later() { if (!wanted) return; if (inside()) { const w = wanted; wanted = null; open(w); } else setTimeout(later, 400); }
 const take = async () => { const l = await invoke<string | null>('take_link').catch(() => null); if (l) { wanted = l; later(); } };
 let named = '';
-/** Taskbar menu: the three shortcuts of the phone's app icon, in the profile's language. */
+/** Menu of the taskbar button or Dock icon: the three shortcuts of the phone's app icon, in the profile's language. */
 export function shortcuts() {
-  if (MAC || !inside() || state.current!.kid) return; const l: [string, string][] = [[t('search'), 'orbo://open/search'], [t('history'), 'orbo://open/continue'], [tr('Tải xuống', 'Downloads'), 'orbo://open/downloads']], k = JSON.stringify(l); if (k === named) return; named = k;
+  if (!inside() || state.current!.kid) return; const l: [string, string][] = [[t('search'), 'orbo://open/search'], [t('history'), 'orbo://open/continue'], [tr('Tải xuống', 'Downloads'), 'orbo://open/downloads']], k = JSON.stringify(l); if (k === named) return; named = k;
   void invoke('shortcuts', { items: l }).catch((e) => console.warn('[orbo] shortcuts', e));
 }
 

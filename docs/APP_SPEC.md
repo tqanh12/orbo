@@ -1074,7 +1074,7 @@ Chỉ có trong app Windows / Mac: `web/src/desk-ui.ts`, `desk-ui.css`, `desk-se
 
 ### 19.7 Truyền tới TV, link, thông báo, bản mới
 - **Truyền tới TV** (`cast.rs`, `web/src/desk-cast.ts`, `desktop/player/cast.ts`): Orbo trên Android TV cùng tài khoản (16.7) và Chromecast (17.5). App tự dò bằng mDNS từ một cổng tạm nên Windows không hỏi tường lửa. macOS 15 hỏi quyền mạng nội bộ một lần. Phim nằm trong máy không truyền được. Thử: `node desktop/test/cast.mjs` (TV giả).
-- **Link** như 17.2: `orbo://open/search|downloads|continue`, `orbo://title/<loại>/<id>`, `orbo://resume/<videoID>`. Windows có ba lối tắt khi bấm chuột phải vào icon; Mac chưa có.
+- **Link** như 17.2: `orbo://open/search|downloads|continue`, `orbo://title/<loại>/<id>`, `orbo://resume/<videoID>`. Bấm chuột phải vào icon ở thanh tác vụ (Mac: Dock) có ba lối tắt Tìm kiếm, Tiếp tục xem, Tải xuống.
 - **Tiến độ tải** hiện trên icon ở thanh tác vụ (Mac: Dock).
 - **Dò tập mới**: khi mở app và mỗi 3 giờ trong lúc app mở.
 - **Tắt từ xa, thông báo chung** đọc `docs/remote.json` như 2.4. Mục riêng, không bắt buộc: `desktop: {version, build, url, notes, minBuild}`; `build` là số lần chạy của `build-desktop.yml`. Chưa có mục này thì app không nhắc cập nhật; trang Giới thiệu có nút Kiểm tra bản mới.
