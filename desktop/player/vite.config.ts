@@ -24,6 +24,8 @@ const PATCHES: Record<string, [string, string][]> = {
     // ASS files keep their own look: mpv draws them, as on iOS
     ['if (!x || S.isEmbedded(x)) return [];', "if (!x || S.isEmbedded(x)) return []; if (x === p && /\\.(ass|ssa)($|[?#])/i.test(x.url + ' ' + x.id) && (await (player as any).addAss(x.url, x.id.slice(-40)))) { ass = x; return []; }"], ['if (p && !a.length && !S.isEmbedded(p) && !userPicked)', 'if (p && !a.length && !S.isEmbedded(p) && ass !== p && !userPicked)'], ['  async function choose(', '  let ass: SubItem | null = null;\n  async function choose('],
     ['player.setText(emb ? +emb.url.slice(9) : null); pCues = [];', 'player.setText(emb ? +emb.url.slice(9) : null); (player as any).setDelay(-offset); pCues = [];'], ['offset = Math.round(v * 10) / 10; const id = vid;', 'offset = Math.round(v * 10) / 10; (player as any).setDelay(-offset); const id = vid;'],
+    // the error box names the file's server and source, as on iOS
+    ["h('p', errors.slice(-3).join('\\n'))", "h('p', [(() => { try { const x = new URL(url); return `${x.host} · .${/\\.(\\w{2,5})$/.exec(x.pathname)?.[1] ?? '?'}`; } catch { return ''; } })(), stream ? `${stream.addon} · ${stream.name}` : '', ...errors.slice(-3)].filter(Boolean).join('\\n'))"],
     // debrid links may come over several connections (src-tauri/src/tune.rs)
     ['player.open(real, { start, headers: stream?.headers, paused });', 'player.open(real, { start, headers: stream?.headers, paused, debrid: true } as any);'], ['player.open(u, { start, headers: stream?.headers, paused });', 'player.open(u, { start, headers: stream?.headers, paused, debrid: !!stream && A.isDebrid(stream) } as any);'],
     // the second subtitle at the top of the picture, when set so

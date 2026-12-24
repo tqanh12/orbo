@@ -150,6 +150,6 @@ Mac dùng chung code trang với Windows. Cột Mac chỉ ghi ✅ khi bài thử
 
 | iOS | Windows | Mac | Ghi chú |
 |---|---|---|---|
-| Lối tắt khi giữ icon: Tìm kiếm, Tiếp tục, Tải xuống | 👁 | ➖ | Windows: chuột phải icon ở thanh tác vụ. Mac chưa làm |
+| Lối tắt khi giữ icon: Tìm kiếm, Tiếp tục, Tải xuống | 👁 | 👁 | Chuột phải vào icon ở thanh tác vụ (Mac: Dock), chưa bấm thử |
 | Link `orbo://` | ✅ | 👁 | |
 | Widget màn hình chính | ➖ | ➖ | Không có chỗ tương đương cho app loại này |
