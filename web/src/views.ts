@@ -7,7 +7,7 @@ import { isLinked } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, confirmBox, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
 import { rememberExternal, runtimeSecs } from './extresume';
-import { MAX_PROFILES, state, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
+import { MAX_PROFILES, state, noSource, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
 import { notifyHtml, bindNotify } from './notifier';
 import { reviewsOf, companiesOf } from './person';
 import * as A from './addons';
@@ -947,7 +947,7 @@ async function openStreams(m: A.Meta, videoID: string, streamID: string, manual:
   const draw = () => {
     const sheetEl = s.querySelector('.sheet') as HTMLElement;
     sheetEl.innerHTML = `<h3>${esc(t('streams'))}</h3>
-      ${playable.length ? playable.map((x, i) => `<div class="st"><button data-i="${i}" style="text-align:left"><span class="tr"><b>${esc(x.name)}</b><span class="q">${esc(A.qualityLabel(x))}</span></span><small>${esc(x.detail)}</small><small style="color:var(--light)">${esc(x.addon)}</small></button></div>`).join('') : `<div class="empty">${esc(list.length ? t('noPlayable') : DESKTOP && state.addons.some((a) => a.provides.includes('stream')) ? tr('Addon của bạn chưa có nguồn cho phim này. Phim mới ra thường phải chờ một thời gian.', 'Your addons have no source for this title yet. New releases can take a while.') : t('noStreams'))}</div>`}`;
+      ${playable.length ? playable.map((x, i) => `<div class="st"><button data-i="${i}" style="text-align:left"><span class="tr"><b>${esc(x.name)}</b><span class="q">${esc(A.qualityLabel(x))}</span></span><small>${esc(x.detail)}</small><small style="color:var(--light)">${esc(x.addon)}</small></button></div>`).join('') : `<div class="empty">${esc(list.length ? t('noPlayable') : noSource())}</div>`}`;
     sheetEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => (b.onclick = () => choose(playable[+b.dataset.i!])));
     // long-press (or right-click) a stream copies its link
     sheetEl.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => {
