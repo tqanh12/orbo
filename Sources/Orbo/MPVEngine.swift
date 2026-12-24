@@ -23,6 +23,15 @@ final class MPVMetalLayer: CAMetalLayer {
     #endif
 }
 
+/// "Stereo downmix" is a phone setting synced with the profile; Apple TV has no switch for it and always keeps multichannel (APP_SPEC 6.13).
+private var mpvDownmixStereo: Bool {
+    #if os(tvOS)
+    return false
+    #else
+    return UserDefaults.standard.bool(forKey: "downmixStereo")
+    #endif
+}
+
 final class MPVHostView: UIView {
     let metalLayer = MPVMetalLayer()
     fileprivate var mpv: OpaquePointer?
@@ -82,7 +91,7 @@ final class MPVHostView: UIView {
         mpv_set_option_string(h, "hwdec-software-fallback", "300")
         mpv_set_option_string(h, "ao", "audiounit")
         // Settings > Player "Stereo downmix" (APP_SPEC 6.13): 5.1 / 7.1 tracks mixed down to stereo, volume kept even (no clipping) – for phone speakers, headphones, TV soundbars without surround
-        let downmix = Self.downmixStereo
+        let downmix = mpvDownmixStereo
         mpv_set_option_string(h, "audio-channels", downmix ? "stereo" : "auto")
         if downmix { mpv_set_option_string(h, "audio-normalize-downmix", "yes") }
         mpv_set_option_string(h, "audio-fallback-to-null", "yes")
@@ -148,18 +157,10 @@ final class MPVHostView: UIView {
     #if os(tvOS)
     /// Sends 5.1 / 7.1 to the receiver instead of a stereo downmix: the Apple TV reports how many channels the HDMI sink takes
     /// (Settings > Video and Audio > Audio Format on the Apple TV decides what it accepts).
-    /// "Stereo downmix" is a phone setting synced with the profile; Apple TV has no switch for it and always keeps multichannel (APP_SPEC 6.13).
-    private static var downmixStereo: Bool {
-        #if os(tvOS)
-        return false
-        #else
-        return UserDefaults.standard.bool(forKey: "downmixStereo")
-        #endif
-    }
     func applyAudioOutput() {
         guard let h = mpv else { return }
         let n = AVAudioSession.sharedInstance().preferredOutputNumberOfChannels
-        mpv_set_property_string(h, "audio-channels", Self.downmixStereo ? "stereo" : (n >= 8 ? "7.1" : (n >= 6 ? "5.1" : "stereo")))
+        mpv_set_property_string(h, "audio-channels", mpvDownmixStereo ? "stereo" : (n >= 8 ? "7.1" : (n >= 6 ? "5.1" : "stereo")))
         #if os(tvOS)
         // open the audio unit at the output's own rate with a deeper buffer: the HDMI output re-negotiated at the start of a film crackled until the volume was touched
         mpv_set_property_string(h, "audio-samplerate", String(Int(AVAudioSession.sharedInstance().sampleRate)))
