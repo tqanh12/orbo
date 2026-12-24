@@ -1,4 +1,4 @@
-// Downloads of the Windows app with a real file, off screen: node test/downloads.mjs (build first: test/player.mjs). Pause, restart, resume, play, smart downloads, delete.
+// Downloads of the Windows app with a real file, off screen: node test/downloads.mjs (build first: test/player.mjs; Linux: under test/linux.sh). Pause, restart, resume, play, smart downloads, delete.
 // ORBO_FILM = an MKV of 45 s or more. Everything lands in a temporary folder.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -8,9 +8,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { browserArgs } from './quiet.mjs';
+import * as webkit from './webkit.mjs';
 import { freshDB, serve } from '../../tv-common/test/server.mjs';
-const root = resolve(import.meta.dirname, '..'), FILM = process.env.ORBO_FILM, PORT = 5411, SLOW = 5413, CDP = 9572, O = `http://127.0.0.1:${PORT}`, DIR = join(root, 'test/app-player'), EXE = join(DIR, 'orbo-desktop.exe');
-copyFileSync(join(root, 'src-tauri/target/release/orbo-desktop.exe'), EXE);
+const root = resolve(import.meta.dirname, '..'), FILM = process.env.ORBO_FILM, PORT = 5411, SLOW = 5413, CDP = 9572, O = `http://127.0.0.1:${PORT}`, DIR = join(root, 'test/app-player'), LINUX = webkit.LINUX, EXE = LINUX ? webkit.EXE : join(DIR, 'orbo-desktop.exe');
+if (!LINUX) copyFileSync(join(root, 'src-tauri/target/release/orbo-desktop.exe'), EXE);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), ok = (v, what) => { if (!v) throw new Error(what); console.log('  ok', what); };
 const until = async (f, what, ms = 15_000) => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) { console.log('  ok', what); return v; } if (Date.now() > end) throw new Error('timeout: ' + what); await wait(150); } };
 const s = await serve({ port: PORT, film: FILM }); s.db.cur = freshDB(O); const db = s.db.cur; Object.assign(db.profiles[0], { preferredSubs: ['en', 'vi'], history: [] }); db.profiles[0].addons[0].base = O + '/x/addon.test';
@@ -18,13 +19,14 @@ const s = await serve({ port: PORT, film: FILM }); s.db.cur = freshDB(O); const 
 const starts = [], size = statSync(FILM).size; let speed = size / 8;
 const slow = createServer((q, r) => { if (!q.url.startsWith('/film')) { r.writeHead(q.url.startsWith('/gone') ? 404 : 200, { 'content-type': 'text/html' }).end('<html>'); return; } const m = /bytes=(\d+)-/.exec(q.headers.range ?? ''), a = m ? +m[1] : 0; starts.push(a); r.writeHead(m ? 206 : 200, { 'content-type': 'application/octet-stream', 'content-length': size - a, ...(m ? { 'content-range': `bytes ${a}-${size - 1}/${size}` } : {}) });
   void (async () => { for await (const c of createReadStream(FILM, { start: a, highWaterMark: 65536 })) { if (r.destroyed) return; r.write(c); await wait(65536 / speed * 1000); } r.end(); })(); }).listen(SLOW, '127.0.0.1');
-const folder = mkdtempSync(join(tmpdir(), 'orbo-dl-')), data = join(process.env.APPDATA, 'app.orbo.desktop.quiet'), book = join(data, 'downloads.json'), web = mkdtempSync(join(tmpdir(), 'orbo-desk-')); mkdirSync(data, { recursive: true }); writeFileSync(book, JSON.stringify({ folder, items: [] }));
+const folder = mkdtempSync(join(tmpdir(), 'orbo-dl-')), data = LINUX ? webkit.DATA() : join(process.env.APPDATA, 'app.orbo.desktop.quiet'), book = join(data, 'downloads.json'), web = mkdtempSync(join(tmpdir(), 'orbo-desk-')); mkdirSync(data, { recursive: true }); writeFileSync(book, JSON.stringify({ folder, items: [] }));
 const hash = (f) => createHash('sha256').update(readFileSync(f)).digest('hex'), files = () => readdirSync(folder).sort();
 let app, browser, p, failed = false; const errors = [];
 const start = async () => {
+  if (LINUX) { app = browser = await webkit.openApp(EXE); p = app.p; } else {
   app = spawn(EXE, [], { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: web, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP} ${browserArgs}` }, stdio: 'ignore' });
   for (let i = 0; ; i++) { try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP}`); break; } catch (e) { if (i > 60) throw e; await wait(250); } }
-  p = await until(() => browser.contexts()[0]?.pages().find((x) => /tauri\.localhost/.test(x.url())), 'app page'); p.setDefaultTimeout(8000); p.on('pageerror', (e) => errors.push(e.stack || e.message));
+  p = await until(() => browser.contexts()[0]?.pages().find((x) => /tauri\.localhost/.test(x.url())), 'app page'); } p.setDefaultTimeout(8000); p.on('pageerror', (e) => errors.push(e.stack || e.message));
 };
 const list = () => p.evaluate(() => window.__TAURI__.core.invoke('dl_list')), dl = async (vid) => (await list()).find((x) => x.videoId === vid);
 const go = async (h) => { await p.evaluate((x) => { location.hash = x; }, h); await wait(900); };
@@ -55,5 +57,5 @@ try {
   await go('#/downloads'); await p.click('.dli[data-id="test-0006"] [data-a=play]').catch(async (e) => { console.log(await p.evaluate(() => document.querySelector('.dlpage')?.innerHTML.slice(0, 900))); throw e; }); const h = await until(() => p.frames().find((x) => /player\/index/.test(x.url())), 'player page'); await until(() => h.evaluate(() => document.querySelector('.pl .load')?.style.display === 'none'), 'the film plays without network', 20_000); await wait(6000); await p.screenshot({ path: join(root, 'test/app-player/offline.png') }); for (let i = 0; i < 4; i++) { await p.keyboard.press('Escape'); await wait(300); }
   console.log('the network is back'); const had = db.profiles[0].history.length; db.profiles[0].name = 'Renamed elsewhere'; db.profiles[0].history = []; const s2 = await serve({ port: PORT, film: FILM }); s2.db.cur = db; Object.assign(s, { close: s2.close }); await until(() => db.profiles[0].history.some((x) => x.imdb === 'tt9900012'), `what was watched offline is in the account (before: ${had})`, 45_000); ok(db.profiles[0].name === 'Renamed elsewhere', 'and nothing newer in the account was overwritten');
 } catch (e) { failed = true; console.error(e); console.log(files()); await p?.screenshot({ path: join(root, 'test/app-player/downloads-fail.png') }).catch(() => {}); console.log(await list().then((l) => l.map((x) => [x.id, x.videoId, x.state, x.error, x.file, x.have])).catch(() => '')); }
-if (errors.length) { failed = true; console.log('page errors:', errors); }
+if (LINUX) await p?.errors(); if (errors.length) { failed = true; console.log('page errors:', errors); }
 app?.kill(); await browser?.close().catch(() => {}); slow.close(); s.close(); await wait(800); rmSync(folder, { recursive: true, force: true }); rmSync(book, { force: true }); console.log(failed ? 'FAILED' : 'passed'); process.exit(failed ? 1 : 0);

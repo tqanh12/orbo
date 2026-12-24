@@ -20,13 +20,13 @@ export const whenShape = (f: () => void) => { onShape = f; };
 export class Mpv implements TvPlayer {
   readonly engine = 'video'; url = ''; format = ''; /** Width by height of the picture, 0 = not known yet. */ aspect = 0; private drawn = false; ready() { return this.started; } rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
   private gen = 0; private min = 1; private n = 0; private chain: Promise<unknown> = Promise.resolve();
-  private pos = 0; private at = 0; private dur = 0; private paused = false; private starving = false; private seeking = false; private started = false; private over = false; private rate = 1; private tracks: MpvTrack[] = []; private textId: number | null = null;
+  private pos = 0; private at = 0; private dur = 0; private paused = false; private starving = false; private seeking = false; private started = false; private over = false; private rate = 1; private vol: number | null = null; private tracks: MpvTrack[] = []; private textId: number | null = null;
   constructor(private on: (e: PlayerEvent) => void) { live = this; listening ??= T.event.listen('mpv', (e: { payload: Msg }) => live?.got(e.payload)); }
   open(url: string, o: { start: number; headers?: Record<string, string>; paused?: boolean; debrid?: boolean }) {
     const n = ++this.n; this.url = url; this.drawn = false; this.pos = o.start; this.at = 0; this.dur = 0; this.paused = !!o.paused; this.starving = false; this.seeking = false; this.started = false; this.over = false; this.tracks = []; this.textId = null; this.min = Infinity;
     this.chain = Promise.all([this.chain, listening]).then(async () => {
       if (n !== this.n || live !== this) return; this.min = this.gen + 1;   // from here only events of the new film count
-      try { this.gen = await invoke<number>('mpv_open', { url, startAt: o.start, headers: o.headers ?? {}, paused: !!o.paused, stereo: pref('downmixStereo', false), debrid: !!o.debrid }); this.min = this.gen; this.set('speed', this.rate); } catch (e) { if (n === this.n) this.on({ type: 'error', message: String(e) }); }
+      try { this.gen = await invoke<number>('mpv_open', { url, startAt: o.start, headers: o.headers ?? {}, paused: !!o.paused, stereo: pref('downmixStereo', false), debrid: !!o.debrid }); this.min = this.gen; this.set('speed', this.rate); if (this.vol !== null) this.set('volume', this.vol); } catch (e) { if (n === this.n) this.on({ type: 'error', message: String(e) }); }
     });
   }
   private got(m: Msg) {
@@ -75,7 +75,8 @@ export class Mpv implements TvPlayer {
   setDelay(s: number) { this.set('sub-delay', s); }
   setRate(r: number) { this.pos = this.position(); this.at = Date.now(); this.rate = r; if (this.gen) this.set('speed', r); }
   setFill(on: boolean) { this.set('panscan', on ? 1 : 0); }
-  volume(v: number) { this.set('volume', v); }
+  /** Also kept for open(): mpv only starts with the first film, and until then nothing can be set. */
+  volume(v: number) { this.vol = v; if (this.gen) this.set('volume', v); }
   suspend() { /* a computer keeps playing in the background */ } resume() { /* nothing was let go */ }
 }
 export const createPlayer = (_host: HTMLElement, on: (e: PlayerEvent) => void): TvPlayer => new Mpv(on);
