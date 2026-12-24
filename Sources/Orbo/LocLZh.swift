@@ -111,6 +111,7 @@ extension Strings {
         "notifications": "通知",
         "noNotifications": "暂无新消息",
         "noStreams": "没有可播放的片源。请在个人资料中添加片源插件。",
+        "noSource": "你的插件暂时没有这部影片的片源。可以试试添加其他插件。",
         "subtitles": "字幕",
         "primarySub": "主字幕",
         "secondarySub": "副字幕",
