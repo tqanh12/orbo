@@ -10,6 +10,44 @@ extension String {
     var tvHQ: String { replacingOccurrences(of: #"/t/p/w\d+/"#, with: "/t/p/original/", options: .regularExpression) }
 }
 
+// MARK: Page tint behind the Home hero (Orbo Cinema; same as Android TV `TvGlow`, Cane 24/12)
+
+/// The hero backdrop's main colour (never brighter than ~45 %) and a blurred copy of it, shown in the top part of the page and fading to black.
+@MainActor final class TVGlow: ObservableObject {
+    static let shared = TVGlow()
+    @Published var color = Color.black
+    @Published var url: String?
+    func load(_ u: String?) async {
+        url = u
+        guard let u, let link = URL(string: u.replacingOccurrences(of: #"/t/p/(w\d+|original)/"#, with: "/t/p/w300/", options: .regularExpression)),
+              let (d, _) = try? await URLSession.shared.data(from: link), let cg = UIImage(data: d)?.cgImage else { return }
+        var px = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        px.withUnsafeMutableBytes { buf in
+            CGContext(data: buf.baseAddress, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(cg, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        var r = 0.0, g = 0.0, b = 0.0
+        for i in 0..<256 { r += Double(px[i * 4]); g += Double(px[i * 4 + 1]); b += Double(px[i * 4 + 2]) }
+        r /= 256 * 255; g /= 256 * 255; b /= 256 * 255
+        let k = 0.45 / max(r, g, b, 0.45)
+        color = Color(red: r * k, green: g * k, blue: b * k)
+    }
+}
+
+struct TVGlowLayer: View {
+    @ObservedObject private var glow = TVGlow.shared
+    let visible: Bool
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                if let u = glow.url { TVRemoteImage(url: u).frame(width: g.size.width, height: g.size.height * 0.8).clipped().blur(radius: 60) }
+                Rectangle().fill(glow.color.opacity(0.72))
+                LinearGradient(stops: [.init(color: .black.opacity(0.15), location: 0), .init(color: .black.opacity(0.55), location: 0.55), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+            }.frame(width: g.size.width, height: g.size.height * 0.8).clipped()
+        }.ignoresSafeArea().opacity(visible ? 1 : 0).animation(.easeInOut(duration: 0.6), value: visible).animation(.easeInOut(duration: 0.8), value: glow.color).allowsHitTesting(false)
+    }
+}
+
 // MARK: Main screen: top bar + page
 
 struct TVMain: View {
@@ -28,6 +66,10 @@ struct TVMain: View {
         let covered = !tv.stack.isEmpty
         let cine = tv.ui == "cine"
         ZStack {
+            if !cine {
+                let heroShown: Bool = { switch focus { case .play?, .info?, .tab?, .avatar?, nil: return true; default: return false } }()
+                TVGlowLayer(visible: heroShown && (1...3).contains(tab) && tv.stack.isEmpty)
+            }
             Group {
                 if cine {
                     ZStack(alignment: .leading) {
@@ -35,7 +77,7 @@ struct TVMain: View {
                         TVSideMenu(tab: tab, focus: $focus, onAvatar: { menu = true }, onOpen: { i in pending = nil; tab = i; enterPage() })
                     }
                 } else {
-                    VStack(spacing: 0) { bar.frame(height: 64 * U); pages }
+                    VStack(spacing: 0) { bar.frame(height: 64 * U); pages.focusSection() }   // a section: ▼ from the centred tabs reaches the page even when nothing sits straight below
                 }
             }
             .disabled(covered)
@@ -104,6 +146,7 @@ struct TVMain: View {
                     }.buttonStyle(TVPillStyle(selected: tab == i)).focused($focus, equals: .tab(i))
                 }
             }.padding(5 * U).background(Capsule().fill(Color.white.opacity(0.14)))   // light, see-through plate so the bar reads on black pages
+            .onMoveCommand { if $0 == .down, case .tab = focus { enterPage() } }   // ▼ opens the page exactly like OK (Cane 24/12)
         }.padding(.top, 12 * U).background(LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom)).focusSection()
     }
 
@@ -111,7 +154,11 @@ struct TVMain: View {
     private func enterPage() {
         Task {
             try? await Task.sleep(nanoseconds: 120_000_000)
-            if let m = memo[tab] { focus = m; try? await Task.sleep(nanoseconds: 250_000_000); if isBar(focus) { enter += 1 } } else { enter += 1 }
+            // back on the spot where the page was left: its row may still be building, so try again for ~1.5 s before falling back to the top entry
+            if let m = memo[tab] {
+                for _ in 0..<10 { focus = m; try? await Task.sleep(nanoseconds: 150_000_000); if focus == m { return } }
+                if isBar(focus) { enter += 1 }
+            } else { enter += 1 }
         }
     }
 }
@@ -194,6 +241,7 @@ struct TVHomePage: View {
             hero = await tv.heroMeta(filter: filter)
             if let h = hero { heroLogo = await tv.logo(h) }
         }
+        .task(id: hero?.id) { if let h = hero { await TVGlow.shared.load(h.background) } }
         .task(id: fm?.id) {
             guard let m = fm else { return }
             try? await Task.sleep(nanoseconds: 250_000_000)   // focus only passing through: nothing is requested
@@ -221,6 +269,7 @@ struct TVHero: View {
                 GeometryReader { g in
                     TVFocusArt(url: m.background, targetX: 0.68, targetY: 0.36, zoom: 1.08).frame(width: g.size.width, height: g.size.height).clipped()
                 }
+                TVTrailerOverlay(id: m.id)
                 LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0), .init(color: .black.opacity(0.35), location: 0.42), .init(color: .clear, location: 0.62)], startPoint: .leading, endPoint: .trailing)
                 LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black.opacity(0.7), location: 1)], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 10 * U) {
@@ -238,6 +287,12 @@ struct TVHero: View {
         }
         .frame(height: h).clipShape(RoundedRectangle(cornerRadius: 18 * U))
         .padding(.horizontal, ROW_PAD).padding(.top, 2 * U).padding(.bottom, 10 * U)
+        // the hero plays its trailer like the cards below it, but only while the remote rests on Play / More info (never while the tab bar is only previewing the page)
+        .onChange(of: focus.wrappedValue) { _, f in
+            guard let m = meta else { return }
+            if f == .play || f == .info { TVTrailers.shared.focus(m) } else if TVTrailers.shared.forID == m.id { TVTrailers.shared.stop() }
+        }
+        .onDisappear { if let m = meta, TVTrailers.shared.forID == m.id { TVTrailers.shared.stop() } }
     }
 }
 
