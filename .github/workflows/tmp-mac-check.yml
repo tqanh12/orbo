@@ -3,7 +3,7 @@ on: { push: { branches: ['claude/project-thread-3a45x1'], paths: ['.github/workf
 permissions: { contents: read }
 jobs:
   look:
-    strategy: { fail-fast: false, matrix: { os: [macos-14, macos-15, macos-26, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -13,6 +13,7 @@ jobs:
           hdiutil attach -nobrowse o.dmg; cp -R /Volumes/Orbo/Orbo.app /Applications/; file /Applications/Orbo.app/Contents/MacOS/*
           open /Applications/Orbo.app; for i in 1 2 3 4 5 6; do sleep 2; screencapture -x shots/$i.png; done; sleep 15; screencapture -x shots/7.png
           ps ax -o pid,command | grep -i -E 'orbo|WebContent' | grep -v grep; ls ~/Library/Logs/DiagnosticReports || true
+          for i in 1 3 5 7; do sips -s format jpeg -s formatOptions 45 -Z 520 shots/$i.png --out $i.jpg >/dev/null; echo "IMG$i $(base64 -i $i.jpg | tr -d '\n')"; done
           defaults read /System/Library/Frameworks/WebKit.framework/Resources/Info CFBundleVersion || true
       - uses: actions/upload-artifact@v4
         if: always()

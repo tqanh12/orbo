@@ -57,7 +57,7 @@ function wall() {
 let asked = 0;
 async function remote() {
   if (Date.now() - asked < 600_000) return; asked = Date.now();
-  const r: Remote | null = await fetch(`https://tqanh12.github.io/orbo/remote.json?t=${Math.floor(Date.now() / 60_000)}`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  const r: Remote | null = await fetch(`https://tqanh12.github.io/orbo/remote.json?t=${Math.floor(Date.now() / 60_000)}`, { cache: 'no-store', signal: AbortSignal.timeout?.(10_000) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   if (!r || typeof r !== 'object') return; localStorage.setItem(KEY, JSON.stringify(r)); wall(); dispatchEvent(new Event('orbo-notif'));
   const n = r.notice; if (!n?.id || !(n.title || n.body) || (localStorage.getItem('orbo.seenNotice') === n.id && !n.force)) return;
   const s = sheet(`<h3>${esc(n.title ?? '')}</h3><p class="note" style="margin:0 0 18px">${esc(n.body ?? '')}</p><button class="btn" id="nok">${n.force ? esc(tr('Tải về', 'Download')) : 'OK'}</button>`); s.classList.add('cmpop', 'mid');

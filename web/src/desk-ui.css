@@ -69,6 +69,7 @@ html.app-desktop .gelist .gepimg { width:100%; aspect-ratio:16/9; border-radius:
 html.app-desktop .gdbody .rarrow { top:calc(50% - 20px); }
 
 /* search: large posters; the magnifier lies above the blurred field */
+html.app-desktop .searchbox input { -webkit-appearance:none; appearance:none; }   /* older WebKit paints its own white field */
 html.app-desktop #res .sgrid { grid-template-columns:repeat(auto-fill, minmax(min(var(--poster), 40vw), 1fr)); } html.app-desktop .searchbox svg { z-index:1; pointer-events:none; }
 html.app-desktop.glass .page:has(.searchbox) > .searchbox { margin:0 var(--gut) 24px; max-width:640px; top:16px; } html.app-desktop .page:has(.searchbox) > .sbig { padding-left:var(--gut); } html.app-desktop.glass .page:has(.searchbox)::before { display:none; }
 html.app-desktop .page:has(.searchbox) #res > .sec, html.app-desktop .page:has(.searchbox) #res > .rec, html.app-desktop .page:has(.searchbox) .rec { padding-left:var(--gut); padding-right:var(--gut); }
