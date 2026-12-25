@@ -367,7 +367,7 @@ private fun TvPin(p: Prof, onClose: () -> Unit, onOK: () -> Unit) {
         .then(Modifier.onKeyDigit { add(it) }), Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             TvAvatar(p, 90.dp)
-            Text(if (err) t("errInvalid") else t("enterPin"), color = if (err) Color(0xFFFF8A7A) else Color.White, fontSize = 22.sp)
+            Text(if (err) t("wrongPin") else t("enterPin"), color = if (err) Color(0xFFFF8A7A) else Color.White, fontSize = 22.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(4) { i -> Box(Modifier.size(18.dp).clip(CircleShape).background(if (i < code.length) Color.White else Color.White.copy(alpha = 0.2f))) } }
             val keys = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("", "0", "⌫"))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
