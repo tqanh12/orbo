@@ -56,6 +56,8 @@ A cinematic streaming app for the add-ons you already use. Rows that know your t
 | **Web** | [orbo-tv.pages.dev](https://orbo-tv.pages.dev), nothing to install. Streams open in an external player. |
 | **Apple TV** | Experimental, tvOS builds come from GitHub Actions. |
 
+> **Android and Android TV, 25 Dec 2026:** the signing key changed. If you installed an older Orbo APK, **uninstall it first**, then install the new one and sign in again. Android cannot update across keys, and movies downloaded to the device are lost.
+
 Orbo does not host or provide any content. Install the catalog, stream and subtitle add-ons you already use.
 
 ## Repository layout

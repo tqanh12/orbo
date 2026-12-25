@@ -22,7 +22,14 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - name: Build phone APK (same debug-signed build as the test channel)
+      - name: Prepare signing key
+        run: |
+          echo "${{ secrets.ORBO_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/orbo-release.jks"
+          test -s "$RUNNER_TEMP/orbo-release.jks" || { echo "ORBO_KEYSTORE_BASE64 secret missing"; exit 1; }
+          echo "ORBO_KEYSTORE_FILE=$RUNNER_TEMP/orbo-release.jks" >> "$GITHUB_ENV"
+          echo "ORBO_KEY_ALIAS=${{ secrets.ORBO_KEY_ALIAS }}" >> "$GITHUB_ENV"
+          echo "ORBO_KEYSTORE_PASSWORD=${{ secrets.ORBO_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+      - name: Build phone APK (same build and signing key as the test channel)
         working-directory: android
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
