@@ -46,7 +46,7 @@ jobs:
       - run: npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix ../web
       - run: npm run mpv
         env: { GH_TOKEN: "${{ github.token }}" }
-      - run: npm run web && npm test -- --locked
+      - run: npm run web && node test/engine.mjs && npm test -- --locked
 
       - name: Windows installers
         if: runner.os == 'Windows'
