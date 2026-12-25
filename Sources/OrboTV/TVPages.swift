@@ -1,167 +1,88 @@
 import SwiftUI
 
-// MARK: Search (Netflix TV: keyboard grid top-left, genres / predictions under it, query + posters on the right; no history)
+// Search and My List. What is selected and what a key does: `TVSearchModel` / `TVListModel` (TVNav.swift); here it is only drawn.
 
-private let tvGenres: [(id: String, vi: String, en: String)] = [("Action", "Hành động", "Action"), ("Comedy", "Hài", "Comedies"), ("Drama", "Chính kịch", "Drama"),
-    ("Thriller", "Giật gân", "Thrillers"), ("Horror", "Kinh dị", "Horror"), ("Romance", "Lãng mạn", "Romance"), ("Sci-Fi", "Khoa học viễn tưởng", "Sci-Fi"),
-    ("Fantasy", "Giả tưởng", "Fantasy"), ("Crime", "Hình sự", "Crime"), ("Mystery", "Bí ẩn", "Mystery"), ("Adventure", "Phiêu lưu", "Adventure"),
-    ("Animation", "Hoạt hình", "Animation"), ("Family", "Gia đình", "Kids & Family"), ("Documentary", "Tài liệu", "Documentaries")]
-
-struct TVSearchPage: View {
-    @EnvironmentObject var tv: TVState
-    var focus: FocusState<TVFocus?>.Binding
-    let enter: Int
-    @State private var q = ""
-    @State private var genre: Int?
-    @State private var results: [Meta] = []
-    @State private var recommended: [Meta] = []
-    @State private var genreItems: [Meta] = []
-    @State private var searching = false
-    @State private var lastKey = 2
-    private let keys: [String] = (97...122).map { String(UnicodeScalar($0)!) } + (1...9).map { String($0) } + ["0"]
-
-    private var typing: Bool { !q.trimmingCharacters(in: .whitespaces).isEmpty }
-    private var predictions: [String] { var seen = Set<String>(); return results.map { $0.name }.filter { seen.insert($0.lowercased()).inserted }.prefix(8).map { $0 } }
-    private var list: [Meta] { typing ? results : (genre != nil ? genreItems : recommended) }
-
+/// Poster grid; the list glides so that the selected row sits at 30 % of its height.
+struct TVPosterGrid: View {
+    let items: [Meta]
+    let i: Int
+    let on: Bool
+    let size: TVGridSize
+    let width: CGFloat, radius: CGFloat
     var body: some View {
-        HStack(alignment: .top, spacing: 28 * U) {
-            VStack(alignment: .leading, spacing: 16 * U) {
-                VStack(spacing: 3 * U) {
-                    HStack(spacing: 3 * U) {
-                        key(label: nil, icon: "space", idx: 0) { q += " "; genre = nil }
-                        key(label: nil, icon: "delete.left", idx: 1) { q = String(q.dropLast()) }
-                    }
-                    ForEach(0..<6, id: \.self) { r in
-                        HStack(spacing: 3 * U) {
-                            ForEach(0..<6, id: \.self) { c in
-                                let i = r * 6 + c
-                                if i < keys.count { key(label: keys[i], icon: nil, idx: 2 + i) { q += keys[i]; genre = nil } }
-                                else { Color.clear.frame(maxWidth: .infinity) }
-                            }
-                        }
-                    }
-                }.focusSection().frame(width: 300 * U)
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 2 * U) {
-                        if typing {
-                            ForEach(Array(predictions.enumerated()), id: \.offset) { i, w in word(w, i, selected: w.lowercased() == q.trimmingCharacters(in: .whitespaces).lowercased()) { q = w; genre = nil } }
-                        } else {
-                            ForEach(Array(tvGenres.enumerated()), id: \.offset) { i, g in word(tv.tr(g.vi, g.en), i, selected: genre == i) { genre = i } }
-                        }
-                    }.padding(.bottom, 40 * U)
-                }.focusSection().frame(width: 300 * U)
+        let top = size.scroll(i, items.count), line = size.h + size.gapY
+        let first = max(0, Int((top - size.top) / line) - 1) * size.cols, last = min(items.count, (Int((top + size.height) / line) + 2) * size.cols)
+        ZStack(alignment: .topLeading) {
+            ForEach(first..<max(first, last), id: \.self) { n in
+                let f = on && n == i
+                TVPosterFace(m: items[n], w: size.w, h: size.h, radius: radius, on: f).scaleEffect(f ? 1.07 : 1).animation(TV_ZOOM, value: f)
+                    .offset(x: size.left + CGFloat(n % size.cols) * (size.w + size.gapX), y: size.top + CGFloat(n / size.cols) * line).zIndex(f ? 1 : 0)
             }
-            VStack(alignment: .leading, spacing: 12 * U) {
-                HStack(spacing: 10 * U) {
-                    if typing { Image(systemName: "magnifyingglass").font(.system(size: 24 * U)); Text(q).font(.system(size: 24 * U, weight: .semibold)).lineLimit(1); if searching { ProgressView() } }
-                    else { Text(genre.map { tv.tr(tvGenres[$0].vi, tvGenres[$0].en) } ?? tv.tr("Đề xuất cho bạn", "Search suggestions for you")).font(.system(size: 24 * U, weight: .semibold)) }
-                }.frame(height: 34 * U)
-                if q.trimmingCharacters(in: .whitespaces).count >= 2, !searching, results.isEmpty { Text(tv.tr("Không tìm thấy gì.", "Nothing found.")).foregroundColor(.white.opacity(0.6)) }
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16 * U), count: 4), spacing: 16 * U) {
-                        ForEach(list) { m in
-                            Button { tv.open(m, from: .grid(m.id)) } label: { TVRemoteImage(url: m.poster).aspectRatio(2.0 / 3.0, contentMode: .fit).background(Theme.surface) }
-                                .buttonStyle(TVTileStyle()).focused(focus, equals: .grid(m.id))
-                        }
-                    }.padding(.horizontal, 8 * U).padding(.vertical, 14 * U).padding(.bottom, 40 * U)
-                }.focusSection()
-                .onMoveCommand { d in   // ◀ out of the first poster column goes back to the key used last, like Android TV
-                    if d == .left, case .grid(let id)? = focus.wrappedValue, let i = list.firstIndex(where: { $0.id == id }), i % 4 == 0 { focus.wrappedValue = .key(lastKey) }
-                }
-            }.frame(maxWidth: .infinity)
         }
-        .padding(.leading, 40 * U).padding(.trailing, 24 * U).padding(.top, 20 * U)
-        .task(id: q) {
-            let term = q.trimmingCharacters(in: .whitespaces)
-            guard term.count >= 2 else { results = []; searching = false; return }
-            try? await Task.sleep(nanoseconds: 450_000_000); if Task.isCancelled { return }
-            searching = true; let r = await search(term); if !Task.isCancelled { results = r; searching = false }
-        }
-        .task(id: genre) {
-            guard let g = genre else { return }
-            genreItems = []
-            var lists: [[Meta]] = []
-            for c in Addon.cinemeta.catalogs { lists.append(await AddonClient.catalog(Addon.cinemeta, c, genre: tvGenres[g].id).filter { $0.poster != nil }) }
-            var all: [Meta] = []
-            for i in 0..<(lists.map { $0.count }.max() ?? 0) { for l in lists where i < l.count { all.append(l[i]) } }
-            if let p = tv.current, p.kid { all = await Kids.filter(all, maxAge: p.kidMaxAge) }
-            genreItems = tv.unhidden(all)
-        }
-        .task {
-            let a = await tv.top10(series: false), b = await tv.top10(series: true)
-            recommended = tv.unhidden((0..<max(a.count, b.count)).flatMap { i in [i < a.count ? a[i] : nil, i < b.count ? b[i] : nil].compactMap { $0 } })
-        }
-        .onChange(of: enter) { _, _ in focus.wrappedValue = .key(lastKey) }
-    }
-
-    private func key(label: String?, icon: String?, idx: Int, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
-            Group { if let icon { Image(systemName: icon == "space" ? "space" : icon).font(.system(size: 22 * U)) } else { Text(label ?? "").font(.system(size: 20 * U, weight: .medium)) } }
-                .frame(maxWidth: .infinity).frame(height: 40 * U)
-        }.buttonStyle(TVKeyStyle()).focused(focus, equals: .key(idx)).onChange(of: focus.wrappedValue) { _, f in if f == .key(idx) { lastKey = idx } }
-    }
-    private func word(_ w: String, _ i: Int, selected: Bool, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Text(w).font(.system(size: 17 * U, weight: selected ? .bold : .medium)).lineLimit(1) }.buttonStyle(TVRowStyle()).focused(focus, equals: .word(i))
-    }
-
-    /// Same routing as the phone (APP_SPEC 7.2): plain ASCII -> Cinemeta only; diacritics / non-Latin -> Cinesense only (lang=vi for Vietnamese letters).
-    private func search(_ term: String) async -> [Meta] {
-        guard let p = tv.current else { return [] }
-        let plain = term.unicodeScalars.allSatisfy { $0.value < 128 }
-        let cine = tv.addons.filter { $0.base.hasPrefix(Cinesense.base) }
-        var jobs: [(Addon, CatalogDef)] = []
-        if plain || cine.isEmpty { jobs = Addon.cinemeta.catalogs.filter { $0.searchable }.map { (Addon.cinemeta, $0) } }
-        else { for a in cine { for c in a.catalogs where c.searchable { jobs.append((a, c)) } } }
-        let vi = term.unicodeScalars.contains { (0x1EA0...0x1EF9).contains($0.value) || "đĐơƠưƯăĂ".unicodeScalars.contains($0) }
-        var res: [[Meta]] = Array(repeating: [], count: jobs.count)
-        await withTaskGroup(of: (Int, [Meta]).self) { g in
-            for (i, j) in jobs.enumerated() { g.addTask { (i, await AddonClient.searchCatalog(AddonClient.searchPath(j.0, j.1, term: term, lang: vi ? "vi" : nil)).metas.filter { $0.poster != nil }) } }
-            for await (i, r) in g { res[i] = r }
-        }
-        var seen = Set<String>()
-        var all = res.flatMap { $0 }.filter { seen.insert($0.id).inserted }
-        if p.kid { all = await Kids.filter(all, maxAge: p.kidMaxAge) }
-        return tv.unhidden(all)
+        .frame(width: width, height: size.height, alignment: .topLeading)
+        .animation(TV_ROWS) { $0.offset(y: -top) }
+        .frame(width: width, height: size.height, alignment: .topLeading).clipped()
     }
 }
-
-struct TVKeyStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label) }
-    struct Body<L: View>: View {
-        let label: L
-        @Environment(\.isFocused) private var f
-        var body: some View { label.foregroundColor(f ? .black : .white).background(RoundedRectangle(cornerRadius: 4 * U).fill(f ? Color.white : Color.white.opacity(0.1))).scaleEffect(f ? 1.08 : 1).animation(.easeOut(duration: 0.1), value: f) }
-    }
-}
-
-// MARK: My List (grid, no wide card)
 
 struct TVListPage: View {
     @EnvironmentObject var tv: TVState
-    var focus: FocusState<TVFocus?>.Binding
-    let enter: Int
+    @ObservedObject var p: TVListModel
+    let cine: Bool
     var body: some View {
-        let hid = tv.hidden
-        let items = (tv.current?.watchlist ?? []).filter { !hid.contains($0.id) }.map { $0.meta }
-        GeometryReader { g in
-        let cine = tv.ui == "cine"
-        let pw = cine ? 128 * U * cineScale(g.size.height / U) : POSTER_W
-        let ph = cine ? pw * 1.5 : POSTER_H   // the same poster size as the Home rows of this layout
-        VStack(alignment: .leading) {
-            if items.isEmpty { Text(tv.tr("Chưa có gì. Mở một phim và chọn \"Danh sách\".", "Nothing yet. Open a title and choose \"My List\".")).foregroundColor(.white.opacity(0.6)).padding(.leading, ROW_PAD).padding(.top, 20 * U) }
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: pw), spacing: 16 * U)], spacing: 18 * U) {
-                    ForEach(items) { m in
-                        Button { tv.open(m, from: .grid(m.id)) } label: { TVRemoteImage(url: m.poster).frame(width: pw, height: ph).background(Theme.surface) }
-                            .buttonStyle(TVTileStyle()).focused(focus, equals: .grid(m.id))
-                    }
-                }.padding(.horizontal, ROW_PAD).padding(.vertical, 14 * U)
-            }.focusSection()
-        }
-        }
-        .onChange(of: enter) { _, _ in if let f = items.first { focus.wrappedValue = .grid(f.id) } }
+        ZStack(alignment: .topLeading) {
+            if p.items.isEmpty { Text(tv.tr("Chưa có gì. Mở một phim và chọn \"Danh sách\".", "Nothing yet. Open a title and choose \"My List\".")).font(.system(size: 34)).foregroundColor(.white.opacity(0.65)).frame(width: cine ? 1768 : 1920, height: p.grid.height) }
+            TVPosterGrid(items: p.items, i: p.i, on: p.live, size: p.grid, width: cine ? 1768 : 1920, radius: cine ? 16 : 20)
+        }.offset(x: cine ? 152 : 0, y: cine ? 0 : 128)
     }
 }
 
-// MARK: Settings (short version; the rest is edited on the phone and syncs through the account)
+struct TVSearchPage: View {
+    @EnvironmentObject var tv: TVState
+    @ObservedObject var p: TVSearchModel
+    let cine: Bool
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 26) {
+                keyboard
+                words
+            }.offset(x: cine ? 232 : 80, y: 40)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 20) {
+                    if p.typing { Image(systemName: "magnifyingglass").font(.system(size: 40, weight: .semibold)) }
+                    Text(p.title).font(.system(size: 48, weight: .semibold)).lineLimit(1).truncationMode(.head)
+                    if p.busy { ProgressView() }
+                }.frame(height: 68).padding(.leading, 16)
+                ZStack(alignment: .topLeading) {
+                    if p.none { Text(tv.tr("Không tìm thấy gì.", "Nothing found.")).font(.system(size: 32)).foregroundColor(.white.opacity(0.65)).padding(28) }
+                    TVPosterGrid(items: p.posters, i: p.g, on: p.live && p.area == .grid, size: p.grid, width: cine ? 1000 : 1136, radius: 16)
+                }
+            }.frame(width: cine ? 1000 : 1136, alignment: .leading).offset(x: cine ? 884 : 736, y: 40)
+        }.offset(y: cine ? 0 : 128)
+    }
+
+    private var keyboard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) { key(0, 297); key(1, 297) }
+            ForEach(0..<6, id: \.self) { r in HStack(spacing: 6) { ForEach(0..<6, id: \.self) { c in key(2 + r * 6 + c, 95) } } }
+        }.frame(width: 600, alignment: .leading)
+    }
+    private func key(_ i: Int, _ w: CGFloat) -> some View {
+        let f = p.live && p.area == .keys && p.k == i, s = TVSearchModel.keys[i]
+        return Group { if i < 2 { Image(systemName: s).font(.system(size: 36, weight: .medium)) } else { Text(s).font(.system(size: 38)) } }
+            .frame(width: w, height: 80).foregroundColor(f ? .black : .white).background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(f ? 1 : 0.1)))
+    }
+    private var words: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(p.words.enumerated()), id: \.offset) { i, s in
+                let f = p.live && p.area == .words && p.w == i, sel = p.selectedWord == i
+                Text(s).font(.system(size: 34, weight: f || sel ? .bold : .regular)).lineLimit(1).foregroundColor(f ? .black : .white.opacity(sel ? 1 : 0.8))
+                    .padding(.horizontal, 24).frame(width: 600, height: TVSearchModel.wordH, alignment: .leading).background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(f ? 1 : 0)))
+                    .offset(y: CGFloat(i) * TVSearchModel.wordH)
+            }
+        }
+        .frame(width: 600, height: p.wordsH, alignment: .topLeading)
+        .animation(TV_ROWS) { $0.offset(y: -p.wordScroll) }
+        .frame(width: 600, height: p.wordsH, alignment: .topLeading).clipped()
+    }
+}

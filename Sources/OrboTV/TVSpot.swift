@@ -1,257 +1,154 @@
 import SwiftUI
 
-// Orbo Spotlight ("UI 3", APP_SPEC 16.11): left icon menu, logo + info top-left, the focused title's picture top-right fading into black,
-// poster rows in the lower half that never move. Same data and focus rules as Orbo Cinema.
+// Orbo Spotlight ("UI 3", APP_SPEC 16.11): left icon menu, logo + info top-left, the selected title's picture top-right fading into black,
+// poster rows in the lower half that never move. Sizes: `tv-common/src/style.css` (1 px there = 1 pt here).
 
-/// UI 3 poster scale for a page of height `h` (dp): the focused row whole + the next row's title fit (Android `cineScale`).
-func cineScale(_ hDp: CGFloat) -> CGFloat { min(0.95, max(0.6, (hDp * 0.46 - 2 * 38 - 2) / 212)) }
-
-private let menuItems: [(String, String)] = [("magnifyingglass", "search"), ("house", "home"), ("tv", "series"), ("film", "films"), ("rectangle.stack", "myList"), ("gearshape", "settings")]
-
-/// Left icon menu: icons only, expands with labels over the page while it has focus.
+/// Left icon menu: icons only, opens with labels over the page while the remote is in it.
 struct TVSideMenu: View {
     @EnvironmentObject var tv: TVState
-    let tab: Int
-    var focus: FocusState<TVFocus?>.Binding
-    let onAvatar: () -> Void
-    let onOpen: (Int) -> Void
-    private var expanded: Bool { switch focus.wrappedValue { case .tab?, .avatar?: return true; default: return false } }
+    @ObservedObject var nav: TVNav
     var body: some View {
-        VStack(alignment: .leading, spacing: 6 * U) {
-            Button(action: onAvatar) { row(AnyView(TVMascot(index: tv.current?.avatar ?? 0, size: 34 * U)), tv.current?.name ?? "", selected: false, caption: tv.t("switchProfile")) }
-                .buttonStyle(TVMenuStyle()).focused(focus, equals: .avatar)
-            Spacer().frame(height: 14 * U)
-            ForEach(0..<menuItems.count, id: \.self) { i in
-                Button { onOpen(i) } label: {
-                    row(AnyView(Image(systemName: menuItems[i].0).font(.system(size: 22 * U)).frame(width: 34 * U, height: 34 * U)), tv.t(menuItems[i].1), selected: tab == i)
-                }.buttonStyle(TVMenuStyle()).focused(focus, equals: .tab(i))
-                .onMoveCommand { if $0 == .right { onOpen(i) } }   // ▶ = OK: into the page's first item
-            }
-            Spacer()
-        }
-        .padding(.top, 40 * U).padding(.horizontal, 12 * U).frame(width: expanded ? 210 * U : 64 * U, alignment: .leading)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(LinearGradient(colors: [Color(white: 0.2, opacity: 0.85), Color(white: 0.16, opacity: expanded ? 0.8 : 0.0)], startPoint: .leading, endPoint: .trailing))
-        .animation(.easeOut(duration: 0.18), value: expanded)
-        .focusSection()
-    }
-    private func row(_ icon: AnyView, _ label: String, selected: Bool, caption: String? = nil) -> some View {
-        HStack(spacing: 12 * U) {
-            icon
-            if expanded {
-                VStack(alignment: .leading, spacing: 1 * U) {
-                    Text(label).font(.system(size: 17 * U, weight: selected ? .bold : .medium)).lineLimit(1)
-                    if let caption { Text(caption).font(.system(size: 11 * U)).opacity(0.65).lineLimit(1) }
-                }
+        let open = nav.zone == .menu
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 28) {
+                TVMascot(index: tv.current?.avatar ?? 0, size: 80, round: true)
+                VStack(alignment: .leading, spacing: 0) { Text(tv.current?.name ?? "").font(.system(size: 36, weight: .semibold)); Text(tv.t("switchProfile")).font(.system(size: 24)).opacity(0.6) }.lineLimit(1).fixedSize().opacity(open ? 1 : 0)
+            }.padding(.horizontal, 8).frame(width: open ? 424 : 96, height: 96, alignment: .leading).foregroundColor(open && nav.at == nil ? .black : .white)
+            .background(RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(open && nav.at == nil ? 1 : 0))).clipShape(RoundedRectangle(cornerRadius: 20))
+            Spacer().frame(height: 109)
+            ForEach(nav.tabs, id: \.self) { t in
+                let f = open && nav.at == t, sel = nav.tab == t
+                HStack(spacing: 28) {
+                    Image(systemName: t.icon).font(.system(size: 38, weight: sel ? .bold : .medium)).frame(width: 52, height: 52)
+                    Text(tv.t(t.label)).font(.system(size: 36, weight: sel ? .bold : .medium)).lineLimit(1).fixedSize().opacity(open ? 1 : 0)
+                }.padding(.horizontal, 20).frame(width: open ? 424 : 96, height: 92, alignment: .leading).foregroundColor(f ? .black : .white.opacity(sel ? 1 : 0.6))
+                .background(RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(f ? 1 : 0))).clipShape(RoundedRectangle(cornerRadius: 20)).padding(.bottom, 12)
             }
             Spacer(minLength: 0)
-        }.padding(.horizontal, 8 * U).padding(.vertical, 6 * U).opacity(selected ? 1 : 0.8)
-    }
-}
-
-struct TVMenuStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label) }
-    struct Body<L: View>: View {
-        let label: L
-        @Environment(\.isFocused) private var f
-        var body: some View { label.foregroundColor(f ? .black : .white).background(RoundedRectangle(cornerRadius: 10 * U).fill(f ? Color.white : .clear)).animation(.easeOut(duration: 0.1), value: f) }
-    }
-}
-
-/// Plain poster (focus: ring + grow), Top 10 number behind it, progress bar for Continue watching. `sc` = Spotlight poster scale.
-struct TVPosterButton: View {
-    let m: Meta
-    var rank: Int?
-    var progress: Double?
-    let sc: CGFloat
-    let onFocus: () -> Void
-    let action: () -> Void
-    var body: some View { Button(action: action) { Tile(m: m, rank: rank, progress: progress, sc: sc, onFocus: onFocus) }.buttonStyle(TVCardTapStyle()) }
-    struct Tile: View {
-        let m: Meta; let rank: Int?; let progress: Double?; let sc: CGFloat; let onFocus: () -> Void
-        @Environment(\.isFocused) private var f
-        var body: some View {
-            let w = 128 * U * sc, h = w * 1.5
-            let size = 118 * U * (w / POSTER_W)
-            let r = rank ?? 0
-            let textW = CGFloat(String(r).count) * 0.62 * size - (r >= 10 ? 0.09 * size : 0)
-            let slot = rank == nil ? 0 : max(14 * U, textW - w * (r >= 10 ? 0.20 : 0.14)) + 10 * U
-            ZStack(alignment: .bottomLeading) {
-                if let rk = rank { TVRankNumber(rank: rk, size: size).offset(y: 18 * U * sc).frame(width: slot + 40 * U, alignment: .leading) }
-                ZStack(alignment: .bottomLeading) {
-                    Theme.surface
-                    Text(m.name).font(.system(size: 12 * U)).foregroundColor(Theme.text).padding(6 * U).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    TVRemoteImage(url: m.poster?.replacingOccurrences(of: "/w342/", with: "/w500/") ?? (m.id.hasPrefix("tt") ? "https://images.metahub.space/poster/medium/\(m.imdbID)/img" : nil))
-                    if let p = progress { Rectangle().fill(LinearGradient(colors: Theme.heritageBar, startPoint: .leading, endPoint: .trailing)).frame(width: w * p, height: 4 * U) }
-                }
-                .frame(width: w, height: h).clipShape(RoundedRectangle(cornerRadius: 8 * U))
-                .overlay(RoundedRectangle(cornerRadius: 8 * U).stroke(Color.white, lineWidth: f ? 3 * U : 0))
-                .scaleEffect(f ? 1.1 : 1, anchor: .leading)
-                .padding(.leading, slot)
-            }
-            .animation(.easeOut(duration: 0.14), value: f)
-            .onChange(of: f) { _, now in if now { onFocus() } }
         }
-    }
-}
-struct TVCardTapStyle: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label } }
-
-struct TVSpotRow: View {
-    @EnvironmentObject var tv: TVState
-    let spec: TVRowSpec
-    let sc: CGFloat
-    var focus: FocusState<TVFocus?>.Binding
-    let onFocus: (Meta) -> Void
-    let onFirst: (TVFocus) -> Void
-    var onUp: (() -> Void)? = nil
-    @State private var items: [Meta] = []
-    @State private var loaded = false
-    var body: some View {
-        if loaded && items.count < (spec.ranked || spec.key == "continue" ? 1 : 5) { EmptyView() } else {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(spec.title).font(.system(size: 16 * U, weight: .semibold)).padding(.leading, ROW_PAD).frame(height: 38 * U, alignment: .bottomLeading).padding(.bottom, 2 * U)
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: (spec.ranked ? 10 : 12) * U * sc) {
-                            ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
-                                let fid = TVFocus.card("\(spec.key)|\(m.id)")
-                                TVPosterButton(m: m, rank: spec.ranked ? i + 1 : nil, progress: spec.key == "continue" ? tv.continueItems().first { $0.imdb == m.imdbID }?.progress : nil, sc: sc,
-                                               onFocus: { onFocus(m) }, action: { tv.open(m, from: fid, autoPlay: spec.key == "continue") })
-                                    .focused(focus, equals: fid).id(m.id)
-                            }
-                        }.padding(.vertical, 12 * U)
-                    }
-                    .padding(.leading, ROW_PAD).scrollClipDisabled()
-                    .onChange(of: tv.restoreReq) { _, r in
-                        guard let s = r?.split(separator: "#", maxSplits: 1).last.map(String.init), s.hasPrefix(spec.key + "|") else { return }
-                        proxy.scrollTo(String(s.dropFirst(spec.key.count + 1)), anchor: .leading)
-                    }
-                    .onChange(of: focus.wrappedValue) { _, f in
-                        guard case .card(let s) = f, s.hasPrefix(spec.key + "|") else { return }
-                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(String(s.dropFirst(spec.key.count + 1)), anchor: .leading) }
-                    }
-                }.focusSection()
-            }
-            .onMoveCommand { d in if d == .up { onUp?() } }
-            .task(id: tv.current?.id) {
-                if let c = tv.memoRow(spec.key) { items = c; loaded = true }
-                let r = await tv.loadRow(spec.key)
-                if !r.isEmpty || items.isEmpty { items = r }
-                loaded = true
-                if let f = items.first { onFirst(.card("\(spec.key)|\(f.id)")) }
-            }
-        }
+        .padding(.top, 52).padding(.horizontal, 28).frame(width: open ? 480 : 152, height: 1080, alignment: .topLeading)
+        .background(LinearGradient(colors: [.black.opacity(open ? 0.97 : 0.85), .black.opacity(open ? 0.85 : 0)], startPoint: .leading, endPoint: .trailing))
+        .animation(.easeOut(duration: 0.18), value: open)
     }
 }
 
 struct TVSpotHomePage: View {
     @EnvironmentObject var tv: TVState
-    let filter: String?
-    var focus: FocusState<TVFocus?>.Binding
-    let enter: Int
-    @State private var specs: [TVRowSpec] = []
-    @State private var hero: Meta?
-    @State private var heroLogo: String?
-    @State private var fm: Meta?
-    @State private var ffull: Meta?
-    @State private var flogo: String?
-    @State private var heroMode = true
-    @State private var hideDesc = false
-    @State private var firstCard: TVFocus?
-    private var onPage: Bool { switch focus.wrappedValue { case .tab?, .avatar?, nil: return false; default: return true } }
+    @ObservedObject var p: TVHomeModel
+    static let rowH: CGFloat = 417
 
     var body: some View {
-        GeometryReader { g in
-            let h = g.size.height
-            let topH = h * 0.54
-            let picH = topH + 34 * U
-            let sc = cineScale(h / U)
-            let viewH = min(h - topH, (2 * 38 + 2 + 212 * sc) * U)
-            let shown: Meta? = heroMode ? hero : ((ffull?.id == fm?.id ? ffull : fm) ?? hero)
-            let logo: String? = heroMode ? heroLogo : (ffull?.id == fm?.id ? flogo : nil)
+        let hero = p.r < 0
+        ZStack(alignment: .topLeading) {
+            TVSpotPicture(meta: hero ? p.heroNow : p.now, wait: hero ? !p.heroReady : !p.ready)
+            if let m = hero ? p.heroNow : p.now {
+                TVSpotText(m: m, logo: hero ? p.heroLogo : p.logo, ready: hero ? p.heroReady : p.ready, hero: hero, btn: p.live && hero ? p.btn : nil)
+            }
             ZStack(alignment: .topLeading) {
-                // picture top right: left and bottom edges fade to black, no edge is ever visible
-                ZStack {
-                    if let u = shown?.background { TVRemoteImage(url: u).id(u).transition(.opacity) }
-                    if let sid = shown?.id { TVTrailerOverlay(id: sid) }
-                }
-                .frame(width: picH * 16 / 9, height: picH).clipped()
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2)], startPoint: .leading, endPoint: .trailing))
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                .frame(maxWidth: .infinity, alignment: .topTrailing)
-                .animation(.easeInOut(duration: 0.7), value: shown?.background)
-                .onChange(of: shown?.id) { _, _ in if tv.stack.isEmpty && onPage { TVTrailers.shared.focus(shown) } }
-                .onChange(of: tv.stack.isEmpty) { _, empty in if empty && onPage { TVTrailers.shared.focus(shown) } }
-                // the side menu only previews the page: its trailer starts once focus really enters the page (Cane 24/12)
-                .onChange(of: onPage) { _, on in if on { if tv.stack.isEmpty { TVTrailers.shared.focus(shown) } } else { TVTrailers.shared.stop() } }
-                .onDisappear { TVTrailers.shared.stop() }
-
-                // top left: logo + info + summary (+ Play / More info for the hero)
-                if let m = shown {
-                    VStack(alignment: .leading, spacing: 6 * U) {
-                        Spacer(minLength: 0)
-                        TVLogo(meta: m, logo: logo, width: 340 * U, height: 110 * U, fontSize: 34 * U).scaleEffect(hideDesc ? 0.7 : 1, anchor: .bottomLeading)
-                        HStack(spacing: 12 * U) {
-                            if let y = m.yearText { Text(y) }; if let r = m.runtime { Text(r) }
-                            if let r = m.imdbRating, !r.isEmpty { Text("IMDb \(r)").font(.system(size: 12 * U, weight: .bold)).foregroundColor(.black).padding(.horizontal, 5 * U).background(RoundedRectangle(cornerRadius: 3 * U).fill(Color(red: 0.96, green: 0.77, blue: 0.09))) }
-                        }.font(.system(size: 15 * U, weight: .medium)).foregroundColor(.white.opacity(0.7))
-                        if let gs = m.genres, !gs.isEmpty { Text(gs.prefix(3).joined(separator: " · ")).font(.system(size: 15 * U)).foregroundColor(.white.opacity(0.6)).lineLimit(1) }
-                        if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 14 * U)).lineSpacing(3 * U).foregroundColor(.white.opacity(0.85)).lineLimit(3).opacity(hideDesc ? 0 : 1).frame(maxHeight: hideDesc ? 0 : nil).clipped() }
-                        if heroMode, let hm = hero {
-                            HStack(spacing: 12 * U) {
-                                Button { tv.open(hm, from: .play, autoPlay: true) } label: { HStack(spacing: 8 * U) { Image(systemName: "play.fill"); Text(tv.t("play")) } }
-                                    .buttonStyle(TVPillStyle()).focused(focus, equals: .play)
-                                Button { tv.open(hm, from: .info) } label: { Text(tv.tr("Thông tin", "More info")) }
-                                    .buttonStyle(TVPillStyle()).focused(focus, equals: .info)
-                            }.padding(.top, 2 * U).focusSection()
-                        }
-                    }
-                    .frame(width: 440 * U, height: topH, alignment: .bottomLeading).padding(.leading, 40 * U).padding(.bottom, 10 * U)
-                    .animation(.easeInOut(duration: 0.4), value: heroMode)
-                    .modifier(TVHideDesc(id: m.id, hide: $hideDesc))
-                }
-
-                // lower half: the rows, fixed in place
-                ScrollViewReader { proxy in
-                    ScrollView(.vertical, showsIndicators: false) {
-                        LazyVStack(alignment: .leading, spacing: 2 * U) {
-                            ForEach(Array(specs.enumerated()), id: \.element.id) { i, s in
-                                TVSpotRow(spec: s, sc: sc, focus: focus, onFocus: { fm = $0 }, onFirst: { if i == 0 { firstCard = $0 } },
-                                          onUp: i == 0 ? { heroMode = true; Task { try? await Task.sleep(nanoseconds: 150_000_000); focus.wrappedValue = .play } } : nil).id(s.key)
-                            }
-                            Color.clear.frame(height: 420 * U)
-                        }
-                    }
-                    .frame(height: viewH).clipped().offset(y: topH)
-                    .onChange(of: tv.restoreReq) { _, r in
-                        if let k = r?.split(separator: "#", maxSplits: 1).last?.components(separatedBy: "|").first { heroMode = false; proxy.scrollTo(k, anchor: .top) }
-                    }
-                    .onChange(of: focus.wrappedValue) { _, f in
-                        switch f {
-                        case .card(let s)?: heroMode = false; if let k = s.components(separatedBy: "|").first { withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(k, anchor: .top) } }
-                        case .play?, .info?: heroMode = true
-                        default: break
-                        }
-                    }
+                ForEach(Array(p.rows.enumerated()), id: \.element.id) { i, row in
+                    if abs(i - max(p.r, 0)) <= 1 { TVSpotRow(row: row, on: p.live && p.r == i).offset(y: CGFloat(i) * Self.rowH) }
                 }
             }
+            .frame(width: 1768, height: 497, alignment: .topLeading)
+            .animation(TV_ROWS) { $0.offset(y: -CGFloat(max(p.r, 0)) * Self.rowH) }
+            .frame(width: 1768, height: 497, alignment: .topLeading).clipped().offset(x: 152, y: 583)
+            if p.rows.isEmpty && p.hero == nil { TVPageWait(failed: p.failed, on: p.live) }
         }
-        .task(id: tv.current?.id) {
-            specs = tv.rowSpecs(filter: filter)
-            hero = await tv.heroMeta(filter: filter)
-            if let h = hero { heroLogo = await tv.logo(h) }
+    }
+}
+
+/// Picture and trailer top right: the left and bottom edges fade to black, so no edge is ever visible. A wide trailer shows whole.
+private struct TVSpotPicture: View {
+    let meta: Meta?
+    let wait: Bool
+    @ObservedObject private var tr = TVTrailers.shared
+    var body: some View {
+        let plays = tr.playing && meta != nil && tr.forID == meta?.id
+        ZStack(alignment: .topTrailing) {
+            faded(TVFadeImage(url: meta?.background, wait: wait), 1157).opacity(plays ? 0 : 1)
+            if let id = meta?.id { faded(TVTrailerOverlay(id: id), min(1688, 651 * tr.ratio)) }
         }
-        .task(id: fm?.id) {
-            guard let m = fm else { return }
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            if Task.isCancelled { return }
-            let full = await tv.fullMeta(m); let lg = await tv.logo(m)
-            if !Task.isCancelled { ffull = full; flogo = lg }
+        .frame(width: 1920, height: 651, alignment: .topTrailing).animation(.easeInOut(duration: 0.7), value: plays)
+    }
+    private func faded<V: View>(_ v: V, _ w: CGFloat) -> some View {
+        v.frame(width: w, height: 651).clipped()
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2)], startPoint: .leading, endPoint: .trailing))
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+    }
+}
+
+/// Top left: logo, facts, summary (+ Play / More info on the page's own title). The facts fade while a trailer plays and the logo slides down into their place.
+private struct TVSpotText: View {
+    let m: Meta
+    let logo: String?
+    let ready: Bool, hero: Bool
+    let btn: Int?
+    @State private var hide = false
+    @State private var factsH: CGFloat = 0
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TVLogo(meta: m, logo: logo, width: 680, height: 220, fontSize: 68, pending: !ready).frame(height: 220, alignment: .bottomLeading)
+                .scaleEffect(hide ? 0.8 : 1, anchor: .bottomLeading).offset(y: hide ? factsH + 12 : 0)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 24) {
+                    if let y = m.yearText { Text(y) }
+                    if let r = m.runtime { Text(r) }
+                    if let r = m.imdbRating, !r.isEmpty { TVImdb(rating: r) }
+                }.font(.system(size: 32)).foregroundColor(.white.opacity(0.65)).frame(minHeight: 54).lineLimit(1)
+                if let g = m.genres, !g.isEmpty { Text(g.prefix(3).joined(separator: " · ")).font(.system(size: 30)).foregroundColor(.white.opacity(0.6)).lineLimit(1) }
+                if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 28)).lineSpacing(5).padding(.top, 4).foregroundColor(.white.opacity(0.85)).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
+            }
+            .background(GeometryReader { g in Color.clear.onAppear { factsH = g.size.height }.onChange(of: g.size.height) { _, h in factsH = h } })
+            .padding(.top, 12).opacity(hide ? 0 : 1)
+            if hero { TVHeroButtons(btn: btn, primary: false).padding(.top, 16).transition(.opacity) }
         }
-        .onChange(of: enter) { _, _ in
-            heroMode = true
-            if hero != nil { Task { try? await Task.sleep(nanoseconds: 120_000_000); focus.wrappedValue = .play } } else if let f = firstCard { focus.wrappedValue = f }
+        .frame(width: 880, height: 563, alignment: .bottomLeading).offset(x: 232)
+        .animation(.easeInOut(duration: 0.35), value: hero)
+        .modifier(TVHideDesc(id: m.id, after: 3.5, hide: $hide))
+    }
+}
+struct TVImdb: View {
+    let rating: String
+    var size: CGFloat = 26
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("IMDb").font(.system(size: size * 0.77, weight: .black)).foregroundColor(.black).padding(.horizontal, 8).padding(.vertical, 3).background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.96, green: 0.77, blue: 0.09)))
+            Text(rating).font(.system(size: size, weight: .semibold)).foregroundColor(.white)
+        }.lineLimit(1).fixedSize()   // else the row above shortens it to "IM…"
+    }
+}
+
+struct TVSpotRow: View {
+    let row: TVHomeRow
+    let on: Bool
+    private static let cw: CGFloat = 206, ch: CGFloat = 309, numSize: CGFloat = 162
+    var body: some View {
+        let pos = places
+        let n = min(row.idx, pos.count - 1)
+        let shift = max(0, pos[n] - 80 - (row.ranked ? TVRank.slot(n + 1, size: Self.numSize, card: Self.cw) : 0))   // a Top 10 row stops with the number, not the poster, at the margin
+        ZStack(alignment: .topLeading) {
+            Text(row.title).font(.system(size: 32, weight: .semibold)).lineLimit(1).padding(.leading, 80).padding(.top, 18)
+            ZStack(alignment: .topLeading) {
+                ForEach(max(0, row.idx - 3)..<min(row.items.count, row.idx + 10), id: \.self) { i in
+                    let m = row.items[i], f = on && i == row.idx
+                    ZStack(alignment: .topLeading) {
+                        if row.ranked {
+                            let slot = TVRank.slot(i + 1, size: Self.numSize, card: Self.cw)
+                            TVRankNumber(rank: i + 1, size: Self.numSize).frame(width: slot + 80, height: Self.ch, alignment: .bottomLeading).offset(x: -slot, y: 25)
+                        }
+                        TVPosterFace(m: m, progress: row.progress[m.id], badge: row.badge[m.id], w: Self.cw, h: Self.ch, radius: 16, on: f).scaleEffect(f ? 1.1 : 1).animation(TV_ZOOM, value: f)
+                    }.offset(x: pos[i], y: 92).zIndex(f ? 1 : 0)
+                }
+            }
+            .frame(width: 1768, height: TVSpotHomePage.rowH, alignment: .topLeading)
+            .animation(TV_RAIL) { $0.offset(x: -shift) }
         }
+        .frame(width: 1768, height: TVSpotHomePage.rowH, alignment: .topLeading)
+    }
+    private var places: [CGFloat] {
+        var x: CGFloat = 80, out: [CGFloat] = []
+        for i in row.items.indices { x += row.ranked ? TVRank.slot(i + 1, size: Self.numSize, card: Self.cw) : 0; out.append(x); x += Self.cw + (row.ranked ? 10 : 22) }
+        return out
     }
 }
 
@@ -283,6 +180,7 @@ struct TVUIPicker<V: Hashable>: View {
     var focus: FocusState<V?>.Binding
     let ids: (V, V)
     let current: String?
+    var names = ("ui.cine", "ui.full")
     let onPick: (String) -> Void
     var body: some View {
                 HStack(spacing: 24 * U) {
@@ -317,7 +215,7 @@ struct TVUIPicker<V: Hashable>: View {
                 Spacer(minLength: 0)
             }.padding(18 * U).frame(width: 280 * U, height: 340 * U, alignment: .topLeading)
                 .overlay(RoundedRectangle(cornerRadius: 16 * U).stroke(Color(red: 0.275, green: 0.345, blue: 0.941).opacity(current == key ? 1 : 0), lineWidth: 2 * U))
-        }.buttonStyle(TVTileStyle(radius: 16 * U)).focused(focus, equals: id)
+        }.buttonStyle(TVTileStyle(radius: 16 * U)).focused(focus, equals: id).accessibilityIdentifier(key == "cine" ? names.0 : names.1)
     }
 }
 
