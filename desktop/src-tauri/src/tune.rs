@@ -21,7 +21,10 @@ fn save(app: &AppHandle, s: Saved) { if let Some(f) = file(app) { let _ = f.pare
 
 fn agent() -> &'static ureq::Agent { static A: OnceLock<ureq::Agent> = OnceLock::new(); A.get_or_init(|| ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(30)).max_idle_connections_per_host(16).build()) }
 fn ask(url: &str, h: &Headers, a: u64, b: u64) -> Option<ureq::Response> {
-    let mut r = agent().get(url); for (k, v) in h { if crate::players::header_ok(k, v) { r = r.set(k, v); } } r.set("range", &format!("bytes={a}-{b}")).call().ok().filter(|r| r.status() == 206)
+    ask_for(url, h, &format!("bytes={a}-{b}"))
+}
+fn ask_for(url: &str, h: &Headers, range: &str) -> Option<ureq::Response> {
+    let mut r = agent().get(url); for (k, v) in h { if crate::players::header_ok(k, v) { r = r.set(k, v); } } r.set("range", range).call().ok().filter(|r| r.status() == 206)
 }
 /// Bytes a..=b, exactly that many; tried three times. `count` grows as they arrive.
 fn fetch(url: &str, h: &Headers, a: u64, b: u64, stop: &AtomicBool, count: Option<&AtomicU64>) -> Option<Vec<u8>> {
@@ -61,19 +64,22 @@ fn benchmark(url: &str, h: &Headers, min: u64, secs: f64, say: impl Fn(String)) 
 
 // ---- the server on this computer
 #[derive(Clone)]
-struct Target { url: String, headers: Headers, /** 0 = not asked yet */ total: u64, kind: String, conns: usize, chunk: u64, /** one piece after the other, handed on as it arrives; they grow from small ones */ flow: bool, /** the film's first bytes, already here */ head: Arc<Vec<u8>> }
+struct Target { url: String, headers: Headers, /** 0 = not asked yet */ total: u64, kind: String, conns: usize, chunk: u64, /** pieces are handed on as they arrive */ flow: bool, /** the film's first bytes, already here */ head: Arc<Vec<u8>>, /** its end, asked for together with the start: players look there next, for the index */ tail: Arc<Mutex<Tail>> }
+#[derive(Clone, Default)]
+enum Tail { #[default] None, Coming, Here(u64, Arc<Vec<u8>>) }
 type Targets = Mutex<Vec<(String, Target)>>;
 fn server() -> Option<(u16, &'static Targets)> {
     static S: OnceLock<Option<u16>> = OnceLock::new(); static T: Targets = Mutex::new(vec![]);
     let port = (*S.get_or_init(|| { let l = TcpListener::bind("127.0.0.1:0").ok()?; let p = l.local_addr().ok()?.port(); std::thread::spawn(move || { for c in l.incoming().flatten() { std::thread::spawn(move || { let _ = serve(c, &T); }); } }); Some(p) }))?; Some((port, &T))
 }
-const HEAD: u64 = 256 << 10;
-/// For `mpv.rs`, when a film does not start over mpv's own connections: the same server, one piece after the other. A connection to the film's host is then always read to its end.
+const HEAD: u64 = 256 << 10; const TAIL: u64 = 1 << 20;
+/// For `mpv.rs`, when a film does not start over mpv's own connections: the same server, two pieces at a time. A connection to the film's host is then always read to its end.
 /// Some programs that sit between this computer and the net (VPN, ad blocker) answer nothing new while an earlier connection waits unread, and mpv leaves one waiting at every jump.
 /// `wait` = ask the film's host now and answer None when it cannot work; otherwise that happens once the player asks, which is sent on to the host itself when it cannot work.
 pub fn relay(url: &str, h: &Headers, wait: bool) -> Option<String> {
     let path = url.split(['?', '#']).next()?.to_ascii_lowercase(); if !url.starts_with("http") || path.ends_with(".m3u8") || path.ends_with(".mpd") { return None; }
-    if wait { let (total, kind, head) = begin(url, h)?; return serve_as(url, h, total, kind, 1, 8 << 20, true, head); } serve_as(url, h, 0, String::new(), 1, 8 << 20, true, vec![])
+    if wait { let (total, kind, head) = begin(url, h)?; return serve_as(url, h, total, kind, 2, 8 << 20, true, head); }
+    serve_as(url, h, 0, String::new(), 2, 8 << 20, true, vec![])
 }
 /// Size, type and first bytes; None = a playlist, or no parts to be had.
 fn begin(url: &str, h: &Headers) -> Option<(u64, String, Vec<u8>)> {
@@ -83,7 +89,7 @@ fn begin(url: &str, h: &Headers) -> Option<(u64, String, Vec<u8>)> {
 fn wrap(url: &str, h: &Headers, t: Tuned) -> Option<String> { let (total, kind) = probe(url, h)?; serve_as(url, h, total, kind, t.conns, t.chunk_mb << 20, false, vec![]) }
 fn serve_as(url: &str, h: &Headers, total: u64, kind: String, conns: usize, chunk: u64, flow: bool, head: Vec<u8>) -> Option<String> {
     let (port, all) = server()?; let mut k = [0u8; 16]; #[allow(deprecated)] rustls::crypto::ring::default_provider().secure_random.fill(&mut k).ok()?; let token: String = k.iter().map(|b| format!("{b:02x}")).collect();
-    let mut l = all.lock().unwrap_or_else(|e| e.into_inner()); if l.len() > 7 { l.remove(0); } l.push((token.clone(), Target { url: url.into(), headers: h.clone(), total, kind, conns, chunk, flow, head: Arc::new(head) })); Some(format!("http://127.0.0.1:{port}/t/{token}"))
+    let mut l = all.lock().unwrap_or_else(|e| e.into_inner()); if l.len() > 7 { l.remove(0); } l.push((token.clone(), Target { url: url.into(), headers: h.clone(), total, kind, conns, chunk, flow, head: Arc::new(head), tail: Default::default() })); Some(format!("http://127.0.0.1:{port}/t/{token}"))
 }
 /// "bytes=a-b", "a-", "-n" within `total`: (first, last), None = not satisfiable.
 fn range(r: &str, total: u64) -> Option<(u64, u64)> {
@@ -96,6 +102,7 @@ fn serve(mut c: TcpStream, all: &Targets) -> std::io::Result<()> {
     let mut w = first.split(' '); let (method, path) = (w.next().unwrap_or(""), w.next().unwrap_or("")); let t = all.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| path.strip_prefix("/t/") == Some(k)).map(|(_, t)| t.clone());
     let Some(mut t) = t else { return write!(c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") };
     if t.total == 0 {
+        end(&t);
         let Some((total, kind, head)) = begin(&t.url, &t.headers) else { return write!(c, "HTTP/1.1 302 Found\r\nLocation: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", t.url.replace(['\r', '\n'], "")) };
         t = Target { total, kind, head: Arc::new(head), ..t }; if let Some(x) = all.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().find(|(k, _)| path.strip_prefix("/t/") == Some(k)) { x.1 = t.clone(); }
     }
@@ -103,16 +110,32 @@ fn serve(mut c: TcpStream, all: &Targets) -> std::io::Result<()> {
     write!(c, "HTTP/1.1 {}\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}Connection: close\r\n\r\n", if want.is_some() { "206 Partial Content" } else { "200 OK" }, t.kind, b - a + 1, if want.is_some() { format!("Content-Range: bytes {a}-{b}/{}\r\n", t.total) } else { String::new() })?;
     if method.eq_ignore_ascii_case("HEAD") { return Ok(()); }
     let stop = Arc::new(AtomicBool::new(false)); struct End(Arc<AtomicBool>); impl Drop for End { fn drop(&mut self) { self.0.store(true, Relaxed); } } let _end = End(stop.clone());   // mpv went elsewhere: the pieces under way are dropped
+    if let Some(d) = in_tail(&t, a, &c) { return c.write_all(&d[..(b - a + 1) as usize]); }
     let mut next = a; if a < t.head.len() as u64 { let d = &t.head[a as usize..t.head.len().min(b as usize + 1)]; c.write_all(d)?; next += d.len() as u64; }
-    let t = Arc::new(t); let mut size = if t.flow { t.chunk.min(1 << 20) } else { t.chunk }; let mut window: std::collections::VecDeque<Receiver<Option<Vec<u8>>>> = Default::default();
+    let t = Arc::new(t); let mut window: std::collections::VecDeque<Receiver<Option<Vec<u8>>>> = Default::default();
     loop {
         while next <= b && window.len() < t.conns {
-            let (lo, hi) = (next, (next + size - 1).min(b)); size = (size * 2).min(t.chunk); let (tx, rx) = channel(); let (t, stop) = (t.clone(), stop.clone()); window.push_back(rx); next = hi + 1;
+            let (lo, hi) = (next, (next + t.chunk - 1).min(b)); let (tx, rx) = channel(); let (t, stop) = (t.clone(), stop.clone()); window.push_back(rx); next = hi + 1;
             std::thread::spawn(move || { if t.flow { flow(&t.url, &t.headers, lo, hi, &stop, &tx); } else if let Some(d) = fetch(&t.url, &t.headers, lo, hi, &stop, None) { let _ = tx.send(Some(d)); let _ = tx.send(None); } });
         }
         let Some(rx) = window.pop_front() else { return Ok(()) };
         loop { match rx.recv_timeout(Duration::from_millis(100)) { Ok(Some(d)) => c.write_all(&d)?, Ok(None) => break, Err(RecvTimeoutError::Timeout) => if gone(&c) { return Ok(()); }, Err(_) => return Ok(()) } }
     }
+}
+/// Fetches the film's last part at the side.
+fn end(t: &Target) {
+    { let mut s = t.tail.lock().unwrap_or_else(|e| e.into_inner()); if !matches!(*s, Tail::None) { return; } *s = Tail::Coming; } let t = t.clone();
+    std::thread::spawn(move || {
+        let get = || { let r = ask_for(&t.url, &t.headers, &format!("bytes=-{TAIL}"))?; let (a, rest) = r.header("content-range")?.trim().strip_prefix("bytes ")?.split_once('-')?; let (b, n) = rest.split_once('/')?; let (a, b, n): (u64, u64, u64) = (a.parse().ok()?, b.parse().ok()?, n.parse().ok()?);
+            if b + 1 != n || a > b || b - a >= TAIL { return None; } let mut d = vec![]; r.into_reader().take(TAIL).read_to_end(&mut d).ok()?; (d.len() as u64 == n - a).then_some(Tail::Here(a, Arc::new(d))) };
+        let got = get().unwrap_or(Tail::None); *t.tail.lock().unwrap_or_else(|e| e.into_inner()) = got;
+    });
+}
+/// The bytes from `a` to the film's end, when that part is here or on its way.
+fn in_tail(t: &Target, a: u64, c: &TcpStream) -> Option<Vec<u8>> {
+    if a < t.head.len() as u64 || t.total - a > TAIL { return None; }
+    for _ in 0..500 { match &*t.tail.lock().unwrap_or_else(|e| e.into_inner()) { Tail::None => return None, Tail::Here(from, d) => return (*from + d.len() as u64 == t.total && a >= *from).then(|| d[(a - from) as usize..].to_vec()), Tail::Coming => {} } if gone(c) { return None; } std::thread::sleep(Duration::from_millis(20)); }
+    None
 }
 /// Whether the player closed this connection: noticed while waiting for the net, so that the piece under way does not hold up the one it wants now.
 fn gone(c: &TcpStream) -> bool { let _ = c.set_nonblocking(true); let r = c.peek(&mut [0u8; 1]); let _ = c.set_nonblocking(false); match r { Ok(n) => n == 0, Err(e) => e.kind() != std::io::ErrorKind::WouldBlock } }

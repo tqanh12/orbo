@@ -9,7 +9,7 @@ const O = 'http://127.0.0.1:5411', size = statSync(film).size, all = readFileSyn
 const s = await serve({ port: 5411, film }); s.db.cur = freshDB(O);
 // an open-ended answer dribbles, like one nobody reads; as long as one is open, every other question waits. A bounded one is sent at once.
 let open = 0; const strict = createServer(async (q, r) => {
-  const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? 'bytes=0-'), a = +m[1], z = m[2] ? Math.min(+m[2], size - 1) : size - 1; let gone = false; r.on('close', () => { gone = true; }); asked.push(m[0]);
+  const m = /bytes=(\d*)-(\d*)/.exec(q.headers.range ?? 'bytes=0-'), a = m[1] ? +m[1] : Math.max(0, size - m[2]), z = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1; let gone = false; r.on('close', () => { gone = true; }); asked.push(m[0]);
   if (q.url.startsWith('/strict')) while (open && !gone) await wait(50); if (gone) return;
   if (q.url.startsWith('/whole')) { r.writeHead(200, { 'Content-Type': 'video/x-matroska', 'Content-Length': size }); return createReadStream(film).pipe(r); }
   r.writeHead(206, { 'Content-Type': 'video/x-matroska', 'Accept-Ranges': 'bytes', 'Content-Length': z - a + 1, 'Content-Range': `bytes ${a}-${z}/${size}` }); if (m[2] || q.url.startsWith('/easy')) return createReadStream(film, { start: a, end: z }).pipe(r);
