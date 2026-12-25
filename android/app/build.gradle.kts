@@ -36,9 +36,14 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    signingConfigs { create("fixed") { storeFile = file("orbo-fixed.jks"); storePassword = "orbo-android"; keyAlias = "orbo"; keyPassword = "orbo-android" } }
+    // Signing key comes from the environment (CI: GitHub Secrets). Never commit a keystore or password.
+    // Without ORBO_KEYSTORE_FILE (local compile checks) the build falls back to the default debug key.
+    val orboKeystore = System.getenv("ORBO_KEYSTORE_FILE")
+    if (orboKeystore != null) {
+        signingConfigs { create("orbo") { storeFile = file(orboKeystore); storePassword = System.getenv("ORBO_KEYSTORE_PASSWORD"); keyAlias = System.getenv("ORBO_KEY_ALIAS"); keyPassword = System.getenv("ORBO_KEYSTORE_PASSWORD") } }
+    }
     lint { checkReleaseBuilds = false; abortOnError = false }   // the TV APK is built as release (smooth); lint must not block it
-    buildTypes { debug { signingConfig = signingConfigs.getByName("fixed") }; release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"); signingConfig = signingConfigs.getByName("fixed") } }
+    buildTypes { debug { signingConfig = signingConfigs.findByName("orbo") }; release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"); signingConfig = signingConfigs.findByName("orbo") } }
 }
 
 dependencies {
