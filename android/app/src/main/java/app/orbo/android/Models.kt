@@ -5,6 +5,8 @@ import org.json.JSONObject
 
 const val CINESENSE = "https://cinesense.cinesense.workers.dev"
 /** Addon links saved before the move to Cloudflare still carry the old host: only the host is rewritten. */
+/** Saved to the account with the old host: apps released before the move find the Cinesense link by it. */
+fun cineLegacy(u: String) = if (u.startsWith(CINESENSE)) "https://cinesense-eta.vercel.app" + u.removePrefix(CINESENSE) else u
 fun cineHost(u: String) = if (u.startsWith("https://cinesense-eta.vercel.app")) CINESENSE + u.removePrefix("https://cinesense-eta.vercel.app") else u
 const val CINEMETA = "https://v3-cinemeta.strem.io"
 
@@ -77,7 +79,7 @@ data class Addon(
 ) {
     fun has(r: String) = r in provides
     val isCinesense get() = base.startsWith(CINESENSE)
-    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("base", base).put("provides", provides.toJson()).put("builtin", builtin)
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("base", cineLegacy(base)).put("provides", provides.toJson()).put("builtin", builtin)
         .put("disabled", disabled).put("about", about ?: JSONObject.NULL).put("logo", logo ?: JSONObject.NULL)
         .put("catalogs", catalogs.toJsonArr { JSONObject().put("type", it.type).put("id", it.id).put("name", it.name ?: JSONObject.NULL).put("searchable", it.searchable).put("searchOnly", it.searchOnly).put("requiresExtra", it.requiresExtra) })
 
