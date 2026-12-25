@@ -544,7 +544,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         val nowMs = System.currentTimeMillis()
         if (ready && player.isPlaying && wl.lastTick > 0) wl.acc += ((nowMs - wl.lastTick) / 1000.0).coerceIn(0.0, 1.5)
         wl.lastTick = nowMs
-        if (ready && time - lastSave > 20 && duration > 0) { lastSave = time; saveProgress(time, duration) }
+        if (ready && Math.abs(time - lastSave) > 20 && duration > 0) { lastSave = time; saveProgress(time, duration) }
         val seg = segments.firstOrNull { time >= it.start - 1 && time < it.end - 1 }
         if (ready && prefs.getBoolean("autoSkipIntro", false) && seg != null && seg.kind != "outro" && skipped.add(seg.start)) seekTo(seg.end)
         if (ready && prefs.getBoolean("autoNext", false) && nextEp != null && duration > 120 && !nextCancelled) { val rem = duration - time
