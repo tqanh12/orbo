@@ -179,11 +179,11 @@ struct TVProfiles: View {
 
     /// Keeps only titles that have a text-free backdrop: the picker draws the title logo itself, so a backdrop with the title printed in
     /// some other language (Cane 24/12: Vietnamese key art on an English profile) is never shown.
-    private func withTextless(_ ms: [Meta], limit: Int) async -> [Meta] {
+    private func withTextless(_ ms: [Meta], limit: Int, first: ((Meta) async -> Void)? = nil) async -> [Meta] {
         var out: [Meta] = []
         for m in ms {
             if textless[m.id] == nil, let u = await TmdbDetail.textlessBackdrop(imdb: m.imdbID, series: m.isSeries) { textless[m.id] = u }
-            if textless[m.id] != nil { out.append(m) }
+            if textless[m.id] != nil { out.append(m); if out.count == 1 { await first?(m) } }
             if out.count >= limit { break }
         }
         return out
@@ -201,26 +201,38 @@ struct TVProfiles: View {
         let a = await TVTop10.load(series: false, kidMaxAge: nil, onlyReleased: false, lang: lang, bearer: bearer)
         let b = await TVTop10.load(series: true, kidMaxAge: nil, onlyReleased: false, lang: lang, bearer: bearer)
         let pool = Array((a.prefix(10) + b.prefix(10)).filter { $0.background != nil }.shuffled())
-        globalSlides = await withTextless(pool, limit: 6)
-        if slides.isEmpty { slides = globalSlides }
-        for m in globalSlides { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: lang) { logos[m.id] = l } }
+        globalSlides = await withTextless(pool, limit: 6) { m in
+            // the first picture shows as soon as it is known, the others join later
+            if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: lang) { logos[m.id] = l }
+            if slides.isEmpty { withAnimation(.easeInOut(duration: 0.6)) { slides = [m]; idx = 0 } }
+        }
+        if slides.isEmpty || slides.first?.id == globalSlides.first?.id { slides = globalSlides }
+        for m in globalSlides where logos[m.id] == nil { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: lang) { logos[m.id] = l } }
     }
 
     /// Picker art follows the focused profile: what it watched last (backdrops), else the shared Top 10 key art.
     private func profileArt(_ id: UUID?) async {
         guard let id, let p = tv.profiles.first(where: { $0.id == id }) else { if !globalSlides.isEmpty { slides = globalSlides; idx = 0 }; return }
         if perProfile[id] == nil {
-            var seen = Set<String>(); var out: [Meta] = []
+            var seen = Set<String>(); var out: [Meta] = []; var shown = false
             for h in p.history.sorted(by: { $0.watchedAt > $1.watchedAt }) where seen.insert(h.imdb).inserted {
-                if let m = await AddonClient.meta([Addon.cinemeta], type: h.type, id: h.imdb), m.background != nil { out.append(m) }
+                if let m = await AddonClient.meta([Addon.cinemeta], type: h.type, id: h.imdb), m.background != nil {
+                    out.append(m)
+                    if !shown, !(await withTextless([m], limit: 1)).isEmpty {   // the first one that can be shown doesn't wait for the rest
+                        shown = true
+                        if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: p.language) { logos[m.id] = l }
+                        if active == id { withAnimation(.easeInOut(duration: 0.6)) { slides = [m]; idx = 0 } }
+                    }
+                }
                 if out.count >= 10 { break }
             }
             out = await withTextless(out, limit: 6)
+            guard !Task.isCancelled else { return }   // the focus went on: what is missing here only wasn't loaded
             perProfile[id] = out
-            for m in out { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: p.language) { logos[m.id] = l } }
+            for m in out where logos[m.id] == nil { if let l = await TmdbDetail.logo(imdb: m.imdbID, series: m.isSeries, lang: p.language) { logos[m.id] = l } }
         }
         let list = perProfile[id] ?? []
-        guard active == id else { return }
+        guard active == id, !list.isEmpty || !globalSlides.isEmpty else { return }
         withAnimation(.easeInOut(duration: 0.6)) { slides = list.isEmpty ? globalSlides : list; idx = 0 }
     }
 
