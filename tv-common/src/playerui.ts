@@ -47,7 +47,7 @@ export function openPlayer(req: PlayReq) {
   }
   function use(s: Stream, at: number) { stream = s; open(s.url!, at); void loadSubs(); }
   function fail() {
-    failed = true; closePanel(); const b = button(t('back'), null, exit); loading(''); const c = load.querySelector('.center') as HTMLElement; clear(c); c.appendChild(h('div.errb', h('div.tl', tr('Không phát được', 'Cannot play this')), h('p', errors.slice(-3).join('\n')), b)); (b as HTMLElement).style.marginTop = '30px'; focus(b);
+    failed = true; closePanel(); const b = button(t('back'), null, exit); loading(''); const c = load.querySelector('.center') as HTMLElement; clear(c); c.appendChild(h('div.errb', h('div.tl', tr('Không phát được', 'Cannot play this')), h('p', errors.slice(-3).join('\n')), b)); const p = c.querySelector('p')!; void player.why?.().then((w) => { if (w) p.appendChild(h('small', '\n' + w)); }); (b as HTMLElement).style.marginTop = '30px'; focus(b);
   }
   const more = async () => { sources = order(await collect(m, vid, 8), { ...streamPrefs(), mode: 'highest' }, seriesPick(m)); };
   if (!sources.length) setTimeout(() => { if (alive && !sources.length) void more(); }, 4000);

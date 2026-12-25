@@ -11,6 +11,8 @@ export interface TvPlayer {
   text(): Track[]; setText(id: number | null): void;
   rates: number[]; setRate(r: number): void; setFill(on: boolean): void;
   suspend(): void; resume(): void;
+  /** Computers only: the player's last steps, for the error screen. */
+  why?(): Promise<string>;
 }
 type On = (e: PlayerEvent) => void;
 declare const webapis: any;

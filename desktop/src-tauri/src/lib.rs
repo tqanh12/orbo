@@ -184,6 +184,9 @@ fn front(app: &AppHandle) {
 }
 
 pub fn run() {
+    // a proxy named in the environment is for the net, not for this program's own servers on 127.0.0.1 (tune.rs, cast.rs)
+    #[cfg(unix)]
+    if std::env::var_os("http_proxy").is_some() { let old = std::env::var("no_proxy").unwrap_or_default(); std::env::set_var("no_proxy", if old.is_empty() { "127.0.0.1".to_string() } else { format!("127.0.0.1,{old}") }); }
     // NVIDIA's own driver: the page stays empty or the window closes with WebKit's fast way of handing over pictures (tauri-apps/tauri#9394)
     #[cfg(target_os = "linux")]
     if std::path::Path::new("/proc/driver/nvidia/version").exists() { for (k, v) in [("WEBKIT_DISABLE_DMABUF_RENDERER", "1"), ("__NV_DISABLE_EXPLICIT_SYNC", "1")] { if std::env::var_os(k).is_none() { std::env::set_var(k, v); } } }
@@ -211,7 +214,7 @@ pub fn run() {
             cast::cast_find, cast::cast_find_end, cast::cast_orbo, cast::cast_open, cast::cast_do, tune::tune_get, tune::tune_on, tune::tune_run,
             downloads::dl_list, downloads::dl_start, downloads::dl_toggle, downloads::dl_remove, downloads::dl_folder, downloads::dl_show,
             files::files_roots, files::files_add, files::files_forget, files::files_list, files::files_open, files::fetch_server,
-            #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_sub, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_close])
+            #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_why, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_sub, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_close])
         .setup(|app| {
             // a screen smaller than the window (13" laptop with large text): fit it in
             if let Some(w) = app.get_webview_window("main") { if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) { let (o, a, k) = (m.work_area().position, m.work_area().size, m.scale_factor());
