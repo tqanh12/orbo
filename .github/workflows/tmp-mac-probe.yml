@@ -3,7 +3,7 @@ on: { push: { branches: ['claude/project-thread-r2q055'] } }
 permissions: { contents: read }
 jobs:
   probe:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -16,6 +16,7 @@ jobs:
           R=https://test-videos.co.uk/vids/jellyfish/mkv/1080/Jellyfish_1080_10s_30MB.mkv
           curl -sIL $R | head -20; D=$PWD/desktop/src-tauri/mpv; clang -w desktop/test/tmp/probe.c -o /tmp/probe $D/libmpv.dylib -framework OpenGL -Wl,-rpath,$D; otool -L /tmp/probe; install_name_tool -change $(otool -D $D/libmpv.dylib | tail -1) $D/libmpv.dylib /tmp/probe; codesign -fs - /tmp/probe; system_profiler SPAudioDataType | head -20
           p() { /tmp/probe "$@" > "/tmp/$1.log" 2>&1; echo "EXIT $1 $?"; }
-          p mp4-https $M & p mkv-https $R & p mkv-start $R start=4 & p mkv-noopts $R stream-lavf-o= stream-buffer-size=128KiB & p mkv-nohw $R hwdec=no & p webm-https $K & p mkv-vtcopy $R hwdec=videotoolbox-copy & wait
-          curl -sfL -o /tmp/f.mkv $R; p mkv-file /tmp/f.mkv
-          grep -h RESULT /tmp/*.log; for f in mkv-https mkv-file mp4-https; do echo "=== $f"; head -c 9000 /tmp/$f.log; done
+          X="msg-time=yes msg-level=all=debug"; B="reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=8"
+          p a-webm $K $X & p a-webm300 $K start=300 $X & p a-webm300-single $K start=300 stream-lavf-o=$B $X & p a-webm300-smallbuf $K start=300 stream-buffer-size=128KiB $X & p a-webm300-none $K start=300 stream-lavf-o= stream-buffer-size=128KiB $X & wait
+          p b-mkv4 $R start=4 $X & p b-mkv4-single $R start=4 stream-lavf-o=$B $X & p b-mkv4-small $R start=4 stream-buffer-size=128KiB $X & p b-mkv4-nohw $R start=4 hwdec=no $X & wait
+          grep -h RESULT /tmp/*.log; for f in a-webm300 b-mkv4; do echo "=== $f"; grep -av "KV:\|^$\|Loaded ext\|libmpv_render" /tmp/$f.log | cut -c1-220 | grep -a "ffmpeg\|mkv\|stream\|ao\|cplayer\|demux\|lavf\|RESULT\|seek" | head -c 14000; done
