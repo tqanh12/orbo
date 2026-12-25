@@ -1,8 +1,8 @@
 {
   "stable": {
     "version": "1.0.0",
-    "build": 1006,
-    "notes": "Cinesense moved to a new server (saved links keep working); subtitle +/- also resizes the 2nd subtitle; P2P switch removed (torrents only through debrid); clearer message when no source is found.",
+    "build": 1007,
+    "notes": "Subtitle auto-pick order and remembered choice, picker/hero fixes.",
     "url": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa"
   },
   "minBuild": 0,

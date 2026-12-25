@@ -22,18 +22,18 @@
       "versions": [
         {
           "version": "1.0.0",
-          "buildVersion": "1006",
-          "date": "2026-12-24T21:58:31Z",
+          "buildVersion": "1007",
+          "date": "2026-12-25T11:46:49Z",
           "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
-          "size": 20894398,
+          "size": 20897020,
           "minOSVersion": "17.0",
-          "localizedDescription": "Cinesense moved to a new server (saved links keep working); subtitle +/- also resizes the 2nd subtitle; P2P switch removed (torrents only through debrid); clearer message when no source is found."
+          "localizedDescription": "Subtitle auto-pick order and remembered choice, picker/hero fixes."
         }
       ],
       "version": "1.0.0",
-      "versionDate": "2026-12-24T21:58:31Z",
+      "versionDate": "2026-12-25T11:46:49Z",
       "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
-      "size": 20894398
+      "size": 20897020
     }
   ],
   "news": []
