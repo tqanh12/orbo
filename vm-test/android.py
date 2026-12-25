@@ -64,7 +64,7 @@ def start(first=False):
     sh("shell", "am", "force-stop", PKG); time.sleep(1)
     sh("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LEANBACK_LAUNCHER" if kind == "tv" else "android.intent.category.LAUNCHER", "1")
 def install(apk, again=False):
-    sh("install", "-r", "-g", apk); sh("reverse", "tcp:5399", "tcp:5399")
+    sh("shell", "settings", "put", "global", "hide_error_dialogs", "1"); sh("install", "-r", "-g", apk); sh("reverse", "tcp:5399", "tcp:5399")
 def device_key():
     x = sh("shell", "run-as", PKG, "cat", f"shared_prefs/orbo.xml", check=False)
     m = re.search(r'name="mdblistKey">([^<]*)<', x); return m[1] if m else ""
@@ -177,9 +177,10 @@ def row(k, who="moi"): return {"continue": "continue", "T10F": "topMovies", "T10
 def tv_profile(i, name, order, prefs):
     p = json.loads(json.dumps(server("/test/state")["profiles"][0])); p["addons"][0].update(id="community.cinesense.tok" + name.lower(), base=S + "/x/cinesense.cinesense.workers.dev/tok" + name.lower()); p.update(id=f"{i}" * 8 + "-1111-4111-8111-" + f"{i}" * 12, name=name, cinesenseToken="tok" + name.lower(), createdAt=1000 * i, prefs=prefs, homeRowsV=3, homeRows=[{"key": row(k, name.lower()), "on": True} for k in ["continue"] + order]); return p
 def key(k, n=1):
-    for _ in range(n): d.press(k); time.sleep(0.45)
+    for _ in range(n): sh("shell", "input", "keyevent", {"up": "19", "down": "20", "center": "23"}[k]); time.sleep(0.45)
 def tv_rows():
     out = []
+    key("down"); time.sleep(1.5); note("[rows] after one step down from the hero", rows_now())
     for _ in range(34):
         time.sleep(0.8); out += [k for k in rows_now() if k not in out and k[0] != 'M']; key("down")
     return out
@@ -194,8 +195,8 @@ def tv_open(name):
     else: shot("no-picker"); raise RuntimeError("no profile picker: " + str(t))
     time.sleep(4); key("up", 5); time.sleep(2)
     for _ in range(6):
-        time.sleep(1.5)
-        if d(text=name).exists: key("center"); time.sleep(12); return
+        time.sleep(1.5); seen = [n.get("text") for n, *_ in nodes() if n.get("text")]; note("[picker]", seen)
+        if name in seen: key("center"); time.sleep(12); return
         key("down")
     shot("no-profile"); raise RuntimeError("profile not found: " + name)
 def tv():
