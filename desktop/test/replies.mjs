@@ -15,5 +15,7 @@ const run = async ({ url, ms }) => {
   await wait(6500); return out;
 };
 let good = false;
-try { const r = await p.evaluate(run, { url: O + '/film.mp4', ms: +(process.env.ORBO_MS ?? 45_000) }); console.log('replies:', JSON.stringify(r)); good = !r.lost.length && !r.errors.length && r.films > 5; } catch (e) { console.log('replies: the page did not answer:', String(e)); }
+try { const r = await p.evaluate(run, { url: O + '/film.mp4', ms: +(process.env.ORBO_MS ?? 45_000) }); console.log('replies:', JSON.stringify(r)); good = !r.lost.length && !r.errors.length && r.films > 5;
+  // what the error screen says about a film that did not start: the last steps, without the address (it may carry a key)
+  const why = await p.evaluate(async (u) => { const i = window.__TAURI__.core.invoke; await i('mpv_open', { url: u, startAt: 0, headers: {}, paused: false, stereo: false, debrid: false }); await new Promise((r) => setTimeout(r, 1500)); const w = await i('mpv_why'); await i('mpv_close'); return w; }, 'http://127.0.0.1:1/secretkey/film.mkv'); console.log('why:', JSON.stringify(why)); if (!why.trim() || /secretkey/.test(why)) good = false; } catch (e) { console.log('replies: the page did not answer:', String(e)); }
 console.log(good ? 'passed' : 'FAILED'); await app.close(); process.exit(good ? 0 : 1);
