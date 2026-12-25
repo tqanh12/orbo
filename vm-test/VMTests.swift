@@ -25,6 +25,7 @@ final class VMTests: XCTestCase {
         if s.contains("Netflix") { return nil }
         if s.hasPrefix("Top 10 Films Today") { return "T10F" }
         if s.hasPrefix("Top 10 Series Today") { return "T10S" }
+        for c in "ABCDEFGHIJ" where s == "Mine \(c)" || s.hasPrefix("Mine \(c) ") { return "M\(c)" }
         for w in ["Films", "Shows"] { for c in "ABCDEF" where s == "\(w) \(c)" || s.hasPrefix("\(w) \(c) ") { return "\(w.first!)\(c)" } }
         return nil
     }
@@ -41,8 +42,8 @@ final class VMTests: XCTestCase {
     func scroll(_ up: Bool = true, _ part: CGFloat = 0.35) { let a = H * 0.72, b = H * (0.72 - part); up ? drag(W * 0.4, a, b) : drag(W * 0.4, b, a) }
     func collect() -> [String] {
         var out: [String] = [], same = 0
-        for _ in 0..<18 { let n = now().map { $0.0 }.filter { !out.contains($0) }; out += n; same = n.isEmpty ? same + 1 : 0; if same >= 3 { break }; scroll() }
-        return out
+        for _ in 0..<24 { let n = now().map { $0.0 }.filter { !out.contains($0) }; out += n; same = n.isEmpty ? same + 1 : 0; if same >= 3 { break }; scroll() }
+        return out.filter { !$0.hasPrefix("M") }   // the personal rows are empty in a new profile, so Home leaves them out
     }
 
     // MARK: going around
@@ -87,6 +88,20 @@ final class VMTests: XCTestCase {
     func newProfile(_ n: String) {
         tap("Add profile"); let f = app.textFields["Name"]; XCTAssertTrue(f.waitForExistence(timeout: 10)); f.tap(); f.typeText(n + "\n"); nap(0.5)
         tap("Create"); nap(4)
+    }
+
+    /// Home as it opens, without scrolling: the rows on the screen after 1, 4, 8 and 14 s.
+    func top(_ what: String) {
+        tab("Home"); var seen: [[String]] = []
+        for (i, w) in [1.0, 3, 4, 6].enumerated() { nap(w); seen.append(now().map { $0.0 }); shot("top-\(what)-\(i)") }
+        note("top of Home, \(what)", seen); check("Home shows rows, \(what)", !(seen.last ?? []).isEmpty)
+    }
+    func testEmptyHome() {
+        start(); pick("Cane"); top("Cane"); profileHome(); tap("Switch profile"); nap(1); newProfile("Moi"); pick("Moi"); top("switched to the new profile")
+        switchTo("Cane"); top("back to Cane"); switchTo("Moi"); top("new profile again")
+        switchTo("Cane"); _ = homeRows(); switchTo("Moi"); top("new profile, Cane's Home was scrolled down")
+        openList(); note("list of the new profile", now().map { $0.0 }); shot("empty-list"); moveAbove("MC", "MA"); top("row moved")
+        app.terminate(); start(); pick("Moi"); top("new profile after a cold start"); switchTo("Cane"); top("Cane after a cold start"); switchTo("Moi"); top("new profile, cold start then switch"); note("whole Home", homeRows())
     }
 
     func testOld() {
