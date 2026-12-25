@@ -192,4 +192,5 @@ jobs:
           SHA=$(gh api "repos/$GH_REPO/commits/latest-tv" --jq .sha)
           gh release delete appletv --cleanup-tag --yes || true
           gh release create appletv OrboTV*.ipa --target "$SHA" --latest=false --title "Orbo for Apple TV $VERSION" --notes "Official Apple TV release $VERSION (build $(cat build.txt)). Unsigned IPA, sign it with TVSign. $NOTES"
-          gh release create "appletv-v$VERSION" OrboTV*.ipa --target "$SHA" --latest=false --title "Orbo for Apple TV $VERSION (archive)" --notes "Archive of official release $VERSION. $NOTES"
+          # a correction of the same version: its archive keeps the first build
+          gh release view "appletv-v$VERSION" >/dev/null 2>&1 || gh release create "appletv-v$VERSION" OrboTV*.ipa --target "$SHA" --latest=false --title "Orbo for Apple TV $VERSION (archive)" --notes "Archive of official release $VERSION. $NOTES"

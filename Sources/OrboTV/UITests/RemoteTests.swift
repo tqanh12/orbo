@@ -205,6 +205,13 @@ class CinemaTests: RemoteCase {
         }
     }
 
+    /// The big picture of a tab never shows in another crop first. With a slow search for its subject: empty, then in place; opened again: in place at once.
+    func testHeroPicture() {
+        launch(["ORBO_ARTWAIT": "4"]); go("series"); Thread.sleep(forTimeInterval: 1.5); shot("wait")
+        for i in 1...8 { Thread.sleep(forTimeInterval: 2.5); shot("there-\(i)") }
+        go("movie"); Thread.sleep(forTimeInterval: 8); go("series"); XCTAssertTrue(wait(5) { self.parts.last == "series" }); shot("again")
+    }
+
     /// The whole row slides, not only the selected poster: drawn slowly, to be looked at in the screenshots.
     func testSlide() {
         launch(["ORBO_SLOW": "20"]); press(.down); Thread.sleep(forTimeInterval: 8)
