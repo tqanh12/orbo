@@ -56,9 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { kind: phone, flavor: Phone, target: google_apis, arch: x86_64, profile: pixel_6 }
-          - { kind: tv, flavor: Tv, target: android-tv, arch: x86, profile: tv_1080p }
+        include: ${{ fromJSON(inputs.vm == 'phone' && '[{"kind":"phone","flavor":"Phone","target":"google_apis","arch":"x86_64","profile":"pixel_6"}]' || inputs.vm == 'tv' && '[{"kind":"tv","flavor":"Tv","target":"android-tv","arch":"x86","profile":"tv_1080p"}]' || '[{"kind":"phone","flavor":"Phone","target":"google_apis","arch":"x86_64","profile":"pixel_6"},{"kind":"tv","flavor":"Tv","target":"android-tv","arch":"x86","profile":"tv_1080p"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
