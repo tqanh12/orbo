@@ -81,9 +81,8 @@ jobs:
         run: |
           F="$RUNNER_TEMP/film.mkv"; bash test/film.sh "$F"; export ORBO_FILM="$F"
           bad=; test/linux.sh node test/player.mjs --screen --shots=test/app/linux || bad=player
-          for t in linux sources downloads cast fold; do echo "== $t"; test/linux.sh node test/$t.mjs --shots=test/app/linux || bad="$bad $t"; done
+          for t in linux replies sources downloads cast fold; do echo "== $t"; test/linux.sh node test/$t.mjs --shots=test/app/linux || bad="$bad $t"; done
           ORBO_SCREEN=1366x768 test/linux.sh node test/small.mjs || bad="$bad small"
-          echo "== replies"; ORBO_MS=45000 timeout 150 test/linux.sh node test/replies.mjs || true   # reports only
           [ -z "$bad" ] || { echo "failed: $bad"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
