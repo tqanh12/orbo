@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 #[repr(C)] struct Event { id: c_int, error: c_int, reply: u64, data: *mut c_void }
 #[repr(C)] struct Prop { name: *const c_char, format: c_int, data: *mut c_void }
 #[repr(C)] struct LogLine { prefix: *const c_char, level: *const c_char, text: *const c_char }
+#[repr(C)] struct Hook { name: *const c_char, id: u64 }
 #[repr(C)] struct EndFile { reason: c_int, error: c_int }
 type Ctx = *mut c_void;
 struct Api {
@@ -21,6 +22,8 @@ struct Api {
     observe: unsafe extern "C" fn(Ctx, u64, *const c_char, c_int) -> c_int,
     wait: unsafe extern "C" fn(Ctx, f64) -> *mut Event,
     log: unsafe extern "C" fn(Ctx, *const c_char) -> c_int,
+    hook: unsafe extern "C" fn(Ctx, u64, *const c_char, c_int) -> c_int,
+    go: unsafe extern "C" fn(Ctx, u64) -> c_int,
     destroy: unsafe extern "C" fn(Ctx),
     error: unsafe extern "C" fn(c_int) -> *const c_char,
     #[cfg(not(windows))] render: surface::Render,
@@ -33,7 +36,7 @@ impl Api {
             let lib = Library::new(path).map_err(|e| e.to_string())?;
             macro_rules! f { ($n:literal) => { *lib.get($n).map_err(|e| e.to_string())? } }
             Ok(Api { create: f!(b"mpv_create\0"), init: f!(b"mpv_initialize\0"), option: f!(b"mpv_set_option_string\0"), set: f!(b"mpv_set_property_string\0"), command: f!(b"mpv_command\0"),
-                observe: f!(b"mpv_observe_property\0"), wait: f!(b"mpv_wait_event\0"), log: f!(b"mpv_request_log_messages\0"), destroy: f!(b"mpv_terminate_destroy\0"), error: f!(b"mpv_error_string\0"), #[cfg(not(windows))] render: surface::Render::load(&lib)?, _lib: lib })
+                observe: f!(b"mpv_observe_property\0"), wait: f!(b"mpv_wait_event\0"), log: f!(b"mpv_request_log_messages\0"), hook: f!(b"mpv_hook_add\0"), go: f!(b"mpv_hook_continue\0"), destroy: f!(b"mpv_terminate_destroy\0"), error: f!(b"mpv_error_string\0"), #[cfg(not(windows))] render: surface::Render::load(&lib)?, _lib: lib })
         }
     }
 }
@@ -50,7 +53,7 @@ fn c(s: &str) -> Result<CString, String> { CString::new(s).map_err(|e| e.to_stri
 fn text(p: *const c_char) -> String { if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() } }
 
 #[derive(Default)]
-pub struct Mpv { run: Mutex<Option<Running>>, host: AtomicIsize, gen: AtomicU32, last: Mutex<Option<std::thread::JoinHandle<()>>>, log: Mutex<VecDeque<String>>, /** the newest film that really started */ shown: AtomicU32, /** the newest one that mpv gave up */ failed: AtomicU32, relay: AtomicBool }
+pub struct Mpv { run: Mutex<Option<Running>>, host: AtomicIsize, gen: AtomicU32, last: Mutex<Option<std::thread::JoinHandle<()>>>, log: Mutex<VecDeque<String>>, /** the newest film that really started */ shown: AtomicU32, /** the newest one that mpv gave up */ failed: AtomicU32, relay: AtomicBool, /** the page chose the subtitle track of the newest film */ picked: AtomicBool }
 /// What the player did last, for the error screen and player.txt. Of an address only the host is kept: the rest may carry the user's keys.
 fn note(app: &AppHandle, line: &str) { let line = line.trim(); if line.is_empty() { return; } if let Ok(mut l) = app.state::<Mpv>().log.lock() { if l.len() > 400 { l.pop_front(); } l.push_back(format!("{:.1} {}", began().elapsed().as_secs_f64(), hosts(line))); } }
 fn began() -> Instant { static T: std::sync::OnceLock<Instant> = std::sync::OnceLock::new(); *T.get_or_init(Instant::now) }
@@ -110,6 +113,7 @@ fn start(app: &AppHandle, w: &WebviewWindow) -> Result<Running, String> {
     { let v = c("v")?; unsafe { (api.log)(ctx, v.as_ptr()) }; } note(app, "step: picture");
     #[cfg(not(windows))]
     { let p = ctx as usize; if let Err(e) = on_main(w, move |_| surface::attach(&api.render, p as Ctx)).and_then(|x| x) { finish(app, w, host, api, p); return Err(e); } }
+    { let n = c("on_preloaded")?; unsafe { (api.hook)(ctx, 0, n.as_ptr(), 0) }; }
     for (n, f) in WATCH { let n = c(n)?; unsafe { (api.observe)(ctx, 0, n.as_ptr(), f) }; }
     let (app2, w, ctx) = (app.clone(), w.clone(), ctx as usize);
     let t = std::thread::spawn(move || { listen(&app2, api, ctx as Ctx); finish(&app2, &w, host, api, ctx); });
@@ -127,13 +131,17 @@ fn close_host(app: &AppHandle, w: &WebviewWindow, host: isize) -> bool {
 fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
     let st = app.state::<Mpv>(); let mut timed = Instant::now() - Duration::from_secs(1);
     let send = |name: &str, value: serde_json::Value| { let _ = app.emit_to("main", "mpv", Msg { gen: st.gen.load(Ordering::Relaxed), name: name.into(), value }); };
+    // mpv waits here between reading the film's index and its first jump, until the page chose a subtitle track (`mpv_set`): chosen later, mpv goes back 11 seconds and loads that part again
+    let mut held: Option<(u64, Instant)> = None;
     loop {
-        let e = unsafe { &*(api.wait)(ctx, -1.0) };
+        if let Some((id, since)) = held { if st.picked.load(Ordering::Relaxed) || since.elapsed() > Duration::from_millis(300) { held = None; unsafe { (api.go)(ctx, id) }; } }
+        let e = unsafe { &*(api.wait)(ctx, if held.is_some() { 0.02 } else { -1.0 }) };
         match e.id {
             1 => return,
             2 => { let m = unsafe { &*(e.data as *const LogLine) }; note(app, &format!("{}: {}", text(m.prefix), text(m.text))); }
             7 => { let d = unsafe { &*(e.data as *const EndFile) }; if d.reason == 4 { st.failed.store(st.gen.load(Ordering::Relaxed), Ordering::Relaxed); send("error", text(unsafe { (api.error)(d.error) }).into()); } }
             8 => send("loaded", true.into()),
+            25 => held = Some((unsafe { &*(e.data as *const Hook) }.id, Instant::now())),
             21 => { st.shown.store(st.gen.load(Ordering::Relaxed), Ordering::Relaxed); note(app, "step: playing"); send("restart", true.into()); }
             22 => {
                 let p = unsafe { &*(e.data as *const Prop) }; let n = text(p.name);
@@ -156,9 +164,9 @@ fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
 pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: String, start_at: f64, headers: HashMap<String, String>, paused: bool, stereo: bool, debrid: bool) -> Result<u32, String> {
     let url = if url.starts_with("orbo-file:") { crate::files::local(&app, &url).filter(|f| f.is_file()).ok_or("the file is gone")?.to_string_lossy().into_owned() } else if crate::players::web_url(&url) { url } else { return Err("not a web link".into()); };
     let url = if debrid { crate::tune::debrid(&app, &url, &headers).unwrap_or(url) } else { url };
-    let own = url.clone(); let url = if url.starts_with("http") && !url.starts_with("http://127.0.0.1:") && by_relay(&app, &st) { note(&app, "step: relay at once"); crate::tune::relay(&url, &headers, false).unwrap_or(url) } else { url };
+    let own = url.clone(); let url = if url.starts_with("http") && !url.starts_with("http://127.0.0.1:") && by_relay(&app, &st) { note(&app, "step: relay at once"); crate::tune::relay(&url, &headers, false, start_at < 30.0).unwrap_or(url) } else { url };
     note(&app, "step: open"); let mut g = st.run.lock().map_err(|e| e.to_string())?; if g.is_none() { *g = Some(start(&app, &window)?); } let r = g.as_ref().unwrap();
-    let _ = r.cmd(&["stop"]); let n = st.gen.fetch_add(1, Ordering::Relaxed) + 1;
+    let _ = r.cmd(&["stop"]); st.picked.store(false, Ordering::Relaxed); let n = st.gen.fetch_add(1, Ordering::Relaxed) + 1;
     r.cmd(&["change-list", "http-header-fields", "clr", ""])?; r.set("user-agent", &format!("Mozilla/5.0 ({AGENT}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"))?; r.set("referrer", "")?;
     for (k, v) in &headers { if !crate::players::header_ok(k, v) { continue; } match k.to_ascii_lowercase().as_str() { "user-agent" => r.set("user-agent", v)?, "referer" => r.set("referrer", v)?, _ => r.cmd(&["change-list", "http-header-fields", "append", &format!("{k}: {v}")])? } }
     r.set("audio-channels", if stereo { "stereo" } else { "auto-safe" })?; r.set("audio-normalize-downmix", if stereo { "yes" } else { "no" })?;
@@ -179,14 +187,15 @@ fn rescue(app: &AppHandle, n: u32, url: &str, headers: &HashMap<String, String>)
     let wait = |secs: u64| { for _ in 0..secs * 5 { if !waiting() { return; } std::thread::sleep(Duration::from_millis(200)); } };
     let cmd = |a: &[&str]| { if let Ok(g) = st.run.lock() { if waiting() { if let Some(r) = g.as_ref() { return r.cmd(a).is_ok(); } } } false };
     wait(7); if !cmd(&["stop"]) { return; }   // first of all mpv's own connections go
-    note(app, "step: relay"); let other = crate::tune::relay(url, headers, true);
+    note(app, "step: relay"); let other = crate::tune::relay(url, headers, true, false);
     if cmd(&["loadfile", other.as_deref().unwrap_or(url), "replace"]) && other.is_some() { wait(30); if st.shown.load(Ordering::Relaxed) == n { note(app, "step: the relay helped"); st.relay.store(true, Ordering::Relaxed); if let Some(f) = relay_file(app) { let _ = f.parent().map(std::fs::create_dir_all); let _ = std::fs::write(f, ""); } } }
 }
 
 #[tauri::command(async)]
 pub fn mpv_set(st: State<Mpv>, name: String, value: String) -> Result<(), String> {
     if !MAY_SET.contains(&name.as_str()) { return Err("not allowed".into()); }
-    st.run.lock().map_err(|e| e.to_string())?.as_ref().map_or(Ok(()), |r| r.set(&name, &value))
+    st.run.lock().map_err(|e| e.to_string())?.as_ref().map_or(Ok(()), |r| r.set(&name, &value))?;
+    if name == "sid" { st.picked.store(true, Ordering::Relaxed); } Ok(())
 }
 /// A subtitle file this app fetched itself (`fetch_sub`) or one of the user's own.
 #[tauri::command(async)]
