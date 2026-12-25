@@ -91,7 +91,7 @@ fun TvStackHost() {
         key(i) {
             if (i == TvNav.stack.lastIndex) BackHandler { TvNav.pop() }
             // the page under this one (Search keyboard/grid, Home rows...) is still composed: focus must never walk down into it (focus frame "disappeared", Cane 21/12)
-            Box(Modifier.fillMaxSize().background(Theme.bg).focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) { c() }
+            Box(Modifier.fillMaxSize().background(Theme.bg).focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else FocusRequester.Cancel } }.focusGroup()) { c() }
         }
     }
 }

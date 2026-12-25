@@ -265,7 +265,7 @@ private fun TvRateButton(meta: Meta) {
     androidx.activity.compose.BackHandler { close() }
     LaunchedEffect(Unit) { delay(60); runCatching { optFr[((r ?: 2) - 1).coerceIn(0, 2)].requestFocus() } }
     Row(Modifier.background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)).padding(6.dp)
-        .focusProperties { exit = { d -> if (d != androidx.compose.ui.focus.FocusDirection.Right) { goDir = d; close() }; FocusRequester.Cancel } }   // ◀ past the first choice / ▲ / ▼ close the choices and move on (Cane 19/12); ▶ past the last stays
+        .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else { if (d != androidx.compose.ui.focus.FocusDirection.Right) { goDir = d; close() }; FocusRequester.Cancel } } }   // ◀ past the first choice / ▲ / ▼ close the choices and move on (Cane 19/12); ▶ past the last stays
         .focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(Triple(1, Icons.Filled.ThumbDown, tr("Không hợp", "Not for me")), Triple(2, Icons.Filled.ThumbUp, tr("Thích", "I like this")), Triple(3, Icons.Filled.Favorite, tr("Rất thích", "I love this")))
             .forEachIndexed { i, (v, ic, label) ->
