@@ -81,11 +81,9 @@ def collect(n=14):
     return visible(out)
 def visible(l): return [k for k in l if k[0] != 'M' or k == 'MG']   # the other personal rows are empty in a new profile, so Home leaves them out
 def tab(name):
-    for _ in range(6):   # the tab bar only shows on the first page of a tab
-        if d(text="Library").exists: break
-        swipe(False, 0.25)   # it also hides while Home is scrolled down
-        if d(text="Library").exists: break
-        back()
+    for _ in range(6):   # the tab bar only shows on the first page of a tab; a page slides out slowly on the emulator, and one Back too many leaves the app
+        if d(text="Library").wait(timeout=4): break
+        note("[tab] no tab bar, going back from", [n.get("text") for n, *_ in nodes() if n.get("text")][:12]); back()
     e = max((x for x in nodes() if (x[0].get("text") or "") == name), key=lambda x: x[4]); d.click((e[1] + e[3]) // 2, (e[2] + e[4]) // 2); time.sleep(1.5)
 def back(n=1):
     for _ in range(n): d.press("back"); time.sleep(0.8)

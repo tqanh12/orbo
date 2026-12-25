@@ -67,7 +67,10 @@ final class VMTests: XCTestCase {
     }
     func pick(_ n: String) { tap(n, 20); XCTAssertTrue(app.tabBars.buttons["Library"].waitForExistence(timeout: 30), "main screen"); nap(6); dismissAlerts() }
     func tab(_ n: String) { app.tabBars.buttons[n].tap(); nap(1.2) }
-    func profileHome() { tab("Profile"); for _ in 0..<5 where !button("Switch profile").exists { app.navigationBars.buttons.element(boundBy: 0).tap(); nap(0.8) } }
+    func profileHome() {
+        tab("Profile")
+        for _ in 0..<5 where !button("Switch profile").waitForExistence(timeout: 4) { let b = app.navigationBars.buttons.firstMatch; if b.exists { b.tap(); nap(0.8) } else { tab("Profile") } }
+    }
     func switchTo(_ n: String) { profileHome(); tap("Switch profile"); pick(n) }
     func openKey() -> XCUIElement { profileHome(); tap("Settings", starts: true); tap("Appearance", starts: true); let f = app.secureTextFields.firstMatch; for _ in 0..<4 where !f.exists || !f.isHittable { scroll(true, 0.25) }; return f }
     func hasKey(_ who: String, _ stage: String) -> Bool {
@@ -79,10 +82,14 @@ final class VMTests: XCTestCase {
     func list() -> [String] { listTop(); return collect() }
     func moveAbove(_ what: String, _ target: String) {
         listTop()
-        for _ in 0..<25 {
-            let r = now(); guard let i = r.firstIndex(where: { $0.0 == what }) else { scroll(true, 0.2); continue }
-            if let j = r.firstIndex(where: { $0.0 == target }) { if i < j { return }; drag(W - 34, r[i].1, r[j].1 - 14, hold: 0.7) }
-            else { drag(W - 34, r[i].1, r[0].1 + 6, hold: 0.7); scroll(false, 0.25) }
+        // the handle of a row under the tab bar can't be used: there the press would hit the bar and close the page
+        let x = { (y: CGFloat) -> CGFloat in self.flat().first { $0.0.hasPrefix("Reorder") && abs($0.1.midY - y) < 14 }?.1.midX ?? self.W - 44 }
+        for n in 0..<25 {
+            let r = now().filter { $0.1 > 150 && $0.1 < H - 130 }
+            guard let i = r.firstIndex(where: { $0.0 == what }) else { scroll(true, 0.2); continue }
+            if let j = r.firstIndex(where: { $0.0 == target }) { if i < j { return }; drag(x(r[i].1), r[i].1, r[j].1 - 14, hold: 0.8) }
+            else { drag(x(r[i].1), r[i].1, r[0].1 + 6, hold: 0.8); scroll(false, 0.25) }
+            if n < 2 { note("[move] \(what) above \(target), after drag \(n + 1)", now().map { $0.0 }) }
         }
     }
     func newProfile(_ n: String) {
