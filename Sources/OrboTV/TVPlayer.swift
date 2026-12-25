@@ -292,7 +292,7 @@ final class TVMPVModel: TVEngine {
         // and the audio output is opened after the HDMI route had time to settle (it crackled until the volume was touched, Cane 24/12).
         host.load(c.url, start: c.start, headers: c.headers, paused: true)
         Task { try? await Task.sleep(nanoseconds: 8_000_000_000); self.release() }
-        if let s = c.chosenSub { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); guard !self.stopped else { return }; self.host.addSub(s.url); self.subID = "x:\(s.id)" } }
+        if let s = c.chosenSub { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); guard !self.stopped else { return }; self.host.addSub(s.url); self.subID = "x:\(s.id)"; self.showSubs() } }
     }
     /// Multichannel output to the AV receiver (5.1 / 7.1 PCM instead of a stereo downmix).
     static func configureAudioSession() {
@@ -317,22 +317,24 @@ final class TVMPVModel: TVEngine {
     func seek(to t: Double) { let v = max(0, min(dur > 0 ? dur - 1 : .infinity, t)); host.seek(to: v); pos = v }
     func pickAudio(_ a: AudioTrack) { host.setAudio(a.id); audio = host.audioTracks() }
     func pickSub(_ o: TVSubOpt?) {
-        guard let o else { host.setSub(nil, bitmap: true); subID = nil; return }
+        guard let o else { host.setSub(nil, bitmap: true); subID = nil; showSubs(); return }
         if o.id.hasPrefix("x:"), let s = ctx?.subs.first(where: { "x:\($0.id)" == o.id }) { host.addSub(s.url) }
         else if o.id.hasPrefix("t:"), let t = subTracks.first(where: { "t:\($0.id)" == o.id }) { host.setSub(t.id, bitmap: true) }
         subID = o.id
-        if ownDraw { host.setSubVisibility(false) }   // the app draws the pair
+        showSubs()
     }
     func subStyleChanged() { host.applySubStyle() }
     func setSpeed(_ s: Double) { speed = s; host.setSpeed(s) }
     var canStyle: Bool { true }
     var canBilingual: Bool { true }
-    func setOwnSubs(_ on: Bool) { ownDraw = on; host.setSubVisibility(!on && subID != nil); if !on { pickSecond(nil) } }
+    func setOwnSubs(_ on: Bool) { ownDraw = on; if !on { pickSecond(nil) } else { showSubs() } }
+    /// One subtitle is drawn by mpv. Only a pair is drawn by the app, and then mpv shows nothing: both at once put every line on the screen twice.
+    private func showSubs() { host.setSubVisibility(subID != nil && !(ownDraw && secondID != nil)) }
     func pickSecond(_ o: TVSubOpt?) {
-        guard let o else { host.setSecondarySub(nil); secondID = nil; sub2Text = ""; return }
-        secondID = o.id
+        guard let o else { host.setSecondarySub(nil); secondID = nil; sub2Text = ""; showSubs(); return }
+        secondID = o.id; showSubs()
         if o.id.hasPrefix("x:"), let s = ctx?.subs.first(where: { "x:\($0.id)" == o.id }) {
-            host.addSubQuiet(s.url) { [weak self] id in guard let self, self.secondID == o.id else { return }; self.host.setSecondarySub(id); if self.ownDraw { self.host.setSubVisibility(false) } }
+            host.addSubQuiet(s.url) { [weak self] id in guard let self, self.secondID == o.id else { return }; self.host.setSecondarySub(id); self.showSubs() }
         } else if o.id.hasPrefix("t:") { host.setSecondarySub(String(o.id.dropFirst(2))) }
     }
     func setSubDelay(_ d: Double) { host.setSubDelay(-d) }   // Orbo's offset > 0 shows a cue earlier; mpv's delay > 0 shows it later
@@ -708,7 +710,7 @@ struct TVPlayerView<M: TVEngine>: View {
     private var subPosNow: Int { _ = sizeTick; return Int(((UserDefaults.standard.object(forKey: "subPos") as? Double ?? 0.05) * 100).rounded()) }
 
     private func stepper(_ icon: String, _ id: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).font(.system(size: 18 * U, weight: .bold)).frame(width: 44 * U, height: 40 * U) }.buttonStyle(TVSquareStyle()).focused($focus, equals: .item(id))
+        Button(action: action) { Image(systemName: icon).font(.system(size: 18 * U, weight: .bold)).frame(width: 44 * U, height: 40 * U) }.buttonStyle(TVSquareStyle()).focused($focus, equals: .item(id)).accessibilityIdentifier("subs.\(id)")
     }
     private var bilingualOn: Bool { _ = sizeTick; return m.canBilingual && UserDefaults.standard.bool(forKey: "bilingual") }
     private func setBilingual(_ on: Bool) {
@@ -730,11 +732,12 @@ struct TVPlayerView<M: TVEngine>: View {
     private func cleanCue(_ t: String) -> String {
         t.replacingOccurrences(of: "\\N", with: "\n").replacingOccurrences(of: #"\{[^}]*\}|<[^>]+>"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
     }
-    /// The pair drawn by the app (bilingual): line 1 white, line 2 yellow italic, under it; bottom offset from the position setting like Android TV.
+    /// The pair drawn by the app (bilingual): line 1 white, line 2 under it, yellow, italic and always two size steps smaller, so the size buttons move both;
+    /// bottom offset from the position setting like Android TV.
     @ViewBuilder private var bilingualOverlay: some View {
-        if bilingualOn, m.subID != nil {
+        if bilingualOn, m.subID != nil, m.secondID != nil {
             let d = UserDefaults.standard
-            let size = d.object(forKey: "subSize") as? Double ?? 20, size2 = d.object(forKey: "sub2_size") as? Double ?? 18
+            let size = d.object(forKey: "subSize") as? Double ?? 20, size2 = max(10, size - 4)
             let pos = d.object(forKey: "subPos") as? Double ?? 0.05
             VStack(spacing: 4 * U) {
                 Spacer()
@@ -806,7 +809,14 @@ struct TVPlayerView<M: TVEngine>: View {
                             HStack(spacing: 8 * U) { stepper("arrow.down", "pos-") { subPosStep(-0.05) }; Text("\(subPosNow)%").font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("arrow.up", "pos+") { subPosStep(0.05) } }
                             Spacer(minLength: 0)
                             if m.canBilingual {
-                                HStack { Text(tv.tr("Phụ đề song ngữ", "Bilingual subtitles")).font(.system(size: 15 * U)); Spacer(); switchPill(bi, "bi") { setBilingual(!bi) } }
+                                // as wide as the column: from every button above, ▼ lands here
+                                Button { setBilingual(!bi) } label: { HStack(spacing: 8 * U) {
+                                    VStack(alignment: .leading, spacing: 2 * U) {
+                                        Text(tv.tr("Phụ đề song ngữ", "Bilingual subtitles")).font(.system(size: 15 * U, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                                        if bi, m.secondID == nil { Text(tv.tr("Chọn thêm phụ đề 2", "Now pick subtitle 2")).font(.system(size: 12 * U)).opacity(0.7).lineLimit(1) }
+                                    }
+                                    Spacer(minLength: 0); pill(bi)
+                                } }.buttonStyle(TVCardRowStyle(selected: false)).focused($focus, equals: .item("bi")).accessibilityIdentifier("subs.dual").accessibilityValue(bi ? "on" : "off")
                             }
                         }.frame(width: 250 * U).focusSection()
                     }
@@ -814,14 +824,15 @@ struct TVPlayerView<M: TVEngine>: View {
         }.padding(32).frame(height: groups.isEmpty && !m.canStyle ? nil : 790, alignment: .top)
     }
 
+    private func pill(_ on: Bool) -> some View {
+        ZStack(alignment: on ? .trailing : .leading) {
+            Capsule().fill(on ? Color(red: 0.275, green: 0.345, blue: 0.941) : Color.gray.opacity(0.55)).frame(width: 52 * U, height: 30 * U)
+            Circle().fill(Color.white).frame(width: 26 * U, height: 26 * U).padding(2 * U)
+        }.animation(.easeOut(duration: 0.12), value: on)
+    }
     /// iOS-style switch (blue when on) as one focusable control.
     private func switchPill(_ on: Bool, _ id: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ZStack(alignment: on ? .trailing : .leading) {
-                Capsule().fill(on ? Color(red: 0.275, green: 0.345, blue: 0.941) : Color.white.opacity(0.25)).frame(width: 52 * U, height: 30 * U)
-                Circle().fill(Color.white).frame(width: 26 * U, height: 26 * U).padding(2 * U)
-            }.animation(.easeOut(duration: 0.12), value: on)
-        }.buttonStyle(TVLinkStyle(ring: true)).focused($focus, equals: .item(id))
+        Button(action: action) { pill(on) }.buttonStyle(TVLinkStyle(ring: true)).focused($focus, equals: .item(id))
     }
 
     /// Episodes (Android TV EpRow): season menu, then a picture + number + title + three lines of summary per episode.

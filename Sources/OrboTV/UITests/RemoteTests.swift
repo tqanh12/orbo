@@ -204,6 +204,14 @@ class CinemaTests: RemoteCase {
             if i % 30 == 29, new.count == 4, (Int(new[1]) ?? 0) > 0 { press(.select); focus("detail.play", 8); press(.menu); XCTAssertTrue(wait(5) { self.place == new.joined(separator: "|") }, "back from the page: \(place), was \(new)") }
         }
     }
+
+    /// The whole row slides, not only the selected poster: drawn slowly, to be looked at in the screenshots.
+    func testSlide() {
+        launch(["ORBO_SLOW": "20"]); press(.down); Thread.sleep(forTimeInterval: 8)
+        press(.down); for i in 1...3 { Thread.sleep(forTimeInterval: 0.4); shot("down-\(i)") }; Thread.sleep(forTimeInterval: 7)
+        press(.right, 4); Thread.sleep(forTimeInterval: 0.6); shot("right"); Thread.sleep(forTimeInterval: 6)
+        press(.up); Thread.sleep(forTimeInterval: 0.6); shot("up"); Thread.sleep(forTimeInterval: 6); at("home|0|")
+    }
 }
 final class SpotlightTests: CinemaTests { override var ui: String { "cine" } }
 
@@ -273,6 +281,25 @@ class PlayerTests: RemoteCase {
         press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); Thread.sleep(forTimeInterval: 1); shot("mpv-subs")
         press(.menu); focus("player.subs"); press(.menu); at("player|film|"); press(.menu); focus("detail.play", 8)
     }
+
+    /// Two subtitles: one line until a second one is picked, the switch can be reached, the size buttons move both.
+    func testDual() {
+        launch(["ORBO_SUBS": "1", "ORBO_DUAL": "1"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 5 }, place); shot("one-line")
+        press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") })
+        toSwitch(); XCTAssertEqual(focused.value as? String, "on"); shot("switch")
+        press(.select); XCTAssertTrue(wait(3) { self.focused.value as? String == "off" }); press(.select); XCTAssertTrue(wait(3) { self.focused.value as? String == "on" })
+        press(.left); press(.left); Thread.sleep(forTimeInterval: 0.5); for _ in 0..<6 where !focusedText.hasPrefix("English") { press(focusedText.hasPrefix("Tiếng Việt") ? .down : .up); Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertTrue(focusedText.hasPrefix("English"), focusedText); press(.right); Thread.sleep(forTimeInterval: 0.5); press(.select); Thread.sleep(forTimeInterval: 1.5); shot("second")
+        press(.menu); focus("player.subs"); press(.menu); Thread.sleep(forTimeInterval: 1.5); shot("pair")
+        press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") }); press(.right); Thread.sleep(forTimeInterval: 0.4)
+        for _ in 0..<6 where focusedID != "subs.size+" { press(focusedID == "subs.size-" ? .right : .down); Thread.sleep(forTimeInterval: 0.3) }
+        focus("subs.size+"); press(.select, 5); press(.menu); focus("player.subs"); press(.menu); Thread.sleep(forTimeInterval: 1.5); shot("pair-bigger")
+        app.terminate()
+        launch(["ORBO_SUBS": "1", "ORBO_DUAL": "old"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 2 }, place)
+        press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") }); toSwitch(); XCTAssertEqual(focused.value as? String, "off")
+    }
+    private func mkv() { press(.down, 2); at("home|1|0|"); press(.select); focus("detail.play", 8); press(.select); at("player|film|", 30) }
+    private func toSwitch() { press(.right); Thread.sleep(forTimeInterval: 0.4); for _ in 0..<7 where focusedID != "subs.dual" { press(.down); Thread.sleep(forTimeInterval: 0.3) }; focus("subs.dual") }
 }
 
 /// "Who's watching?": edit a profile, the PIN, a new profile.

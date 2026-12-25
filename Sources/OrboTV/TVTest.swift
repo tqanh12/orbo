@@ -4,7 +4,8 @@ import UIKit
 // Simulator test (`UITests/RemoteTests.swift`, job "remote-test" of build-tvos.yml): the real app with a made-up account and made-up servers.
 // Only in Debug builds, and only when started with ORBO_TEST; the IPA (Release) does not contain it.
 //
-// ORBO_UI = cine | full, ORBO_SUBS = subtitles picked automatically, ORBO_FILM = address of the test film's folder (UITests/film-server.py).
+// ORBO_UI = cine | full, ORBO_SUBS = subtitles picked automatically, ORBO_DUAL = the profile has bilingual subtitles on
+// ("old": on an Apple TV that had a test build), ORBO_SLOW = slides take that many times longer, ORBO_FILM = address of the test film's folder (UITests/film-server.py).
 
 enum TVTest {
     static let env = ProcessInfo.processInfo.environment
@@ -16,6 +17,7 @@ enum TVTest {
         guard on else { return }
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
         UserDefaults.standard.set(env["ORBO_UI"] ?? "full", forKey: "tvUi")
+        if env["ORBO_DUAL"] == "old" { UserDefaults.standard.set("before", forKey: "tv.lastProfile") }
         URLProtocol.registerClass(TVTestServer.self)
         URLCache.shared.removeAllCachedResponses()
     }
@@ -23,6 +25,7 @@ enum TVTest {
     static func profiles() -> [Profile] {
         var a = Profile(name: "Cane", language: "vi")
         a.createdAt = 1; a.avatar = 1; a.autoSubs = env["ORBO_SUBS"] != nil; a.preferredSubs = ["vi", "en"]
+        if env["ORBO_DUAL"] != nil { a.prefs["bilingual"] = .b(true) }
         a.addons = [Addon(id: "cinesense", name: "Cinesense", base: Cinesense.base + "/test", catalogs: TVTestServer.catalogs, provides: ["catalog", "meta"], builtin: true),
                     Addon(id: "films", name: "Films", base: "https://films.test", catalogs: [], provides: ["stream", "subtitles"])]
         let now = Date().timeIntervalSince1970 * 1000
@@ -122,8 +125,9 @@ final class TVTestServer: URLProtocol {
             return json(["subtitles": ["vie", "vie", "vie", "eng", "eng", "ger", "fre", "spa"].enumerated().map { ["id": "sub\($0)", "lang": $1, "url": "https://films.test/subtitles/\($0).srt"] }])
         }
         if p.hasSuffix(".srt") {
+            let line = ["3", "4"].contains(p.split(separator: "/").last?.prefix(1) ?? "") ? "This is subtitle number" : "Đây là phụ đề số"
             func t(_ s: Int) -> String { String(format: "%02d:%02d:%02d,000", s / 3600, s / 60 % 60, s % 60) }
-            return (200, "text/plain", Data((0..<370).map { "\($0 + 1)\n\(t($0 * 4)) --> \(t($0 * 4 + 3))\nPhụ đề số \($0 + 1)\n" }.joined(separator: "\n").utf8))
+            return (200, "text/plain", Data((0..<370).map { "\($0 + 1)\n\(t($0 * 4)) --> \(t($0 * 4 + 3))\n\(line) \($0 + 1)\n" }.joined(separator: "\n").utf8))
         }
         return (404, "application/json", Data("{}".utf8))
     }

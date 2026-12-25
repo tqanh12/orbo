@@ -20,7 +20,7 @@ struct TVPosterGrid: View {
             }
         }
         .frame(width: width, height: size.height, alignment: .topLeading)
-        .animation(TV_ROWS) { $0.offset(y: -top) }
+        .tvSlide(y: -top, TV_ROWS)
         .frame(width: width, height: size.height, alignment: .topLeading).clipped()
     }
 }
@@ -82,7 +82,7 @@ struct TVSearchPage: View {
             }
         }
         .frame(width: 600, height: p.wordsH, alignment: .topLeading)
-        .animation(TV_ROWS) { $0.offset(y: -p.wordScroll) }
+        .tvSlide(y: -p.wordScroll, TV_ROWS)
         .frame(width: 600, height: p.wordsH, alignment: .topLeading).clipped()
     }
 }
