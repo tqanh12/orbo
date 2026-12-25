@@ -52,7 +52,8 @@ fn text(p: *const c_char) -> String { if p.is_null() { String::new() } else { un
 #[derive(Default)]
 pub struct Mpv { run: Mutex<Option<Running>>, host: AtomicIsize, gen: AtomicU32, last: Mutex<Option<std::thread::JoinHandle<()>>>, log: Mutex<VecDeque<String>>, /** the newest film that really started */ shown: AtomicU32, /** the newest one that mpv gave up */ failed: AtomicU32, relay: AtomicBool }
 /// What the player did last, for the error screen and player.txt. Of an address only the host is kept: the rest may carry the user's keys.
-fn note(app: &AppHandle, line: &str) { let line = line.trim(); if line.is_empty() { return; } if let Ok(mut l) = app.state::<Mpv>().log.lock() { if l.len() > 400 { l.pop_front(); } l.push_back(hosts(line)); } }
+fn note(app: &AppHandle, line: &str) { let line = line.trim(); if line.is_empty() { return; } if let Ok(mut l) = app.state::<Mpv>().log.lock() { if l.len() > 400 { l.pop_front(); } l.push_back(format!("{:.1} {}", began().elapsed().as_secs_f64(), hosts(line))); } }
+fn began() -> Instant { static T: std::sync::OnceLock<Instant> = std::sync::OnceLock::new(); *T.get_or_init(Instant::now) }
 fn hosts(s: &str) -> String { s.split_inclusive(char::is_whitespace).map(|w| match w.find("://") { Some(i) => { let rest = &w[i + 3..]; let n = rest.find(|c: char| c == '/' || c == '?' || c == '\'' || c == '"' || c.is_whitespace()).unwrap_or(rest.len()); let host = rest[..n].rsplit('@').next().unwrap_or(""); format!("{}{host} ", &w[..i + 3]) } None => w.to_string() }).collect::<String>().trim_end().to_string() }
 #[derive(Clone, serde::Serialize)]
 struct Msg { gen: u32, name: String, value: serde_json::Value }
@@ -133,7 +134,7 @@ fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
             2 => { let m = unsafe { &*(e.data as *const LogLine) }; note(app, &format!("{}: {}", text(m.prefix), text(m.text))); }
             7 => { let d = unsafe { &*(e.data as *const EndFile) }; if d.reason == 4 { st.failed.store(st.gen.load(Ordering::Relaxed), Ordering::Relaxed); send("error", text(unsafe { (api.error)(d.error) }).into()); } }
             8 => send("loaded", true.into()),
-            21 => { st.shown.store(st.gen.load(Ordering::Relaxed), Ordering::Relaxed); send("restart", true.into()); }
+            21 => { st.shown.store(st.gen.load(Ordering::Relaxed), Ordering::Relaxed); note(app, "step: playing"); send("restart", true.into()); }
             22 => {
                 let p = unsafe { &*(e.data as *const Prop) }; let n = text(p.name);
                 if n == "time-pos" { if p.data.is_null() || timed.elapsed() < Duration::from_millis(100) { continue; } timed = Instant::now(); }
@@ -155,7 +156,7 @@ fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
 pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: String, start_at: f64, headers: HashMap<String, String>, paused: bool, stereo: bool, debrid: bool) -> Result<u32, String> {
     let url = if url.starts_with("orbo-file:") { crate::files::local(&app, &url).filter(|f| f.is_file()).ok_or("the file is gone")?.to_string_lossy().into_owned() } else if crate::players::web_url(&url) { url } else { return Err("not a web link".into()); };
     let url = if debrid { crate::tune::debrid(&app, &url, &headers).unwrap_or(url) } else { url };
-    let own = url.clone(); let url = if st.relay.load(Ordering::Relaxed) && url.starts_with("http") && !url.starts_with("http://127.0.0.1:") { crate::tune::relay(&url, &headers).unwrap_or(url) } else { url };
+    let own = url.clone(); let url = if url.starts_with("http") && !url.starts_with("http://127.0.0.1:") && by_relay(&app, &st) { note(&app, "step: relay at once"); crate::tune::relay(&url, &headers).unwrap_or(url) } else { url };
     note(&app, "step: open"); let mut g = st.run.lock().map_err(|e| e.to_string())?; if g.is_none() { *g = Some(start(&app, &window)?); } let r = g.as_ref().unwrap();
     let _ = r.cmd(&["stop"]); let n = st.gen.fetch_add(1, Ordering::Relaxed) + 1;
     r.cmd(&["change-list", "http-header-fields", "clr", ""])?; r.set("user-agent", &format!("Mozilla/5.0 ({AGENT}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"))?; r.set("referrer", "")?;
@@ -165,6 +166,13 @@ pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: Stri
     note(&app, "step: load"); r.cmd(&["loadfile", &url, "replace"])?; note(&app, "step: loading"); if own == url && url.starts_with("http") { let app = app.clone(); std::thread::spawn(move || rescue(&app, n, &url, &headers)); } Ok(n)
 }
 
+/// Whether films go through `tune::relay` at once: it helped here in the last 30 days, or the Mac's web filter (Screen Time) is on, which blocks mpv's second connection. The filter still sees and decides everything.
+fn by_relay(app: &AppHandle, st: &Mpv) -> bool {
+    if st.relay.load(Ordering::Relaxed) { return true; }
+    let kept = relay_file(app).and_then(|f| f.metadata().ok()?.modified().ok()?.elapsed().ok()).is_some_and(|t| t < Duration::from_secs(30 * 86400)); if kept { st.relay.store(true, Ordering::Relaxed); }
+    kept || cfg!(target_os = "macos") && std::process::Command::new("/usr/bin/pgrep").args(["-x", "webfilterproxyd"]).output().is_ok_and(|o| o.status.success())
+}
+fn relay_file(app: &AppHandle) -> Option<PathBuf> { app.path().app_data_dir().ok().map(|d| d.join("relay")) }
 /// A film that has not started after a while is tried once more through `tune::relay` (why: see there). When that helps, the next films go that way at once.
 fn rescue(app: &AppHandle, n: u32, url: &str, headers: &HashMap<String, String>) {
     let st = app.state::<Mpv>(); let waiting = || st.gen.load(Ordering::Relaxed) == n && st.shown.load(Ordering::Relaxed) != n && st.failed.load(Ordering::Relaxed) != n;
@@ -172,7 +180,7 @@ fn rescue(app: &AppHandle, n: u32, url: &str, headers: &HashMap<String, String>)
     let cmd = |a: &[&str]| { if let Ok(g) = st.run.lock() { if waiting() { if let Some(r) = g.as_ref() { return r.cmd(a).is_ok(); } } } false };
     wait(7); if !cmd(&["stop"]) { return; }   // first of all mpv's own connections go
     note(app, "step: relay"); let other = crate::tune::relay(url, headers);
-    if cmd(&["loadfile", other.as_deref().unwrap_or(url), "replace"]) && other.is_some() { wait(30); if st.shown.load(Ordering::Relaxed) == n { note(app, "step: the relay helped"); st.relay.store(true, Ordering::Relaxed); } }
+    if cmd(&["loadfile", other.as_deref().unwrap_or(url), "replace"]) && other.is_some() { wait(30); if st.shown.load(Ordering::Relaxed) == n { note(app, "step: the relay helped"); st.relay.store(true, Ordering::Relaxed); if let Some(f) = relay_file(app) { let _ = f.parent().map(std::fs::create_dir_all); let _ = std::fs::write(f, ""); } } }
 }
 
 #[tauri::command(async)]
@@ -186,17 +194,21 @@ pub fn mpv_sub(app: AppHandle, st: State<Mpv>, path: String) -> Result<(), Strin
     let f = if path.starts_with("orbo-file:") { crate::files::local(&app, &path) } else { Some(PathBuf::from(&path)).filter(|p| crate::sub_dir().is_ok_and(|d| p.parent() == Some(d.as_path()))) }.filter(|f| f.is_file()).ok_or("not a subtitle of this app")?;
     st.run.lock().map_err(|e| e.to_string())?.as_ref().map_or(Ok(()), |r| r.cmd(&["sub-add", &f.to_string_lossy(), "select"]))
 }
+fn keep_log(app: &AppHandle, st: &Mpv) -> Vec<String> {
+    let l: Vec<String> = st.log.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default();
+    if let Ok(d) = app.path().app_log_dir() { let _ = std::fs::create_dir_all(&d); let _ = std::fs::write(d.join("player.txt"), l.join("\n")); } l
+}
 /// Why a film did not start: the last steps for the error screen; all of them go to player.txt in the app's log folder. Never waits for the player itself, which may be what hangs.
 #[tauri::command(async)]
 pub fn mpv_why(app: AppHandle, st: State<Mpv>) -> String {
-    let l: Vec<String> = st.log.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default();
-    if let Ok(d) = app.path().app_log_dir() { let _ = std::fs::create_dir_all(&d); let _ = std::fs::write(d.join("player.txt"), l.join("\n")); }
+    let l = keep_log(&app, &st);
     l[l.len().saturating_sub(5)..].iter().map(|x| x.chars().take(140).collect::<String>()).collect::<Vec<_>>().join("\n")
 }
 #[tauri::command(async)]
 pub fn mpv_seek(st: State<Mpv>, to: f64) -> Result<(), String> { st.run.lock().map_err(|e| e.to_string())?.as_ref().map_or(Ok(()), |r| r.cmd(&["seek", &format!("{:.3}", to.max(0.0)), "absolute+exact"])) }
 #[tauri::command(async)]
-pub fn mpv_close(window: WebviewWindow, st: State<Mpv>) -> Result<(), String> {
+pub fn mpv_close(app: AppHandle, window: WebviewWindow, st: State<Mpv>) -> Result<(), String> {
+    keep_log(&app, &st);   // with times, so that a slow start can be looked up
     if let Some(r) = st.run.lock().map_err(|e| e.to_string())?.take() { let _ = r.cmd(&["quit"]); }
     if cfg!(windows) { let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 255))); } Ok(())
 }

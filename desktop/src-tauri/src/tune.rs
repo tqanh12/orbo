@@ -1,6 +1,6 @@
 //! Debrid speed test and parallel download (iOS: DebridTune.swift; docs/APP_SPEC.md 6.14). Large films come faster over several range requests than over the one connection mpv opens.
 //! The test finds the best (connections x piece) on the user's own link; when clearly faster, debrid links play through a server on this computer that fetches the pieces side by side and hands them to mpv in order.
-use std::{collections::HashMap, io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, sync::{atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}, mpsc::{channel, Receiver}, Arc, Mutex, OnceLock}, time::{Duration, Instant}};
+use std::{collections::HashMap, io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, sync::{atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}, mpsc::{channel, Receiver, RecvTimeoutError, Sender}, Arc, Mutex, OnceLock}, time::{Duration, Instant}};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 type Headers = HashMap<String, String>;
@@ -33,8 +33,17 @@ fn fetch(url: &str, h: &Headers, a: u64, b: u64, stop: &AtomicBool, count: Optio
     }
     None
 }
+/// The same bytes handed on as they arrive; a broken answer goes on where it stopped. None in the channel = the piece is complete.
+fn flow(url: &str, h: &Headers, mut a: u64, b: u64, stop: &AtomicBool, to: &Sender<Option<Vec<u8>>>) {
+    for _ in 0..3 {
+        if stop.load(Relaxed) { return; } let Some(r) = ask(url, h, a, b) else { continue }; let (mut from, mut buf) = (r.into_reader().take(b - a + 1), [0u8; 65536]);
+        loop { if stop.load(Relaxed) { return; } match from.read(&mut buf) { Ok(0) | Err(_) => break, Ok(n) => { a += n as u64; if to.send(Some(buf[..n].to_vec())).is_err() { return; } } } }
+        if a > b { let _ = to.send(None); return; }
+    }
+}
 /// Size and type, when the server lets one ask for a part.
-fn probe(url: &str, h: &Headers) -> Option<(u64, String)> { let r = ask(url, h, 0, 0)?; let n = r.header("content-range")?.rsplit('/').next()?.parse().ok().filter(|n| *n > 0)?; Some((n, r.header("content-type").unwrap_or("application/octet-stream").to_string())) }
+fn probe(url: &str, h: &Headers) -> Option<(u64, String)> { about(&ask(url, h, 0, 0)?) }
+fn about(r: &ureq::Response) -> Option<(u64, String)> { let n = r.header("content-range")?.rsplit('/').next()?.parse().ok().filter(|n| *n > 0)?; Some((n, r.header("content-type").unwrap_or("application/octet-stream").to_string())) }
 
 fn benchmark(url: &str, h: &Headers, min: u64, secs: f64, say: impl Fn(String)) -> Option<Tuned> {
     let (total, _) = probe(url, h)?; if total <= min { return None; } let mut at = total / 5;   // every try reads bytes nobody has asked for yet
@@ -52,22 +61,24 @@ fn benchmark(url: &str, h: &Headers, min: u64, secs: f64, say: impl Fn(String)) 
 
 // ---- the server on this computer
 #[derive(Clone)]
-struct Target { url: String, headers: Headers, total: u64, kind: String, conns: usize, chunk: u64, /** pieces grow from small ones: the first bytes come at once */ ramp: bool }
+struct Target { url: String, headers: Headers, total: u64, kind: String, conns: usize, chunk: u64, /** one piece after the other, handed on as it arrives; they grow from small ones */ flow: bool, /** the film's first bytes, already here */ head: Arc<Vec<u8>> }
 type Targets = Mutex<Vec<(String, Target)>>;
 fn server() -> Option<(u16, &'static Targets)> {
     static S: OnceLock<Option<u16>> = OnceLock::new(); static T: Targets = Mutex::new(vec![]);
     let port = (*S.get_or_init(|| { let l = TcpListener::bind("127.0.0.1:0").ok()?; let p = l.local_addr().ok()?.port(); std::thread::spawn(move || { for c in l.incoming().flatten() { std::thread::spawn(move || { let _ = serve(c, &T); }); } }); Some(p) }))?; Some((port, &T))
 }
+const HEAD: u64 = 256 << 10;
 /// For `mpv.rs`, when a film does not start over mpv's own connections: the same server, one piece after the other. A connection to the film's host is then always read to its end.
 /// Some programs that sit between this computer and the net (VPN, ad blocker) answer nothing new while an earlier connection waits unread, and mpv leaves one waiting at every jump.
 pub fn relay(url: &str, h: &Headers) -> Option<String> {
     let path = url.split(['?', '#']).next()?.to_ascii_lowercase(); if !url.starts_with("http") || path.ends_with(".m3u8") || path.ends_with(".mpd") { return None; }
-    let (total, kind) = probe(url, h)?; if kind.to_ascii_lowercase().contains("mpegurl") { return None; } serve_as(url, h, total, kind, 1, 8 << 20, true)
+    let r = ask(url, h, 0, HEAD - 1)?; let (total, kind) = about(&r)?; if kind.to_ascii_lowercase().contains("mpegurl") { return None; }
+    let mut head = vec![]; if r.into_reader().take(HEAD).read_to_end(&mut head).is_err() || head.len() as u64 > total { head.clear(); } serve_as(url, h, total, kind, 1, 8 << 20, true, head)
 }
-fn wrap(url: &str, h: &Headers, t: Tuned) -> Option<String> { let (total, kind) = probe(url, h)?; serve_as(url, h, total, kind, t.conns, t.chunk_mb << 20, false) }
-fn serve_as(url: &str, h: &Headers, total: u64, kind: String, conns: usize, chunk: u64, ramp: bool) -> Option<String> {
+fn wrap(url: &str, h: &Headers, t: Tuned) -> Option<String> { let (total, kind) = probe(url, h)?; serve_as(url, h, total, kind, t.conns, t.chunk_mb << 20, false, vec![]) }
+fn serve_as(url: &str, h: &Headers, total: u64, kind: String, conns: usize, chunk: u64, flow: bool, head: Vec<u8>) -> Option<String> {
     let (port, all) = server()?; let mut k = [0u8; 16]; #[allow(deprecated)] rustls::crypto::ring::default_provider().secure_random.fill(&mut k).ok()?; let token: String = k.iter().map(|b| format!("{b:02x}")).collect();
-    let mut l = all.lock().unwrap_or_else(|e| e.into_inner()); if l.len() > 7 { l.remove(0); } l.push((token.clone(), Target { url: url.into(), headers: h.clone(), total, kind, conns, chunk, ramp })); Some(format!("http://127.0.0.1:{port}/t/{token}"))
+    let mut l = all.lock().unwrap_or_else(|e| e.into_inner()); if l.len() > 7 { l.remove(0); } l.push((token.clone(), Target { url: url.into(), headers: h.clone(), total, kind, conns, chunk, flow, head: Arc::new(head) })); Some(format!("http://127.0.0.1:{port}/t/{token}"))
 }
 /// "bytes=a-b", "a-", "-n" within `total`: (first, last), None = not satisfiable.
 fn range(r: &str, total: u64) -> Option<(u64, u64)> {
@@ -83,12 +94,19 @@ fn serve(mut c: TcpStream, all: &Targets) -> std::io::Result<()> {
     write!(c, "HTTP/1.1 {}\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}Connection: close\r\n\r\n", if want.is_some() { "206 Partial Content" } else { "200 OK" }, t.kind, b - a + 1, if want.is_some() { format!("Content-Range: bytes {a}-{b}/{}\r\n", t.total) } else { String::new() })?;
     if method.eq_ignore_ascii_case("HEAD") { return Ok(()); }
     let stop = Arc::new(AtomicBool::new(false)); struct End(Arc<AtomicBool>); impl Drop for End { fn drop(&mut self) { self.0.store(true, Relaxed); } } let _end = End(stop.clone());   // mpv went elsewhere: the pieces under way are dropped
-    let t = Arc::new(t); let mut size = if t.ramp { t.chunk.min(256 << 10) } else { t.chunk }; let mut next = a; let mut window: std::collections::VecDeque<Receiver<Option<Vec<u8>>>> = Default::default();
+    let mut next = a; if a < t.head.len() as u64 { let d = &t.head[a as usize..t.head.len().min(b as usize + 1)]; c.write_all(d)?; next += d.len() as u64; }
+    let t = Arc::new(t); let mut size = if t.flow { t.chunk.min(1 << 20) } else { t.chunk }; let mut window: std::collections::VecDeque<Receiver<Option<Vec<u8>>>> = Default::default();
     loop {
-        while next <= b && window.len() < t.conns { let (lo, hi) = (next, (next + size - 1).min(b)); size = (size * 2).min(t.chunk); let (tx, rx) = channel(); let (t, stop) = (t.clone(), stop.clone()); std::thread::spawn(move || { let _ = tx.send(fetch(&t.url, &t.headers, lo, hi, &stop, None)); }); window.push_back(rx); next = hi + 1; }
-        let Some(rx) = window.pop_front() else { return Ok(()) }; let Ok(Some(d)) = rx.recv() else { return Ok(()) }; c.write_all(&d)?;
+        while next <= b && window.len() < t.conns {
+            let (lo, hi) = (next, (next + size - 1).min(b)); size = (size * 2).min(t.chunk); let (tx, rx) = channel(); let (t, stop) = (t.clone(), stop.clone()); window.push_back(rx); next = hi + 1;
+            std::thread::spawn(move || { if t.flow { flow(&t.url, &t.headers, lo, hi, &stop, &tx); } else if let Some(d) = fetch(&t.url, &t.headers, lo, hi, &stop, None) { let _ = tx.send(Some(d)); let _ = tx.send(None); } });
+        }
+        let Some(rx) = window.pop_front() else { return Ok(()) };
+        loop { match rx.recv_timeout(Duration::from_millis(100)) { Ok(Some(d)) => c.write_all(&d)?, Ok(None) => break, Err(RecvTimeoutError::Timeout) => if gone(&c) { return Ok(()); }, Err(_) => return Ok(()) } }
     }
 }
+/// Whether the player closed this connection: noticed while waiting for the net, so that the piece under way does not hold up the one it wants now.
+fn gone(c: &TcpStream) -> bool { let _ = c.set_nonblocking(true); let r = c.peek(&mut [0u8; 1]); let _ = c.set_nonblocking(false); match r { Ok(n) => n == 0, Err(e) => e.kind() != std::io::ErrorKind::WouldBlock } }
 
 /// Called for every debrid link that is about to play: remembers it for the test; answers the address mpv should open.
 pub fn debrid(app: &AppHandle, url: &str, h: &Headers) -> Option<String> {
