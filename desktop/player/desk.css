@@ -39,3 +39,5 @@
 .pl.casting > .dk { opacity: 1; visibility: visible; } .pl.casting :is(.ctl, .skip, .guide, .wait, .subs) { display: none !important; } .pl.casting .vol { display: none; }
 
 .nofill .fillb { display: none !important; }
+
+.pl .errb p small { display: block; max-width: 1080px; margin-top: 18px; font-size: 17px; text-align: left; overflow-wrap: anywhere; opacity: .7; }

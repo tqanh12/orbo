@@ -211,7 +211,7 @@ pub fn run() {
             cast::cast_find, cast::cast_find_end, cast::cast_orbo, cast::cast_open, cast::cast_do, tune::tune_get, tune::tune_on, tune::tune_run,
             downloads::dl_list, downloads::dl_start, downloads::dl_toggle, downloads::dl_remove, downloads::dl_folder, downloads::dl_show,
             files::files_roots, files::files_add, files::files_forget, files::files_list, files::files_open, files::fetch_server,
-            #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_sub, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_close])
+            #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_open, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_set, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_seek, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_why, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_sub, #[cfg(any(windows, target_os = "macos", target_os = "linux"))] mpv::mpv_close])
         .setup(|app| {
             // a screen smaller than the window (13" laptop with large text): fit it in
             if let Some(w) = app.get_webview_window("main") { if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) { let (o, a, k) = (m.work_area().position, m.work_area().size, m.scale_factor());
