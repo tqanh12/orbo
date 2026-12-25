@@ -17,7 +17,7 @@ struct TVProfileEditor: View {
     private enum F: Hashable { case item(String), avatar(Int), lang(String), key(String), name }
     @FocusState private var focus: F?
     private var p: Profile? { tv.profiles.first { $0.id == id } }
-    private var avatars: [Int] { Mascot.picker(email: tv.email) }   // the same 16 pictures as older numbers, 16 apart
+    private var avatarNow: Int { let a = p?.avatar ?? Mascot.photoBase; return a < Mascot.photoBase ? a + Mascot.photoBase : a }   // the old numbers 0-11 show the pictures 12-23
 
     var body: some View {
         ZStack {
@@ -39,7 +39,7 @@ struct TVProfileEditor: View {
         .onChange(of: sub) { old, s in
             switch s {
             case "name": name = p?.name ?? ""; tvFocus($focus, .name)
-            case "avatar": tvFocus($focus, .avatar(avatars.first { ($0 - (p?.avatar ?? 0)) % 16 == 0 } ?? avatars.first ?? 0))   // on the one in use
+            case "avatar": tvFocus($focus, .avatar(avatarNow))   // on the one in use
             case "lang": tvFocus($focus, .lang(p?.language ?? Langs.all.first?.code ?? "en"))
             case "pin.old", "pin.new", "pin.again": code = ""; wrong = false; tvFocus($focus, .key("1"))
             default: tvFocus($focus, .item(from == "rmpin" ? "pin" : from))   // back from a sub-screen: the row that opened it
