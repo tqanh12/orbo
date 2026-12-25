@@ -363,7 +363,11 @@ class LiteMinScroll(private val margin: Float, private val cardMargin: Float = m
 }
 
 /** Scroll position of every Lite / Orbo row by its key, so a row comes back where IT was (switching tabs, coming back from a page). */
-object TvRowScroll { val m = HashMap<String, Pair<Int, Int>>() }
+object TvRowScroll {
+    val m = HashMap<String, Pair<Int, Int>>()
+    /** ... and the poster that had the focus there: a row that is built again must not start from the one before it (it went back one poster each time, 25/12). */
+    val at = HashMap<String, Int>()
+}
 
 /**
  * A Lite row with its own memory (Cane 18/12): coming from another row lands on the first fully visible poster of THIS row (its start
@@ -382,9 +386,10 @@ private fun LiteRowList(key: String, count: Int, spacing: Dp, rowFr: FocusReques
     // where focus lands when it comes back into the row: the poster it left, while that one is still on screen (Cane 20/12: in the
     // Top 10 row of UI 3 the number sticks out left of the poster, so "first card not under the padding" was the NEXT one: ▲▼ moved
     // focus one rank on); otherwise the first card that is at least half on screen
-    var last by remember(key) { mutableIntStateOf(-1) }
+    var last by remember(key) { mutableIntStateOf(TvRowScroll.at[key] ?: -1) }
     val firstVis by remember { derivedStateOf {
         val vis = state.layoutInfo.visibleItemsInfo
+        if (vis.isEmpty() && last in 0 until count) last else   // not laid out yet
         vis.firstOrNull { it.index == last && it.offset + it.size / 2 >= 0 }?.index
             ?: vis.firstOrNull { it.offset + it.size / 2 >= 0 }?.index ?: state.firstVisibleItemIndex } }
     // the row moves only when the focused poster would leave the screen (Android TV's default "pivot" scrolled it on every step,
@@ -397,7 +402,7 @@ private fun LiteRowList(key: String, count: Int, spacing: Dp, rowFr: FocusReques
     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
         LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } }.focusGroup(),
             contentPadding = PaddingValues(start = 40.dp, end = if (cine) 400.dp else 40.dp, top = 10.dp * LocalLiteScale.current, bottom = 10.dp * LocalLiteScale.current), horizontalArrangement = Arrangement.spacedBy(spacing * LocalLiteScale.current)) {
-            items(count) { i -> item(i, (if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier).onFocusChanged { if (it.hasFocus) last = i }) }
+            items(count) { i -> item(i, (if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier).onFocusChanged { if (it.hasFocus) { last = i; TvRowScroll.at[key] = i } }) }
         }
     }
 }

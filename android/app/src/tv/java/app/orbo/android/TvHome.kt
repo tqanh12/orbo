@@ -599,9 +599,10 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
     val enterFr = remember { FocusRequester() }
     // the card at the fixed place (first one not tucked under the left padding): where focus lands when it comes from another row
     var rowFocus by remember { mutableStateOf(false) }
-    var focused by remember { mutableStateOf<Int?>(null) }
+    var focused by remember { mutableStateOf(TvRowScroll.at[key]) }
     // ... and coming back into the row: the card it left, while that one is still on screen (Cane 20/12: ▲▼ must not move one on)
-    val firstVis by remember { derivedStateOf { val vis = state.layoutInfo.visibleItemsInfo
+    val firstVis by remember { derivedStateOf { val vis = state.layoutInfo.visibleItemsInfo; val fo = focused
+        if (vis.isEmpty() && fo != null && fo in 0 until count) fo else   // not laid out yet
         vis.firstOrNull { it.index == focused && it.offset + it.size / 2 >= 0 }?.index ?: vis.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
     val lead = with(LocalDensity.current) { (ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp).toPx() }
     val spec = remember(lead) { LeadSpec(lead) }
@@ -614,7 +615,7 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
                 horizontalArrangement = Arrangement.spacedBy(if (ranked) 10.dp else 12.dp)) {
                 items(count) { i ->
                     val mod = if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier
-                    card(i, mod) { focused = i }
+                    card(i, mod) { focused = i; TvRowScroll.at[key] = i }
                 }
             }
         }
