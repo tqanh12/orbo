@@ -53,3 +53,12 @@ fun t(key: String, vararg a: Any): String { I18n.rev; return I18n.t(key, *a) }
 /** Nothing to play: "add a stream addon" only for those who have none. */
 fun noSource(): String = t(if (App.addons.any { it.has("stream") }) "noSource" else "noStreams")
 fun tr(vi: String, en: String): String = if (I18n.code == "vi") vi else en
+/** "3 seasons": mirrors seasonCount in tv-common/src/dom.ts (the shared tables only hold the word for one). */
+fun seasonCount(n: Int): String {
+    val one = t("season").lowercase()
+    val l = I18n.code
+    val w = when (l) { "en" -> listOf("season", "seasons"); "vi" -> listOf("mùa"); "de" -> listOf("Staffel", "Staffeln"); "fr" -> listOf("saison", "saisons"); "es", "pt" -> listOf("temporada", "temporadas"); "it" -> listOf("stagione", "stagioni"); "nl" -> listOf("seizoen", "seizoenen"); "pl" -> listOf("sezon", "sezony", "sezonów"); "ru" -> listOf("сезон", "сезона", "сезонов"); "ar" -> listOf("موسم", "مواسم", "موسمًا"); else -> listOf(one) }
+    val d = n % 10; val teen = n % 100 in 11..19
+    val i = when (l) { "ru" -> if (teen || d > 4 || d == 0) 2 else if (d == 1) 0 else 1; "pl" -> if (n == 1) 0 else if (!teen && d in 2..4) 1 else 2; "ar" -> if (n == 1) 0 else if (n < 11) 1 else 2; else -> if (n == 1) 0 else 1 }
+    return "$n ${w[minOf(i, w.size - 1)]}"
+}
