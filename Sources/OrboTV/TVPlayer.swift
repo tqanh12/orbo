@@ -158,7 +158,7 @@ final class TVAVModel: NSObject, TVEngine {
         let now = Date()
         if !paused, let l = lastTick { watched += min(max(0, now.timeIntervalSince(l)), 1.5) }
         lastTick = now
-        if dur > 0, t - lastSave > 20 { lastSave = t; onProgress(t, dur, watched); watched = 0 }
+        if dur > 0, abs(t - lastSave) > 20 { lastSave = t; onProgress(t, dur, watched); watched = 0 }
     }
 
     private func loadTracks() {
@@ -279,7 +279,7 @@ final class TVMPVModel: TVEngine {
             self.lastTick = now
             self.pos = t
             if t > 0.3, !self.holdPaused { self.markStarted() }   // the picture is moving: drop the spinner even if mpv's "started" event is late
-            if t - self.lastSave > 20, self.dur > 0 { self.lastSave = t; self.onProgress(t, self.dur, self.watched); self.watched = 0 }
+            if abs(t - self.lastSave) > 20, self.dur > 0 { self.lastSave = t; self.onProgress(t, self.dur, self.watched); self.watched = 0 }
             if self.dur > 60, t >= self.dur - 1, !self.ended { self.ended = true; self.onEnd() }
         }
         host.onDuration = { [weak self] d in self?.dur = d }
@@ -845,7 +845,7 @@ struct TVPlayerView<M: TVEngine>: View {
 
     @State private var sizeTick = 0
     private var subSizeNow: Double { _ = sizeTick; return UserDefaults.standard.object(forKey: "subSize") as? Double ?? 20 }
-    /// Size buttons in the subtitle panel (same step and 12–40 range as the iOS/Android players, Cane 24/12); tvOS has no second subtitle, so only `subSize`.
+    /// Size buttons in the subtitle panel (same step and 12–40 range as the iOS/Android players, Cane 24/12).
     private func subSizeStep(_ d: Double) {
         let cur = UserDefaults.standard.object(forKey: "subSize") as? Double ?? 20
         let new = min(40, max(12, cur + d))
