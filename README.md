@@ -1,4 +1,6 @@
-<div align="center">
+<> **Android and Android TV, 25 Dec 2026:** the signing key changed. If you installed an older Orbo APK, **uninstall it first**, then install the new one and sign in again. Android cannot update across keys, and movies downloaded to the device are lost.
+
+div align="center">
 
 <img src="docs/icon-rounded.png" width="112" alt="Orbo icon">
 
