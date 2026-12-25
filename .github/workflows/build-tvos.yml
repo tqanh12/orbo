@@ -132,7 +132,7 @@ jobs:
           nohup python3 Sources/OrboTV/UITests/film-server.py films > /dev/null 2>&1 &
       - name: Build
         run: |
-          if [ "$(uname -m)" = x86_64 ]; then   # the slower Intel compiler gives up on two long expressions: the table of texts is filled line by line, the look-up goes step by step
+          if [ "${{ inputs.runner || 'macos-latest' }}" != macos-latest ]; then   # the compiler of the other machines gives up on two long expressions: the table of texts is filled line by line, the look-up goes step by step
             python3 - <<'PY'
           import re
           p = 'Sources/Orbo/Loc.swift'; s = open(p).read()

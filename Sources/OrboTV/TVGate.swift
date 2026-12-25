@@ -151,14 +151,20 @@ struct TVProfiles: View {
             if adding { TVNewProfile { made in adding = false; refocus(made ? tv.profiles.last.map { .p($0.id) } : .add) } }
             if let e = editing { TVProfileEditor(id: e, onSignOut: { editing = nil; Task { await tv.signOut() } }) { editing = nil; refocus(.p(e)) } }
         }
-        .defaultFocus($focus, (tv.profiles.first(where: { $0.id.uuidString == UserDefaults.standard.string(forKey: "tv.lastProfile") })?.id ?? tv.profiles.first?.id).map { PF.p($0) })
+        .defaultFocus($focus, firstProfile.map { PF.p($0) })
         .onChange(of: focus) { _, f in switch f { case .p(let i)?, .edit(let i)?: active = i; case .add?: active = nil; default: break } }
         .task { await loadArt() }
+        .task {   // a slow start can miss the default focus: never leave the remote without a place
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            if focus == nil, pinFor == nil, !adding, editing == nil, let f = firstProfile { tvFocus($focus, .p(f)) }
+        }
         .task(id: active) { await profileArt(active) }
         .task(id: slides.count) { while slides.count > 1, !Task.isCancelled { try? await Task.sleep(nanoseconds: 9_000_000_000); withAnimation(.easeInOut(duration: 1.4)) { idx = (idx + 1) % slides.count } } }
         .onExitCommand { if let p = pinFor { pinFor = nil; refocus(.p(p.id)) } }
     }
 
+    /// Where the picker opens: the profile used last.
+    private var firstProfile: UUID? { tv.profiles.first { $0.id.uuidString == UserDefaults.standard.string(forKey: "tv.lastProfile") }?.id ?? tv.profiles.first?.id }
     private func refocus(_ f: PF?) { listTick += 1; if let f { tvFocus($focus, f) } }
 
     @ViewBuilder private var art: some View {
