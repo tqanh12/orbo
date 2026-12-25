@@ -5,6 +5,7 @@ mod downloads;
 mod files;
 mod cast;
 mod tune;
+mod update;
 #[cfg(windows)]
 mod jumplist;
 #[cfg(target_os = "macos")]
@@ -210,7 +211,7 @@ pub fn run() {
         .manage(cast::Cast::default())
         .manage(tune::Tune::default())
         .manage(Notes::default())
-        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, fetch_api, open_link, notify, toggle_fullscreen, take_auth, take_link, shortcuts,
+        .invoke_handler(tauri::generate_handler![players, play, fetch_sub, fetch_json, fetch_part, fetch_api, open_link, update::update_how, update::update_get, update::update_stop, notify, toggle_fullscreen, take_auth, take_link, shortcuts,
             cast::cast_find, cast::cast_find_end, cast::cast_orbo, cast::cast_open, cast::cast_do, tune::tune_get, tune::tune_on, tune::tune_run,
             downloads::dl_list, downloads::dl_start, downloads::dl_toggle, downloads::dl_remove, downloads::dl_folder, downloads::dl_show,
             files::files_roots, files::files_add, files::files_forget, files::files_list, files::files_open, files::fetch_server,
