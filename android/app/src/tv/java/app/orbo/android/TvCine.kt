@@ -69,6 +69,8 @@ fun cineLangReset() { CineKeys.clear(); CineHero.m.clear() }
 /** One timing for every move on this screen (picture/trailer fades, summary, logo), so nothing jumps (Cane 19/12). */
 private const val CINE_MS = 700
 private fun <T> cineTween() = tween<T>(CINE_MS, easing = FastOutSlowInEasing)
+/** Free space beside the hero's pills, for the one that has the focus. */
+private val PILL_ROOM = 8.dp
 /** Height of a row title (LiteRowHead: ~16 sp text on a 24 sp line + 6/8 dp padding). */
 private const val CINE_HEAD = 38f
 
@@ -188,8 +190,12 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                 // the hero's buttons (Cane 19/12: the first title had none and ▲ could not get back to it): Play + More info act on the
                 // title shown here; ▲ from the first row comes back to Play
                 // both grey until focused (Cane 19/12)
-                AnimatedVisibility(heroMode, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
-                    Row(Modifier.padding(top = 2.dp).focusProperties { enter = { playFr } }.focusGroup().onPreviewKeyEvent { e ->
+                // the pills are never cut (Cane 25/12: Play came in with flat edges, then popped to its full shape): the text above makes room without
+                // clipping them, and the room around them (taken back by the offset) holds the focused pill, which is 6 % bigger, while the fade draws them
+                AnimatedVisibility(heroMode, Modifier.offset(x = -PILL_ROOM, y = 2.dp),
+                    enter = fadeIn(tween(260, delayMillis = 160)) + expandVertically(tween(420, easing = FastOutSlowInEasing), clip = false),
+                    exit = fadeOut(tween(160)) + shrinkVertically(cineTween(), clip = false)) {
+                    Row(Modifier.padding(horizontal = PILL_ROOM, vertical = 2.dp).focusProperties { enter = { playFr } }.focusGroup().onPreviewKeyEvent { e ->
                         // ▼ from the hero buttons goes to the first poster explicitly (Cane 23/12: the frame went down and vanished)
                         // a request that does not throw is not enough: go on until a poster really holds the focus (Cane 25/12)
                         if (e.key == Key.DirectionDown && e.type == KeyEventType.KeyDown) {

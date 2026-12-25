@@ -37,13 +37,20 @@ def start():
     for _ in range(40):
         time.sleep(1.5); r=dump()
         if r is not None and any('Spotlight' in x for x in texts(r)): break
-    time.sleep(1)
-    if MODE=='full': key('R')
+    want='Spotlight' if MODE=='cine' else 'Cinema'
+    for _ in range(12):
+        f=foc()
+        if f and want in f[0]: break
+        key('R' if MODE=='full' else 'L')
     key('OK')
-    for _ in range(30):
+    for _ in range(40):
         time.sleep(1); f=foc()
-        if f and 'Alex' in str(texts(dump())): break
-    time.sleep(1.5); shot('picker'); key('OK'); time.sleep(8); f=foc(); shot('home'); say('home',f)
+        if f and f[1][0]<400 and any('watching' in x for x in texts(dump())): break
+    time.sleep(1); shot('picker'); key('OK')
+    for _ in range(20):
+        time.sleep(1); f=foc()
+        if f and f[0]=='Play': break
+    time.sleep(3); f=foc(); shot('home'); say('home',f)
     return f
 def scenario(name): say('=====',name); start()
 M=None
@@ -63,6 +70,12 @@ for MODE in sys.argv[1:2]:
         step(['U','U'],'3-films-hero','Play'); step(['D'],'3-films-down',None,('Play',[]) ); step(['D'],'3-films-down2'); 
         say('--- only looking at another tab, then right back in (the video)')
         step(['U','U','U'],'3-hero','Play'); step(['B'],'3-menu4'); step(['D'] if cine else ['L'],'3-peek'); time.sleep(1.5); step(['U'] if cine else ['R'],'3-peek-back'); time.sleep(1.5); h=step(['R'] if cine else ['D'],'3-in'); step(['D'],'3-in-down',None,h); step(['D'],'3-in-down2')
+    if PART=='5':
+        scenario('5 frames of the buttons coming in')
+        key('D'); time.sleep(2)
+        p=subprocess.Popen(['adb','shell','screenrecord','--time-limit','8','--bit-rate','16000000','/sdcard/a.mp4']); time.sleep(2)
+        key('U',gap=2); key('D',gap=2); p.wait(); time.sleep(1); adb('pull','/sdcard/a.mp4','a.mp4')
+        os.system(f"ffmpeg -v error -i a.mp4 -vf \"mpdecimate=hi=200:lo=100:frac=0.01,crop=760:420:190:190\" -fps_mode vfr {OUT}/f-%03d.png")
     if PART=='4':
         scenario('4 random walk')
         random.seed(7); prev=None; hist=[]
