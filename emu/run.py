@@ -50,6 +50,7 @@ def start():
     for _ in range(20):
         time.sleep(1); f=foc()
         if f and f[0]=='Play': break
+        if _%4==3 and any('watching' in x for x in texts(dump())): key('OK')   # the picker was still coming in
     time.sleep(3); f=foc(); shot('home'); say('home',f)
     return f
 def scenario(name): say('=====',name); start()
