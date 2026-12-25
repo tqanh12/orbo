@@ -289,7 +289,7 @@ struct TVHomeRow: Identifiable {
             let l = await j.value.filter { seen.insert($0.id).inserted }
             if l.count >= (s.ranked || s.key == "continue" ? 1 : 5) { out.append(s.key == "continue" ? continueRow(s) : TVHomeRow(key: s.key, title: s.title, ranked: s.ranked, items: l)) }
         }
-        return out
+        return out.filter { !$0.items.isEmpty }   // the watch history can have been emptied while the row loaded
     }
     private func continueRow(_ s: TVRowSpec) -> TVHomeRow {
         var row = TVHomeRow(key: s.key, title: s.title, ranked: false, items: [])
