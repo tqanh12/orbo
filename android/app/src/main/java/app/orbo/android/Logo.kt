@@ -47,6 +47,13 @@ object LogoTone {
         val d = isDark(b); dark[url] = d; d
     }
 
+    /** A "logo" with no transparent pixels is a picture, not a cut-out: drawn white-tinted it becomes a solid white box (Cane 25/12, TV picker). */
+    fun isOpaqueBox(b: Bitmap): Boolean {
+        val s = Bitmap.createScaledBitmap(b, 32, 32, true); var clear = 0
+        for (y in 0 until 32) for (x in 0 until 32) if ((s.getPixel(x, y) ushr 24) < 26) clear++
+        return clear < 8
+    }
+
     /** Same rule on a loaded logo (key-art slides): black / near-black / dark grey logos are drawn white (APP_SPEC 3.6 LogoTone). */
     fun isDark(b: Bitmap): Boolean {
         val s = Bitmap.createScaledBitmap(b, 32, 32, true)
