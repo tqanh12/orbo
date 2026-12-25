@@ -2,6 +2,7 @@
 // Found with it: a film that is drawn too slowly must not keep the page's messages waiting (mpv_linux.rs, wake). Harder: ORBO_MS=60000 taskset -c 0, twice at once.
 import * as webkit from './webkit.mjs';
 import { freshDB, serve } from '../../tv-common/test/server.mjs';
+if (!process.env.ORBO_FILM) { console.error('Set ORBO_FILM to a film'); process.exit(2); }
 const O = 'http://127.0.0.1:5411', s = await serve({ port: 5411, film: process.env.ORBO_FILM }); s.db.cur = freshDB(O);
 const app = await webkit.openApp(webkit.EXE), p = app.p; await p.wd('POST', '/timeouts', { script: 90_000 });
 const run = async ({ url, ms }) => {
