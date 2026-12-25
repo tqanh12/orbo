@@ -584,7 +584,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     // hold ◀/▶: accelerating seek, previewed on a bar, applied once on release (APP_SPEC 16.6)
     var tvHold by remember { mutableStateOf<Double?>(null) }
     var revealTop by remember { mutableStateOf(false) }
-    val optFr = remember { FocusRequester() }
+    val optFr = remember { FocusRequester() }; val panelFr = remember { FocusRequester() }; var tvLast by remember { mutableStateOf("subs") }   // tvLast: the panel that was open, its button gets the focus back
+    fun optOf(n: String) = if (tvLast == n) Modifier.focusRequester(optFr) else Modifier
     val barFr = remember { FocusRequester() }   // TV: ▼ opens the controls on the progress bar (Cane 18/12)
     var tvFocused by remember { mutableStateOf(false) }
     var tvRootFocused by remember { mutableStateOf(false) }   // the player itself, not one of its buttons
@@ -598,7 +599,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         if (e.key == Key.Back) {
             // a panel (subtitles, audio…): one Back closes it straight back to the controls; Compose's own Back would only drop
             // the focus inside the panel and leave it open (Cane 18/12)
-            if (panel != null) { if (e.type == KeyEventType.KeyUp) { tvToOpt = true; panel = null; revealTop = false; showControls = true; scheduleHide() }; return true }
+            if (panel != null) { if (e.type == KeyEventType.KeyUp) { tvToOpt = true; tvLast = panel!!; panel = null; revealTop = false; showControls = true; scheduleHide() }; return true }
             if (e.type == KeyEventType.KeyDown) { tvBackArmed = showControls && panel == null && !locked; return tvBackArmed }
             if (e.type == KeyEventType.KeyUp && tvBackArmed) { tvBackArmed = false; showControls = false; runCatching { rootFr.requestFocus() }; return true }
             return false
@@ -637,7 +638,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     }
     if (Flavor.tv) LaunchedEffect(showControls, panel, locked) {
         delay(80)
-        runCatching { when { panel != null -> { rootFr.requestFocus(); fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> (if (Flavor.tv && tvToOpt) optFr else if (Flavor.tv && revealTop) barFr else if (Flavor.tv) playFr else if (revealTop) playFr else optFr).requestFocus().also { tvToOpt = false }; else -> rootFr.requestFocus() } }
+        runCatching { when { panel != null -> { rootFr.requestFocus(); if (panel == "subs" || runCatching { panelFr.requestFocus() }.isFailure) fm.moveFocus(FocusDirection.Enter) }; showControls && !locked -> (if (Flavor.tv && tvToOpt) optFr else if (Flavor.tv && revealTop) barFr else if (Flavor.tv) playFr else if (revealTop) playFr else optFr).requestFocus().also { tvToOpt = false }; else -> rootFr.requestFocus() } }
     }
     if (Flavor.tv) LaunchedEffect(tvFocused) { if (!tvFocused) { delay(60); runCatching { if (showControls && !locked && panel == null) playFr.requestFocus() else rootFr.requestFocus() } } }
     BackHandler { if (panel != null) { panel = null; scheduleHide() } else if (Flavor.tv && nextCountdown != null) { nextCancelled = true; nextCountdown = null } else if (Flavor.tv && showControls) showControls = false else onExit() }
@@ -767,13 +768,13 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                             if (Flavor.tv) PIcon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, modifier = Modifier.focusRequester(playFr)) { if (player.isPlaying) player.pause() else player.play(); scheduleHide() }   // TV: first in the row (Cane 18/12)
                             if (nextEp != null) PIcon(Icons.Filled.SkipNext) { nextEp.let { playEpisode(it) } }
-                            PIcon(Icons.Outlined.ClosedCaption, modifier = Modifier.focusRequester(optFr)) { panel = "subs" }
-                            PIcon(Icons.Outlined.VolumeUp) { refreshAudio(); panel = "audio" }
-                            PIcon(Icons.Outlined.Cloud) { panel = "sources" }
-                            if (speed == 1f) PIcon(Icons.Outlined.Speed) { panel = "speed" }
-                            else Box(Modifier.size(44.dp).tap { Haptic.tap(); panel = "speed" }, Alignment.Center) { Text(speedLabel(speed) + "x", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                            PIcon(Icons.Outlined.ClosedCaption, modifier = optOf("subs")) { panel = "subs" }
+                            PIcon(Icons.Outlined.VolumeUp, modifier = optOf("audio")) { refreshAudio(); panel = "audio" }
+                            PIcon(Icons.Outlined.Cloud, modifier = optOf("sources")) { panel = "sources" }
+                            if (speed == 1f) PIcon(Icons.Outlined.Speed, modifier = optOf("speed")) { panel = "speed" }
+                            else Box(optOf("speed").size(44.dp).tap { Haptic.tap(); panel = "speed" }, Alignment.Center) { Text(speedLabel(speed) + "x", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
                             if (!Flavor.tv) PIcon(if (fill) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen) { fill = !fill; scheduleHide() }
-                            if (episodes.isNotEmpty()) PIcon(Icons.Outlined.Layers) { epSeason = currentEp?.season ?: 1; panel = "episodes" }
+                            if (episodes.isNotEmpty()) PIcon(Icons.Outlined.Layers, modifier = optOf("episodes")) { epSeason = currentEp?.season ?: 1; panel = "episodes" }
                             Spacer(Modifier.weight(1f))
                             Text("${clock(time)} / ${clock(duration)}", color = Color.White, fontSize = 16.sp)
                         }
@@ -806,7 +807,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                     scope.launch { choose(np, ns) } },
                 onBilingual = { on -> bilingual = on; prefs.edit().putBoolean("bilingual", on).apply(); if (!on && secondary != null) { userPicked = true; scope.launch { choose(primary, null) } } },
                 onOffset = { subOffset = it }, onSize = { d -> val step = d - subSize; subSize = d; prefs.edit().apply { putFloat("subSize", d); if (bilingual) putFloat("sub2_size", (prefs.getFloat("sub2_size", 18f) + step).coerceIn(12f, 40f)) }.apply() }, onPos = { subPos = it; prefs.edit().putFloat("subPos", it).apply() })
-            else if (panel == "speed") SpeedPanel(speed) { speed = it }
+            else if (panel == "speed") SpeedPanel(speed, panelFr) { speed = it }
             else Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (panel == "episodes") 440.dp else 340.dp).background(Color(0xCC15161C)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when (panel) { "sources" -> t("streams"); "audio" -> t("audio"); else -> t("episodes") }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 var menu by remember { mutableStateOf(false) }
@@ -814,9 +815,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                     if (menu) HoldMenu(episodes.map { it.season }.distinct().sorted().map { sn -> MenuItem(t("season") + " " + sn) { epSeason = sn } }, { menu = false }) }
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (panel) {
-                        "sources" -> { if (sources.none { it.playable }) Text(if (loadingSources) t("findingSources") else noSource(), color = Color.White.copy(alpha = 0.6f)); sources.filter { it.playable }.take(60).forEach { s -> val l = s.info.label; PRow(s.addon + " · " + (l.ifEmpty { s.name }), s.detail, s.url == cur.url) { switchTo(s); panel = null; scheduleHide() } } }
-                        "audio" -> { if (audio.isEmpty()) Text(t("none"), color = Color.White.copy(alpha = 0.6f)); audio.forEach { a -> PRow(a.title, null, a.selected) { selectAudio(a) } } }
-                        else -> episodes.filter { it.season == epSeason }.sortedBy { it.episode }.forEach { v -> EpRow(v, v.id == videoID, cur.meta.background) { panel = null; playEpisode(v) } }
+                        "sources" -> { if (sources.none { it.playable }) Text(if (loadingSources) t("findingSources") else noSource(), color = Color.White.copy(alpha = 0.6f)); val shown = sources.filter { it.playable }.take(60); val at = shown.indexOfFirst { it.url == cur.url }.coerceAtLeast(0); shown.forEachIndexed { i, s -> val l = s.info.label; PRow(s.addon + " · " + (l.ifEmpty { s.name }), s.detail, s.url == cur.url, if (i == at) Modifier.focusRequester(panelFr) else Modifier) { switchTo(s); panel = null; scheduleHide() } } }
+                        "audio" -> { if (audio.isEmpty()) Text(t("none"), color = Color.White.copy(alpha = 0.6f)); audio.forEachIndexed { i, a -> PRow(a.title, null, a.selected, if (i == audio.indexOfFirst { it.selected }.coerceAtLeast(0)) Modifier.focusRequester(panelFr) else Modifier) { selectAudio(a) } } }
+                        else -> { val eps = episodes.filter { it.season == epSeason }.sortedBy { it.episode }; val at = eps.indexOfFirst { it.id == videoID }.coerceAtLeast(0); eps.forEachIndexed { i, v -> EpRow(v, v.id == videoID, cur.meta.background, if (i == at) Modifier.focusRequester(panelFr) else Modifier) { panel = null; playEpisode(v) } } }
                     }
                 }
             }
@@ -872,7 +873,7 @@ private fun speedLabel(v: Float): String { var s = "%.2f".format(java.util.Local
 
 /** Speed sheet (APP_SPEC 6.5): big readout, − slider + (steps of 0.05 between 0.25x and 4x) and preset chips, like YouTube. */
 @Composable
-private fun BoxScope.SpeedPanel(speed: Float, onSpeed: (Float) -> Unit) {
+private fun BoxScope.SpeedPanel(speed: Float, fr: FocusRequester, onSpeed: (Float) -> Unit) {
     fun set(v: Float) = onSpeed((Math.round(v * 20f) / 20f).coerceIn(0.25f, 4f))
     @Composable fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
         var f by remember { mutableStateOf(false) }
@@ -891,7 +892,7 @@ private fun BoxScope.SpeedPanel(speed: Float, onSpeed: (Float) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f).forEach { v ->
                 var f by remember { mutableStateOf(false) }; val sel = speed == v
-                Box(Modifier.weight(1f).height(40.dp).onFocusChanged { f = it.isFocused }.clip(CircleShape).then(if (f) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
+                Box((if (sel) Modifier.focusRequester(fr) else Modifier).weight(1f).height(40.dp).onFocusChanged { f = it.isFocused }.clip(CircleShape).then(if (f) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
                     .background(if (sel) Color.White else Color.White.copy(alpha = 0.12f)).tap { Haptic.select(); set(v) }, Alignment.Center) {
                     Text(speedLabel(v), color = if (sel) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -903,9 +904,9 @@ private fun BoxScope.SpeedPanel(speed: Float, onSpeed: (Float) -> Unit) {
 
 /** Episode list row (APP_SPEC 6.3): still on the left, title on the right, the summary below it fills the still's height, then "…". */
 @Composable
-private fun EpRow(v: Video, selected: Boolean, fallback: String?, onClick: () -> Unit) {
+private fun EpRow(v: Video, selected: Boolean, fallback: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
+    Row(modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
         .background(if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent).tap { Haptic.select(); onClick() }.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OImage(v.thumbnail, Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.08f))
             .then(if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(6.dp)) else Modifier), maxPx = 400, fallback = fallback)
