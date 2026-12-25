@@ -337,7 +337,7 @@ class PlayerTests: RemoteCase {
         press(.right); Thread.sleep(forTimeInterval: 0.4); reach(Set(style), [.up, .up, .up, .up, .up, .down, .left, .down, .down, .right, .down, .left, .down])
         reach(["subs.tog"], [.up, .up, .up, .up, .up, .up, .right])
         press(.down); Thread.sleep(forTimeInterval: 0.4); press(.left, 3); Thread.sleep(forTimeInterval: 0.4)
-        var langs = Set<String>(); for k in [XCUIRemote.Button](repeating: .up, count: 5) + [XCUIRemote.Button](repeating: .down, count: 5) { langs.insert(focusedText); press(k); Thread.sleep(forTimeInterval: 0.25) }
+        var langs = Set<String>(); XCTAssertTrue(focusedText.hasPrefix("Tiếng Việt"), focusedText); for _ in 0..<5 { langs.insert(focusedText); press(.down); Thread.sleep(forTimeInterval: 0.3) }
         langs.insert(focusedText); XCTAssertEqual(langs.filter { $0.contains("(") }.count, 5, "languages: \(langs)")
         press(.menu); focus("player.subs"); press(.right); focus("player.audio"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") }); walk(.up, .down, 2, "audio")
         press(.menu); focus("player.audio"); press(.right); focus("player.src"); press(.select); Thread.sleep(forTimeInterval: 2); walk(.up, .down, 3, "sources")
