@@ -37,5 +37,11 @@ jobs:
         if: github.event_name != 'pull_request'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release delete latest-webos --cleanup-tag --yes || true
+          # Updated in place: deleting the tag first can leave the new release as a draft, and its download link dead
+          if gh release view latest-webos >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest-webos" -f sha="$GITHUB_SHA" -F force=true
+            gh release upload latest-webos Orbo-webos.ipk --clobber
+            gh release edit latest-webos --draft=false --prerelease
+            exit 0
+          fi
           gh release create latest-webos Orbo-webos.ipk --target "$GITHUB_SHA" --prerelease --title "Orbo for LG TV (store build)" --notes "Install on a TV in Developer Mode: ares-install --device TV Orbo-webos.ipk"
