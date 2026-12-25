@@ -9,7 +9,8 @@ struct TVProfileEditor: View {
     @State private var sub: String?          // name | avatar | lang | pin.old | pin.new | pin.again
     @State private var from = "name"         // the row that opened it
     @State private var after = ""            // what the right PIN allows: pin | rmpin | kid | age | del
-    @State private var newPin = "", wrong = false
+    @State private var newPin = ""
+    @State private var wrong = false
     @State private var confirmDelete = false
     @State private var name = ""
     @State private var code = ""
