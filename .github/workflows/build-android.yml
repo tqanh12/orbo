@@ -6,10 +6,13 @@ on:
     branches: [main]
     paths: ['android/**', '.github/workflows/build-android.yml']
   workflow_dispatch:
+    inputs:
+      vm: { description: 'Emulator runs: phone, tv, ios or all', default: '' }
 permissions:
   contents: write
 jobs:
   build:
+    if: ${{ !inputs.vm }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,3 +48,82 @@ jobs:
           gh release delete latest-android --cleanup-tag --yes || true
           gh release create latest-android Orbo-android.apk --target "$GITHUB_SHA" --prerelease --title "Orbo for Android (test, build ${{ github.run_number }})" \
             --notes "APK signed with the Orbo key (installable directly) from commit $GITHUB_SHA."
+
+  vm-android:
+    if: ${{ inputs.vm && inputs.vm != 'ios' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.vm == 'phone' && '[{"kind":"phone","flavor":"Phone","target":"google_apis","arch":"x86_64","profile":"pixel_6","part":"new"},{"kind":"phone","flavor":"Phone","target":"google_apis","arch":"x86_64","profile":"pixel_6","part":"old"}]' || inputs.vm == 'tv' && '[{"kind":"tv","flavor":"Tv","target":"android-tv","arch":"x86","profile":"tv_1080p"}]' || '[{"kind":"phone","flavor":"Phone","target":"google_apis","arch":"x86_64","profile":"pixel_6","part":"new"},{"kind":"phone","flavor":"Phone","target":"google_apis","arch":"x86_64","profile":"pixel_6","part":"old"},{"kind":"tv","flavor":"Tv","target":"android-tv","arch":"x86","profile":"tv_1080p"}]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: old }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build main and this branch against the made-up server
+        env: { SUPABASE_URL: 'http://127.0.0.1:5399', SUPABASE_ANON_KEY: test }
+        run: |
+          python3 vm-test/prepare.py . > /dev/null; python3 vm-test/prepare.py old > /dev/null
+          export ORBO_KEYSTORE_FILE="$RUNNER_TEMP/vm.jks" ORBO_KEYSTORE_PASSWORD=vmtest1 ORBO_KEY_ALIAS=vm   # a throwaway key: without one the APK stays unsigned
+          keytool -genkeypair -keystore "$ORBO_KEYSTORE_FILE" -storepass vmtest1 -keypass vmtest1 -alias vm -dname CN=vm -keyalg RSA -validity 30
+          (cd old/android && gradle -q assemble${{ matrix.flavor }}Debug); (cd android && gradle -q assemble${{ matrix.flavor }}Debug)
+          find . -name '*debug.apk'
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          pip install -q uiautomator2 pillow; mkdir -p shots
+          nohup node vm-test/server.mjs > /dev/null 2>&1 &
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 vm-test/android.py ${{ matrix.kind }} old/android/app/build/outputs/apk/${{ matrix.kind }}/debug/app-${{ matrix.kind }}-debug.apk android/app/build/outputs/apk/${{ matrix.kind }}/debug/app-${{ matrix.kind }}-debug.apk ${{ matrix.part }}
+
+  vm-ios:
+    if: ${{ inputs.vm == 'ios' || inputs.vm == 'all' }}
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26], part: [home, homeB, rows] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: old }
+      - run: brew install xcodegen
+      - name: Build main and this branch against the made-up server
+        run: |
+          python3 vm-test/prepare.py . > /dev/null; python3 vm-test/prepare.py old > /dev/null; set -o pipefail
+          if [ "${{ matrix.part }}" = homeB ]; then sed -i '' 's|LazyVStack(alignment: .leading, spacing: 0) {   // rows below|VStack(alignment: .leading, spacing: 0) {   // rows below|' Sources/Orbo/HomeView.swift; grep -c "  VStack(alignment: .leading, spacing: 0) {   // rows below" Sources/Orbo/HomeView.swift; fi
+          for d in old .; do (cd $d && xcodegen generate -q && xcodebuild -project Orbo.xcodeproj -scheme Orbo -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"); done
+          cd vm-test && xcodegen generate -q --spec project-vm.yml && xcodebuild build-for-testing -project VM.xcodeproj -scheme VMTests -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGN_IDENTITY=- 2>&1 | grep -E "error:|TEST BUILD"
+      - name: Run
+        env: { TEST_RUNNER_SHOTS: '${{ github.workspace }}/shots' }
+        run: |
+          mkdir -p shots; nohup node vm-test/server.mjs > /dev/null 2>&1 &
+          ID=$(xcrun simctl list devices available | grep -E "iPhone 1[67]" | head -1 | grep -oE '[0-9A-F-]{36}'); xcrun simctl list devices available | grep "$ID"
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b | tail -1; xcrun simctl spawn "$ID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+          t() { xcodebuild test-without-building -project vm-test/VM.xcodeproj -scheme VMTests -destination "id=$ID" -derivedDataPath vm-test/build -only-testing:VMTests/VMTests/$1 2>&1 | grep -E "^(INFO|PASS|FAIL|AT) |Test Case|error:|\*\* TEST"; }
+          acc() { curl -s localhost:5399/test/state | python3 -c 'import json,sys; [print("INFO account", p["name"], p.get("prefs"), "|".join(r["key"] for r in p.get("homeRows", []) if r["on"])) for p in json.load(sys.stdin)["profiles"]]'; }
+          dev() { plutil -p "$(xcrun simctl get_app_container "$ID" app.orbo.Orbo data)/Library/Preferences/app.orbo.Orbo.plist" | grep -E "mdblistKey|mdbKeyPer|lastProfileID" | sed 's/^/INFO device /' || true; }
+          put() { xcrun simctl uninstall "$ID" app.orbo.Orbo || true; curl -s localhost:5399/test/reset; xcrun simctl install "$ID" $1build/Build/Products/Debug-iphonesimulator/Orbo.app; }
+          if [ "${{ matrix.part }}" != rows ]; then
+            echo "INFO fixed version:"; put ""; t testEmptyHome; acc
+          else
+            put old/; t testOld; acc; dev
+            xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Orbo.app; t testNew; acc; dev
+          fi
+      - name: Small copies of the screenshots in the log
+        if: always()
+        run: shopt -s nullglob; for f in shots/*.png shots/*/*.png; do sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out /tmp/s.jpg > /dev/null; echo "SHOT $f $(base64 -i /tmp/s.jpg | tr -d '\n')"; done
