@@ -22,7 +22,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.focusGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -117,9 +116,13 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     val playFr = remember { FocusRequester() }
     val rowFr = remember { FocusRequester() }
     // the first row with something in it: rows without titles (Continue watching, a new profile's personal rows) draw nothing, so ▼ has to skip them
-    val filled = remember(p.id, filter) { mutableStateListOf<String>() }
+    // (kept with the tab: coming back lower on the page, the rows above do not exist yet, but ▲ still has to reach them)
+    val filled = remember(p.id, filter) { TvTabMemo.filled.getOrPut(TvTabMemo.key(filter)) { mutableStateListOf() } }
     val firstRow = rowKeys.indexOfFirst { it in filled }
     val heroScope = rememberCoroutineScope()
+    var toRows by remember { mutableStateOf<Job?>(null) }
+    val saved0 = remember { TvTabMemo.m[tk] }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState(saved0?.idx ?: 0, saved0?.off ?: 0)
     // a new title (or a page opened on top): trailer off at once; its trailer starts loading hidden right away
     val onMenu = TvBarPreview.menu || TvBarPreview.active   // standing on the menu only previews the page: no trailer until you enter it (APP_SPEC 16.12b)
     LaunchedEffect(m?.id, covered, onMenu) {
@@ -188,7 +191,14 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                 AnimatedVisibility(heroMode, enter = fadeIn(cineTween()) + expandVertically(cineTween()), exit = fadeOut(cineTween()) + shrinkVertically(cineTween())) {
                     Row(Modifier.padding(top = 2.dp).focusProperties { enter = { playFr } }.focusGroup().onPreviewKeyEvent { e ->
                         // ▼ from the hero buttons goes to the first poster explicitly (Cane 23/12: the frame went down and vanished)
-                        if (e.key == Key.DirectionDown && e.type == KeyEventType.KeyDown) { heroScope.launch { for (n in 0 until 8) { if (runCatching { rowFr.requestFocus() }.isSuccess) break; delay(60) } }; true } else false
+                        // a request that does not throw is not enough: go on until a poster really holds the focus (Cane 25/12)
+                        if (e.key == Key.DirectionDown && e.type == KeyEventType.KeyDown) {
+                            if (firstRow >= 0 && toRows?.isActive != true) toRows = heroScope.launch {
+                                if (list.layoutInfo.visibleItemsInfo.none { it.index == firstRow }) list.scrollToItem(firstRow)
+                                for (n in 0 until 12) { runCatching { rowFr.requestFocus() }; delay(50); if (TvFocusMemo.held && TvFocusMemo.lastKey != null) break }
+                            }
+                            true
+                        } else false
                     }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvPill(t("play"), Icons.Filled.PlayArrow, false, Modifier.focusRequester(playFr).tvPageTop().memoFocus()) { tvPlay(m) }
                         TvPill(tr("Thông tin", "More info"), null, false, Modifier.memoFocus()) { TvNav.open(m) }
@@ -203,15 +213,14 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
         val sc = cineScale(h)
         val viewH = minOf(rowsH, (2f * CINE_HEAD + 2f + 212f * sc).dp)   // clipped right under the next row's title
         var firstSet by remember { mutableStateOf(false) }
-        val saved0 = remember { TvTabMemo.m[tk] }
-        val list = androidx.compose.foundation.lazy.rememberLazyListState(saved0?.idx ?: 0, saved0?.off ?: 0)
         DisposableEffect(tk) { onDispose { TvTabMemo.save(tk, list) } }
         val scope = rememberCoroutineScope()
         var atRow by remember { mutableIntStateOf(-1) }
         LaunchedEffect(TvPageTop.tick) { if (TvPageTop.tick != tick0) { if (list.firstVisibleItemIndex != 0) list.scrollToItem(0); atRow = -1 } }   // opened from the menu: rows from the top
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides CineNoScroll, LocalLiteScale provides sc) {
-            // coming back to the rows (from the hero buttons or the menu) lands on the poster that was left, not the first one (Cane 19/12)
-            LazyColumn(Modifier.fillMaxWidth().height(viewH).offset { IntOffset(0, topH.roundToPx()) }.focusRestorer(), state = list,
+            // coming back to the rows (from the hero buttons or the menu) lands on the poster that was left, not the first one (Cane 19/12):
+            // each row does that itself (LiteRowList). No focusRestorer here: it took the focus for the row as a whole, so no poster had the frame (Cane 25/12)
+            LazyColumn(Modifier.fillMaxWidth().height(viewH).offset { IntOffset(0, topH.roundToPx()) }, state = list,
                 contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
                     Box(Modifier.onFocusChanged { if (it.hasFocus) { heroMode = false; if (atRow != i) { atRow = i; scope.launch { list.animateScrollToItem(i) } } } }
@@ -221,7 +230,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                                 heroMode = true; scope.launch { withFrameNanos { }; withFrameNanos { }; runCatching { playFr.requestFocus() } }; true
                             } else false
                         } else Modifier)) {
-                        LiteHomeRow(k, filter, if (i == firstRow) rowFr else null) { if (k !in filled) filled += k; if (!firstSet) firstSet = true }
+                        LiteHomeRow(k, filter, if (i == firstRow) rowFr else null, onEmpty = { filled -= k }) { if (k !in filled) filled += k; if (!firstSet) firstSet = true }
                     }
                 }
             }
