@@ -355,6 +355,7 @@ struct TVPlayerView<M: TVEngine>: View {
     /// the buttons and panels use the tvOS focus.
     private enum At: String { case film, bar, buttons }
     @State private var at = At.film
+    @State private var barTick = 0       // the buttons are built anew when the remote goes up to the bar
     @State private var sending = false   // `to` is bringing the focus to a button
     @State private var show = false
     @State private var panel: String?
@@ -467,7 +468,7 @@ struct TVPlayerView<M: TVEngine>: View {
     private func skipPill(_ a: (String, () -> Void)) -> some View {
         VStack { Spacer(); HStack { Spacer()
             Button(action: a.1) { HStack(spacing: 6 * U) { Text(a.0).font(.system(size: 15 * U, weight: .semibold)); Image(systemName: "forward.fill").font(.system(size: 14 * U)) } }
-                .buttonStyle(TVPillStyle(primary: nextVisible)).focused($focus, equals: .skip).disabled(at != .buttons).onMoveCommand { if $0 == .down { toBar() } }
+                .buttonStyle(TVPillStyle(primary: nextVisible)).focused($focus, equals: .skip).disabled(at != .buttons).id(barTick).onMoveCommand { if $0 == .down { toBar() } }
         }.padding(.trailing, 150).padding(.bottom, show ? 290 : 120) }
     }
 
@@ -509,8 +510,8 @@ struct TVPlayerView<M: TVEngine>: View {
                     Spacer()
                     Text("\(fmt(shownPos)) / \(fmt(m.dur))").font(.system(size: 32)).monospacedDigit().opacity(panel == nil ? 1 : 0.4)
                 }
-                // disabled while the bar has the remote: else tvOS leaves the focus on the last button and the next key is lost
-                .padding(.top, 14).focusSection().disabled(panel != nil || at != .buttons).onMoveCommand { if $0 == .up { toBar() } }
+                // Disabled while the bar has the remote, and built anew when it leaves the buttons: a disabled button that had the focus keeps it, and then tvOS refuses it to the bar
+                .padding(.top, 14).focusSection().disabled(panel != nil || at != .buttons).id(barTick).onMoveCommand { if $0 == .up { toBar() } }
             }.padding(.horizontal, 150).padding(.bottom, 44)
         }
         .foregroundColor(.white).frame(width: 1920, height: 1080)
@@ -858,7 +859,7 @@ struct TVPlayerView<M: TVEngine>: View {
 
     private func reveal(_ where_: At) { show = true; if where_ == .buttons { to(.play) } else { at = where_ }; scheduleHide() }
     private func hide() { tvTrace("hide"); focusTask?.cancel(); sending = false; show = false; focus = nil; at = .film }
-    private func toBar() { tvTrace("to the bar"); focusTask?.cancel(); sending = false; at = .bar; focus = nil; scheduleHide() }
+    private func toBar() { tvTrace("to the bar"); focusTask?.cancel(); sending = false; at = .bar; focus = nil; barTick += 1; scheduleHide() }
     /// The controls go after 4.5 s without a key, but not while the film is paused, a panel is open or a place is being looked for.
     private func scheduleHide() {
         hideTask?.cancel()

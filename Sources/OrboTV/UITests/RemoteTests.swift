@@ -165,6 +165,7 @@ class CinemaTests: RemoteCase {
         press(.down); focus("c1c"); press(.select); focus("c1first"); press(.down); focus("c1w1"); press(.select); focus("detail.play", 8); press(.menu); focus("c1w1"); press(.menu); focus("c1c")
         // every section opens and lets the remote back out
         press(.left); focus("sec1"); press(.up); focus("sec0")
+        press(toMenu); at("menu|settings|settings"); press(intoPage); focus("sec0")
         for i in 1...8 { press(.down); focus("sec\(i)"); press(.right); focus("c\(i)first"); shot("settings-\(i)"); press(.left); focus("sec\(i)") }
         // the other layout and back: the remote stays on the same card
         press(.up); focus("sec7"); press(.right); focus("c7first"); press(.menu); at("menu|settings"); go("home"); press(intoPage); at("home|hero|0")
