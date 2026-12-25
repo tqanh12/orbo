@@ -1139,14 +1139,11 @@ object StreamTuning {
         // ExoPlayer keeps buffered media on the Java heap: use at most ~40 % of it (largeHeap is usually 256-512 MB)
         val heap = Runtime.getRuntime().maxMemory()
         val bytes = (heap * 0.4).toLong().coerceIn(48L shl 20, 320L shl 20).toInt()
-        // the watched part kept for a quick seek back counts in the same budget: at 80 Mbit/s (4K remux) it may take at most half,
-        // otherwise nothing new is loaded and ExoPlayer stops with "Playback stuck buffering and not loading"
-        val backMs = (bytes / 2 / 10_000).coerceAtMost(20_000)
         return androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(20_000, 300_000, 2_000, 6_000)
             .setTargetBufferBytes(bytes)
             .setPrioritizeTimeOverSizeThresholds(false)
-            .setBackBuffer(backMs, true)
+            .setBackBuffer(20_000, true)
             .build()
     }
 }
