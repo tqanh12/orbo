@@ -47,7 +47,7 @@ struct TVDetail: View {
     private var m: Meta { full ?? meta }
     private var inList: Bool { tv.inWatchlist(meta) }
     private var videos: [Video] { (m.videos ?? []).filter { $0.season != nil && $0.episode != nil }.sorted { ($0.season!, $0.episode!) < ($1.season!, $1.episode!) } }
-    private var history: HistItem? { guard m.isSeries else { return tv.current?.history.filter { $0.imdb == meta.imdbID && !$0.completed && $0.progress < 0.95 }.max { $0.watchedAt < $1.watchedAt } }; let id = targetVideoID(nil); return tv.current?.history.first { $0.videoID == id && !$0.completed && $0.progress < 0.95 } }
+    private var history: HistItem? { guard m.isSeries else { return tv.current?.history.filter { $0.imdb == meta.imdbID && !$0.completed && $0.position > 30 && $0.progress < 0.95 }.max { $0.watchedAt < $1.watchedAt } }; let id = targetVideoID(nil); return tv.current?.history.first { $0.videoID == id && !$0.completed && $0.position > 30 && $0.progress < 0.95 } }
 
     var body: some View {
         ZStack(alignment: .topLeading) {

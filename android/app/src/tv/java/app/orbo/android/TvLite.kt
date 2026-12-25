@@ -326,7 +326,7 @@ fun LitePoster(m: Meta, w: Dp, modifier: Modifier = Modifier, @Suppress("UNUSED_
 @Composable
 private fun LiteContinueRow(firstFr: FocusRequester?, onEmpty: () -> Unit, onFirstReady: () -> Unit) {
     val p = App.current ?: return
-    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
+    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.position > 30 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
     if (items.isEmpty()) { LaunchedEffect(Unit) { onEmpty() }; return }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf<String?>(null) }

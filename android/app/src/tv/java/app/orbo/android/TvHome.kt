@@ -719,7 +719,7 @@ internal fun RankedSlot(rank: Int, posterW: Dp = POSTER_W, tuckK: Float = 1f, ca
 @Composable
 private fun TvContinueRow(info: Boolean, onRowFocus: () -> Unit) {
     val p = App.current ?: return
-    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
+    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.position > 30 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
     if (items.isEmpty()) return
     var busy by remember { mutableStateOf<String?>(null) }
     TvCardRow(t("history"), items.size, false, onRowFocus, info = info) { i, mod, onFocused ->
