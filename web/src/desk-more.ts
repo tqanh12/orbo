@@ -10,7 +10,7 @@ import { esc, toast } from './util';
 import { getPlayer, PLAYERS } from './views';
 
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
-export const VERSION = '1.0.0', BUILD = +(import.meta.env.VITE_DESK_BUILD ?? 0) || 0;   // 0 = built by hand: never "too old"
+export const VERSION = '1.0.1', BUILD = +(import.meta.env.VITE_DESK_BUILD ?? 0) || 0;   // 0 = built by hand: never "too old"
 const REPO = 'https://github.com/tqanh12/orbo';
 // Windows and Linux have official releases, made by hand ("windows", "linux"); "latest-desktop" changes with every merge and is for testing. Mac has only the latter so far.
 // Linux has three package types, so it gets the release page to pick from.

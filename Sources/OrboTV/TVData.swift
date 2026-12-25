@@ -72,8 +72,18 @@ extension TVState {
         return out
     }
 
-    func arrangedKeys(_ p: Profile, keys inKeys: [String]) -> [String] {
-        var keys = inKeys
+    /// The order of the enabled rows. A list that nobody has touched gets the default order (`defaultOrder`); a list changed by hand is shown exactly as saved:
+    /// `rowsCustom` says so, and in lists from before that flag it is told by the order itself, which is then not a default one (APP_SPEC 4.5).
+    func arrangedKeys(_ p: Profile, keys: [String]) -> [String] { rowsUntouched(p, keys) ? defaultOrder(rawOrder(keys), seriesFirst: p.seriesFirst) : keys }
+    func rowsUntouched(_ p: Profile, _ keys: [String]) -> Bool {
+        if p.rowsCustom { return false }
+        let raw = rawOrder(keys)
+        return raw == keys || defaultOrder(raw, seriesFirst: false) == keys || defaultOrder(raw, seriesFirst: true) == keys
+    }
+    private func rawOrder(_ keys: [String]) -> [String] { let on = Set(keys); return (HomeRow.defaults.map { $0.key } + catalogRows.map { $0.key }).filter { on.contains($0) } }
+    /// Films/series catalogs interleaved, the two Top 10 rows split apart.
+    private func defaultOrder(_ raw: [String], seriesFirst: Bool) -> [String] {
+        var keys = raw
         let types = Dictionary(catalogRows.map { ($0.key, $0.cat.type) }, uniquingKeysWith: { a, _ in a })
         let slots = keys.indices.filter { keys[$0].hasPrefix("cat:") }
         let tlist = slots.map { types[keys[$0]] ?? "" }
@@ -81,14 +91,12 @@ extension TVState {
         if Set(tlist).count > 1, switches == 1 {
             var q: [String: [String]] = [:]
             for i in slots { q[types[keys[i]] ?? "", default: []].append(keys[i]) }
-            var lists = Array(q.values).sorted { $0.count > $1.count }
+            var lists = q.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map { $0.value }
             var merged: [String] = []
             while lists.contains(where: { !$0.isEmpty }) { for i in lists.indices where !lists[i].isEmpty { merged.append(lists[i].removeFirst()) } }
             for (n, i) in slots.enumerated() { keys[i] = merged[n] }
         }
         if let a = keys.firstIndex(of: "topMovies"), let b = keys.firstIndex(of: "topSeries"), abs(a - b) == 1 {
-            let recent = p.history.prefix(60)
-            let seriesFirst = recent.filter { $0.type == "series" }.count > recent.filter { $0.type != "series" }.count
             keys.removeAll { $0 == "topMovies" || $0 == "topSeries" }
             let (first, second) = seriesFirst ? ("topSeries", "topMovies") : ("topMovies", "topSeries")
             let lead = keys.first == "continue" ? 1 : 0
@@ -104,8 +112,10 @@ extension TVState {
         let cats = catalogRows
         let keySet = Set(cats.map { $0.key })
         var rows = p.homeRows.filter { !$0.key.hasPrefix("cat:") || keySet.contains($0.key) }
+        let untouched = rowsUntouched(p, rows.filter { $0.on }.map { $0.key })
         for c in cats where !rows.contains(where: { $0.key == c.key }) { rows.append(HomeRow(key: c.key, on: true)) }
-        let keys = arrangedKeys(p, keys: rows.filter { $0.on }.map { $0.key })
+        let on = rows.filter { $0.on }.map { $0.key }
+        let keys = untouched ? defaultOrder(rawOrder(on), seriesFirst: p.seriesFirst) : on
         let kid = p.kid
         var out: [TVRowSpec] = []
         for k in keys {

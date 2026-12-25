@@ -22,15 +22,29 @@ export function catalogRows(): { key: string; a: A.Addon; c: A.CatalogDef }[] {
 }
 /** syncCatalogRows: drop rows of removed catalogs, append new ones (on) and the default rows; saved only when something changed. */
 export function syncRows(p: any): HomeRow[] {
-  const cats = catalogRows(), keys = new Set(cats.map((x) => x.key));
+  const cats = catalogRows(), keys = new Set(cats.map((x) => x.key)), on = () => rows.filter((r) => r.on).map((r) => r.key);
   let rows: HomeRow[] = ((p.homeRows as HomeRow[] | undefined) ?? []).filter((r) => !r.key.startsWith('cat:') || keys.has(r.key)).map((r) => ({ key: r.key, on: r.on }));
+  const plain = untouched(p, on());
   for (const d of DEFAULT_ROWS) if (!rows.some((r) => r.key === d.key)) rows.push({ ...d });
   for (const c of cats) if (!rows.some((r) => r.key === c.key)) rows.push({ key: c.key, on: true });
+  // until the user changes the list: stored in the default order (enabled rows first), so Settings lists the rows as Home shows them
+  if (cats.length && plain) rows = [...defaultOrder(rawOrder(on()), seriesFirst(p)).map((key) => ({ key, on: true })), ...rows.filter((r) => !r.on)];
   if (JSON.stringify(rows) !== JSON.stringify(p.homeRows ?? null)) edit((x) => { x.homeRows = rows; });
   return rows;
 }
-/** AppState.arrangedKeys: catalogs grouped by type are interleaved; the two Top 10 rows are split (the one matching what the profile watches most goes to ~4th, the other to ~10th). */
-export function arrangedKeys(p: any, keys: string[]): string[] {
+/** AppState.arrangedKeys: a list that nobody has touched gets the default order; a list changed by hand is shown exactly as saved: rowsCustom says so,
+ *  and in lists from before that flag it is told by the order itself, which is then not a default one (APP_SPEC 4.5). */
+export const arrangedKeys = (p: any, keys: string[]): string[] => (untouched(p, keys) ? defaultOrder(rawOrder(keys), seriesFirst(p)) : keys);
+function untouched(p: any, keys: string[]): boolean {
+  if (p.prefs?.rowsCustom === true) return false;
+  const raw = rawOrder(keys);
+  return [raw, defaultOrder(raw, false), defaultOrder(raw, true)].some((x) => x.length === keys.length && x.every((k, i) => k === keys[i]));
+}
+const RAW = ['continue', 'topMovies', 'topSeries', 'prov:337', 'prov:9', 'prov:1899', 'prov:350', 'netflixMovies', 'netflixSeries'];   // HomeRow.defaults of the apps
+function rawOrder(keys: string[]): string[] { const on = new Set(keys); return [...RAW, ...catalogRows().map((x) => x.key)].filter((k) => on.has(k)); }
+function seriesFirst(p: any): boolean { const h = ((p.history ?? []) as any[]).slice(0, 60); return h.filter((x) => x.type === 'series').length * 2 > h.length; }
+/** Films/series catalogs interleaved; the two Top 10 rows split (the one matching what the profile watches most goes to ~4th, the other to ~10th). */
+function defaultOrder(keys: string[], seriesFirst: boolean): string[] {
   keys = [...keys];
   const types = new Map(catalogRows().map((x) => [x.key, x.c.type]));
   const slots = keys.map((k, i) => (k.startsWith('cat:') ? i : -1)).filter((i) => i >= 0);
@@ -44,8 +58,6 @@ export function arrangedKeys(p: any, keys: string[]): string[] {
   }
   const a = keys.indexOf('topMovies'), b = keys.indexOf('topSeries');
   if (a >= 0 && b >= 0 && Math.abs(a - b) === 1) {
-    const recent = ((p.history ?? []) as any[]).slice(0, 60);
-    const seriesFirst = recent.filter((h) => h.type === 'series').length > recent.filter((h) => h.type !== 'series').length;
     keys = keys.filter((k) => k !== 'topMovies' && k !== 'topSeries');
     const [f, sn] = seriesFirst ? ['topSeries', 'topMovies'] : ['topMovies', 'topSeries'];
     const lead = keys[0] === 'continue' ? 1 : 0;
@@ -53,6 +65,14 @@ export function arrangedKeys(p: any, keys: string[]): string[] {
     keys.splice(Math.min(keys.length, lead + 10), 0, sn);
   }
   return keys;
+}
+/** Rows that Home leaves out because they have (almost) nothing to show, known from the last time they were loaded; Settings says so. */
+const emptyKey = (p: any) => `orbo.emptyrows.${p.id}`;
+const emptyRows = (p: any): string[] => { try { return JSON.parse(localStorage.getItem(emptyKey(p)) ?? '[]'); } catch { return []; } };
+export const rowIsEmpty = (p: any, key: string): boolean => (key === 'continue' ? !((p.history ?? []) as any[]).some((h) => { const x = h.duration > 0 ? h.position / h.duration : 0; return !h.completed && x > 0.02 && x < 0.95; }) : emptyRows(p).includes(key));
+export function noteRow(p: any, key: string, empty: boolean): void {
+  const l = emptyRows(p); if (l.includes(key) === empty) return;
+  try { localStorage.setItem(emptyKey(p), JSON.stringify(empty ? [...l, key] : l.filter((k) => k !== key))); } catch { /* full or blocked: only the hint is missing */ }
 }
 /** AppState.searchCats: searchable catalogs of the enabled addons in the profile's order (searchRows); new ones are appended, on. */
 /** Search routing (Cane 14/12, all platforms): plain ASCII query -> Cinemeta only (fast, costs Cinesense nothing); a query with diacritics or non-Latin script -> Cinesense only (it searches TMDB, so it understands other languages). */

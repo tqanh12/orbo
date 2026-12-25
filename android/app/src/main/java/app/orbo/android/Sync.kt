@@ -16,6 +16,11 @@ object Sync {
         val tok = Trackers.token(svc, pid)
         App.edit(pid) { p ->
             val s = secrets(p)
+            if (svc == "mdblist") {   // the login is also the key of the extra ratings
+                val o = p.j.optJSONObject("prefs") ?: JSONObject(); val old = s.optJSONObject(svc)?.optString("token")
+                if (tok != null) o.put("mdblistKey", tok) else if (old != null && o.optString("mdblistKey") == old) o.remove("mdblistKey")
+                p.j.put("prefs", o); if (pid == App.currentID) { SettingsSync.apply(p); SettingsSync.applyRatingsKey(p) }
+            }
             if (tok == null) { s.remove(svc); prefs.edit().remove(mk(svc, pid)).apply() }
             else { s.put(svc, JSONObject().put("token", tok).put("refresh", Trackers.refreshToken(svc, pid) ?: "").put("user", Trackers.username(svc, pid) ?: "")); prefs.edit().putString(mk(svc, pid), tok).apply() }
             p.j.put("trackerSecrets", s)
@@ -36,7 +41,7 @@ object Sync {
                         if (local != acct) {
                             val o = s.getJSONObject(svc)
                             Trackers.install(svc, p.id, acct, o.optString("refresh").ifEmpty { null }, o.optString("user").ifEmpty { null })
-                            if (svc == "mdblist") App.prefs.edit().putString("mdblistKey", acct).apply()
+                            if (svc == "mdblist" && p.id == App.currentID) App.prefs.edit().putString("mdblistKey", acct).apply()
                         }
                         prefs.edit().putString(mk(svc, p.id), acct).apply()
                     } else if (local != null) {
@@ -82,10 +87,11 @@ object Sync {
  *  Not synced: external player, notifications, downloads/storage, TV-only layout switches. */
 object SettingsSync {
     val bools = setOf("autoNext", "autoSkipIntro", "downmixStereo", "showTitles", "hideSubStreams", "askDownloadSubs", "sub_autoSync", "sub_stripSDH",
-        "sub_forced", "sub_bold", "sub_outline", "sub_shadow", "sub2_bold", "sub2_italic", "bilingual")
+        "sub_forced", "sub_bold", "sub_outline", "sub_shadow", "sub2_bold", "sub2_italic", "bilingual",
+        "rate_imdb", "rate_tomatoes", "rate_tomatoesaudience", "rate_metacritic", "rate_trakt", "rate_letterboxd", "rate_tmdb")
     val floats = setOf("subSize", "subPos", "sub2_size", "sub_textOp", "sub_bgOp")
     val ints = setOf("sub_syncTol")
-    val strs = setOf("audioLang", "sub_font", "sub_color", "sub_bg", "sub2_color", "sub2_pos")
+    val strs = setOf("audioLang", "sub_font", "sub_color", "sub_bg", "sub2_color", "sub2_pos", "mdblistKey")
     val all = bools + floats + ints + strs
 
     /** Synced keys this device has a value for, as JSON values (numbers as Double, like iOS). */
@@ -113,6 +119,31 @@ object SettingsSync {
             }
         }
         if (n > 0) e.apply()
+    }
+
+    /** Another profile is opened: what the previous one left on this device must not become this one's settings. */
+    fun clearOthers(p: Prof) {
+        val o = p.j.optJSONObject("prefs"); val e = App.prefs.edit()
+        for (k in all) if (o?.has(k) != true && App.prefs.contains(k)) e.remove(k)
+        e.apply()
+    }
+
+    /** The MDBList key belongs to the profile: its own ratings key, else the key of its MDBList login, else none. */
+    fun applyRatingsKey(p: Prof) {
+        if (p.j.optJSONObject("prefs")?.has("mdblistKey") == true) return   // `apply` has written it
+        val k = p.j.optJSONObject("trackerSecrets")?.optJSONObject("mdblist")?.optString("token").orEmpty()
+        if (k.isEmpty()) App.prefs.edit().remove("mdblistKey").apply() else App.prefs.edit().putString("mdblistKey", k).apply()
+    }
+
+    /** One time: the MDBList key and the rating switches used to be one per device, shown in every profile. They go to the profile that
+     *  has the key as its login, else to the first profile, never to whichever profile happens to be opened now. */
+    fun settleRatingsKey() {
+        if (App.prefs.getBoolean("mdbKeyPerProfile", false)) return
+        val found = App.prefs.all.filter { (k, v) -> (k == "mdblistKey" && v is String && v.isNotEmpty()) || (k.startsWith("rate_") && k in bools && v is Boolean) }
+        val e = App.prefs.edit().putBoolean("mdbKeyPerProfile", true).remove("mdblistKey"); found.keys.forEach { e.remove(it) }; e.apply()
+        val key = found["mdblistKey"]
+        val owner = App.profiles.firstOrNull { key != null && it.j.optJSONObject("trackerSecrets")?.optJSONObject("mdblist")?.optString("token") == key } ?: App.profiles.firstOrNull() ?: return
+        if (found.isNotEmpty()) App.edit(owner.id) { p -> val o = p.j.optJSONObject("prefs") ?: JSONObject(); for ((k, v) in found) if (!o.has(k)) o.put(k, v); p.j.put("prefs", o) }
     }
 
     /** Copies this device's values into the profile; true when something changed (caller saves). */

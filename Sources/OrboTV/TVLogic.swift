@@ -290,7 +290,7 @@ extension TVState {
         applyDebridKeys()
     }
     /// Playback / subtitle switches live in UserDefaults (the players read them); the profile keeps a copy so the phone and TV agree.
-    func capturePrefs() { guard let id = current?.id else { return }; edit(id) { $0.prefs = SettingsSync.local() } }
+    func capturePrefs() { guard let id = current?.id else { return }; edit(id) { $0.prefs.merge(SettingsSync.local()) { _, new in new } } }
 
     func saveAge(_ id: UUID) {
         guard let p = profiles.first(where: { $0.id == id }), let t = p.cinesenseToken else { return }
