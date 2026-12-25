@@ -63,6 +63,9 @@ try:
             if 'Not allowed' in t: d(text='Orbo').click(); time.sleep(3); print('INFO toggled', texts(), 'pid', sh('shell', 'pidof', PKG))
             key(4); time.sleep(3); continue
         if kind == 'tv' and any('watching' in x for x in t): time.sleep(3); key(19, 3); key(23); see('New version of Orbo', 40); time.sleep(1); print('INFO second try'); press('Update'); time.sleep(5); continue
+        if kind == 'phone' and 'Install unknown apps' in t:
+            if not d(checkable=True).info['checked']: d(checkable=True).click(); time.sleep(3); print('INFO toggled, pid', sh('shell', 'pidof', PKG))
+            key(4); time.sleep(4); continue
         if kind == 'phone' and 'Choose profile' in t: d(text='Cane').click(); see('New version of Orbo', 40); time.sleep(1); continue
         if d(checkable=True).exists and not d(checkable=True).info["checked"]: d(checkable=True).click(); time.sleep(2); key(4)
         elif b and b in t and not any("New version of Orbo" == x for x in t): d(text=b).click()

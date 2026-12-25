@@ -136,7 +136,7 @@ object Updates {
 
     val title get() = tr("Có bản Orbo mới", "New version of Orbo")
     val text: String get() = offer?.let { o -> (if (o.version.isNotEmpty()) o.version else tr("Bản ", "Build ") + o.build) + (if (o.size > 0) " · ${o.size / 1_000_000} MB" else "") } ?: ""
-    val hint get() = tr("Nếu máy hỏi, hãy cho phép Orbo cài ứng dụng, rồi bấm Cài đặt. Hồ sơ và phim đã tải vẫn còn.", "If asked, allow Orbo to install apps, then press Install. Profiles and downloads stay.")
+    val hint get() = tr("Nếu máy hỏi, hãy cho phép Orbo cài ứng dụng, rồi quay lại và bấm Cập nhật. Hồ sơ và phim đã tải vẫn còn.", "If asked, allow Orbo to install apps, then go back and press Update. Profiles and downloads stay.")
     val go get() = if (opened) tr("Mở lại trình cài đặt", "Open the installer again") else if (error != null) tr("Thử lại", "Try again") else tr("Cập nhật", "Update")
 }
 
