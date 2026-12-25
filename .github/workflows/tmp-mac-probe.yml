@@ -1,22 +1,27 @@
 name: tmp mac probe
 on: { push: { branches: ['claude/project-thread-r2q055'] } }
 permissions: { contents: read }
+env:
+  VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+  VITE_TMDB_KEY: ${{ secrets.TMDB_KEY }}
 jobs:
-  probe:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+  app:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults: { run: { shell: bash, working-directory: desktop } }
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          uname -m; sw_vers; cd desktop && npm run mpv; cd ..
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ndesktop/src-tauri/target", key: "tmp-arm-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}" }
+      - run: (brew install ffmpeg > /tmp/brew.log 2>&1 &) ; npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix ../web && npm run mpv && npm run web
         env: { GH_TOKEN: "${{ github.token }}" }
       - run: |
-          set +e; K=https://media.xiph.org/mango/tears_of_steel_1080p.webm; M=https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4; H=http://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_1080p.mov
-          R=https://test-videos.co.uk/vids/jellyfish/mkv/1080/Jellyfish_1080_10s_30MB.mkv
-          curl -sIL $R | head -20; D=$PWD/desktop/src-tauri/mpv; clang -w desktop/test/tmp/probe.c -o /tmp/probe $D/libmpv.dylib -framework OpenGL -Wl,-rpath,$D; otool -L /tmp/probe; install_name_tool -change $(otool -D $D/libmpv.dylib | tail -1) $D/libmpv.dylib /tmp/probe; codesign -fs - /tmp/probe; system_profiler SPAudioDataType | head -20
-          p() { /tmp/probe "$@" > "/tmp/$1.log" 2>&1; echo "EXIT $1 $?"; }
-          X="msg-time=yes msg-level=all=debug"; B="reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=8"
-          p a-webm $K $X & p a-webm300 $K start=300 $X & p a-webm300-single $K start=300 stream-lavf-o=$B $X & p a-webm300-smallbuf $K start=300 stream-buffer-size=128KiB $X & p a-webm300-none $K start=300 stream-lavf-o= stream-buffer-size=128KiB $X & wait
-          p b-mkv4 $R start=4 $X & p b-mkv4-single $R start=4 stream-lavf-o=$B $X & p b-mkv4-small $R start=4 stream-buffer-size=128KiB $X & p b-mkv4-nohw $R start=4 hwdec=no $X & wait
-          grep -h RESULT /tmp/*.log; for f in a-webm300 b-mkv4; do echo "=== $f"; grep -av "KV:\|^$\|Loaded ext\|libmpv_render" /tmp/$f.log | cut -c1-220 | grep -a "ffmpeg\|mkv\|stream\|ao\|cplayer\|demux\|lavf\|RESULT\|seek" | head -c 14000; done
+          ORBO_TEST=http://127.0.0.1:5411 ORBO_SELFTEST=1 npm run build -- --target aarch64-apple-darwin --bundles app --config '{"identifier":"app.orbo.desktop.test","build":{"frontendDist":"../dist-test"}}' 2>&1 | tail -5
+          for i in $(seq 60); do command -v ffmpeg >/dev/null && break; sleep 3; done
+          ffmpeg -v error -y -f lavfi -i testsrc2=s=1920x1080:r=24 -f lavfi -i sine=440 -t 60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a eac3 -ac 6 /tmp/film.mkv; ls -la /tmp/film.mkv
+          (sleep 25; for i in 1 2 3; do sample orbo-desktop 2 -file /tmp/s$i.txt >/dev/null 2>&1; sleep 6; done) &
+          ORBO_FILM=/tmp/film.mkv node test/mac.mjs src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Orbo.app test/app/mac || true
+          grep -v "KV:" /tmp/orbo-mpv.log | grep -a "cplayer\|ao\|vo/\|GL_REND\|hwdec\|vd" | cut -c1-200 | head -90; pwd; for i in 1 2 3; do echo "== sample $i"; grep -A25 "orbo-film" /tmp/s$i.txt | cut -c1-200 | head -30; done
