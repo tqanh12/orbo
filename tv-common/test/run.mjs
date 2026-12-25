@@ -225,6 +225,14 @@ const S = {
     const film = async () => { await x.home(); await x.k('ArrowDown', 2); await x.k('Enter'); await x.is(/^btn( pill)?( pri)?\|(Play|Resume)/, 'title page'); await x.k('Enter'); await x.until((v) => v && !v.load && v.t > 0.3, 'plays', 12000); }, line = () => x.video().then((v) => v.subs);
     await x.set('loose=1'); await film(); x.ok(!(await line()), 'the built-in track first'); await x.until((v) => /Release line/.test(v.subs), "then the source's own file"); await x.k('Escape', 2);
   },
+  /** A subtitle picked by hand, or none, comes back with the same film; another film still gets the automatic one. */
+  async subpick(x) {
+    const film = async (n = 0) => { await x.home(); await x.k('ArrowDown', 2); if (n) await x.k('ArrowRight', n); await x.k('Enter'); await x.is(/^btn( pill)?( pri)?\|(Play|Resume)/, 'title page'); await x.k('Enter'); await x.until((v) => v && !v.load && v.t > 0.3, 'plays', 12000); }, line = (re, what) => x.until((v) => re.test(v.subs), what, 8000);
+    const panel = async () => { await x.k('ArrowUp'); await x.k('ArrowRight'); await x.k('Enter'); await x.is(/^(pr|sw)/, 'subtitle panel'); };
+    await film(); await line(/Release line/, 'the automatic one'); await panel(); for (let i = 0; i < 8 && !/Việt/.test(await x.foc()); i++) await x.k('ArrowDown'); await x.k('Enter'); await x.k('ArrowRight'); await x.k('Enter'); await line(/Dòng tiếng Việt/, 'Vietnamese by hand');
+    await film(); await line(/Dòng tiếng Việt/, 'Vietnamese again after leaving'); await panel(); for (let i = 0; i < 9 && !/^sw/.test(await x.foc()); i++) await x.k('ArrowUp'); await x.is(/^sw/, 'the switch'); await x.k('Enter'); await x.until((v) => !v.subs.trim(), 'off');
+    await film(); await x.w(5000); x.ok(!(await x.video()).subs.trim(), 'still off after leaving'); await film(1); await line(/Release line/, 'another film: the automatic one');
+  },
   /** A TV with little memory: light mode, no trailers until the user asks for them; the choice stays on this TV. */
   async weak(x) {
     await x.set('trailers=1');
