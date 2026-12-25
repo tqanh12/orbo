@@ -10,6 +10,8 @@ const quiet = (p: Promise<unknown>) => { p.catch((e) => console.warn('[orbo] mpv
 let live: Mpv | null = null;
 export const engine = () => live;
 let listening: Promise<unknown> | null = null;
+/** The end of the last film. The app has one mpv: an "open" sent before that "close" is answered can be overtaken by it, and the new film never starts. */
+let ending: Promise<unknown> = Promise.resolve();
 /** Called when the film screen closed. */
 export let onClosed: () => void = () => {};
 export const whenClosed = (f: () => void) => { onClosed = f; };
@@ -24,7 +26,7 @@ export class Mpv implements TvPlayer {
   constructor(private on: (e: PlayerEvent) => void) { live = this; listening ??= T.event.listen('mpv', (e: { payload: Msg }) => live?.got(e.payload)); }
   open(url: string, o: { start: number; headers?: Record<string, string>; paused?: boolean; debrid?: boolean }) {
     const n = ++this.n; this.url = url; this.drawn = false; this.pos = o.start; this.at = 0; this.dur = 0; this.paused = !!o.paused; this.starving = false; this.seeking = false; this.started = false; this.over = false; this.tracks = []; this.textId = null; this.min = Infinity;
-    this.chain = Promise.all([this.chain, listening]).then(async () => {
+    this.chain = Promise.all([this.chain, listening, Promise.race([ending, new Promise((r) => setTimeout(r, 10_000))])]).then(async () => {
       if (n !== this.n || live !== this) return; this.min = this.gen + 1;   // from here only events of the new film count
       try { this.gen = await invoke<number>('mpv_open', { url, startAt: o.start, headers: o.headers ?? {}, paused: !!o.paused, stereo: pref('downmixStereo', false), debrid: !!o.debrid }); this.min = this.gen; this.set('speed', this.rate); if (this.vol !== null) this.set('volume', this.vol); } catch (e) { if (n === this.n) this.on({ type: 'error', message: String(e) }); }
     });
@@ -49,7 +51,7 @@ export class Mpv implements TvPlayer {
   play() { this.pos = this.position(); this.at = Date.now(); this.paused = false; this.set('pause', 'no'); this.on({ type: 'state' }); }
   pause() { this.pos = this.position(); this.paused = true; this.set('pause', 'yes'); this.on({ type: 'state' }); }
   seek(s: number) { this.pos = Math.max(0, s); this.at = 0; this.seeking = true; this.over = false; quiet(invoke('mpv_seek', { to: this.pos })); this.on({ type: 'state' }); }
-  close() { this.n++; this.min = Infinity; if (live === this) live = null; const c = this.chain; quiet(c.then(() => invoke('mpv_close'))); onClosed(); }
+  close() { this.n++; this.min = Infinity; if (live === this) live = null; const shut = this.chain.then(() => invoke('mpv_close')); quiet(shut); ending = Promise.all([ending, shut]).catch(() => {}); onClosed(); }
   // mpv reports ten times a second at most: carry on from the last report in between
   position() { const run = this.playing() && this.at && !this.buffering(); return Math.min(this.dur || Infinity, this.pos + (run ? Math.min(0.5, (Date.now() - this.at) / 1000) * this.rate : 0)); }
   duration() { return this.dur; }
