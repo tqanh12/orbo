@@ -8,6 +8,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -122,14 +123,15 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
         trailerKey = withContext(Dispatchers.IO) { runCatching { trailerKeyOf(TmdbDetail.load(meta.imdbID, meta.isSeries, App.lang, emptyList()), meta.imdbID) }.getOrNull()
             ?: if (App.lang == "en") null else runCatching { trailerKeyOf(TmdbDetail.load(meta.imdbID, meta.isSeries, "en", emptyList()), meta.imdbID) }.getOrNull() }
     }
+    var descOpen by remember { mutableStateOf(false) }; val descFr = remember { FocusRequester() }
     val playerOpen = Nav.stack.isNotEmpty()
     LaunchedEffect(Unit) { delay(120); if (Nav.stack.isEmpty()) runCatching { playFr.requestFocus() } }   // never pull focus from an open player
     LaunchedEffect(playerOpen) { if (!playerOpen) { delay(150); runCatching { playFr.requestFocus() } } }
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
-        OImage(meta.bgURL, Modifier.fillMaxWidth(0.8f).fillMaxHeight(0.85f).align(Alignment.TopEnd), maxPx = 1800, alignment = Alignment.TopCenter)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.2f to Theme.bg, 0.6f to Theme.bg.copy(alpha = 0.5f), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 0.85f to Theme.bg)))
+        OImage(meta.bgURL, Modifier.fillMaxSize(), maxPx = 1800, alignment = Alignment.TopCenter)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Theme.bg.copy(alpha = 0.88f), 0.38f to Theme.bg.copy(alpha = 0.6f), 0.72f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 0.66f to Theme.bg.copy(alpha = 0.75f), 0.96f to Theme.bg)))
         val pageState = androidx.compose.foundation.lazy.rememberLazyListState()
         // the page scrolls only when the focused item is not in sight: Android TV's own rule puts it at 30 % of the height, so the page opened with its title scrolled away
         val rowSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current; val dens = androidx.compose.ui.platform.LocalDensity.current
@@ -137,15 +139,21 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pageSpec) {
         LazyColumn(Modifier.fillMaxSize(), state = pageState, contentPadding = PaddingValues(bottom = 60.dp)) {
             item {
-                Column(Modifier.fillMaxWidth().heightIn(min = h * 0.78f).padding(start = 60.dp, top = 60.dp, end = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.fillMaxWidth().heightIn(min = h * 0.6f).padding(start = 60.dp, top = 24.dp, end = 60.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
                     LogoView(meta, 420.dp, 130.dp, fontSize = 40)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         meta.yearText?.let { TvDim(it, size = 17) }; meta.runtime?.let { TvDim(it, size = 17) }; TvImdb(meta)
                         if (meta.isSeries && seasons.isNotEmpty()) TvDim(seasonCount(seasons.count { it > 0 }), size = 17)
+                        meta.genres?.takeIf { it.isNotEmpty() }?.let { TvDim(it.take(3).joinToString(" · "), size = 17) }
                     }
-                    meta.genres?.takeIf { it.isNotEmpty() }?.let { TvDim(it.take(4).joinToString(" · "), size = 16) }
-                    meta.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.88f), fontSize = 17.sp, lineHeight = 23.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp)) }
-                    meta.cast?.takeIf { it.isNotEmpty() }?.let { TvDim(tr("Diễn viên: ", "Cast: ") + it.take(4).joinToString(", "), size = 15) }
+                    meta.description?.takeIf { it.isNotEmpty() }?.let { d ->
+                        // two lines; OK opens the whole text + cast in a panel (Cane 25/12, layout 4)
+                        var over by remember(d) { mutableStateOf(false) }
+                        Column(Modifier.widthIn(max = 640.dp).focusRequester(descFr).tvClick(RoundedCornerShape(10.dp), 1f) { descOpen = true }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                            Text(d, color = Color.White.copy(alpha = 0.88f), fontSize = 17.sp, lineHeight = 23.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { over = it.hasVisualOverflow })
+                            if (over) Text(tr("Xem thêm", "More"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     if (resume) ProgressBar(hist!!.progress, Modifier.width(260.dp).padding(top = 4.dp))
                     Spacer(Modifier.height(6.dp))
                     // ▲ from the seasons always lands on Play, never on the button that happens to sit above (Cane 19/12)
@@ -208,6 +216,21 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
         }
         }
         picker?.let { (vid, title) -> TvStreamPicker(meta, vid, title, streams, loadingStreams, hist) { picker = null; scope.launch { delay(80); if (Nav.stack.isEmpty()) runCatching { (if (meta.isSeries && vid != playVideo) epFr else playFr).requestFocus() } } } }
+        if (descOpen) {
+            val fr = remember { FocusRequester() }
+            fun close() { descOpen = false; scope.launch { delay(80); runCatching { descFr.requestFocus() } } }
+            BackHandler { close() }
+            LaunchedEffect(Unit) { delay(80); runCatching { fr.requestFocus() } }
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else FocusRequester.Cancel } }.focusGroup()) {
+                Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(560.dp).background(Color(0xF2101014)).padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(meta.name, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    TvDim(listOfNotNull(meta.yearText, meta.runtime).plus(meta.genres.orEmpty().take(4)).joinToString("  ·  "), size = 15)
+                    Text(meta.description.orEmpty(), color = Color.White.copy(alpha = 0.92f), fontSize = 17.sp, lineHeight = 25.sp, modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))
+                    meta.cast?.takeIf { it.isNotEmpty() }?.let { TvDim(tr("Diễn viên", "Cast"), size = 14); Text(it.joinToString(", "), color = Color.White, fontSize = 16.sp) }
+                    TvButton(tr("Đóng", "Close"), Icons.Filled.Check, Modifier.focusRequester(fr)) { close() }
+                }
+            }
+        }
         trailerOpen?.let { k ->
             val fr = remember { FocusRequester() }
             fun close() { trailerOpen = null; scope.launch { delay(80); runCatching { trailerFr.requestFocus() } } }
