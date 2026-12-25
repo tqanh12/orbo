@@ -9,11 +9,15 @@ on:
         description: 'What is new (shown in the app)'
         required: false
         default: ''
+      runner:
+        description: 'Machine: macos-latest, or macos-26-intel (same Xcode) when GitHub has no free Apple-chip Mac'
+        required: false
+        default: 'macos-latest'
 permissions:
   contents: write
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
