@@ -1,6 +1,6 @@
 //! The built-in player: libmpv draws the film under the page (mpv_win.rs: a child window, mpv_mac.rs: an OpenGL layer, mpv_linux.rs: a GtkGLArea);
 //! the page (transparent while a film plays) draws controls and subtitles on top. docs/APP_SPEC.md 19.4.
-use std::{collections::{HashMap, VecDeque}, ffi::{c_char, c_int, c_void, CStr, CString}, path::PathBuf, sync::{atomic::{AtomicIsize, AtomicU32, Ordering}, Mutex}, time::{Duration, Instant}};
+use std::{collections::{HashMap, VecDeque}, ffi::{c_char, c_int, c_void, CStr, CString}, path::PathBuf, sync::{atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering}, Mutex}, time::{Duration, Instant}};
 use libloading::Library;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 #[cfg(windows)] #[path = "mpv_win.rs"] mod surface;
@@ -50,7 +50,7 @@ fn c(s: &str) -> Result<CString, String> { CString::new(s).map_err(|e| e.to_stri
 fn text(p: *const c_char) -> String { if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() } }
 
 #[derive(Default)]
-pub struct Mpv { run: Mutex<Option<Running>>, host: AtomicIsize, gen: AtomicU32, last: Mutex<Option<std::thread::JoinHandle<()>>>, log: Mutex<VecDeque<String>> }
+pub struct Mpv { run: Mutex<Option<Running>>, host: AtomicIsize, gen: AtomicU32, last: Mutex<Option<std::thread::JoinHandle<()>>>, log: Mutex<VecDeque<String>>, /** the newest film that really started */ shown: AtomicU32, /** the newest one that mpv gave up */ failed: AtomicU32, relay: AtomicBool }
 /// What the player did last, for the error screen and player.txt. Of an address only the host is kept: the rest may carry the user's keys.
 fn note(app: &AppHandle, line: &str) { let line = line.trim(); if line.is_empty() { return; } if let Ok(mut l) = app.state::<Mpv>().log.lock() { if l.len() > 400 { l.pop_front(); } l.push_back(hosts(line)); } }
 fn hosts(s: &str) -> String { s.split_inclusive(char::is_whitespace).map(|w| match w.find("://") { Some(i) => { let rest = &w[i + 3..]; let n = rest.find(|c: char| c == '/' || c == '?' || c == '\'' || c == '"' || c.is_whitespace()).unwrap_or(rest.len()); let host = rest[..n].rsplit('@').next().unwrap_or(""); format!("{}{host} ", &w[..i + 3]) } None => w.to_string() }).collect::<String>().trim_end().to_string() }
@@ -131,9 +131,9 @@ fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
         match e.id {
             1 => return,
             2 => { let m = unsafe { &*(e.data as *const LogLine) }; note(app, &format!("{}: {}", text(m.prefix), text(m.text))); }
-            7 => { let d = unsafe { &*(e.data as *const EndFile) }; if d.reason == 4 { send("error", text(unsafe { (api.error)(d.error) }).into()); } }
+            7 => { let d = unsafe { &*(e.data as *const EndFile) }; if d.reason == 4 { st.failed.store(st.gen.load(Ordering::Relaxed), Ordering::Relaxed); send("error", text(unsafe { (api.error)(d.error) }).into()); } }
             8 => send("loaded", true.into()),
-            21 => send("restart", true.into()),
+            21 => { st.shown.store(st.gen.load(Ordering::Relaxed), Ordering::Relaxed); send("restart", true.into()); }
             22 => {
                 let p = unsafe { &*(e.data as *const Prop) }; let n = text(p.name);
                 if n == "time-pos" { if p.data.is_null() || timed.elapsed() < Duration::from_millis(100) { continue; } timed = Instant::now(); }
@@ -155,13 +155,24 @@ fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
 pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: String, start_at: f64, headers: HashMap<String, String>, paused: bool, stereo: bool, debrid: bool) -> Result<u32, String> {
     let url = if url.starts_with("orbo-file:") { crate::files::local(&app, &url).filter(|f| f.is_file()).ok_or("the file is gone")?.to_string_lossy().into_owned() } else if crate::players::web_url(&url) { url } else { return Err("not a web link".into()); };
     let url = if debrid { crate::tune::debrid(&app, &url, &headers).unwrap_or(url) } else { url };
+    let own = url.clone(); let url = if st.relay.load(Ordering::Relaxed) && url.starts_with("http") && !url.starts_with("http://127.0.0.1:") { crate::tune::relay(&url, &headers).unwrap_or(url) } else { url };
     note(&app, "step: open"); let mut g = st.run.lock().map_err(|e| e.to_string())?; if g.is_none() { *g = Some(start(&app, &window)?); } let r = g.as_ref().unwrap();
     let _ = r.cmd(&["stop"]); let n = st.gen.fetch_add(1, Ordering::Relaxed) + 1;
     r.cmd(&["change-list", "http-header-fields", "clr", ""])?; r.set("user-agent", &format!("Mozilla/5.0 ({AGENT}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"))?; r.set("referrer", "")?;
     for (k, v) in &headers { if !crate::players::header_ok(k, v) { continue; } match k.to_ascii_lowercase().as_str() { "user-agent" => r.set("user-agent", v)?, "referer" => r.set("referrer", v)?, _ => r.cmd(&["change-list", "http-header-fields", "append", &format!("{k}: {v}")])? } }
     r.set("audio-channels", if stereo { "stereo" } else { "auto-safe" })?; r.set("audio-normalize-downmix", if stereo { "yes" } else { "no" })?;
     r.set("start", &format!("{:.2}", start_at.max(0.0)))?; r.set("pause", if paused { "yes" } else { "no" })?; r.set("aid", "auto")?; r.set("sid", "no")?; r.set("sub-visibility", "no")?;
-    note(&app, "step: load"); r.cmd(&["loadfile", &url, "replace"])?; note(&app, "step: loading"); Ok(n)
+    note(&app, "step: load"); r.cmd(&["loadfile", &url, "replace"])?; note(&app, "step: loading"); if own == url && url.starts_with("http") { let app = app.clone(); std::thread::spawn(move || rescue(&app, n, &url, &headers)); } Ok(n)
+}
+
+/// A film that has not started after a while is tried once more through `tune::relay` (why: see there). When that helps, the next films go that way at once.
+fn rescue(app: &AppHandle, n: u32, url: &str, headers: &HashMap<String, String>) {
+    let st = app.state::<Mpv>(); let waiting = || st.gen.load(Ordering::Relaxed) == n && st.shown.load(Ordering::Relaxed) != n && st.failed.load(Ordering::Relaxed) != n;
+    let wait = |secs: u64| { for _ in 0..secs * 5 { if !waiting() { return; } std::thread::sleep(Duration::from_millis(200)); } };
+    let cmd = |a: &[&str]| { if let Ok(g) = st.run.lock() { if waiting() { if let Some(r) = g.as_ref() { return r.cmd(a).is_ok(); } } } false };
+    wait(7); if !cmd(&["stop"]) { return; }   // first of all mpv's own connections go
+    note(app, "step: relay"); let other = crate::tune::relay(url, headers);
+    if cmd(&["loadfile", other.as_deref().unwrap_or(url), "replace"]) && other.is_some() { wait(30); if st.shown.load(Ordering::Relaxed) == n { note(app, "step: the relay helped"); st.relay.store(true, Ordering::Relaxed); } }
 }
 
 #[tauri::command(async)]

@@ -52,15 +52,22 @@ fn benchmark(url: &str, h: &Headers, min: u64, secs: f64, say: impl Fn(String)) 
 
 // ---- the server on this computer
 #[derive(Clone)]
-struct Target { url: String, headers: Headers, total: u64, kind: String, conns: usize, chunk: u64 }
+struct Target { url: String, headers: Headers, total: u64, kind: String, conns: usize, chunk: u64, /** pieces grow from small ones: the first bytes come at once */ ramp: bool }
 type Targets = Mutex<Vec<(String, Target)>>;
 fn server() -> Option<(u16, &'static Targets)> {
     static S: OnceLock<Option<u16>> = OnceLock::new(); static T: Targets = Mutex::new(vec![]);
     let port = (*S.get_or_init(|| { let l = TcpListener::bind("127.0.0.1:0").ok()?; let p = l.local_addr().ok()?.port(); std::thread::spawn(move || { for c in l.incoming().flatten() { std::thread::spawn(move || { let _ = serve(c, &T); }); } }); Some(p) }))?; Some((port, &T))
 }
-fn wrap(url: &str, h: &Headers, t: Tuned) -> Option<String> {
-    let (total, kind) = probe(url, h)?; let (port, all) = server()?; let mut k = [0u8; 16]; #[allow(deprecated)] rustls::crypto::ring::default_provider().secure_random.fill(&mut k).ok()?; let token: String = k.iter().map(|b| format!("{b:02x}")).collect();
-    let mut l = all.lock().unwrap_or_else(|e| e.into_inner()); if l.len() > 7 { l.remove(0); } l.push((token.clone(), Target { url: url.into(), headers: h.clone(), total, kind, conns: t.conns, chunk: t.chunk_mb << 20 })); Some(format!("http://127.0.0.1:{port}/t/{token}"))
+/// For `mpv.rs`, when a film does not start over mpv's own connections: the same server, one piece after the other. A connection to the film's host is then always read to its end.
+/// Some programs that sit between this computer and the net (VPN, ad blocker) answer nothing new while an earlier connection waits unread, and mpv leaves one waiting at every jump.
+pub fn relay(url: &str, h: &Headers) -> Option<String> {
+    let path = url.split(['?', '#']).next()?.to_ascii_lowercase(); if !url.starts_with("http") || path.ends_with(".m3u8") || path.ends_with(".mpd") { return None; }
+    let (total, kind) = probe(url, h)?; if kind.to_ascii_lowercase().contains("mpegurl") { return None; } serve_as(url, h, total, kind, 1, 8 << 20, true)
+}
+fn wrap(url: &str, h: &Headers, t: Tuned) -> Option<String> { let (total, kind) = probe(url, h)?; serve_as(url, h, total, kind, t.conns, t.chunk_mb << 20, false) }
+fn serve_as(url: &str, h: &Headers, total: u64, kind: String, conns: usize, chunk: u64, ramp: bool) -> Option<String> {
+    let (port, all) = server()?; let mut k = [0u8; 16]; #[allow(deprecated)] rustls::crypto::ring::default_provider().secure_random.fill(&mut k).ok()?; let token: String = k.iter().map(|b| format!("{b:02x}")).collect();
+    let mut l = all.lock().unwrap_or_else(|e| e.into_inner()); if l.len() > 7 { l.remove(0); } l.push((token.clone(), Target { url: url.into(), headers: h.clone(), total, kind, conns, chunk, ramp })); Some(format!("http://127.0.0.1:{port}/t/{token}"))
 }
 /// "bytes=a-b", "a-", "-n" within `total`: (first, last), None = not satisfiable.
 fn range(r: &str, total: u64) -> Option<(u64, u64)> {
@@ -76,9 +83,9 @@ fn serve(mut c: TcpStream, all: &Targets) -> std::io::Result<()> {
     write!(c, "HTTP/1.1 {}\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}Connection: close\r\n\r\n", if want.is_some() { "206 Partial Content" } else { "200 OK" }, t.kind, b - a + 1, if want.is_some() { format!("Content-Range: bytes {a}-{b}/{}\r\n", t.total) } else { String::new() })?;
     if method.eq_ignore_ascii_case("HEAD") { return Ok(()); }
     let stop = Arc::new(AtomicBool::new(false)); struct End(Arc<AtomicBool>); impl Drop for End { fn drop(&mut self) { self.0.store(true, Relaxed); } } let _end = End(stop.clone());   // mpv went elsewhere: the pieces under way are dropped
-    let t = Arc::new(t); let mut next = a; let mut window: std::collections::VecDeque<Receiver<Option<Vec<u8>>>> = Default::default();
+    let t = Arc::new(t); let mut size = if t.ramp { t.chunk.min(256 << 10) } else { t.chunk }; let mut next = a; let mut window: std::collections::VecDeque<Receiver<Option<Vec<u8>>>> = Default::default();
     loop {
-        while next <= b && window.len() < t.conns { let (lo, hi) = (next, (next + t.chunk - 1).min(b)); let (tx, rx) = channel(); let (t, stop) = (t.clone(), stop.clone()); std::thread::spawn(move || { let _ = tx.send(fetch(&t.url, &t.headers, lo, hi, &stop, None)); }); window.push_back(rx); next = hi + 1; }
+        while next <= b && window.len() < t.conns { let (lo, hi) = (next, (next + size - 1).min(b)); size = (size * 2).min(t.chunk); let (tx, rx) = channel(); let (t, stop) = (t.clone(), stop.clone()); std::thread::spawn(move || { let _ = tx.send(fetch(&t.url, &t.headers, lo, hi, &stop, None)); }); window.push_back(rx); next = hi + 1; }
         let Some(rx) = window.pop_front() else { return Ok(()) }; let Ok(Some(d)) = rx.recv() else { return Ok(()) }; c.write_all(&d)?;
     }
 }

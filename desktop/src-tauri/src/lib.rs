@@ -184,6 +184,9 @@ fn front(app: &AppHandle) {
 }
 
 pub fn run() {
+    // a proxy named in the environment is for the net, not for this program's own servers on 127.0.0.1 (tune.rs, cast.rs)
+    #[cfg(unix)]
+    if std::env::var_os("http_proxy").is_some() { let old = std::env::var("no_proxy").unwrap_or_default(); std::env::set_var("no_proxy", if old.is_empty() { "127.0.0.1".to_string() } else { format!("127.0.0.1,{old}") }); }
     // NVIDIA's own driver: the page stays empty or the window closes with WebKit's fast way of handing over pictures (tauri-apps/tauri#9394)
     #[cfg(target_os = "linux")]
     if std::path::Path::new("/proc/driver/nvidia/version").exists() { for (k, v) in [("WEBKIT_DISABLE_DMABUF_RENDERER", "1"), ("__NV_DISABLE_EXPLICIT_SYNC", "1")] { if std::env::var_os(k).is_none() { std::env::set_var(k, v); } } }
