@@ -45,8 +45,8 @@ class StereoDownmix : BaseAudioProcessor() {
 
     companion object {
         /** The renderers factory of the internal player: the plain one, or (setting on) one whose audio sink downmixes and never passes through. */
-        fun factory(ctx: Context): DefaultRenderersFactory =
-            if (!Flavor.tv && App.prefs.getBoolean("downmixStereo", false)) DownmixFactory(ctx) else DefaultRenderersFactory(ctx)
+        fun factory(ctx: Context, noPassthrough: Boolean = false): DefaultRenderersFactory =
+            if (noPassthrough) PcmFactory(ctx) else if (!Flavor.tv && App.prefs.getBoolean("downmixStereo", false)) DownmixFactory(ctx) else DefaultRenderersFactory(ctx)
     }
 }
 
@@ -58,5 +58,16 @@ private class DownmixFactory(ctx: Context) : DefaultRenderersFactory(ctx) {
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
             .setAudioProcessors(arrayOf<AudioProcessor>(StereoDownmix()))
+            .build()
+}
+
+/** After an internal player error (APP_SPEC 6.11): every audio track is decoded on the device, all channels kept. */
+@UnstableApi
+private class PcmFactory(ctx: Context) : DefaultRenderersFactory(ctx) {
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+        DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
             .build()
 }
