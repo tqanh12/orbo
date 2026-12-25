@@ -494,8 +494,10 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     LaunchedEffect(OrboCast.device, OrboLan.target) { if (OrboCast.device == null && OrboLan.target == null && casting) casting = false }
     LaunchedEffect(casting, OrboLan.target) { while (casting && OrboLan.target != null) { OrboLan.refresh(); delay(5000) } }   // LAN only, no server
     fun playEpisode(v: Video) { scope.launch {
-        switching = true; ready = false
-        saveProgress(duration, duration)
+        switching = true
+        // real position; counted as finished only in the last 60 s (like Samsung/LG playEpisode)
+        if (ready && duration > 0) saveProgress(if (duration - time <= 60) duration else time, duration)
+        ready = false
         val pf = prof?.stream ?: StreamPrefs()
         val all = withContext(Dispatchers.IO) { collectStreams(App.addons.filter { pf.allowedAddons.isEmpty() || it.id in pf.allowedAddons }, cur.meta.type, v.id, pf.timeout) }
         val ranked = StreamPicker.order(all, pf, App.seriesPick(cur.meta)); val f = ranked.firstOrNull()
