@@ -46,4 +46,5 @@ jobs:
           cp android/app/build/outputs/apk/phone/debug/app-phone-debug.apk Orbo-android.apk
           gh release delete android --cleanup-tag --yes || true
           gh release create android Orbo-android.apk --target "$GITHUB_SHA" --latest=false --title "Orbo for Android $VERSION" --notes "Official Android release $VERSION. ${NOTES}"
-          gh release create "android-v$VERSION" Orbo-android.apk --target "$GITHUB_SHA" --latest=false --title "Orbo for Android $VERSION" --notes "Archive of official release $VERSION. ${NOTES}"
+          # The archive copy is a draft: only the repo owner sees it ("Publish release" on GitHub brings it back).
+          gh release view "android-v$VERSION" >/dev/null 2>&1 || gh release create "android-v$VERSION" Orbo-android.apk --target "$GITHUB_SHA" --draft --latest=false --title "Orbo for Android $VERSION" --notes "Archive of official release $VERSION. ${NOTES}"
