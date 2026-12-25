@@ -108,11 +108,22 @@ export function mergeSubs(list: SubItem[]): SubItem[] {
   return out;
 }
 export const rankSub = (s: SubItem, prio: string[]) => { const i = isUnknownSub(s) ? prio.indexOf('unknown') : prio.findIndex((c) => subMatches(s.lang, c)); return i < 0 ? 999 : i; };
-/** First automatic pick (APP_SPEC 6.6): matching file, then loose files, then the profile's languages in order. */
+/** Automatic subtitle (APP_SPEC 6.6, same on every platform): the first language of the profile's list that has a file; in it the source's own loose file, then a built-in track, then the add-ons (the file's own release first). "Prefer loose" wins over all. */
 export function autoPick(subs: SubItem[], prio: string[], loose: boolean): SubItem | null {
-  const ext = subs.filter((s) => !isEmbedded(s)); let f = ext.find((s) => s.matched) ?? (loose ? ext.find(isUnknownSub) : undefined);
-  for (const c of prio) { if (f) break; f = c === 'unknown' ? subs.find(isUnknownSub) : subs.find((s) => !isUnknownSub(s) && subMatches(s.lang, c)); }
-  return f ?? null;
+  const ext = subs.filter((s) => !isEmbedded(s)), own = loose ? ext.find(isUnknownSub) : undefined; if (own) return own;
+  for (const c of prio) {
+    const l = c === 'unknown' ? subs.filter(isUnknownSub) : subs.filter((s) => (s.stream && !isEmbedded(s) ? !isUnknownLang(s.lang) : !isUnknownSub(s)) && subMatches(s.lang, c));
+    const f = l.find((s) => s.stream && !isEmbedded(s)) ?? l.find(isEmbedded) ?? l.find((s) => s.matched) ?? l[0]; if (f) return f;
+  }
+  return null;
+}
+/** What was picked by hand for a film or episode: [video, address, language], address '' = off. Only on this device, the newest 200. */
+const PICKS = 'orbo.subPicks', picks = (): string[][] => { try { const l = JSON.parse(localStorage.getItem(PICKS) ?? '[]'); return Array.isArray(l) ? l.filter((x) => Array.isArray(x) && x.length === 3) : []; } catch { return []; } };
+export function savePick(vid: string, s: SubItem | null) { if (!vid) return; try { localStorage.setItem(PICKS, JSON.stringify([[vid, s?.url ?? '', s?.lang ?? ''], ...picks().filter((x) => x[0] !== vid)].slice(0, 200))); } catch { /* no room: only not remembered */ } }
+/** null = nothing picked (or not in the list yet), 'off' = switched off. A built-in track is known by its number, but another source can have other tracks: its language has to fit too. */
+export function savedPick(vid: string, subs: SubItem[]): SubItem | 'off' | null {
+  const x = picks().find((y) => y[0] === vid); if (!x) return null; if (!x[1]) return 'off'; const same = subs.find((s) => s.url === x[1]); if (!x[1].startsWith('embedded:')) return same ?? null;
+  return same?.lang === x[2] ? same : (x[2] !== 'und' && subs.find((s) => isEmbedded(s) && s.lang === x[2])) || null;
 }
 /** OpenSubtitles hash: size + 64-bit sums of the first and last 64 KiB (two range requests). */
 export async function fileHash(url: string): Promise<{ hash: string; size: number } | null> {
