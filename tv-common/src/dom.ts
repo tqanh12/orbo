@@ -4,6 +4,13 @@ import { ICONS } from './icons';
 import { DE } from './de';
 /** Texts outside the shared tables. German comes from de.ts; texts with a value in them pass it themselves. Other languages read English. */
 export const tr = (vi: string, en: string, de?: string) => { const l = lang(); return l === 'vi' ? vi : l === 'de' ? de ?? DE[en] ?? en : en; };
+/** "3 seasons": the shared tables only have the word for one. */
+const SEASONS: Record<string, string[]> = { en: ['season', 'seasons'], vi: ['mùa'], de: ['Staffel', 'Staffeln'], fr: ['saison', 'saisons'], es: ['temporada', 'temporadas'], it: ['stagione', 'stagioni'], pt: ['temporada', 'temporadas'], nl: ['seizoen', 'seizoenen'], pl: ['sezon', 'sezony', 'sezonów'], tr: ['sezon'], ru: ['сезон', 'сезона', 'сезонов'], ja: ['シーズン'], ko: ['시즌'], zh: ['季'], th: ['ซีซัน'], id: ['musim'], ar: ['موسم', 'مواسم', 'موسمًا'], hi: ['सीज़न'] };
+export function seasonCount(n: number): string {
+  const l = lang(), w = SEASONS[l] ?? SEASONS.en, d = n % 10, teen = n % 100 > 10 && n % 100 < 20;
+  const i = l === 'ru' ? (teen || d > 4 || !d ? 2 : d === 1 ? 0 : 1) : l === 'pl' ? (n === 1 ? 0 : !teen && d > 1 && d < 5 ? 1 : 2) : l === 'ar' ? (n === 1 ? 0 : n < 11 ? 1 : 2) : n === 1 ? 0 : 1;
+  return `${n} ${w[Math.min(i, w.length - 1)]}`;
+}
 type Kid = Node | string | null | undefined | false;
 /** h('div.a.b', 'text', child…) */
 export function h(sel: string, ...kids: Kid[]): HTMLElement {

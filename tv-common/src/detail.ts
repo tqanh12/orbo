@@ -2,7 +2,7 @@
 import { state, toggleList, inList, rate } from '@web/store';
 import { t, lang } from '@web/i18n';
 import type { Meta, Video } from '@web/addons';
-import { h, clear, icon, img, clock, tr } from './dom';
+import { h, clear, icon, img, clock, tr, seasonCount } from './dom';
 import { pushLayer, popLayer, focus, focused, focusable, group, reveal, topLayer, type Layer } from './focus';
 import { button, card, logoBox, setLogo, Rail } from './widgets';
 import { full, withEpisodes, playTarget, progress, sortedEps, unhidden, imdbOf } from './data';
@@ -33,7 +33,7 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
   }
   let hasTrailer: string | null = null;
   function text(final: boolean) {
-    setLogo(logo, m, final); clear(ml); const y = m.releaseInfo || m.year, sn = new Set((m.videos ?? []).map((v) => v.season ?? 0).filter((s) => s > 0)).size; for (const s of [y ? String(y) : '', m.runtime ?? '']) if (s) ml.appendChild(h('span', s)); if (m.imdbRating) ml.appendChild(h('span.rt', h('span.imdb', 'IMDb'), String(m.imdbRating))); if (sn) ml.appendChild(h('span', `${sn} ${t('season').toLowerCase()}`));
+    setLogo(logo, m, final); clear(ml); const y = m.releaseInfo || m.year, sn = new Set((m.videos ?? []).map((v) => v.season ?? 0).filter((s) => s > 0)).size; for (const s of [y ? String(y) : '', m.runtime ?? '']) if (s) ml.appendChild(h('span', s)); if (m.imdbRating) ml.appendChild(h('span.rt', h('span.imdb', 'IMDb'), String(m.imdbRating))); if (sn) ml.appendChild(h('span', seasonCount(sn)));
     gen.textContent = (m.genres ?? []).slice(0, 4).join(' · '); desc.textContent = m.description ?? ''; cast.textContent = m.cast?.length ? tr('Diễn viên: ', 'Cast: ') + m.cast.slice(0, 4).join(', ') : '';
   }
   const art = () => { if (m.background && !bg.firstChild) bg.appendChild(img(weak ? m.background : m.background.replace('/w1280/', '/original/'), '', m.background)); };
