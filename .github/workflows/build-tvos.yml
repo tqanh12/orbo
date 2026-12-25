@@ -112,7 +112,13 @@ jobs:
           ls -d /Applications/Xcode_26*.app | grep -v beta | sort -V | tail -1 | xargs sudo xcode-select -s
           xcodebuild -version
       - name: Install tools
-        run: brew install xcodegen ffmpeg
+        run: |   # ready-made programs: on Intel Homebrew compiles both for a long time
+          mkdir -p "$RUNNER_TEMP/bin"; cd "$RUNNER_TEMP"
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip; unzip -q xcodegen.zip
+          python3 -m venv ff; ff/bin/pip -q install imageio-ffmpeg
+          ln -s "$(ff/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"; echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
       - name: Test films (25 minutes, two audio tracks; a short trailer)
         run: |
           mkdir -p films shots
