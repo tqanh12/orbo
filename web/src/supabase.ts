@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_ANON, PLATFORM, SITE } from './config';
+import { SUPABASE_URL, SUPABASE_ANON, PLATFORM, SITE, cineLegacy } from './config';
 
 export type AuthError = 'invalid' | 'notConfirmed' | 'exists' | 'weak' | 'rate' | 'network' | 'other';
 export class AuthFail extends Error { constructor(public kind: AuthError, msg = '') { super(msg || kind); } }
@@ -200,7 +200,7 @@ export async function loadProfiles(): Promise<any[]> {
 }
 export async function saveProfile(p: any) {
   const t = await token();
-  const row = { id: String(p.id).toLowerCase(), data: p, updated_at: new Date().toISOString() };
+  const row = { id: String(p.id).toLowerCase(), data: Array.isArray(p.addons) ? { ...p, addons: p.addons.map((a: any) => ({ ...a, base: cineLegacy(String(a.base ?? '')) })) } : p, updated_at: new Date().toISOString() };
   const { code, data } = await raw('POST', '/rest/v1/profiles', [row], t, { Prefer: 'resolution=merge-duplicates,return=minimal' });
   if (code >= 300) throw failure(code, data);
 }
