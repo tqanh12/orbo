@@ -3,7 +3,8 @@ on: { push: { branches: ['claude/project-thread-r2q055'] } }
 permissions: { contents: read }
 jobs:
   probe:
-    runs-on: macos-15
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel, macos-26] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
