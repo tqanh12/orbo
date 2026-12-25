@@ -8,5 +8,10 @@
   "minBuild": 0,
   "disabled": false,
   "message": "",
-  "notice": null
+  "notice": null,
+  "desktop": {
+    "version": "1.0.1",
+    "build": 192,
+    "notes": "Every profile has its own settings and MDBList key, Home shows the rows in the order you set, films start faster, and new versions can be installed from inside the app."
+  }
 }
