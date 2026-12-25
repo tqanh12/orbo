@@ -276,7 +276,7 @@ class PlayerTests: RemoteCase {
 
     /// The other engine (MKV and own subtitles).
     func testMPV() {
-        launch(["ORBO_SUBS": "1"]); press(.down, 2); at("home|1|0|"); press(.select); focus("detail.play", 8); press(.select); at("player|film|", 30)
+        launch(["ORBO_MKV": "1", "ORBO_SUBS": "1"]); press(.down, 2); at("home|1|0|"); press(.select); focus("detail.play", 8); press(.select); at("player|film|", 30)
         XCTAssertTrue(wait(30) { self.sec >= 2 }, "mpv plays: \(place)"); shot("mpv")
         press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); Thread.sleep(forTimeInterval: 1); shot("mpv-subs")
         press(.menu); focus("player.subs"); press(.menu); at("player|film|"); press(.menu); focus("detail.play", 8)
@@ -284,10 +284,10 @@ class PlayerTests: RemoteCase {
 
     /// Two subtitles: one line until a second one is picked, the switch can be reached, the size buttons move both.
     func testDual() {
-        launch(["ORBO_SUBS": "1", "ORBO_DUAL": "1"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 5 }, place); shot("one-line")
+        launch(["ORBO_MKV": "1", "ORBO_SUBS": "1", "ORBO_DUAL": "1"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 5 }, place); shot("one-line")
         press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") })
-        toSwitch(); XCTAssertEqual(focused.value as? String, "on"); shot("switch")
-        press(.select); XCTAssertTrue(wait(3) { self.focused.value as? String == "off" }); press(.select); XCTAssertTrue(wait(3) { self.focused.value as? String == "on" })
+        toSwitch(); XCTAssertEqual(dual, "on"); shot("switch")
+        press(.select); XCTAssertTrue(wait(3) { self.dual == "off" }); press(.select); XCTAssertTrue(wait(3) { self.dual == "on" })
         press(.left); press(.left); Thread.sleep(forTimeInterval: 0.5); for _ in 0..<6 where !focusedText.hasPrefix("English") { press(focusedText.hasPrefix("Tiếng Việt") ? .down : .up); Thread.sleep(forTimeInterval: 0.3) }
         XCTAssertTrue(focusedText.hasPrefix("English"), focusedText); press(.right); Thread.sleep(forTimeInterval: 0.5); press(.select); Thread.sleep(forTimeInterval: 1.5); shot("second")
         press(.menu); focus("player.subs"); press(.menu); Thread.sleep(forTimeInterval: 1.5); shot("pair")
@@ -295,15 +295,49 @@ class PlayerTests: RemoteCase {
         for _ in 0..<6 where focusedID != "subs.size+" { press(focusedID == "subs.size-" ? .right : .down); Thread.sleep(forTimeInterval: 0.3) }
         focus("subs.size+"); press(.select, 5); press(.menu); focus("player.subs"); press(.menu); Thread.sleep(forTimeInterval: 1.5); shot("pair-bigger")
     }
+    /// The subtitle in use when the player opens: the row its panel opens on.
+    private func inUse(_ id: String, _ shotName: String, _ line: UInt = #line) {
+        openSubs(); focus("sub." + id, 6, #filePath, line); shot(shotName)
+    }
+    private func openSubs() { press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") }) }
+    private func again() {   // out of the film and in again
+        press(.menu); focus("player.subs"); press(.menu); at("player|film|"); press(.menu); focus("detail.play", 8); press(.select); at("player|film|", 30); playing()
+    }
+    private func playing() { let a = sec; XCTAssertTrue(wait(30) { self.sec >= 2 && self.sec > a }, place); Thread.sleep(forTimeInterval: 2.5) }
+    private let addon = "http://127.0.0.1:8099/subtitles/"
+
+    /// Automatic choice: the first language that has a file; in it the stream's own file, the film's own track, then the addons. A choice by hand is kept for the film.
+    func testSubPick() {
+        launch(["ORBO_MKV": "1", "ORBO_SUBS": "1", "ORBO_PREF": "vi,en"]); mkv(); playing(); inUse(addon + "0.srt", "vi-first")   // the film's own tracks are English and German: Vietnamese goes first
+        press(.left); Thread.sleep(forTimeInterval: 0.4); press(.down); XCTAssertTrue(wait(3) { self.focusedText.hasPrefix("English") }, focusedText)
+        press(.right); Thread.sleep(forTimeInterval: 0.4); for _ in 0..<3 where focusedID != "sub.embedded:1" { press(.up); Thread.sleep(forTimeInterval: 0.3) }; focus("sub.embedded:1"); press(.down); focus("sub." + addon + "3.srt"); press(.select); Thread.sleep(forTimeInterval: 0.6); shot("by-hand")
+        again(); inUse(addon + "3.srt", "by-hand-again")
+        press(.up); focus("sub.embedded:1"); press(.select); again(); inUse("embedded:1", "track-again")
+        press(.select); XCTAssertTrue(wait(3) { self.app.buttons["subs.tog"].value as? String == "off" })   // off is a choice too
+        again(); openSubs(); XCTAssertEqual(app.buttons["subs.tog"].value as? String, "off"); shot("off-again")
+    }
+    func testSubOrder() {
+        launch(["ORBO_MKV": "1", "ORBO_SUBS": "1", "ORBO_PREF": "fr,en"]); mkv(); playing(); inUse(addon + "6.srt", "fr"); app.terminate()
+        launch(["ORBO_MKV": "1", "ORBO_SUBS": "1", "ORBO_PREF": "it,en,vi"]); mkv(); playing(); inUse("embedded:1", "own-track"); app.terminate()
+        launch(["ORBO_MKV": "1", "ORBO_SUBS": "1", "ORBO_PREF": "vi,en", "ORBO_LOOSE": "on"]); mkv(); playing(); inUse(addon + "loose.srt", "loose"); app.terminate()
+        launch(["ORBO_MKV": "1", "ORBO_SUBS": "1", "ORBO_PREF": "vi,en", "ORBO_LOOSE": "off"]); mkv(); playing(); inUse(addon + "0.srt", "not-preferred"); app.terminate()
+        launch(["ORBO_MKV": "1", "ORBO_SUBS": "1", "ORBO_PREF": "en,vi", "ORBO_LOOSE": "off"]); mkv(); playing(); inUse(addon + "loose.srt", "in-its-language")
+    }
+    /// An addon's subtitle picked while Apple's player plays: the film goes on in the other player with it.
+    func testSubEngine() {
+        film(); XCTAssertTrue(wait(20) { self.sec >= 4 }, place); openSubs(); shot("list"); XCTAssertEqual(app.buttons["subs.tog"].value as? String, "off")
+        press(.right); XCTAssertTrue(wait(3) { self.focusedID.hasPrefix("sub.") }, focusedID); let id = focusedID, t = sec; press(.select)
+        at("player|film|", 30); playing(); XCTAssertGreaterThanOrEqual(sec, t); shot("line"); openSubs(); focus(id); shot("panel")
+    }
     /// Every control of the player's panels can be reached with the arrows alone.
     func testReach() {
-        launch(["ORBO_SUBS": "1"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 2 }, place)
+        launch(["ORBO_MKV": "1", "ORBO_SUBS": "1"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 2 }, place)
         press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") })
         let style = ["subs.d-", "subs.d+", "subs.dr", "subs.size-", "subs.size+", "subs.pos-", "subs.pos+", "subs.dual"]
-        press(.right); Thread.sleep(forTimeInterval: 0.4); reach(Set(style), [.up, .up, .up, .up, .up, .left, .down, .right, .left, .down, .down, .right, .left, .down, .right, .down, .up, .left, .down])
+        press(.right); Thread.sleep(forTimeInterval: 0.4); reach(Set(style), [.up, .up, .up, .up, .up, .down, .left, .down, .down, .right, .down, .left, .down])
         reach(["subs.tog"], [.up, .up, .up, .up, .up, .up, .right])
         press(.down); Thread.sleep(forTimeInterval: 0.4); press(.left, 3); Thread.sleep(forTimeInterval: 0.4)
-        var langs = Set<String>(); for k in [XCUIRemote.Button](repeating: .up, count: 5) + [XCUIRemote.Button](repeating: .down, count: 5) { langs.insert(focusedText); press(k); Thread.sleep(forTimeInterval: 0.25) }
+        var langs = Set<String>(); XCTAssertTrue(focusedText.hasPrefix("Tiếng Việt"), focusedText); for _ in 0..<5 { langs.insert(focusedText); press(.down); Thread.sleep(forTimeInterval: 0.3) }
         langs.insert(focusedText); XCTAssertEqual(langs.filter { $0.contains("(") }.count, 5, "languages: \(langs)")
         press(.menu); focus("player.subs"); press(.right); focus("player.audio"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") }); walk(.up, .down, 2, "audio")
         press(.menu); focus("player.audio"); press(.right); focus("player.src"); press(.select); Thread.sleep(forTimeInterval: 2); walk(.up, .down, 3, "sources")
@@ -320,6 +354,7 @@ class PlayerTests: RemoteCase {
         XCTAssertGreaterThanOrEqual(seen.count, n, "\(what): \(seen)"); print("TRACE \(what) reached \(seen)")
     }
     private func mkv() { press(.down, 2); at("home|1|0|"); press(.select); focus("detail.play", 8); press(.select); at("player|film|", 30) }
+    private var dual: String { app.buttons["subs.dual"].value as? String ?? "" }
     private func toSwitch() { press(.right); Thread.sleep(forTimeInterval: 0.4); for _ in 0..<7 where focusedID != "subs.dual" { press(.down); Thread.sleep(forTimeInterval: 0.3) }; focus("subs.dual") }
 }
 
