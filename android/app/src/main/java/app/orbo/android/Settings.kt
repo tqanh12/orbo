@@ -447,8 +447,8 @@ fun CatalogsPage(back: () -> Unit) {
                     if (heroable) { val star = r.key in p.heroKeys || (p.heroKeys.isEmpty() && (r.key == "topMovies" || r.key == "topSeries"))
                         Icon(if (star) Icons.Filled.Star else Icons.Outlined.StarBorder, null, tint = if (star) Color(0xFFFFD60A) else Color.Gray, modifier = Modifier.size(22.dp).tap {
                             App.edit(p.id) { x -> val cur = x.heroKeys.ifEmpty { listOf("topMovies", "topSeries") }; x.heroKeys = if (r.key in cur) cur - r.key else cur + r.key }; App.reloadTick++ }) }
-                    if (i > 0) Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp).tap { App.edit(p.id) { x -> x.homeRows = x.homeRows.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) } }; App.reloadTick++ })
-                    Switch(r.on, { v -> Haptic.select(); App.edit(p.id) { x -> x.homeRows = x.homeRows.map { if (it.key == r.key) it.copy(on = v) else it } }; App.reloadTick++ }, colors = AccentSwitch) }) }
+                    if (i > 0) Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(24.dp).tap { App.edit(p.id) { x -> x.homeRows = x.homeRows.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }; x.rowsCustom = true }; App.reloadTick++ })
+                    Switch(r.on, { v -> Haptic.select(); App.edit(p.id) { x -> x.homeRows = x.homeRows.map { if (it.key == r.key) it.copy(on = v) else it }; x.rowsCustom = true }; App.reloadTick++ }, colors = AccentSwitch) }) }
             }
         }
         Text(tr("★ = hàng này đưa vào banner lớn đầu trang chủ. Mặc định: Top 10 phim và Top 10 series (theo bộ lọc “chỉ phim đã ra”).", "★ = this row feeds the big banner on Home. Default: Top 10 movies and Top 10 series (respects the released-only filter)."), color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp))
@@ -740,7 +740,7 @@ fun AdvancedPage(back: () -> Unit) {
             row { Toggle(tr("Hỏi tải phụ đề khi tải phim", "Ask which subtitles to download"), tr("Bật: bấm tải sẽ hiện bảng phụ đề để chọn. Tắt: tự tải 2 ngôn ngữ ưu tiên đầu. Phụ đề đã tải dùng được khi xem offline.", "On: tapping download shows a subtitle picker. Off: the top two languages are downloaded automatically. Downloaded subtitles work offline."), pref("askDownloadSubs", false)) { setPref("askDownloadSubs", it) } }
             row { Toggle(tr("Tải thông minh", "Smart downloads"), tr("Với series đã tải trên máy này: xem xong một tập thì tự tải tập kế khi có Wi-Fi, và tự xoá tập đã xem khi đóng trình phát.", "For series downloaded on this device: after you finish an episode, the next one downloads on Wi-Fi and the watched one is deleted when the player closes."), pref(SmartDownloads.KEY, false)) { setPref(SmartDownloads.KEY, it) } }
             row { Row2(t("clearCache")) { App.scope.launch(Dispatchers.IO) { Net.clearAll(); withContext(Dispatchers.Main) { App.reloadTick++; App.showToast(tr("Đã xoá bộ nhớ đệm", "Cache cleared")) } } } }
-            row { Row2(t("resetHomeRows")) { App.edit(p.id) { it.homeRows = HomeRow.defaults }; App.reloadTick++ } }
+            row { Row2(t("resetHomeRows")) { App.edit(p.id) { it.homeRows = HomeRow.defaults; it.rowsCustom = false }; App.scope.launch { App.syncCatalogRows() }; App.reloadTick++ } }
         }
     }
 }

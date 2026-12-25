@@ -133,7 +133,7 @@ object App {
         val langChanged = cid != null && old.firstOrNull { it.id.equals(cid, true) }?.let { o -> fresh.firstOrNull { it.id.equals(cid, true) }?.let { it.language != o.language } } == true
         profiles = fresh
         if (langChanged) current?.let { applyAccountLanguage(it.language) }
-        current?.let { SettingsSync.apply(it) }
+        current?.let { SettingsSync.apply(it); SettingsSync.applyRatingsKey(it) }
         persistLocal()
         push.forEach { scheduleSave(it) }
         // older profiles get their creation time written once, so every device and platform agrees on the order
@@ -172,10 +172,14 @@ object App {
     fun edit(id: String, f: (Prof) -> Unit) { val p = profiles.firstOrNull { it.id == id } ?: return; f(p); update(p) }
 
     fun select(id: String) {
+        val before = prefs.getString("lastProfileID", null)
         currentID = id; prefs.edit().putString("lastProfileID", id).apply()
+        SettingsSync.settleRatingsKey()
+        if (before != null && before != id) current?.let { SettingsSync.clearOthers(it) }
         current?.let { Sync.applyDebrid(it) }
         // the profile's settings first, then anything set only on this device so far goes up (APP_SPEC 9.11)
-        current?.let { SettingsSync.apply(it); captureSettings() }
+        current?.let { SettingsSync.apply(it); SettingsSync.applyRatingsKey(it); captureSettings() }
+        AddonClient.hideSubStreams = prefs.getBoolean("hideSubStreams", true)
         current?.let { lastLang = it.language; AddonClient.cineLang = it.language; I18n.set(it.language) }
         // the profile's language may have been changed on another device: data cached on THIS device in another language
         // (catalogs, metas, logos, hero, picker art) is dropped and loaded again (Cane 18/12)
@@ -447,6 +451,7 @@ object App {
     }
 
     fun arrangedKeys(p: Prof, keysIn: List<String>): List<String> {
+        if (p.rowsCustom) return keysIn   // changed by hand: exactly the saved order (APP_SPEC 4.5)
         val keys = keysIn.toMutableList()
         val types = catalogRows.associate { it.key to it.cat.type }
         val slots = keys.indices.filter { keys[it].startsWith("cat:") }
@@ -478,13 +483,8 @@ object App {
         val cats = catalogRows; val keys = cats.map { it.key }.toSet()
         var rows = p.homeRows.filter { !it.key.startsWith("cat:") || it.key in keys }.toMutableList()
         for (c in cats) if (rows.none { it.key == c.key }) rows += HomeRow(c.key, true)
-        val arrKey = "rowsArranged1-${p.id}-${cats.size}"
-        if (!prefs.getBoolean(arrKey, false) && cats.isNotEmpty()) {
-            val tmp = Prof(JSONObject(p.j.toString())); tmp.homeRows = rows
-            val on = arrangedKeys(tmp, rows.filter { it.on }.map { it.key })
-            rows = (on.mapNotNull { k -> rows.firstOrNull { it.key == k } } + rows.filter { !it.on }).toMutableList()
-            prefs.edit().putBoolean(arrKey, true).apply()
-        }
+        // Until the user changes the list: store the arranged order (enabled rows first), so Settings > Catalogs lists the rows as Home shows them.
+        if (cats.isNotEmpty() && !p.rowsCustom) rows = (arrangedKeys(p, rows.filter { it.on }.map { it.key }).map { HomeRow(it, true) } + rows.filter { !it.on }).toMutableList()
         if (rows != p.homeRows) mutate { it.homeRows = rows }
     }
 }

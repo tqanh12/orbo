@@ -9,10 +9,11 @@ import Foundation
 /// download/storage settings and TV-only layout switches.
 enum SettingsSync {
     static let bools = ["autoNext", "autoSkipIntro", "downmixStereo", "showTitles", "hideSubStreams", "askDownloadSubs", "sub_autoSync", "sub_stripSDH",
-                        "sub_forced", "sub_bold", "sub_outline", "sub_shadow", "sub2_bold", "sub2_italic", "bilingual"]
+                        "sub_forced", "sub_bold", "sub_outline", "sub_shadow", "sub2_bold", "sub2_italic", "bilingual",
+                        "rate_imdb", "rate_tomatoes", "rate_tomatoesaudience", "rate_metacritic", "rate_trakt", "rate_letterboxd", "rate_tmdb"]
     static let nums = ["subSize", "subPos", "sub2_size", "sub_textOp", "sub_bgOp"]
     static let ints = ["sub_syncTol"]
-    static let strs = ["audioLang", "sub_font", "sub_color", "sub_bg", "sub2_color", "sub2_pos"]
+    static let strs = ["audioLang", "sub_font", "sub_color", "sub_bg", "sub2_color", "sub2_pos", "mdblistKey"]
     private static var d: UserDefaults { .standard }
 
     /// The synced keys this device has a value for.
@@ -37,9 +38,37 @@ enum SettingsSync {
         }
     }
 
+    /// Another profile is opened: what the previous one left in this device's store must not become this one's settings.
+    static func clearOthers(_ p: [String: PrefVal]) {
+        for k in bools + nums + ints + strs where p[k] == nil && d.object(forKey: k) != nil { d.removeObject(forKey: k) }
+    }
+
+    /// The MDBList key belongs to the profile: its own ratings key, else the key of its MDBList login, else none.
+    static func applyRatingsKey(_ p: Profile) {
+        if case .s? = p.prefs["mdblistKey"] { return }   // `apply` has written it
+        let k = p.trackerSecrets["mdblist"]?.token ?? ""
+        if k.isEmpty { d.removeObject(forKey: "mdblistKey") } else { d.set(k, forKey: "mdblistKey") }
+    }
+
     /// The profile's prefs with this device's values on top (nil = nothing new to upload).
     static func captured(_ prefs: [String: PrefVal]) -> [String: PrefVal]? {
         let merged = prefs.merging(local()) { _, new in new }
         return merged == prefs ? nil : merged
+    }
+}
+
+extension Profile {
+    /// true once the user has moved a Home row or switched one on or off: from then on the rows are shown exactly in the saved order (APP_SPEC 4.5).
+    var rowsCustom: Bool {
+        get { prefs["rowsCustom"] == .b(true) }
+        set { if newValue { prefs["rowsCustom"] = .b(true) } else { prefs.removeValue(forKey: "rowsCustom") } }
+    }
+    /// A tracker was linked (secret) or unlinked (nil). The MDBList login is also the key of the extra ratings.
+    mutating func setTracker(_ svc: String, _ secret: TrackerSecret?) {
+        let old = trackerSecrets[svc]?.token
+        trackerSecrets[svc] = secret
+        guard svc == "mdblist" else { return }
+        if let secret { prefs["mdblistKey"] = .s(secret.token) }
+        else if let old, prefs["mdblistKey"] == .s(old) { prefs.removeValue(forKey: "mdblistKey") }
     }
 }

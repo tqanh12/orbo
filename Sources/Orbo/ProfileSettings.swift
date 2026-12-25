@@ -552,7 +552,7 @@ struct ProfileSettingsView: View {
                 VStack(alignment: .leading) { Text(app.tr("Tải thông minh", "Smart downloads")); Text(app.tr("Với series đã tải trên máy này: xem xong một tập thì tự tải tập kế khi có Wi-Fi, và tự xoá tập đã xem khi đóng trình phát.", "For series downloaded on this device: after you finish an episode, the next one downloads on Wi-Fi and the watched one is deleted when the player closes.")).font(.caption).foregroundColor(.secondary) }
             }
             Button(app.t("clearCache")) { URLCache.shared.removeAllCachedResponses(); Task { await ResponseCache.shared.clear() }; app.showToast(app.tr("Đã xoá bộ nhớ đệm", "Cache cleared")) }
-            Button(app.t("resetHomeRows")) { app.edit(profileID) { $0.homeRows = HomeRow.defaults } }
+            Button(app.t("resetHomeRows")) { app.edit(profileID) { $0.homeRows = HomeRow.defaults; $0.rowsCustom = false }; app.syncCatalogRows() }
         }
     }
 
@@ -682,7 +682,7 @@ struct HomeRowsView: View {
             Section { ForEach(rows) { r in
                 HStack {
                     Toggle(label(r), isOn: Binding(get: { r.on }, set: { v in
-                        app.edit(profileID) { p in if let i = p.homeRows.firstIndex(where: { $0.key == r.key }) { p.homeRows[i].on = v } }
+                        app.edit(profileID) { p in if let i = p.homeRows.firstIndex(where: { $0.key == r.key }) { p.homeRows[i].on = v; p.rowsCustom = true } }
                     }))
                     if r.key.hasPrefix("cat:") || r.key == "topMovies" || r.key == "topSeries" {
                         let hero = prof?.heroKeys.contains(r.key) ?? false
@@ -692,7 +692,7 @@ struct HomeRowsView: View {
                     }
                 }
             }
-            .onMove { from, to in app.edit(profileID) { $0.homeRows.move(fromOffsets: from, toOffset: to) } }
+            .onMove { from, to in app.edit(profileID) { $0.homeRows.move(fromOffsets: from, toOffset: to); $0.rowsCustom = true } }
             } header: { Text(app.t("catalogsHeader")) } footer: { Text(app.t("heroNote")) }
         }
         .environment(\.editMode, .constant(.active))

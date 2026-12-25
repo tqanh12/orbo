@@ -46,7 +46,6 @@ enum Trackers {
         guard token(s, pid) != x.token else { return }
         Keychain.set(x.token, k(s, pid, "token")); Keychain.set(x.refresh, k(s, pid, "refresh"))
         UserDefaults.standard.set(x.user, forKey: k(s, pid, "user")); UserDefaults.standard.set(false, forKey: k(s, pid, "reauth"))
-        if s == "mdblist" { UserDefaults.standard.set(x.token, forKey: "mdblistKey") }
     }
     /// Device -> account: what this device has and the profile does not.
     static func local(_ s: String, _ pid: UUID) -> TrackerSecret? {
@@ -305,7 +304,6 @@ enum Trackers {
         let (st, d) = try await send("https://api.mdblist.com/user?apikey=\(enc)")
         guard st == 200 else { throw TrackerError(message: "MDBList: API key invalid (HTTP \(st))") }
         save("mdblist", p.id, token: k0, user: json(d)["username"] as? String)
-        UserDefaults.standard.set(k0, forKey: "mdblistKey")   // the ratings badge uses the same key
     }
 
     // MARK: one-time import into Cinesense

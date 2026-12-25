@@ -222,7 +222,6 @@ object Trackers {
         val (st, o) = send("https://api.mdblist.com/user?apikey=${enc(k0)}")
         if (st != 200) throw TrackerError("MDBList: API key invalid (HTTP $st)")
         save("mdblist", p.id, k0, null, o.optString("username").ifEmpty { null })
-        App.prefs.edit().putString("mdblistKey", k0).apply()
     }
 
     // ---- one-time import into Cinesense

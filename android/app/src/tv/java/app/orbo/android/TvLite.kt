@@ -169,7 +169,7 @@ fun TvLiteMain(cine: Boolean = false) {
 @Composable
 fun LiteHomePage(filter: String?) {
     val p = App.current ?: return
-    val rowKeys = remember(App.rev, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
+    val rowKeys = remember(App.rev, p.id, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
     LaunchedEffect(App.currentID, filter) {
         if (LiteFeature.meta != null && (filter == null || LiteFeature.meta?.type == filter)) return@LaunchedEffect
         val pool = withContext(Dispatchers.IO) { runCatching {
