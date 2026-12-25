@@ -36,5 +36,11 @@ jobs:
         if: github.event_name != 'pull_request'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release delete latest-tizen --cleanup-tag --yes || true
+          # Updated in place: deleting the tag first can leave the new release as a draft, and its download link dead
+          if gh release view latest-tizen >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest-tizen" -f sha="$GITHUB_SHA" -F force=true
+            gh release upload latest-tizen tv-tizen/Orbo-tizen.wgt --clobber
+            gh release edit latest-tizen --draft=false --prerelease
+            exit 0
+          fi
           gh release create latest-tizen tv-tizen/Orbo-tizen.wgt --target "$GITHUB_SHA" --prerelease --title "Orbo for Samsung TV (store build)" --notes "Unsigned. Sign it with your own Samsung certificate before installing: see tv-tizen/README.md"
