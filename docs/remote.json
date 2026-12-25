@@ -1,8 +1,8 @@
 {
   "stable": {
     "version": "1.0.0",
-    "build": 1007,
-    "notes": "Subtitle auto-pick order and remembered choice, picker/hero fixes.",
+    "build": 1008,
+    "notes": "A picked subtitle is remembered with its language and always wins; subtitle files of the source are used in their language.",
     "url": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa"
   },
   "minBuild": 0,
