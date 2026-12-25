@@ -81,7 +81,7 @@ fun cineScale(h: androidx.compose.ui.unit.Dp): Float = ((h.value * 0.46f - 2f * 
 @Composable
 fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     val p = App.current ?: return
-    val rowKeys = remember(App.rev, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
+    val rowKeys = remember(App.rev, p.id, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
     val heroKey = "${App.currentID}|${filter ?: ""}"
     LaunchedEffect(heroKey) {
         if (CineHero.m[heroKey] != null) return@LaunchedEffect

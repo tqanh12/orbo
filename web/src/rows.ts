@@ -26,11 +26,14 @@ export function syncRows(p: any): HomeRow[] {
   let rows: HomeRow[] = ((p.homeRows as HomeRow[] | undefined) ?? []).filter((r) => !r.key.startsWith('cat:') || keys.has(r.key)).map((r) => ({ key: r.key, on: r.on }));
   for (const d of DEFAULT_ROWS) if (!rows.some((r) => r.key === d.key)) rows.push({ ...d });
   for (const c of cats) if (!rows.some((r) => r.key === c.key)) rows.push({ key: c.key, on: true });
+  // until the user changes the list: stored in the arranged order (enabled rows first), so Settings lists the rows as Home shows them
+  if (cats.length && p.prefs?.rowsCustom !== true) rows = [...arrangedKeys(p, rows.filter((r) => r.on).map((r) => r.key)).map((key) => ({ key, on: true })), ...rows.filter((r) => !r.on)];
   if (JSON.stringify(rows) !== JSON.stringify(p.homeRows ?? null)) edit((x) => { x.homeRows = rows; });
   return rows;
 }
 /** AppState.arrangedKeys: catalogs grouped by type are interleaved; the two Top 10 rows are split (the one matching what the profile watches most goes to ~4th, the other to ~10th). */
 export function arrangedKeys(p: any, keys: string[]): string[] {
+  if (p.prefs?.rowsCustom === true) return keys;   // the list was changed by hand: exactly the saved order (APP_SPEC 4.5)
   keys = [...keys];
   const types = new Map(catalogRows().map((x) => [x.key, x.c.type]));
   const slots = keys.map((k, i) => (k.startsWith('cat:') ? i : -1)).filter((i) => i >= 0);

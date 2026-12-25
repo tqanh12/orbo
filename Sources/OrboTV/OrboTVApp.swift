@@ -92,14 +92,17 @@ final class TVState: ObservableObject {
         let list = (try? await backend.loadProfiles()) ?? []
         profiles = list.sorted { $0.createdKey < $1.createdKey }
         lastPull = Date()
-        Trackers.onChange = { [weak self] pid, svc, secret in self?.edit(pid) { if let x = secret { $0.trackerSecrets[svc] = x } else { $0.trackerSecrets.removeValue(forKey: svc) } } }
+        Trackers.onChange = { [weak self] pid, svc, secret in self?.edit(pid) { $0.setTracker(svc, secret) } }
         syncTrackerSecrets()
         phase = .profiles
         Task { await Devices.hello(backend) }   // shows up in the phone's device list (APP_SPEC 9.10)
     }
     func pick(_ p: Profile) {
         current = p; stack = []
+        let before = UserDefaults.standard.string(forKey: "tv.lastProfile")
         UserDefaults.standard.set(p.id.uuidString, forKey: "tv.lastProfile")
+        if let before, before != p.id.uuidString { SettingsSync.clearOthers(p.prefs) }   // the previous profile's settings stay with it
+        UserDefaults.standard.removeObject(forKey: "mdblistKey")   // was one per device
         AddonClient.cineLang = p.language
         SettingsSync.apply(p.prefs)
         Debrid.onlyDebrid = p.stream.onlyDebrid

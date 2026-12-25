@@ -3,7 +3,7 @@ const BUILD_ID = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
 import { filterReleased } from './released';
 import { $, esc, getJSON, toast, haptic, clearCache, clearRowCache, idbGet, idbSet, cached } from './util';
 import { t, lang, LANGS } from './i18n';
-import { isLinked } from './tracking';
+import { isLinked, unlink } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, confirmBox, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
 import { rememberExternal, runtimeSecs } from './extresume';
@@ -524,7 +524,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
         <button class="item" id="stt"><span>${esc(t('showTitles'))}</span>${sw(pref('showTitles', false))}</button>
         <button class="item" id="sts"><span>${esc(t('showType'))}</span>${sw(!!p.showTypeSuffix)}</button></div>
       <h3 class="sec">${esc(t('ratingsShown'))}</h3><div class="list"><button class="item" data-rt="imdb"><span>IMDb</span>${sw(pref('rate_imdb', true))}</button></div>
-      <h3 class="sec">${esc(tr('Nguồn cần key MDBList', 'Sources that need an MDBList key'))}</h3><div class="list"><div class="item"><input class="field" id="mdbk" type="password" autocomplete="off" value="${esc(mdbKey())}" placeholder="MDBList API key" autocapitalize="none" autocorrect="off" style="flex:1;min-width:0"><span id="mdbs" class="v"></span></div>
+      <h3 class="sec">${esc(tr('Nguồn cần key MDBList', 'Sources that need an MDBList key'))}</h3><div class="list"><div class="item"><input class="field" id="mdbk" type="password" autocomplete="new-password" value="${esc(mdbKey())}" placeholder="MDBList API key" autocapitalize="none" autocorrect="off" style="flex:1;min-width:0"><span id="mdbs" class="v"></span></div>
       ${RATE_SOURCES.map(([k, n]) => `<button class="item" data-rt="${k}" style="${mdbKey() ? "" : "opacity:.4"}">${rateLabel(k, k === 'tomatoesaudience' ? '🍿 RT audience' : n)}${sw(pref('rate_' + k, false))}</button>`).join('')}</div>
       <p class="note">${esc(tr('Các nguồn này cần API key MDBList miễn phí của bạn (mdblist.com). Không có key thì ẩn.', 'These sources need your free MDBList API key (mdblist.com). Without a key they stay hidden.'))}</p>
       </div><div data-g="catalogs" ${show('catalogs')}>
@@ -554,15 +554,14 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
     const ps = $('#psz', el); if (ps) ps.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => { edit((x) => { x.posterScale = +b.dataset.v!; }); applyPosterScale(); draw(); }));
     el.querySelectorAll<HTMLElement>('[data-rt]').forEach((b) => (b.onclick = () => { const k = 'rate_' + b.dataset.rt; setPref(k, !pref(k, b.dataset.rt === 'imdb')); b.querySelector('.sw')?.classList.toggle('on', pref(k, b.dataset.rt === 'imdb')); }));
     const mk = $('#mdbk', el) as HTMLInputElement | null;
-    if (mk) { let tm: any; const chk = () => { const k = mk.value.trim(); setPref('mdblistKey', k); edit((x: any) => { const ts = { ...(x.trackerSecrets ?? {}) }; if (k) ts.mdblist = { ...(ts.mdblist ?? {}), token: k }; else delete ts.mdblist; x.trackerSecrets = ts; }); const s = $('#mdbs', el)!; clearTimeout(tm); if (!k) { s.textContent = ''; return; } s.textContent = '…'; tm = setTimeout(async () => { const ok = await fetch(`https://api.mdblist.com/imdb/movie/tt0111161?apikey=${encodeURIComponent(k)}`).then((r) => r.ok).catch(() => false); s.textContent = ok ? '✓' : '✗'; s.style.color = ok ? '#34c759' : '#ff453a'; el.querySelectorAll<HTMLElement>('[data-rt]:not([data-rt=imdb])').forEach((x) => (x.style.opacity = ok ? '' : '.4')); }, 700); }; mk.oninput = chk; if (mk.value) chk(); }
+    if (mk) { let tm: any; const chk = () => { const k = mk.value.trim(); setPref('mdblistKey', k); edit((x: any) => { const ts = { ...(x.trackerSecrets ?? {}) }; if (k) ts.mdblist = { ...(ts.mdblist ?? {}), token: k }; else delete ts.mdblist; x.trackerSecrets = ts; }); if (!k && isLinked('mdblist')) unlink('mdblist'); const s = $('#mdbs', el)!; clearTimeout(tm); if (!k) { s.textContent = ''; return; } s.textContent = '…'; tm = setTimeout(async () => { const ok = await fetch(`https://api.mdblist.com/imdb/movie/tt0111161?apikey=${encodeURIComponent(k)}`).then((r) => r.ok).catch(() => false); s.textContent = ok ? '✓' : '✗'; s.style.color = ok ? '#34c759' : '#ff453a'; el.querySelectorAll<HTMLElement>('[data-rt]:not([data-rt=imdb])').forEach((x) => (x.style.opacity = ok ? '' : '.4')); }, 700); }; mk.oninput = chk; if (mk.value) chk(); }
     const stt = $('#stt', el); if (stt) stt.onclick = () => { setPref('showTitles', !pref('showTitles', false)); applyPosterScale(); draw(); };
     const sts = $('#sts', el); if (sts) sts.onclick = () => { edit((x) => { x.showTypeSuffix = !x.showTypeSuffix; }); void clearRowCache(); draw(); };
     const dv = $('#devs', el); if (dv) dv.onclick = () => openDevices();
     const pwc = $('#pwc', el); if (pwc) pwc.onclick = () => openChangePassword();
     const so = $('#so', el); if (so) so.onclick = async () => { await sb.signOut(); sessionStorage.clear(); location.hash = '#/'; location.reload(); };
-    const moveRow = (i: number, d: number) => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; const [m] = r.splice(i, 1); r.splice(i + d, 0, m); x.homeRows = r; }); void clearRowCache(); draw(); };
-    { const rl = $('#rowlist', el); if (rl) makeSortable(rl, '.item[data-i]', (order) => { edit((x) => { const cur = [...(x.homeRows as HomeRow[])]; const slots = [...order].sort((a, b) => a - b); const nr = cur.slice(); slots.forEach((slot, k) => { nr[slot] = cur[order[k]]; }); x.homeRows = nr; }); void clearRowCache(); draw(); }); }
-    el.querySelectorAll<HTMLElement>('[data-ron]').forEach((b) => (b.onclick = () => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; r[+b.dataset.ron!] = { ...r[+b.dataset.ron!], on: !r[+b.dataset.ron!].on }; x.homeRows = r; }); void clearRowCache(); draw(); }));
+    { const rl = $('#rowlist', el); if (rl) makeSortable(rl, '.item[data-i]', (order) => { edit((x) => { const cur = [...(x.homeRows as HomeRow[])]; const slots = [...order].sort((a, b) => a - b); const nr = cur.slice(); slots.forEach((slot, k) => { nr[slot] = cur[order[k]]; }); x.homeRows = nr; (x.prefs ??= {}).rowsCustom = true; }); void clearRowCache(); draw(); }); }
+    el.querySelectorAll<HTMLElement>('[data-ron]').forEach((b) => (b.onclick = () => { edit((x) => { const r = [...(x.homeRows as HomeRow[])]; r[+b.dataset.ron!] = { ...r[+b.dataset.ron!], on: !r[+b.dataset.ron!].on }; x.homeRows = r; (x.prefs ??= {}).rowsCustom = true; }); void clearRowCache(); draw(); }));
     el.querySelectorAll<HTMLElement>('[data-hero]').forEach((b) => (b.onclick = () => { edit((x) => { const h = new Set<string>((x.heroKeys ?? []).length ? x.heroKeys : ['topMovies', 'topSeries']); if (!h.delete(b.dataset.hero!)) h.add(b.dataset.hero!); x.heroKeys = [...h]; }); void idbSet(`hero:${p.id}`, null); draw(); }));
 
     ($('#nm', el) as HTMLInputElement).onchange = (e) => edit((x) => { x.name = (e.target as HTMLInputElement).value.trim() || x.name; });

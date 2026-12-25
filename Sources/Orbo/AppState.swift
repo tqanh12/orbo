@@ -43,7 +43,8 @@ final class AppState: ObservableObject {
         lastLang = UserDefaults.standard.string(forKey: "lastLang") ?? Langs.deviceDefault()
         if let data = d.data(forKey: "profiles"), let p = try? JSONDecoder().decode([Profile].self, from: data) { profiles = p.byCreation() }
         Trackers.onChange = { [weak self] pid, svc, secret in
-            self?.edit(pid) { if let s = secret { $0.trackerSecrets[svc] = s } else { $0.trackerSecrets.removeValue(forKey: svc) } }
+            self?.edit(pid) { $0.setTracker(svc, secret) }
+            if svc == "mdblist", let c = self?.current, c.id == pid { SettingsSync.apply(c.prefs); SettingsSync.applyRatingsKey(c) }   // the ratings badge uses the same key
         }
         // a synced setting changed on this device (any screen writes UserDefaults): copy it into the current profile (APP_SPEC 9.11)
         prefsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -166,7 +167,7 @@ final class AppState: ObservableObject {
         let langChanged = currentID.flatMap { id in old.first(where: { $0.id == id })?.language != remote.first(where: { $0.id == id })?.language && old.contains(where: { $0.id == id }) } ?? false
         profiles = remote
         if langChanged, let c = current { applyAccountLanguage(c.language) }
-        if let c = current { SettingsSync.apply(c.prefs) }
+        if let c = current { SettingsSync.apply(c.prefs); SettingsSync.applyRatingsKey(c) }
         persistLocal()
         for id in push { scheduleSave(id) }
         // older profiles get their creation time written once, so every device and platform agrees on the order
@@ -181,8 +182,10 @@ final class AppState: ObservableObject {
     func syncTrackerSecrets() {
         for p in profiles {
             for svc in Trackers.services {
-                if let x = p.trackerSecrets[svc] { Trackers.adopt(svc, p.id, x); if !p.linkedServices.contains(svc) { edit(p.id) { $0.linkedServices.append(svc) } } }
-                else if let x = Trackers.local(svc, p.id) {
+                if let x = p.trackerSecrets[svc] {
+                    if svc == "mdblist", p.id == currentID, Trackers.token(svc, p.id) != x.token { d.set(x.token, forKey: "mdblistKey") }
+                    Trackers.adopt(svc, p.id, x); if !p.linkedServices.contains(svc) { edit(p.id) { $0.linkedServices.append(svc) } }
+                } else if let x = Trackers.local(svc, p.id) {
                     if d.string(forKey: Trackers.synced(svc, p.id)) == x.token {   // was in step before, now gone from the account: removed elsewhere
                         Trackers.disconnect(svc, p.id, quiet: true)
                         if p.linkedServices.contains(svc) { edit(p.id) { $0.linkedServices.removeAll { $0 == svc } } }
@@ -255,10 +258,13 @@ final class AppState: ObservableObject {
     }
     func select(_ id: UUID) {
         currentID = id
+        let before = d.string(forKey: "lastProfileID")
         d.set(id.uuidString, forKey: "lastProfileID")
+        settleRatingsKey()
+        if let before, before != id.uuidString, let p = current { SettingsSync.clearOthers(p.prefs) }
         applyDebridKeys()
         // the profile's settings first, then anything set only on this device so far goes up (APP_SPEC 9.11)
-        if let p = current { SettingsSync.apply(p.prefs); captureSettings() }
+        if let p = current { SettingsSync.apply(p.prefs); SettingsSync.applyRatingsKey(p); captureSettings() }
         if let p = current { lastLang = p.language; AddonClient.cineLang = p.language }
         // the profile's language may have been changed on another device: data cached here in another language is dropped (Cane 18/12)
         let lang = current?.language
@@ -270,6 +276,20 @@ final class AppState: ObservableObject {
             await refreshAddons(); syncCatalogRows(); await flushHistory(); await pullTrackers()
             if let p = current, let t = p.cinesenseToken { await Cinesense.saveFlags(token: t, releasedOnly: p.onlyReleased, streamableOnly: false); await Cinesense.saveMaxAge(token: t, age: p.kid ? p.kidMaxAge : nil) }
         }
+    }
+    /// One time: the MDBList key and the rating switches used to be one per device, shown in every profile. They go to the profile that
+    /// has the key as its login, else to the first profile, never to whichever profile happens to be opened now.
+    private func settleRatingsKey() {
+        guard !d.bool(forKey: "mdbKeyPerProfile") else { return }
+        d.set(true, forKey: "mdbKeyPerProfile")
+        let k = d.string(forKey: "mdblistKey") ?? ""
+        let login = k.isEmpty ? nil : profiles.first { $0.trackerSecrets["mdblist"]?.token == k }
+        var found: [String: PrefVal] = [:]
+        if !k.isEmpty { found["mdblistKey"] = .s(k) }
+        for x in SettingsSync.bools where x.hasPrefix("rate_") && d.object(forKey: x) != nil { found[x] = .b(d.bool(forKey: x)); d.removeObject(forKey: x) }
+        d.removeObject(forKey: "mdblistKey")
+        guard !found.isEmpty, let owner = login ?? profiles.first else { return }
+        edit(owner.id) { $0.prefs.merge(found) { old, _ in old } }
     }
     static let maxProfiles = 5
 
@@ -486,8 +506,9 @@ final class AppState: ObservableObject {
     }
 
     /// Adds newly appeared catalogs to the profile's row list (on while fewer than 12 are on) and drops vanished ones.
-    /// Order of the enabled rows as shown on Home: films/series catalogs interleaved, the two Top 10 rows split apart.
+    /// Order of the enabled rows until the user changes the list (`rowsCustom`): films/series catalogs interleaved, the two Top 10 rows split apart.
     func arrangedKeys(_ p: Profile, keys: [String]) -> [String] {
+        if p.rowsCustom { return keys }
         var keys = keys
         // Catalogs grouped by type (all films, then all series) are interleaved so the page alternates.
         let types = Dictionary(catalogRows.map { ($0.key, $0.cat.type) }, uniquingKeysWith: { a, _ in a })
@@ -497,7 +518,7 @@ final class AppState: ObservableObject {
         if Set(tlist).count > 1, switches == 1 {
             var q: [String: [String]] = [:]
             for i in slots { q[types[keys[i]] ?? "", default: []].append(keys[i]) }
-            var lists = Array(q.values).sorted { $0.count > $1.count }
+            var lists = q.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map { $0.value }
             var merged: [String] = []
             while lists.contains(where: { !$0.isEmpty }) {
                 for i in lists.indices where !lists[i].isEmpty { merged.append(lists[i].removeFirst()) }
@@ -535,13 +556,9 @@ final class AppState: ObservableObject {
             autoHidden.insert(rows[i].key)
         }
         d.set(Array(autoHidden), forKey: hiddenKey)
-        // One-time: store the arranged order so Settings → Catalogs matches Home (enabled rows first, then disabled ones).
-        let arrKey = "rowsArranged1-\(p.id)-\(cats.count)"
-        if !d.bool(forKey: arrKey), !cats.isEmpty {
-            var tmp = p; tmp.homeRows = rows
-            let on = arrangedKeys(tmp, keys: rows.filter { $0.on }.map { $0.key })
-            rows = on.compactMap { k in rows.first { $0.key == k } } + rows.filter { !$0.on }
-            d.set(true, forKey: arrKey)
+        // Until the user changes the list: store the arranged order (enabled rows first), so Settings → Catalogs lists the rows as Home shows them.
+        if !cats.isEmpty, !p.rowsCustom {
+            rows = arrangedKeys(p, keys: rows.filter { $0.on }.map { $0.key }).map { HomeRow(key: $0, on: true) } + rows.filter { !$0.on }
         }
         if rows != p.homeRows { mutateCurrent { $0.homeRows = rows } }
     }

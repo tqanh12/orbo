@@ -73,6 +73,7 @@ extension TVState {
     }
 
     func arrangedKeys(_ p: Profile, keys inKeys: [String]) -> [String] {
+        if p.rowsCustom { return inKeys }
         var keys = inKeys
         let types = Dictionary(catalogRows.map { ($0.key, $0.cat.type) }, uniquingKeysWith: { a, _ in a })
         let slots = keys.indices.filter { keys[$0].hasPrefix("cat:") }
@@ -81,7 +82,7 @@ extension TVState {
         if Set(tlist).count > 1, switches == 1 {
             var q: [String: [String]] = [:]
             for i in slots { q[types[keys[i]] ?? "", default: []].append(keys[i]) }
-            var lists = Array(q.values).sorted { $0.count > $1.count }
+            var lists = q.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map { $0.value }
             var merged: [String] = []
             while lists.contains(where: { !$0.isEmpty }) { for i in lists.indices where !lists[i].isEmpty { merged.append(lists[i].removeFirst()) } }
             for (n, i) in slots.enumerated() { keys[i] = merged[n] }

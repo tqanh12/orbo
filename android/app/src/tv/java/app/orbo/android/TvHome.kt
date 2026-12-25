@@ -381,7 +381,7 @@ private const val FOCUS_GROW = 0.11f
 @Composable
 fun TvHomePage(filter: String?) {
     val p = App.current ?: return
-    val rowKeys = remember(App.rev, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
+    val rowKeys = remember(App.rev, p.id, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
     val memoKey = "${p.id}|${App.lang}|$filter"
     var hero by remember { mutableStateOf(TvHeroMemo.m[memoKey]) }
     LaunchedEffect(memoKey) {
