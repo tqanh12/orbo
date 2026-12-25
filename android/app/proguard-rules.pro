@@ -8,3 +8,5 @@
 # readable crash reports (Settings > About shows the last stack trace)
 -keepattributes SourceFile,LineNumberTable
 -keepnames class app.orbo.**
+# the player's error text names the Media3 class that failed (APP_SPEC 6.11)
+-keepnames class androidx.media3.**

@@ -304,7 +304,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var seekDelta by remember { mutableStateOf<Int?>(null) }; var epSeason by remember { mutableIntStateOf(1) }
     var loadingSources by remember { mutableStateOf(false) }
     val errors = remember { mutableStateListOf<String>() }
-    var restarted by remember { mutableStateOf("") }   // the link already restarted after an internal player error
+    var retryLink by remember { mutableStateOf("") }; var retries by remember { mutableIntStateOf(0) }   // restarts of this link after internal player errors
     var noBuiltIn by remember { mutableStateOf("") }   // the link whose built-in subtitles are left alone after that
     val triedSources = remember { mutableSetOf<String>() }
     val wl = remember { WatchLog() }
@@ -323,9 +323,11 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val tunnelPref = if (Flavor.tv) App.prefs.getString("tvTunnel2", "auto") ?: "auto" else "off"
     var tunnel by remember { mutableStateOf(Flavor.tv && (tunnelPref == "on" || (tunnelPref == "auto" && App.prefs.getBoolean("tvTunnelAuto", false)))) }
     var swapped by remember { mutableStateOf(false) }
-    val player: Player = remember(tunnel) {
+    var tunnelBad by remember { mutableStateOf(false) }   // tunnelled playback broke down on this video: not again in this session
+    var pcm by remember { mutableStateOf(false) }   // no passthrough: the audio is decoded on the device instead of sent raw to the TV / receiver
+    val player: Player = remember(tunnel, pcm) {
         // decoder fallback: a 4K HDR / Dolby Vision track the first decoder refuses is tried on the next one (DV falls back to its HDR10/HEVC base layer)
-        val p: Player = ExoPlayer.Builder(ctx, StereoDownmix.factory(ctx).setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing() })
+        val p: Player = ExoPlayer.Builder(ctx, StereoDownmix.factory(ctx, pcm).setEnableDecoderFallback(true).apply { if (Flavor.tv) forceDisableMediaCodecAsynchronousQueueing() })
             .setMediaSourceFactory(StreamTuning.mediaSourceFactory(ctx)).setLoadControl(StreamTuning.loadControl())
             .apply { if (tunnel) setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(ctx).apply { parameters = buildUponParameters().setTunnelingEnabled(true).build() }) }.build()
         p.playWhenReady = true; p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
@@ -347,7 +349,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         if (firstFrame) return@LaunchedEffect
         var n = 0
         while (n < 5) { delay(1000); if (player.isPlaying && player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }) n++ else n = 0 }
-        if (tunnelPref != "off") { if (tunnelPref == "auto") App.prefs.edit().putBoolean("tvTunnelAuto", true).apply(); tunnel = true; swapped = true }
+        if (tunnelPref != "off" && !tunnelBad) { if (tunnelPref == "auto") App.prefs.edit().putBoolean("tvTunnelAuto", true).apply(); tunnel = true; swapped = true }
         else compat = true
     }
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
@@ -472,7 +474,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         val target = if (want == "original") (TmdbDetail.originalLanguage(cur.meta.imdbID, cur.meta.isSeries) ?: "") else want
         if (target.isEmpty()) return@LaunchedEffect
         refreshAudio()
-        if (audio.size > 1 && audio.none { it.selected && Langs.matches(it.lang, target) }) audio.firstOrNull { Langs.matches(it.lang, target) }?.let { selectAudio(it); audioApplied = true }
+        if (audio.size > 1 && audio.none { it.selected && Langs.matches(it.lang, target) }) audio.firstOrNull { a -> Langs.matches(a.lang, target) && player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.getOrNull(a.id)?.isTrackSupported(0) == true }?.let { selectAudio(it); audioApplied = true }
     }
     LaunchedEffect(Unit) { load(req.url, req.start) }
     LaunchedEffect(Unit) { loadSubs(req.videoID, req.extraSubs) }
@@ -581,19 +583,26 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             override fun onPlayerError(e: PlaybackException) {
                 // the real reason sits in the cause ("Unexpected runtime error" alone says nothing)
                 val why = generateSequence(e.cause) { it.cause }.take(3).lastOrNull()
-                errors += "${e.errorCodeName}: ${e.message}" + (why?.let { "\n${it.javaClass.simpleName}: ${it.message ?: it.stackTrace.firstOrNull()?.let { f -> "${f.fileName}:${f.lineNumber}" }}" } ?: "")
+                errors += "${e.errorCodeName}: ${e.message}" + (why?.let { "\n${it.javaClass.simpleName}: ${it.message}" } ?: "") + (why?.stackTrace?.firstOrNull { f -> f.className.startsWith("androidx.media3") && !f.className.endsWith("Assertions") }?.let { f -> " (${f.className.substringAfterLast('.')}:${f.lineNumber})" } ?: "")
+                (player as? ExoPlayer)?.let { x -> errors += listOfNotNull(x.videoFormat?.let { "${it.sampleMimeType} ${it.codecs ?: ""} ${it.width}x${it.height}" }, x.audioFormat?.let { "${it.sampleMimeType} ${it.channelCount}ch" }, if (tunnel) "tunnel" else null, if (pcm) "pcm" else null).joinToString(" · ") }
                 // the connection died while the app was in the background: reopen the same link where it was, paused,
                 // instead of the loading screen / another source (APP_SPEC 6.12)
                 if (ready && bg.recent() && !bg.tried) { bg.tried = true; val at = (time * 1000).toLong(); player.playWhenReady = false; player.seekTo(at); player.prepare(); return }
-                // an internal player error, not a bad file: once per link, start again at the same place without built-in subtitles
-                if (e.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK && restarted != cur.url) {
+                // an internal player error, not a bad file: the same link again at the same place, each time without one suspect: tunnelling and
+                // built-in subtitles first, then audio passthrough; only then another source (APP_SPEC 6.11)
+                if (e.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK) {
+                    if (retryLink != cur.url) { retryLink = cur.url; retries = 0 }
                     val hadText = primary?.let { isEmbeddedSub(it) } == true || secondary?.let { isEmbeddedSub(it) } == true || syncActive
-                    restarted = cur.url
-                    if (hadText) { noBuiltIn = cur.url; primary = null; secondary = null; embeddedText = ""; subs = subs.filter { !isEmbeddedSub(it) } }
-                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-                    player.seekTo(player.currentPosition); player.prepare()
-                    if (hadText) scope.launch { loadSubs(videoID, cur.extraSubs) }   // pick again, now from the files only
-                    return
+                    val first = retries == 0 && (tunnel || hadText)
+                    if (first || !pcm) {
+                        retries++
+                        if (player.currentPosition > 0) time = player.currentPosition / 1000.0
+                        if (hadText) { noBuiltIn = cur.url; primary = null; secondary = null; embeddedText = ""; subs = subs.filter { !isEmbeddedSub(it) }; scope.launch { loadSubs(videoID, cur.extraSubs) } }
+                        audioApplied = false
+                        if (first && !tunnel) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build(); load(cur.url, time) }
+                        else { swapped = true; if (first) { tunnelBad = true; tunnel = false } else pcm = true }   // a new player; it loads the link again by itself
+                        return
+                    }
                 }
                 triedSources += cur.url
                 val next = sources.filter { it.playable && it.url !in triedSources }.firstOrNull()
