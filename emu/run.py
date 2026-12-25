@@ -66,16 +66,16 @@ for MODE in sys.argv[1:2]:
     if PART=='3':
         scenario('3 other tab and back')
         films=['D','OK'] if cine else ['R','R','OK']; ser=['D','OK'] if cine else ['L','OK']; back2=['U','OK'] if cine else ['R','OK']
-        step(['B'],'3-menu'); step(films,'3-films'); step(['D'],'3-films-row1'); step(['R']*4,'3-films-right'); f=step(['D','R','R'],'3-films-row2')
+        step(['B'],'3-menu'); step(films,'3-films'); step(['D'],'3-films-row1'); w=step(['R']*4,'3-films-right'); f=step(['D','R','R'],'3-films-row2')
         step(['B'],'3-menu2'); step(ser,'3-series'); time.sleep(1); step(['B'],'3-menu3'); g=step(back2,'3-films-again',re.escape(f[0]) if f else None); 
-        step(['U','U'],'3-films-hero','Play'); step(['D'],'3-films-down',None,('Play',[]) ); step(['D'],'3-films-down2'); 
+        step(['U','U'],'3-films-hero','Play'); step(['D'],'3-films-down',w[0]); step(['D'],'3-films-down2'); 
         say('--- only looking at another tab, then right back in (the video)')
-        step(['U','U','U'],'3-hero','Play'); step(['B'],'3-menu4'); step(['D'] if cine else ['L'],'3-peek'); time.sleep(1.5); step(['U'] if cine else ['R'],'3-peek-back'); time.sleep(1.5); h=step(['R'] if cine else ['D'],'3-in'); step(['D'],'3-in-down',None,h); step(['D'],'3-in-down2')
+        step(['U','U'],'3-hero','Play'); step(['B'],'3-menu4'); step(['D'] if cine else ['L'],'3-peek'); time.sleep(1.5); step(['U'] if cine else ['R'],'3-peek-back'); time.sleep(1.5); h=step(['R'] if cine else ['D'],'3-in'); step(['D'],'3-in-down',w[0],h); step(['D'],'3-in-down2')
     if PART=='5':
         scenario('5 frames of the buttons coming in')
-        key('D'); time.sleep(2)
+        adb('shell','settings','put','global','animator_duration_scale','3'); key('D'); time.sleep(4)
         p=subprocess.Popen(['adb','shell','screenrecord','--time-limit','8','--bit-rate','16000000','/sdcard/a.mp4']); time.sleep(2)
-        key('U',gap=2); key('D',gap=2); p.wait(); time.sleep(1); adb('pull','/sdcard/a.mp4','a.mp4')
+        key('U',gap=3); p.wait(); time.sleep(1); adb('pull','/sdcard/a.mp4','a.mp4')
         os.system(f"ffmpeg -v error -i a.mp4 -vf \"mpdecimate=hi=200:lo=100:frac=0.01,crop=760:420:190:190\" -fps_mode vfr {OUT}/f-%03d.png")
     if PART=='4':
         scenario('4 random walk')

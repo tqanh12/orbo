@@ -4,7 +4,7 @@ permissions: { contents: read, actions: read }
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { ref: [v103, after] } }
+    strategy: { fail-fast: false, matrix: { ref: [after] } }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -25,7 +25,7 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { ref: [v103, before, after], ui: [cine, full], part: ['1', '3', '4', '5'], exclude: [{ ref: v103, ui: full }, { ref: v103, part: '4' }, { ref: v103, part: '5' }, { ref: before, ui: full, part: '4' }, { ref: before, ui: full, part: '5' }] } }
+    strategy: { fail-fast: false, matrix: { ref: [after], ui: [cine, full], part: ['1', '3', '4'], include: [{ ref: before, ui: cine, part: '5' }, { ref: after, ui: cine, part: '5' }] } }
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -33,7 +33,7 @@ jobs:
           GH_TOKEN=${{ github.token }} gh run download $([ ${{ matrix.ref }} = before ] && echo 51850119662 || echo ${{ github.run_id }}) -n apk-${{ matrix.ref }} -D apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          sudo apt-get install -y librsvg2-bin imagemagick >/dev/null 2>&1
+          sudo apt-get install -y librsvg2-bin imagemagick ffmpeg >/dev/null 2>&1
           export ANDROID_AVD_HOME=$HOME/avd; mkdir -p $HOME/avd out
           export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH
           I="system-images;android-34;google_apis;x86_64"
