@@ -14,7 +14,11 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "1.0"
+        versionName = env("ORBO_VERSION").ifEmpty { "1.0" }
+        // Update from inside the app (Update.kt, APP_SPEC 2.5): the GitHub release this build follows, set by the workflow that publishes it. Empty = never asks.
+        buildConfigField("String", "UPDATE_TAG", "\"${env("ORBO_UPDATE_TAG")}\"")
+        buildConfigField("String", "UPDATE_API", "\"${env("ORBO_UPDATE_API").ifEmpty { "https://api.github.com/repos/tqanh12/orbo/releases/tags/" }}\"")
+        buildConfigField("String", "UPDATE_FILES", "\"${env("ORBO_UPDATE_FILES").ifEmpty { "https://github.com/tqanh12/orbo/releases/download/" }}\"")
         // Same public project values as the iOS and web builds (CI passes them from GitHub secrets).
         buildConfigField("String", "SUPABASE_URL", "\"${env("SUPABASE_URL").trim().trimEnd('/')}\"")
         buildConfigField("String", "TMDB_KEY", "\"${env("TMDB_KEY").trim()}\"")

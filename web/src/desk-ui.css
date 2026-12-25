@@ -131,3 +131,7 @@ html.app-desktop.glass #dcard .gcast { position:fixed; left:auto; right:28px; to
 }
 /* no graphics card (Linux, set by the app): nothing moves for ever behind the login and the profiles; the slides still cross-fade */
 html.soft .show .slide, html.soft .wall .wcol { animation:none !important; }
+/* a new version (desk-more.ts): in the middle of the window */
+.scrim.cmpop:has(#upbox) { align-items:center; justify-content:center; } .scrim.cmpop:has(#upbox) .sheet { position:static; width:min(400px, calc(100vw - 40px)); max-width:none; padding:22px 20px 20px; }
+#upbox h3 { margin:0 0 6px; text-align:center; } #upbox .note { margin:0 0 14px; padding:0; font-size:13px; text-align:center; } #upbox .extbtns { flex-direction:row; } #upbox .cbtn { flex:1; padding:11px 14px; font-size:15px; }
+#upbox .upbar { height:6px; margin:0 0 16px; border-radius:3px; background:rgba(255,255,255,.2); overflow:hidden; } #upbox .upbar i { display:block; width:0; height:100%; background:#fff; transition:width .15s; } #upbox [hidden] { display:none; }

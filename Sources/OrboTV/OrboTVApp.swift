@@ -125,7 +125,7 @@ struct RootTV: View {
             switch tv.phase {
             case .boot: TVWordmark(size: 64 * 2)
             case .login: TVLogin()
-            case .profiles: TVProfiles()
+            case .profiles: TVProfiles().overlay(alignment: .bottom) { TVUpdateNote() }
             case .home: TVMain(tv: tv).id("\(tv.ui ?? "full")|\(tv.current?.id.uuidString ?? "")")
             }
             }
