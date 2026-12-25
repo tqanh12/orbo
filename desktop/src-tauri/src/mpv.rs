@@ -48,7 +48,7 @@ fn c(s: &str) -> Result<CString, String> { CString::new(s).map_err(|e| e.to_stri
 fn text(p: *const c_char) -> String { if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() } }
 
 #[derive(Default)]
-pub struct Mpv { run: Mutex<Option<Running>>, host: AtomicIsize, gen: AtomicU32 }
+pub struct Mpv { run: Mutex<Option<Running>>, host: AtomicIsize, gen: AtomicU32, last: Mutex<Option<std::thread::JoinHandle<()>>> }
 #[derive(Clone, serde::Serialize)]
 struct Msg { gen: u32, name: String, value: serde_json::Value }
 
@@ -84,6 +84,8 @@ fn start(app: &AppHandle, w: &WebviewWindow) -> Result<Running, String> {
     static API: std::sync::OnceLock<Api> = std::sync::OnceLock::new();
     #[cfg(target_os = "linux")] surface::before_load();
     let api = match API.get() { Some(a) => a, None => { let a = Api::load(&dll(app).ok_or("libmpv is missing")?)?; API.get_or_init(|| a) } };
+    // the film before this one has to be gone first: there is one place for a film, and its clean-up would take the new one down
+    let last = app.state::<Mpv>().last.lock().map_err(|e| e.to_string())?.take(); if let Some(t) = last { let _ = t.join(); }
     let host = on_main(w, surface::open)??;
     app.state::<Mpv>().host.store(host, Ordering::Relaxed);
     let ctx = unsafe { (api.create)() }; if ctx.is_null() { close_host(app, w, host); return Err("libmpv did not start".into()); }
@@ -102,8 +104,9 @@ fn start(app: &AppHandle, w: &WebviewWindow) -> Result<Running, String> {
     #[cfg(not(windows))]
     { let p = ctx as usize; if let Err(e) = on_main(w, move |_| surface::attach(&api.render, p as Ctx)).and_then(|x| x) { finish(app, w, host, api, p); return Err(e); } }
     for (n, f) in WATCH { let n = c(n)?; unsafe { (api.observe)(ctx, 0, n.as_ptr(), f) }; }
-    let (app, w, ctx) = (app.clone(), w.clone(), ctx as usize);
-    std::thread::spawn(move || { listen(&app, api, ctx as Ctx); finish(&app, &w, host, api, ctx); });
+    let (app2, w, ctx) = (app.clone(), w.clone(), ctx as usize);
+    let t = std::thread::spawn(move || { listen(&app2, api, ctx as Ctx); finish(&app2, &w, host, api, ctx); });
+    if let Ok(mut l) = app.state::<Mpv>().last.lock() { *l = Some(t); }
     Ok(r)
 }
 /// Ends libmpv. On Mac and Linux its picture output has to go first, on the main thread; when that thread no longer answers (the app is closing) nothing is freed.

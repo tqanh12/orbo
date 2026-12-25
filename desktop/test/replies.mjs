@@ -1,5 +1,5 @@
 // Linux: does every question of the page to the app get its answer, also while a film opens and closes? test/linux.sh node test/replies.mjs (build first: test/player.mjs).
-// Only reports: on GitHub (WebKitGTK 2.50) the page sometimes waited for ever right after a film was closed, in sources.mjs and downloads.mjs; not seen with 2.52.
+// Found with it: a film that is drawn too slowly must not keep the page's messages waiting (mpv_linux.rs, wake). Harder: ORBO_MS=60000 taskset -c 0, twice at once.
 import * as webkit from './webkit.mjs';
 import { freshDB, serve } from '../../tv-common/test/server.mjs';
 const O = 'http://127.0.0.1:5411', s = await serve({ port: 5411, film: process.env.ORBO_FILM }); s.db.cur = freshDB(O);
@@ -13,5 +13,6 @@ const run = async ({ url, ms }) => {
   }
   await wait(6500); return out;
 };
-try { console.log('replies:', JSON.stringify(await p.evaluate(run, { url: O + '/film.mp4', ms: +(process.env.ORBO_MS ?? 45_000) }))); } catch (e) { console.log('replies: the page did not answer:', String(e)); }
-await app.close(); process.exit(0);
+let good = false;
+try { const r = await p.evaluate(run, { url: O + '/film.mp4', ms: +(process.env.ORBO_MS ?? 45_000) }); console.log('replies:', JSON.stringify(r)); good = !r.lost.length && !r.errors.length && r.films > 5; } catch (e) { console.log('replies: the page did not answer:', String(e)); }
+console.log(good ? 'passed' : 'FAILED'); await app.close(); process.exit(good ? 0 : 1);
