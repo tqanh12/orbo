@@ -105,16 +105,17 @@ export function openPlayer(req: PlayReq) {
   const seriesSub = () => seriesPick(m)?.sub ?? null, prio = () => { const s = seriesSub(), p = subPriority(); return !s || s === 'off' ? p : [s, ...p.filter((x) => x !== s)]; };
   const forcedLang = () => { if (!pref('sub_forced', false)) return null; const main = subPriority().find((x) => x !== 'unknown'), a = player.audio().find((x) => x.selected)?.lang; return main && a && A.subMatches(a, main) ? main : null; };
   async function choose(p: SubItem | null, s: SubItem | null) {
-    const n = ++chooseN; primary = p; secondary = s; embText = ''; if (userPicked) subDirty = true; const emb = S.isEmbedded(p) ? p : S.isEmbedded(s) ? s : null; player.setText(emb ? +emb.url.slice(9) : null); pCues = []; sCues = []; drawSubs(); drawSubsPanel();
+    const n = ++chooseN; primary = p; secondary = s; embText = ''; if (userPicked) { subDirty = true; S.savePick(vid, p); } const emb = S.isEmbedded(p) ? p : S.isEmbedded(s) ? s : null; player.setText(emb ? +emb.url.slice(9) : null); pCues = []; sCues = []; drawSubs(); drawSubsPanel();
     const get = async (x: SubItem | null) => { if (!x || S.isEmbedded(x)) return []; const c = await S.loadSub(x); if (c === null) { if (n === chooseN && userPicked) toast(tr('Không tải được phụ đề này', "Couldn't load this subtitle")); return []; } return pref('sub_stripSDH', false) ? c.map((y) => ({ ...y, text: S.stripSDH(y.text) ?? '' })).filter((y) => y.text) : c; };
     const [a, b] = await Promise.all([get(p), get(s)]); if (n !== chooseN || !alive) return; pCues = a; sCues = b; drawSubs(); void autoSync();
     if (p && !a.length && !S.isEmbedded(p) && !userPicked) { subs = subs.filter((x) => x !== p); auto(); }   // an automatic pick that cannot be read: the next one
   }
   function auto() {
-    if (userPicked) return; if (prof.autoSubs === false || seriesSub() === 'off') { subsOn = false; if (primary) void choose(null, null); return; } const fo = forcedLang(); if (fo) { const f = subs.find((x) => S.isEmbedded(x) && x.forced && A.subMatches(x.lang, fo)) ?? null; subsOn = !!f; if (primary !== f) void choose(f, null); return; }
+    if (userPicked) return; const mine = S.savedPick(vid, subs);   // picked by hand the last time: wins over every automatic rule
+    if (mine && mine !== 'off') { subsOn = true; if (primary?.url === mine.url) primary = mine; else void choose(mine, null); return; }
+    if (mine === 'off' || prof.autoSubs === false || seriesSub() === 'off') { subsOn = false; if (primary) void choose(null, null); return; } const fo = forcedLang(); if (fo) { const f = subs.find((x) => S.isEmbedded(x) && x.forced && A.subMatches(x.lang, fo)) ?? null; subsOn = !!f; if (primary !== f) void choose(f, null); return; }
     const p = prio(), loose = prof.preferLooseSubs !== false, f = S.autoPick(subs, p, loose); if (!f) { if (primary) void choose(null, null); return; }
-    const over = loose && S.isEmbedded(primary) && !S.isEmbedded(f) && S.isUnknownSub(f);   // the source's own file arrived after a built-in track was taken
-    if (primary && (primary === f || primary.url === f.url || (S.rankSub(primary, p) <= S.rankSub(f, p) && !f.matched && !over))) return; subsOn = true; void choose(f, null);
+    if (primary?.url === f.url) { primary = f; return; } subsOn = true; void choose(f, null);
   }
   function trackSubs() { const emb: SubItem[] = player.text().map((x) => ({ id: 'e' + x.id, url: 'embedded:' + x.id, lang: x.lang || 'und', addon: 'Built-in', name: x.title || langName(x.lang) || '#' + (x.id + 1), stream: !x.lang, matched: false, forced: x.forced })); if (emb.length === subs.filter(S.isEmbedded).length) return; subs = [...emb, ...subs.filter((x) => !S.isEmbedded(x))]; auto(); drawSubsPanel(); }
   const toItems = (l: A.Sub[], own = false): SubItem[] => l.map((x) => ({ id: x.url, url: x.url, lang: x.lang, addon: x.addon, name: x.name || A.fileOf(x.url, x.lang), stream: own, matched: x.match === 1 }));
@@ -201,7 +202,7 @@ export function openPlayer(req: PlayReq) {
   /** Three columns: language, subtitle, style (APP_SPEC 6.5). */
   function drawSubsPanel() {
     if (panel !== 'subs' || !pel) return; const f = focused(), keep = f && pel.contains(f) ? f.dataset.k : null, scrolls = Array.from(pel.querySelectorAll('.scroll')).map((x) => x.scrollTop); clear(pel); const pr = subPriority(), only = !!prof.onlyPreferredSubs && pr.length > 0, nameOf = (s: SubItem) => (S.isUnknownSub(s) ? t('unknown') : langName(s.lang));
-    const list = subs.filter((s) => !only || S.isUnknownSub(s) || S.rankSub(s, pr) < 999 || s === primary || s === secondary).map((s, i) => ({ s, i, r: S.isUnknownSub(s) ? Math.min(S.rankSub(s, pr), -1) : S.rankSub(s, pr) })).sort((a, b) => a.r - b.r || +b.s.matched - +a.s.matched || a.i - b.i).map((x) => x.s), names = [...new Set(list.map(nameOf))]; if (!names.includes(subLang)) subLang = primary ? nameOf(primary) : names[0] ?? '';
+    const list = subs.filter((s) => !only || S.isUnknownSub(s) || S.rankSub(s, pr) < 999 || s === primary || s === secondary).map((s, i) => ({ s, i, r: S.isUnknownSub(s) ? pr.indexOf('unknown') : S.rankSub(s, pr) })).sort((a, b) => a.r - b.r || +b.s.matched - +a.s.matched || a.i - b.i).map((x) => x.s), names = [...new Set(list.map(nameOf))]; if (!names.includes(subLang)) subLang = primary ? nameOf(primary) : names[0] ?? '';
     const c1 = h('div.scroll'), c2 = h('div.scroll'), c3 = h('div.scroll.st2'), K = (e: HTMLElement, k: string) => { e.dataset.k = k; return e; }, on = subsOn;
     const subSw = K(switchBox(on, () => { userPicked = true; if (subsOn) { subsOn = false; void choose(null, null); } else { subsOn = true; const f = list.find((s) => !S.isUnknownSub(s)) ?? list[0]; if (f) void choose(f, null); else drawSubsPanel(); } }), 'sw'), x = K(focusable(h('div.cx', icon('close')), { ok: closePanel }), 'x');
     if (on) for (const n of names) c1.appendChild(K(prow(`${n}  (${list.filter((s) => nameOf(s) === n).length})`, null, n === subLang, () => { subLang = n; drawSubsPanel(); }), 'l' + n));
