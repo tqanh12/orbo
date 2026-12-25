@@ -15,12 +15,17 @@ import { openTrailer } from './playerui';
 export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
   let m: Meta = { ...base }, alive = true, season: number | null = null, busyPlay = false;
   const bg = h('div.dbg'), top = h('div.top'), logo = logoBox(), ml = h('div.ml'), gen = h('div.gen'), desc = h('div.desc'), cast = h('div.cast.one'), pbar = h('div.pb'), btns = h('div.btns'), seasons = h('div.chips'), eps = h('div'), sim = h('div.sim');
-  const box = h('div.scroll', top, seasons, eps, sim, h('div.end')), el = h('div.layer.bg.det', bg, h('div.shade'), box); box.dataset.pad = '60'; top.dataset.head = '1'; for (const x of [logo, ml, gen, desc, cast, pbar, btns]) top.appendChild(x);
+  let fullText = '';
+  const info = () => { const e = h('div.layer.scrim2', h('div.side.more', h('h2', m.name), h('div.ml2', [m.releaseInfo || m.year, m.runtime, ...(m.genres ?? []).slice(0, 4)].filter(Boolean).join('  ·  ')), h('div.ft', fullText), h('div.cl', tr('Diễn viên', 'Cast')), h('div.cv', (m.cast ?? []).join(', ')), focusable(h('div.btn', h('span', tr('Đóng', 'Close'))), { ok: () => popLayer(l) }))), l: Layer = { el: e, back: () => popLayer(l) }; document.getElementById('stage')!.appendChild(e); pushLayer(l); focus(e.querySelector<HTMLElement>('.btn')); };
+  const wrap = h('div.dw', desc); focusable(wrap, { ok: info });
+  const clampText = () => { if (!fullText) return; const max = 2 * 46 + 4, put = (n: number) => { clear(desc); desc.appendChild(document.createTextNode(n >= fullText.length ? fullText : fullText.slice(0, n).replace(/[\s,.;:]+\S*$/, '') + '… ')); if (n < fullText.length) desc.appendChild(h('b.xt', tr('Xem thêm', 'More'))); return desc.offsetHeight <= max; };
+    if (put(fullText.length)) return; let a = 0, z = fullText.length; while (z - a > 1) { const k = (a + z) >> 1; if (put(k)) a = k; else z = k; } put(a); };
+  const box = h('div.scroll', top, seasons, eps, sim, h('div.end')), el = h('div.layer.bg.det', bg, h('div.shade'), box); box.dataset.pad = '60'; top.dataset.head = '1'; el.classList.add('vnew'); for (const x of [logo, ml, wrap, pbar, btns]) top.appendChild(x);
   const layer: Layer = { el, back: () => { if (rating) { unrate(); return; } alive = false; popLayer(layer); }, resumed: () => { const s = layer.saved, away = !!s && s.isConnected && !btns.contains(s); drawButtons(!away); marks.forEach((f) => f()); if (away) focus(s!); } }; let marks: (() => void)[] = []; document.getElementById('stage')!.appendChild(el); pushLayer(layer);
   let playB: HTMLElement, rateB: HTMLElement, rating = false, at = 0; const unrate = () => { rating = false; drawButtons(); focus(rateB); }; /** With the focus on the buttons the page is at its top: logo, facts and text in full. */
   const settle = () => { const f = focused(); if (f && btns.contains(f)) reveal(f); }, noteAt = () => { at = Math.max(0, Array.from(btns.querySelectorAll('.f')).indexOf(focused() as any)); };
   group(btns, { enter: () => playB, move: (d, cur) => { if (rating) { const o = Array.from(btns.querySelectorAll<HTMLElement>('.o')), k = o.indexOf(cur); if (d === 'right') return o[k + 1] ?? true; if (d === 'left' && k > 0) return o[k - 1]; unrate(); cur = rateB; }   // ◀ past the first choice, ▲ and ▼ close the choices and move on; ▶ past the last stays
-    const l = Array.from(btns.querySelectorAll<HTMLElement>('.f')), i = l.indexOf(cur); if (d === 'left' || d === 'right') return l[i + (d === 'right' ? 1 : -1)] ?? true; if (d === 'up') { reveal(cur); return true; } return undefined; } });
+    const l = Array.from(btns.querySelectorAll<HTMLElement>('.f')), i = l.indexOf(cur); if (d === 'left' || d === 'right') return l[i + (d === 'right' ? 1 : -1)] ?? true; if (d === 'up') { return wrap; } return undefined; } });
   const play = async (vid: string, start?: number) => { if (busyPlay) return; busyPlay = true; drawButtons(); await startPick(m, vid, false, start, () => alive && topLayer() === layer); busyPlay = false; if (alive) drawButtons(); };
   function drawButtons(take = true) {
     const had = Array.from(btns.querySelectorAll('.f')).indexOf(focused() as any), inside = take && (had >= 0 || !focused()), keep = at; clear(btns); const x = playTarget(m), n = x.ep, label = busyPlay ? t('findingSources') : x.resume ? (m.type === 'series' && n ? tr(`Tiếp tục S${n.season} E${n.episode}`, `Resume S${n.season} E${n.episode}`, `Fortsetzen S${n.season} E${n.episode}`) : tr('Tiếp tục · ', 'Resume · ') + clock(x.hist!.position)) : m.type === 'series' && n && (n.season !== 1 || n.episode !== 1) ? `${t('play')} S${n.season} E${n.episode}` : t('play');
@@ -34,7 +39,7 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
   let hasTrailer: string | null = null;
   function text(final: boolean) {
     setLogo(logo, m, final); clear(ml); const y = m.releaseInfo || m.year, sn = new Set((m.videos ?? []).map((v) => v.season ?? 0).filter((s) => s > 0)).size; for (const s of [y ? String(y) : '', m.runtime ?? '']) if (s) ml.appendChild(h('span', s)); const r = imdb(m); if (r) ml.appendChild(r); if (sn) ml.appendChild(h('span', seasonCount(sn)));
-    gen.textContent = (m.genres ?? []).slice(0, 4).join(' · '); desc.textContent = m.description ?? ''; cast.textContent = m.cast?.length ? tr('Diễn viên: ', 'Cast: ') + m.cast.slice(0, 4).join(', ') : '';
+    gen.textContent = (m.genres ?? []).slice(0, 4).join(' · '); desc.textContent = fullText = m.description ?? ''; if (m.genres?.length) ml.appendChild(h('span', m.genres.slice(0, 3).join(' · '))); clampText(); void document.fonts?.ready.then(clampText); cast.textContent = m.cast?.length ? tr('Diễn viên: ', 'Cast: ') + m.cast.slice(0, 4).join(', ') : '';
   }
   const art = () => { if (m.background && !bg.firstChild) bg.appendChild(img(weak ? m.background : m.background.replace('/w1280/', '/original/'), '', m.background)); };
   function drawSeasons() {
@@ -56,3 +61,4 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
     const w = await withEpisodes(m); if (alive && w !== m) { const inEps = focused() && (eps.contains(focused()) || seasons.contains(focused())), idx = inEps ? Array.from(eps.querySelectorAll('.ep')).indexOf(focused() as any) : -1; m = w; drawSeasons(); if (inEps) focus((eps.querySelectorAll<HTMLElement>('.ep')[idx]) ?? seasons.querySelector<HTMLElement>('.sel')); }
   });
 }
+
