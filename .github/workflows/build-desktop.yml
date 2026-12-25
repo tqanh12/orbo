@@ -54,6 +54,22 @@ jobs:
           npm run build
           mkdir -p ../out && cp src-tauri/target/release/bundle/nsis/*.exe ../out/Orbo-windows-setup.exe && cp src-tauri/target/release/bundle/msi/*.msi ../out/Orbo-windows.msi && cp src-tauri/mpv/*.7z ../out/   # kept for the next build: get-mpv.mjs
 
+      # what update.rs does: the setup, run by the open app, closes it, puts the new one in its place and opens it again without a question
+      - name: Update over the open app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Resolve-Path ../out/Orbo-windows-setup.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $dir = "$env:LOCALAPPDATA\Orbo"; Get-ChildItem $dir | Format-Table Name, Length
+          if (-not (Test-Path "$dir\uninstall.exe")) { throw 'no uninstall.exe beside the program: update_how would say link' }
+          $exe = (Get-ChildItem $dir -Filter *.exe | Where-Object Name -ne 'uninstall.exe' | Select-Object -First 1)
+          $old = Start-Process $exe.FullName -PassThru; Start-Sleep 6; if ($old.HasExited) { throw 'the app did not stay open' }
+          Start-Process $setup -ArgumentList '/P', '/R', '/UPDATE'
+          $new = $null; for ($i = 0; $i -lt 60 -and -not $new; $i++) { Start-Sleep 1; $new = Get-Process $exe.BaseName -ErrorAction SilentlyContinue | Where-Object Id -ne $old.Id }
+          if (-not $new) { throw 'the app was not opened again' }; if (-not $old.HasExited) { throw 'the old app is still open' }
+          "opened again after $i s, process $($old.Id) -> $($new.Id -join ' ')"; $new | Stop-Process -Force
+
       # one app for Apple and Intel chips; signed only "ad hoc" (no Apple developer account)
       - name: Mac app
         if: runner.os == 'macOS'
@@ -81,7 +97,7 @@ jobs:
         run: |
           F="$RUNNER_TEMP/film.mkv"; bash test/film.sh "$F"; export ORBO_FILM="$F"
           bad=; test/linux.sh node test/player.mjs --screen --shots=test/app/linux || bad=player
-          for t in linux replies relay sources downloads cast fold; do echo "== $t"; test/linux.sh node test/$t.mjs --shots=test/app/linux || bad="$bad $t"; done
+          for t in linux update replies relay sources downloads cast fold; do echo "== $t"; test/linux.sh node test/$t.mjs --shots=test/app/linux || bad="$bad $t"; done
           ORBO_SCREEN=1366x768 test/linux.sh node test/small.mjs || bad="$bad small"
           [ -z "$bad" ] || { echo "failed: $bad"; exit 1; }
       - uses: actions/upload-artifact@v4

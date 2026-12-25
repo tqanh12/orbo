@@ -121,6 +121,16 @@ Mọi chỗ có màu đều đọc **token** `Theme.*` (iOS `Theme` trong `Util.
 - `blocked` = `disabled` hoặc build hiện tại < `minBuild` → phủ **toàn màn hình** (`BlockedView`: icon pause/arrow, thông điệp, nút Download nếu chỉ là quá cũ).
 - `notice` có id chưa thấy (hoặc `force`) → hiện sheet `NoticeSheet` (chuông, tiêu đề, nội dung). Cập nhật bản stable chỉ làm **chấm chuông** (không push). Build test (latest) không bao giờ báo update.
 - Android: build number = versionCode; URL tải mặc định trỏ APK release.
+
+### 2.5 Cập nhật ngay trong app
+- Nguồn: GitHub release của chính Orbo, `GET api.github.com/repos/tqanh12/orbo/releases/tags/<tag>`, nhiều nhất 1 lần mỗi giờ. Số bản lấy từ chữ `build N` trong tên hoặc phần mô tả, SHA-256 lấy từ `digest` của file. **Mô tả của mỗi bản chính thức phải có `build N`** (workflow phát hành tự ghi; Windows/Linux làm tay thì ghi `This is build N`).
+- Chỉ hiện khi N lớn hơn bản đang chạy. Hiện sau khi đã vào hồ sơ, không hiện khi đang xem phim, không hiện ở hồ sơ trẻ em. "Để sau" = im 1 ngày với đúng bản đó (Quest 3 ngày).
+- Chỉ tải file có địa chỉ `github.com/tqanh12/orbo/releases/download/…`. SHA-256 sai thì xoá file, không cài.
+- **Android / Android TV** (`Update.kt`, `TvUpdate.kt`): theo tag `android` / `androidtv`. Tag do workflow phát hành đặt qua `ORBO_UPDATE_TAG`; bản test để trống nên không bao giờ hỏi. Tải xong thì mở trình cài đặt của máy; Android tự kiểm tra chữ ký. File giữ trong cache tới khi app lên bản mới.
+- **Quest**: chưa có bản chính thức nên theo `latest-quest` (chỉ đăng từ `main`). Kính không mở được trình cài đặt thì app báo cài bằng SideQuest.
+- **Windows** (cài bằng setup) và **Linux AppImage**: app tự tải, thay bản cũ rồi mở lại (19.7). `.deb`, `.rpm`, `.msi`, Mac: nút mở trang tải.
+- **Apple TV** (`TVUpdate.swift`): chỉ một dòng báo ở màn chọn hồ sơ, tvOS không cho app tự cài. **iPhone**: như 2.4. Samsung, LG: chưa có.
+
 ## 3. Khởi động, Intro, Đăng nhập, Chọn profile
 
 ### 3.1 Luồng gốc (`OrboApp.swift`)
@@ -1138,7 +1148,8 @@ Chỉ có trong app Windows / Mac / Linux: `web/src/desk-ui.ts`, `desk-ui.css`, 
 - **Link** như 17.2: `orbo://open/search|downloads|continue`, `orbo://title/<loại>/<id>`, `orbo://resume/<videoID>`. Bấm chuột phải vào icon ở thanh tác vụ (Mac: Dock) có ba lối tắt Tìm kiếm, Tiếp tục xem, Tải xuống.
 - **Tiến độ tải** hiện trên icon ở thanh tác vụ (Mac: Dock).
 - **Dò tập mới**: khi mở app và mỗi 3 giờ trong lúc app mở.
-- **Tắt từ xa, thông báo chung** đọc `docs/remote.json` như 2.4. Mục riêng, không bắt buộc: `desktop: {version, build, url, notes, minBuild}`; `build` là số lần chạy của `build-desktop.yml`. Chưa có mục này thì app không nhắc cập nhật; trang Giới thiệu có nút Kiểm tra bản mới. Trên Windows và Linux nút này so với bản chính thức (release `windows`, `linux`, làm tay; tên không có số build, phần mô tả phải có câu `This is build N`; bản 137 chỉ đọc tên nên không thấy số này, muốn báo cho nó thì dùng mục `desktop` ở trên); chỉ bản đang dùng mới hơn bản chính thức, tức bản test, mới so với `latest-desktop`. Trên Linux nút mở trang release để chọn loại file. Mac chưa có bản chính thức nên vẫn so với `latest-desktop`.
+- **Tắt từ xa, thông báo chung** đọc `docs/remote.json` như 2.4. Mục riêng, không bắt buộc: `desktop: {version, build, url, notes, minBuild}`; `build` là số lần chạy của `build-desktop.yml`. Chưa có mục này thì app không nhắc cập nhật; trang Giới thiệu có nút Kiểm tra bản mới. Trên Windows và Linux nút này so với bản chính thức (release `windows`, `linux`, làm tay; tên không có số build, phần mô tả phải có câu `This is build N`; bản 137 chỉ đọc tên nên không thấy số này, muốn báo cho nó thì dùng mục `desktop` ở trên); chỉ bản đang dùng mới hơn bản chính thức, tức bản test, mới so với `latest-desktop`. Mac chưa có bản chính thức nên vẫn so với `latest-desktop`.
+- **Tự cập nhật** (2.5; `desktop/src-tauri/src/update.rs`, `offer` trong `web/src/desk-more.ts`): app tự so với bản chính thức và hỏi. Windows: tải file setup, chạy với `/P /R /UPDATE` (chỉ hiện thanh tiến độ, xong tự mở lại Orbo). Linux: chỉ AppImage nằm ở chỗ ghi được, thay file tại chỗ rồi mở lại. Còn lại nút mở link tải (Linux: trang release để chọn loại file). Thử: `test/linux.sh node test/update.mjs`.
 
 ### 19.8 Mở app khi không có mạng
 App giữ một bản sao hồ sơ trên máy (`orbo.profiles`, xoá khi đăng xuất). Không gọi được tài khoản thì dùng bản sao: vào hồ sơ, xem phim đã tải. Lúc đó không gửi gì lên; có mạng lại thì lấy bản mới của tài khoản và chỉ gộp thêm lịch sử xem, nên cài đặt đổi lúc mất mạng không được giữ. Đang có mạng mà gửi lên thất bại thì bản sao được đánh dấu chưa gửi (kể cả khi tắt app ngay sau đó): lần mở sau gộp y như vừa mất mạng, không để bản của tài khoản đè mất lịch sử xem.
