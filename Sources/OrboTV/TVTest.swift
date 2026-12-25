@@ -6,7 +6,8 @@ import UIKit
 //
 // ORBO_UI = cine | full, ORBO_SUBS = subtitles picked automatically, ORBO_DUAL = the profile has bilingual subtitles on,
 // ORBO_PREF = the profile's subtitle languages ("en,vi"), ORBO_LOOSE = the streams bring a subtitle file of their own ("on": and the profile prefers those),
-// ORBO_MKV = every film is an MKV with two subtitle tracks of its own, ORBO_SLOW = slides take that many times longer, ORBO_FILM = address of the test film's folder (UITests/film-server.py).
+// ORBO_MKV = every film is an MKV with two subtitle tracks of its own, ORBO_SLOW = slides take that many times longer, ORBO_FILM = address of the test film's folder (UITests/film-server.py),
+// ORBO_ROWS = both profiles have an order of Home rows of their own and only the first one has settings; what the app saves is written to /tmp/orbo-profiles.json.
 
 enum TVTest {
     static let env = ProcessInfo.processInfo.environment
@@ -22,6 +23,10 @@ enum TVTest {
         URLCache.shared.removeAllCachedResponses()
     }
 
+    /// Films first, then series, with both Top 10 rows side by side: the order the app would mix by itself.
+    static let rowsA = ["3", "1", "topMovies", "topSeries", "5", "7", "9", "11", "2", "4", "6", "8", "12", "10"]
+    static let rowsB = ["topSeries", "topMovies", "12", "8", "6", "4", "2", "11", "9", "7", "5", "3", "1", "10"]
+
     static func profiles() -> [Profile] {
         var a = Profile(name: "Cane", language: "vi")
         a.createdAt = 1; a.avatar = 1; a.autoSubs = env["ORBO_SUBS"] != nil; a.preferredSubs = (env["ORBO_PREF"] ?? "vi,en").split(separator: ",").map(String.init); a.preferLooseSubs = env["ORBO_LOOSE"] != "off"
@@ -36,6 +41,11 @@ enum TVTest {
         a.watchlist = (1...14).map { let id = String(format: "tt10008%02d", $0); return Saved(id: id, type: "movie", name: TVTestServer.name(id), poster: "https://img.test/poster/\(id).png") }
         a.hidden = [Saved(id: "tt1000701", type: "movie", name: TVTestServer.name("tt1000701"), poster: nil), Saved(id: "tt1000702", type: "movie", name: TVTestServer.name("tt1000702"), poster: nil)]
         var b = Profile(name: "Bi", language: "en"); b.createdAt = 2; b.avatar = 3; b.addons = a.addons
+        if env["ORBO_ROWS"] != nil {
+            func rows(_ l: [String]) -> [HomeRow] { l.map { HomeRow(key: $0.hasPrefix("top") ? $0 : "cat:cinesense|\(Int($0)! % 2 == 1 ? "movie" : "series")|row\($0)", on: true) } }
+            a.history = []; a.homeRows = rows(rowsA); a.rowsCustom = true; a.prefs["mdblistKey"] = .s("key-of-cane"); a.prefs["subSize"] = .n(40)
+            b.homeRows = rows(rowsB); b.rowsCustom = true
+        }
         guard env["ORBO_PIN"] != nil else { return [a, b] }
         var c = Profile(name: "Kho", language: "vi"); c.createdAt = 3; c.avatar = 4; c.addons = a.addons; c.pin = "1234"
         return [a, b, c]
@@ -58,7 +68,9 @@ final class TVTestBackend: Backend {
     func rpc(_ fn: String, _ args: [String: Any]) async throws -> Any? { nil }
     func changePassword(_ newPassword: String) async throws {}
     func loadProfiles() async throws -> [Profile] { list }
-    func save(_ p: Profile) async throws { if let i = list.firstIndex(where: { $0.id == p.id }) { list[i] = p } else { list.append(p) } }
+    func save(_ p: Profile) async throws { if let i = list.firstIndex(where: { $0.id == p.id }) { list[i] = p } else { list.append(p) }
+        if TVTest.env["ORBO_ROWS"] != nil, let d = try? JSONEncoder().encode(list) { try? d.write(to: URL(fileURLWithPath: "/tmp/orbo-profiles.json")) }
+    }
     func remove(_ id: UUID) async throws { list.removeAll { $0.id == id } }
 }
 
