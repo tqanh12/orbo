@@ -77,15 +77,15 @@ fun TvLogin() {
             var email by remember { mutableStateOf("") }; var pw by remember { mutableStateOf("") }
             val fr = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-            fun go() { if (busy || !email.contains("@") || pw.length < 6) return; busy = true; msg = null
+            fun go() { if (busy) return; if (!email.contains("@")) { msg = t("errInvalid"); return }; if (pw.length < 6) { msg = t("errWeak"); return }; busy = true; msg = null
                 scope.launch { try { App.signIn(email.trim(), pw) } catch (e: Throwable) { msg = App.authMessage(e) } finally { busy = false } } }
             Column(Modifier.width(460.dp), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(tr("Đăng nhập Orbo", "Sign in to Orbo"), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                msg?.let { Text(it, color = Color(0xFFFF8A7A), fontSize = 15.sp, textAlign = TextAlign.Center) }   // above the fields: the on-screen keyboard covers what is below them
                 TvField("Email", email, { email = it }, Modifier.focusRequester(fr), KeyboardType.Email)
                 TvField(tr("Mật khẩu", "Password"), pw, { pw = it }, password = true, onDone = { go() })
                 TvButton(if (busy) "…" else tr("Đăng nhập", "Sign in"), modifier = Modifier.fillMaxWidth()) { go() }
                 TvButton(tr("Dùng mã QR", "Use QR code"), modifier = Modifier.fillMaxWidth()) { manual = false; msg = null }
-                msg?.let { Text(it, color = Color(0xFFFF8A7A), fontSize = 15.sp, textAlign = TextAlign.Center) }
             }
             androidx.activity.compose.BackHandler { manual = false }
         }

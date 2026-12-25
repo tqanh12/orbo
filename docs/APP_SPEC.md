@@ -29,7 +29,7 @@
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `TMDB_KEY` được CI thay vào lúc build (GitHub secrets). Supabase URL rỗng = chế độ local hoàn toàn (tài khoản + profile chỉ lưu trên máy).
 - Google iOS client ID: `139353072678-lkg3e6m82rkbtsjhku9lhhikf7rrltms.apps.googleusercontent.com` (Android cần Web client ID riêng + SHA-1 của keystore). Google **Web** client ID (công khai, dùng cho web qua Google Identity Services + Supabase `signInWithIdToken`; Android cũng dùng ID này làm `serverClientId`): `139353072678-go1nm5i7ipcbjem5kbat5n9jrm46v6hv.apps.googleusercontent.com`.
 - Bundle ID iOS: `app.orbo.Orbo`. URL scheme đăng nhập: `orbo://auth`.
-- Cinesense base: `https://cinesense.cinesense.workers.dev` (saved links with the old host `cinesense-eta.vercel.app` are rewritten on load).
+- Cinesense base: `https://cinesense.cinesense.workers.dev` (saved links with the old host `cinesense-eta.vercel.app` are rewritten on load). When a profile is saved to the account the Cinesense link is written with the OLD host again (`cineLegacy` web, `cineLegacy()` Android, `Cinesense.legacy` iOS) so apps released before the move keep recognising it; drop this when those apps are gone.
 
 ### 1.2 Theme (`Util.swift`) – màu cố định (chốt 18/12, mọi nền tảng)
 Mọi chỗ có màu đều đọc **token** `Theme.*` (iOS `Theme` trong `Util.swift`, Android `Theme` trong `Theme.kt`, web biến CSS trong `:root` của `style.css`). **Không còn tuỳ chọn "Màu ứng dụng"** (6 preset 17/12 đã bỏ, Cane 18/12); tính năng theme sau này chỉ cần biến các token thành giá trị đổi được.
@@ -1044,6 +1044,8 @@ Một app web viết riêng cho remote, dùng chung cho hai hãng. `tv-common/` 
 - **Icon LG** có nền một màu `#10154A` (trùng `iconColor`): LG không cho nền chuyển màu.
 - **Icon Samsung và LG phải là ảnh vuông đặc, không bo góc trong suốt** (đã thử 24/12): danh sách app của Samsung (máy ảo Tizen 6.5) luôn đặt icon vào ô vuông và tô **trắng** phần trong suốt khi đang chọn; LG (giả lập webOS 26) tự bo góc ô app. Ảnh nộp store của Samsung cũng phải kín khung, TV tự cắt góc ở một số chỗ.
 - **Font trên Samsung/LG**: chữ ORBO và số Top 10 dùng Inter Display (`tv-common/fonts`, giấy phép OFL, cắt từ bản chính thức `inter-ui` 4.1.1) thay cho SF Pro (`orbo_thin`, `cinesence.otf`), vì giấy phép của Apple chỉ cho dùng trên thiết bị Apple. Cỡ chữ chỉnh để cao bằng SF Pro. Gói TV không được chứa hai file kia.
+- **Tiếng Ả Rập trên Samsung/LG** (25/12): bố cục vẫn đi từ trái sang phải như mọi ngôn ngữ (phím mũi tên và app Android TV cũng vậy), chỉ chữ trong từng ô đọc từ phải sang. Trước đây trang tự lật một nửa: hàng phim nằm sai bên, năm và thời lượng dính nhau. Bài thử `arabic`.
+- **Số mùa ở trang phim trên Samsung/LG** (25/12) theo đúng số ít / số nhiều của 18 ngôn ngữ (`seasonCount` trong `src/dom.ts`): "2 seasons", "2 Staffeln", "5 сезонов", không còn "2 season".
 - **Tiếng Đức đủ trên Samsung/LG**: các dòng chỉ có Việt + Anh trong code (`tr`) có bản Đức ở `tv-common/src/de.ts`, vì LG kiểm từng ngôn ngữ khai trên store. Bài thử `german` báo lỗi khi thiếu. Web, iOS, Android vẫn hiện tiếng Anh ở các dòng đó.
 - **TV yếu** (RAM ≤ 1,5 GB hoặc ≤ 2 nhân): bỏ hiệu ứng mờ dần trên ảnh lớn, ảnh nền trang phim cỡ 1280, trailer mặc định tắt (bật lại được trong Cài đặt). Ngưỡng thấp hơn Android TV (≤ 2,5 GB) vì TV Samsung/LG thường có 1,5–2,5 GB mà vẫn giải mã trailer bằng phần cứng. Công tắc trailer lưu theo từng TV, không đồng bộ. Tài khoản được tải ngay trong lúc chạy intro.
 
@@ -1099,6 +1101,7 @@ Chỉ có trong app Windows / Mac / Linux: `web/src/desk-ui.ts`, `desk-ui.css`, 
 - **Chuột**: rê vào poster hiện nút thêm vào danh sách và menu; bấm chuột phải mở menu.
 - **Phím**: Ctrl+F hoặc / tìm kiếm, Ctrl+1/2/3 trang, Ctrl+, cài đặt, Ctrl+B thanh bên, mũi tên + Enter chọn phim, Esc quay lại, ? xem danh sách phím. Mac dùng ⌘.
 - **Phát**: bấm Phát là app tự chọn nguồn như iOS (6.4: chế độ, phạm vi, thời gian chờ, addon được dùng, dùng lại link cũ, tự sang nguồn khác). Nút danh sách cạnh nút Phát mở bảng nguồn. Hỏi addon, xếp hạng và debrid dùng chung code của TV (`orboTools` trong `desktop/player/main.ts`).
+- **Tiếng Ả Rập trên Windows/Mac/Linux** (25/12): bố cục giữ từ trái sang phải (thanh bên, hàng phim, nút cuộn hàng), chỉ chữ đọc từ phải sang. Trước đây tiêu đề và hàng dính mép phải, nút cuộn hàng nằm sai bên. Luật ở `web/src/desk-ui.css`.
 - **Cài đặt Phát video, Giao diện phụ đề, Debrid**: cùng mục, cùng khoá với iOS (9.11), đồng bộ theo hồ sơ. Chọn player khác Orbo thì các mục chỉ player Orbo làm được sẽ ẩn.
 - **Debrid**: key nằm trong hồ sơ; app gọi dịch vụ thay trang (`fetch_api`, chỉ bốn dịch vụ này) vì họ không cho trang web gọi.
 - **Thử tốc độ debrid** (6.14): `src-tauri/src/tune.rs`, kết quả nhớ theo máy (`tune.json`); có kết quả thì link debrid đi qua máy chủ nhỏ trong app, tải nhiều kết nối.

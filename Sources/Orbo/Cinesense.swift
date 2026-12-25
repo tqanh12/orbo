@@ -9,6 +9,8 @@ struct CinesenseError: LocalizedError {
 enum Cinesense {
     static let base = "https://cinesense.cinesense.workers.dev"
     /// Addon links saved before the move to Cloudflare still carry the old host: only the host is rewritten.
+    /// Saved to the account with the old host: apps released before the move find the Cinesense link by it.
+    static func legacy(_ u: String) -> String { u.hasPrefix(base) ? "https://cinesense-eta.vercel.app" + u.dropFirst(base.count) : u }
     static func host(_ u: String) -> String { u.hasPrefix("https://cinesense-eta.vercel.app") ? base + u.dropFirst("https://cinesense-eta.vercel.app".count) : u }
 
     private static func message(_ d: Data, _ code: Int) -> String {
