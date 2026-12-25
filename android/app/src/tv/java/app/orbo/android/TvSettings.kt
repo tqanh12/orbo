@@ -396,6 +396,8 @@ private fun DebridSec() {
 @Composable
 private fun AppearanceSec() = SecList {
     item { TvUiCards(TvUi.mode ?: "cine") }   // the same two cards as the first-launch chooser, the one in use marked (Cane 24/12)
+    item { App.rev
+        TvToggleRow(tr("Hiện điểm IMDb", "Show IMDb rating"), App.prefs.getBoolean("rate_imdb", true), tr("Theo hồ sơ này, đồng bộ với điện thoại", "Belongs to this profile, synced with your phone")) { App.prefs.edit().putBoolean("rate_imdb", it).apply() } }
 }
 
 @Composable

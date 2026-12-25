@@ -172,7 +172,7 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                 AnimatedVisibility(!hideDesc, enter = fadeIn(cineTween()) + expandVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE)), exit = fadeOut(cineTween()) + shrinkVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE))) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            m.yearText?.let { TvDim(it) }; m.runtime?.let { TvDim(it) }; m.imdbRating?.let { IMDbBadge(it) }
+                            m.yearText?.let { TvDim(it) }; m.runtime?.let { TvDim(it) }; TvImdb(m)
                         }
                         // genres on their own single line under year/time/IMDb (never wrapped next to them, Cane 19/12)
                         m.genres?.takeIf { it.isNotEmpty() }?.let { Text(it.take(3).joinToString(" · "), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }

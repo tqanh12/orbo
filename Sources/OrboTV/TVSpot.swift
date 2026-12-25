@@ -110,7 +110,11 @@ private struct TVSpotText: View {
 struct TVImdb: View {
     let rating: String
     var size: CGFloat = 26
+    @AppStorage("rate_imdb") private var shown = true   // the profile's IMDb switch, the same key as the phone (synced by SettingsSync)
     var body: some View {
+        if shown { badge }
+    }
+    private var badge: some View {
         HStack(spacing: 8) {
             Text("IMDb").font(.system(size: size * 0.77, weight: .black)).foregroundColor(.black).padding(.horizontal, 8).padding(.vertical, 3).background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.96, green: 0.77, blue: 0.09)))
             Text(rating).font(.system(size: size, weight: .semibold)).foregroundColor(.white)

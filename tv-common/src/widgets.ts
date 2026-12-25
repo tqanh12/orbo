@@ -1,10 +1,13 @@
 import { h, add, icon, img, spinner, css } from './dom';
 import { focusable, group, focused, type Dir } from './focus';
 import type { Meta } from '@web/addons';
+import { pref } from '@web/store';
 
 type IconName = Parameters<typeof icon>[0];
 export const button = (label: string, ic: IconName | null, ok: () => void, extra: { focus?: () => void; blur?: () => void } = {}) =>
   focusable(h(label ? 'div.btn' : 'div.btn.round', ic && icon(ic), label && h('span', label)), { ok, ...extra });
+/** IMDb score of a title; nothing when it has none or the profile's IMDb switch is off (the phone's `rate_imdb`). */
+export const imdb = (m: Meta) => (m.imdbRating && pref('rate_imdb', true) ? h('span.rt', h('span.imdb', 'IMDb'), String(m.imdbRating)) : null);
 /** Settings-style row: label, note, value. */
 export const line = (label: string, value: string | null, sub: string | null, ok: () => void) =>
   focusable(h('div.sr', h('div', label, sub && h('small', sub)), value !== null && h('em.one', value)), { ok });
