@@ -36,6 +36,7 @@ struct TVProfileEditor: View {
         }
         .onExitCommand { if sub != nil { sub = nil } else { onDone() } }
         .onAppear { tvFocus($focus, .item("name")) }
+        .onChange(of: focus) { _, f in if let f, f != .item("del") { confirmDelete = false } }   // leaving the row takes the first OK back
         .onChange(of: sub) { old, s in
             switch s {
             case "name": name = p?.name ?? ""; tvFocus($focus, .name)
@@ -149,6 +150,7 @@ struct TVNewProfile: View {
     }
     private func go() {
         guard !busy, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        busy = true; Task { await tv.createProfile(name: name.trimmingCharacters(in: .whitespaces)); busy = false; onDone(true) }
+        let n = tv.profiles.count; busy = true
+        Task { await tv.createProfile(name: name.trimmingCharacters(in: .whitespaces)); busy = false; onDone(tv.profiles.count > n) }
     }
 }

@@ -294,6 +294,8 @@ final class GateTests: RemoteCase {
         press(.down); focus("edit.rmpin"); press(.select); focus("key.1"); press(.right); focus("key.2"); press(.select, 4); Thread.sleep(forTimeInterval: 0.5); shot("wrong-pin"); focus("key.2")
         press(.left); focus("key.1"); press(.select, 4); focus("edit.pin"); XCTAssertTrue(wait(3) { self.focusedText.contains("Lock") }, focusedText)
         press(.down); focus("edit.kid"); press(.select); XCTAssertTrue(wait(3) { self.app.buttons["edit.age"].exists }); focus("edit.kid"); press(.down); focus("edit.age"); shot("kids"); press(.up); focus("edit.kid"); press(.select); focus("edit.kid")
+        press(.down); focus("edit.del"); press(.select); XCTAssertTrue(wait(3) { self.focusedText.contains("again") }, focusedText)   // deleting asks twice, and anew after leaving the row
+        press(.up); focus("edit.kid"); press(.down); focus("edit.del"); XCTAssertTrue(wait(3) { self.focusedText.contains("Delete") }, focusedText)
         press(.menu); focus("profile.Cane"); press(.select); at("home|hero|0", 30)
     }
     func testPin() {
