@@ -49,6 +49,7 @@ fun MainShell() {
     }
     Remote.blocked?.let { BlockedScreen(it) }
     Remote.notice?.let { NoticeSheet(it) }
+    UpdateHost { UpdateSheet() }
 }
 
 @Composable
