@@ -11,6 +11,7 @@ const s = await serve({ port: 5411, film }); s.db.cur = freshDB(O);
 let open = 0; const strict = createServer(async (q, r) => {
   const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? 'bytes=0-'), a = +m[1], z = m[2] ? Math.min(+m[2], size - 1) : size - 1; let gone = false; r.on('close', () => { gone = true; }); asked.push(m[0]);
   if (q.url.startsWith('/strict')) while (open && !gone) await wait(50); if (gone) return;
+  if (q.url.startsWith('/whole')) { r.writeHead(200, { 'Content-Type': 'video/x-matroska', 'Content-Length': size }); return createReadStream(film).pipe(r); }
   r.writeHead(206, { 'Content-Type': 'video/x-matroska', 'Accept-Ranges': 'bytes', 'Content-Length': z - a + 1, 'Content-Range': `bytes ${a}-${z}/${size}` }); if (m[2] || q.url.startsWith('/easy')) return createReadStream(film, { start: a, end: z }).pipe(r);
   open++; r.on('close', () => { open--; }); r.write(all.subarray(a, a + 1500)); for (let i = a + 1500; i <= z && !gone; i += 1500) { await wait(100); r.write(all.subarray(i, Math.min(i + 1500, z + 1))); } r.end();
 }).listen(5412);
@@ -25,5 +26,6 @@ try {
   r = await p.evaluate(run, { url: 'http://localhost:5412/strict/film.mkv', at: 10 }); ok(r.ms < 6000 && r.pos >= 10, `the next one at once: ${r.ms} ms`);
   await app.close(); app = await webkit.openApp(webkit.EXE); p = app.p; await p.wd('POST', '/timeouts', { script: 60_000 });
   r = await p.evaluate(run, { url: 'http://localhost:5412/strict/film.mkv', at: 20 }); ok(r.ms < 6000 && r.pos >= 20, `after a new start of the app too: ${r.ms} ms`);
+  r = await p.evaluate(run, { url: 'http://localhost:5412/whole/film.mkv', at: 0 }); ok(r.ms < 6000, `a server without parts is asked by mpv itself: ${r.ms} ms`);
 } catch (e) { failed = true; console.log(String(e)); }
 console.log(failed ? 'FAILED' : 'passed'); await app.close(); process.exit(failed ? 1 : 0);

@@ -61,7 +61,7 @@ fn benchmark(url: &str, h: &Headers, min: u64, secs: f64, say: impl Fn(String)) 
 
 // ---- the server on this computer
 #[derive(Clone)]
-struct Target { url: String, headers: Headers, total: u64, kind: String, conns: usize, chunk: u64, /** one piece after the other, handed on as it arrives; they grow from small ones */ flow: bool, /** the film's first bytes, already here */ head: Arc<Vec<u8>> }
+struct Target { url: String, headers: Headers, /** 0 = not asked yet */ total: u64, kind: String, conns: usize, chunk: u64, /** one piece after the other, handed on as it arrives; they grow from small ones */ flow: bool, /** the film's first bytes, already here */ head: Arc<Vec<u8>> }
 type Targets = Mutex<Vec<(String, Target)>>;
 fn server() -> Option<(u16, &'static Targets)> {
     static S: OnceLock<Option<u16>> = OnceLock::new(); static T: Targets = Mutex::new(vec![]);
@@ -70,10 +70,15 @@ fn server() -> Option<(u16, &'static Targets)> {
 const HEAD: u64 = 256 << 10;
 /// For `mpv.rs`, when a film does not start over mpv's own connections: the same server, one piece after the other. A connection to the film's host is then always read to its end.
 /// Some programs that sit between this computer and the net (VPN, ad blocker) answer nothing new while an earlier connection waits unread, and mpv leaves one waiting at every jump.
-pub fn relay(url: &str, h: &Headers) -> Option<String> {
+/// `wait` = ask the film's host now and answer None when it cannot work; otherwise that happens once the player asks, which is sent on to the host itself when it cannot work.
+pub fn relay(url: &str, h: &Headers, wait: bool) -> Option<String> {
     let path = url.split(['?', '#']).next()?.to_ascii_lowercase(); if !url.starts_with("http") || path.ends_with(".m3u8") || path.ends_with(".mpd") { return None; }
+    if wait { let (total, kind, head) = begin(url, h)?; return serve_as(url, h, total, kind, 1, 8 << 20, true, head); } serve_as(url, h, 0, String::new(), 1, 8 << 20, true, vec![])
+}
+/// Size, type and first bytes; None = a playlist, or no parts to be had.
+fn begin(url: &str, h: &Headers) -> Option<(u64, String, Vec<u8>)> {
     let r = ask(url, h, 0, HEAD - 1)?; let (total, kind) = about(&r)?; if kind.to_ascii_lowercase().contains("mpegurl") { return None; }
-    let mut head = vec![]; if r.into_reader().take(HEAD).read_to_end(&mut head).is_err() || head.len() as u64 > total { head.clear(); } serve_as(url, h, total, kind, 1, 8 << 20, true, head)
+    let mut head = vec![]; if r.into_reader().take(HEAD).read_to_end(&mut head).is_err() || head.len() as u64 > total { head.clear(); } Some((total, kind, head))
 }
 fn wrap(url: &str, h: &Headers, t: Tuned) -> Option<String> { let (total, kind) = probe(url, h)?; serve_as(url, h, total, kind, t.conns, t.chunk_mb << 20, false, vec![]) }
 fn serve_as(url: &str, h: &Headers, total: u64, kind: String, conns: usize, chunk: u64, flow: bool, head: Vec<u8>) -> Option<String> {
@@ -89,7 +94,11 @@ fn serve(mut c: TcpStream, all: &Targets) -> std::io::Result<()> {
     c.set_read_timeout(Some(Duration::from_secs(10)))?; let mut r = BufReader::new(c.try_clone()?).take(16384); let (mut first, mut want) = (String::new(), None); r.read_line(&mut first)?;
     loop { let mut l = String::new(); if r.read_line(&mut l)? == 0 || l.trim().is_empty() { break; } if let Some((k, v)) = l.split_once(':') { if k.eq_ignore_ascii_case("range") { want = Some(v.trim().to_string()); } } }
     let mut w = first.split(' '); let (method, path) = (w.next().unwrap_or(""), w.next().unwrap_or("")); let t = all.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| path.strip_prefix("/t/") == Some(k)).map(|(_, t)| t.clone());
-    let Some(t) = t else { return write!(c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") };
+    let Some(mut t) = t else { return write!(c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") };
+    if t.total == 0 {
+        let Some((total, kind, head)) = begin(&t.url, &t.headers) else { return write!(c, "HTTP/1.1 302 Found\r\nLocation: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", t.url.replace(['\r', '\n'], "")) };
+        t = Target { total, kind, head: Arc::new(head), ..t }; if let Some(x) = all.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().find(|(k, _)| path.strip_prefix("/t/") == Some(k)) { x.1 = t.clone(); }
+    }
     let (a, b) = match &want { None => (0, t.total - 1), Some(x) => match range(x, t.total) { Some(x) => x, None => return write!(c, "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", t.total) } };
     write!(c, "HTTP/1.1 {}\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}Connection: close\r\n\r\n", if want.is_some() { "206 Partial Content" } else { "200 OK" }, t.kind, b - a + 1, if want.is_some() { format!("Content-Range: bytes {a}-{b}/{}\r\n", t.total) } else { String::new() })?;
     if method.eq_ignore_ascii_case("HEAD") { return Ok(()); }

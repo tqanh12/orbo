@@ -156,7 +156,7 @@ fn listen(app: &AppHandle, api: &Api, ctx: Ctx) {
 pub fn mpv_open(app: AppHandle, window: WebviewWindow, st: State<Mpv>, url: String, start_at: f64, headers: HashMap<String, String>, paused: bool, stereo: bool, debrid: bool) -> Result<u32, String> {
     let url = if url.starts_with("orbo-file:") { crate::files::local(&app, &url).filter(|f| f.is_file()).ok_or("the file is gone")?.to_string_lossy().into_owned() } else if crate::players::web_url(&url) { url } else { return Err("not a web link".into()); };
     let url = if debrid { crate::tune::debrid(&app, &url, &headers).unwrap_or(url) } else { url };
-    let own = url.clone(); let url = if url.starts_with("http") && !url.starts_with("http://127.0.0.1:") && by_relay(&app, &st) { note(&app, "step: relay at once"); crate::tune::relay(&url, &headers).unwrap_or(url) } else { url };
+    let own = url.clone(); let url = if url.starts_with("http") && !url.starts_with("http://127.0.0.1:") && by_relay(&app, &st) { note(&app, "step: relay at once"); crate::tune::relay(&url, &headers, false).unwrap_or(url) } else { url };
     note(&app, "step: open"); let mut g = st.run.lock().map_err(|e| e.to_string())?; if g.is_none() { *g = Some(start(&app, &window)?); } let r = g.as_ref().unwrap();
     let _ = r.cmd(&["stop"]); let n = st.gen.fetch_add(1, Ordering::Relaxed) + 1;
     r.cmd(&["change-list", "http-header-fields", "clr", ""])?; r.set("user-agent", &format!("Mozilla/5.0 ({AGENT}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"))?; r.set("referrer", "")?;
@@ -179,7 +179,7 @@ fn rescue(app: &AppHandle, n: u32, url: &str, headers: &HashMap<String, String>)
     let wait = |secs: u64| { for _ in 0..secs * 5 { if !waiting() { return; } std::thread::sleep(Duration::from_millis(200)); } };
     let cmd = |a: &[&str]| { if let Ok(g) = st.run.lock() { if waiting() { if let Some(r) = g.as_ref() { return r.cmd(a).is_ok(); } } } false };
     wait(7); if !cmd(&["stop"]) { return; }   // first of all mpv's own connections go
-    note(app, "step: relay"); let other = crate::tune::relay(url, headers);
+    note(app, "step: relay"); let other = crate::tune::relay(url, headers, true);
     if cmd(&["loadfile", other.as_deref().unwrap_or(url), "replace"]) && other.is_some() { wait(30); if st.shown.load(Ordering::Relaxed) == n { note(app, "step: the relay helped"); st.relay.store(true, Ordering::Relaxed); if let Some(f) = relay_file(app) { let _ = f.parent().map(std::fs::create_dir_all); let _ = std::fs::write(f, ""); } } }
 }
 
