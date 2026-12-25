@@ -58,7 +58,7 @@ private object CineKeys {
         m[x.id]?.let { return it }; if (x.id in none) return null
         val k = runCatching { trailerKeyOf(TmdbDetail.load(x.imdbID, x.isSeries, App.lang, emptyList()), x.imdbID) }.getOrNull()
             ?: if (App.lang == "en") null else runCatching { trailerKeyOf(TmdbDetail.load(x.imdbID, x.isSeries, "en", emptyList()), x.imdbID) }.getOrNull()
-        if (k != null) m[x.id] = k else none.add(x.id)
+        if (k != null) m[x.id] = k else { kotlinx.coroutines.currentCoroutineContext().ensureActive(); none.add(x.id) }   // a cancelled lookup (focus moved on) is not "no trailer"
         return k
     }
 }
