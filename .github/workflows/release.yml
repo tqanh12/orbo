@@ -9,19 +9,13 @@ on:
         description: 'What is new (shown in the app)'
         required: false
         default: ''
-      runner:
-        description: 'Machine: macos-latest, or macos-15-intel when GitHub has no free Apple-chip Mac'
-        required: false
-        default: 'macos-latest'
 permissions:
   contents: write
 jobs:
   build:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Pick the newest Xcode 26
-        run: ls -d /Applications/Xcode_26*.app | grep -v beta | sort -V | tail -1 | xargs sudo xcode-select -s && xcodebuild -version
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Inject keys

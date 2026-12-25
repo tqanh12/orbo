@@ -9,11 +9,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15-intel   # GitHub often has no free Apple-chip Mac: the check then dies in the queue
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Pick the newest Xcode 26
-        run: ls -d /Applications/Xcode_26*.app | grep -v beta | sort -V | tail -1 | xargs sudo xcode-select -s && xcodebuild -version
       - run: brew install xcodegen
       - run: xcodegen generate
       - name: Compile (no signing)

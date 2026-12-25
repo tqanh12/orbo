@@ -197,11 +197,6 @@ enum Strings {
     ]
 
     static func t(_ key: String, _ lang: String) -> String {
-        // one table at a time: a single long ?? chain is too slow to type-check on an Intel Mac
-        let tables: [[String: [String: String]]] = [table, extra, extra2, extra3, extra4]
-        for x in tables { if let v = x[key]?[lang] { return v } }
-        if let v = uiMore[lang]?[key] { return v }
-        for x in tables { if let v = x[key]?["en"] { return v } }
-        return key
+        table[key]?[lang] ?? extra[key]?[lang] ?? extra2[key]?[lang] ?? extra3[key]?[lang] ?? extra4[key]?[lang] ?? uiMore[lang]?[key] ?? table[key]?["en"] ?? extra[key]?["en"] ?? extra2[key]?["en"] ?? extra3[key]?["en"] ?? extra4[key]?["en"] ?? key
     }
 }
