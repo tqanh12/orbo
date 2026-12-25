@@ -9,6 +9,9 @@ html.app-desktop ::-webkit-scrollbar { width:10px; height:0; } html.app-desktop 
 html.app-desktop, html.app-desktop body, html.app-desktop #dcard, html.app-desktop .sheet, html.app-desktop #setnav { scrollbar-width:auto; }
 html.app-desktop :focus-visible { outline:2px solid #4C8DFF; outline-offset:3px; } html.app-desktop input:focus-visible { outline:none; }
 
+/* Arabic: the window is laid out like in every other language (sidebar, rows and their arrows from left to right); only the texts themselves read from the right */
+html.app-desktop[dir=rtl] body { direction:ltr; text-align:left; } html.app-desktop[dir=rtl] body * { unicode-bidi:plaintext; }
+
 /* sidebar */
 #side { position:fixed; z-index:55; left:0; top:0; bottom:0; width:var(--side); box-sizing:border-box; padding:18px 12px 12px; display:flex; flex-direction:column; gap:18px; background:#0b0b0d; border-right:1px solid rgba(255,255,255,.07); transition:width .22s cubic-bezier(.3,.7,.3,1); overflow:hidden; }
 /* Open or collapsed, every icon stays at the same place (middle at 35.5px): the bar only cuts off and fades its labels. */
@@ -37,7 +40,7 @@ html.app-desktop .rarrow.l { left:6px; } html.app-desktop .rarrow.r { right:6px;
 html.app-desktop .page { padding-top:34px; } html.app-desktop .page:has(.ghero) { padding-top:0; } html.app-desktop .page:has(.ghero)::before { display:none; }
 html.app-desktop .page .big, html.app-desktop .sbig, html.app-desktop .lib .big { padding-left:var(--gut); font-size:30px; } html.app-desktop .grid, html.app-desktop .sgrid, html.app-desktop .libgrid, html.app-desktop .libbar { padding-left:var(--gut); padding-right:var(--gut); }
 html.app-desktop :is(.grid, .grid.sim, .sgrid, .libgrid) { grid-template-columns:repeat(auto-fill, minmax(calc(var(--poster) * .85), 1fr)); gap:24px 18px; padding-bottom:40px; } html.app-desktop :is(.grid, .grid.sim, .sgrid, .libgrid) .card-p { width:auto; }
-html.app-desktop :is(.pphead, .ppbox) { margin-left:var(--gut); margin-right:var(--gut); }
+html.app-desktop :is(.pphead, .ppbox) { margin-left:var(--gut); margin-right:var(--gut); } html.app-desktop .ppfacts { grid-template-columns:minmax(104px, max-content) 1fr; } html.app-desktop .ppfacts div { display:contents; } html.app-desktop .ppfacts span { width:auto; }
 
 /* home */
 html.app-desktop.glass .hero.ghero { height:min(calc(100vh - 210px), 760px); min-height:440px; clip-path:inset(-60vh 0 2px 0); }
@@ -70,7 +73,7 @@ html.app-desktop .gdbody .rarrow { top:calc(50% - 20px); }
 
 /* search: large posters; the magnifier lies above the blurred field */
 html.app-desktop .searchbox input { -webkit-appearance:none; appearance:none; }   /* older WebKit paints its own white field */
-html.app-desktop #res .sgrid { grid-template-columns:repeat(auto-fill, minmax(min(var(--poster), 40vw), 1fr)); } html.app-desktop .searchbox svg { z-index:1; pointer-events:none; }
+html.app-desktop #res .sgrid { margin-top:14px; grid-template-columns:repeat(auto-fill, minmax(min(var(--poster), 40vw), 1fr)); } html.app-desktop .searchbox svg { z-index:1; pointer-events:none; }
 html.app-desktop.glass .page:has(.searchbox) > .searchbox { margin:0 var(--gut) 24px; max-width:640px; top:16px; } html.app-desktop .page:has(.searchbox) > .sbig { padding-left:var(--gut); } html.app-desktop.glass .page:has(.searchbox)::before { display:none; }
 html.app-desktop .page:has(.searchbox) #res > .sec, html.app-desktop .page:has(.searchbox) #res > .rec, html.app-desktop .page:has(.searchbox) .rec { padding-left:var(--gut); padding-right:var(--gut); }
 html.app-desktop .page:has(.searchbox) #res .recl { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px,1fr)); gap:12px; padding:0 var(--gut) 40px; } html.app-desktop .page:has(.searchbox) .recl .recitem { padding:10px; border-radius:16px; background:rgba(255,255,255,.05); min-width:0; } html.app-desktop .recl .recitem:hover { background:rgba(255,255,255,.12); }
@@ -81,7 +84,8 @@ html.app-desktop #view.two { margin-left:calc(var(--page) + 262px); } #view.two:
 html.app-desktop.glass #view.two .page { padding:22px 44px 60px; max-width:none; margin:0; min-height:0; } html.app-desktop #view.two .backlink, html.app-desktop #view.two .page > .sec:first-of-type { display:none; }
 html.app-desktop #view.two .page > *, html.app-desktop #view.two .page > div[data-g] > * { width:min(760px,100%) !important; max-width:none; margin-left:0 !important; margin-right:0 !important; box-sizing:border-box; } html.app-desktop #view.two .page > div[data-g] .list, html.app-desktop #view.two .list { margin-left:0; margin-right:0; max-width:760px; }
 html.app-desktop #view.two h3.sec { padding-left:4px; } html.app-desktop #view.two .note { padding-left:4px; padding-right:4px; } html.app-desktop #view.two .item:hover, html.app-desktop #view.two .srow:hover { background:rgba(255,255,255,.04); }
-@media (max-width:1099px) { #setnav { width:210px; } html.app-desktop #view.two { margin-left:calc(var(--page) + 210px); } html.app-desktop.glass #view.two .page { padding:20px 26px 50px; } #view.two::before { padding:30px 26px 0; } }
+#setnav .si span { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:1099px) { #setnav { width:250px; } html.app-desktop #view.two { margin-left:calc(var(--page) + 250px); } html.app-desktop.glass #view.two .page { padding:20px 26px 50px; } #view.two::before { padding:30px 26px 0; } }
 
 /* desk-settings.ts */
 html.app-desktop .item.slide input[type=range] { flex:1; max-width:300px; margin:0 14px 0 auto; accent-color:#4C8DFF; } html.app-desktop .item.slide .v { min-width:58px; text-align:right; } html.app-desktop .item.slide > span:first-child { flex:none; }

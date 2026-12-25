@@ -178,7 +178,7 @@ export function openPlayer(req: PlayReq) {
   type Panel = 'subs' | 'audio' | 'sources' | 'episodes' | 'speed'; let panel: Panel | null = null, pel: HTMLElement | null = null, subLang = '', epSeason = 1; const popPanel = () => { pel?.remove(); pel = null; panel = null; };
   function closePanel() { if (!panel) return; popPanel(); if (alive && ready) setCtl(true, opener?.isConnected ? opener : playB); }
   function openPanel(p: Panel, from: HTMLElement) {
-    opener = from; popPanel(); panel = p; clearTimeout(hideT); showCtl = false; ctl.classList.remove('on'); el.classList.remove('c'); drawSkip(); focus(dummy, false);   // the buttons are gone: nothing hidden keeps the focus, even while a list loads or is empty
+    opener = from; popPanel(); panel = p; guide.classList.remove('on'); clearTimeout(hideT); showCtl = false; ctl.classList.remove('on'); el.classList.remove('c'); drawSkip(); focus(dummy, false);   // the buttons are gone: nothing hidden keeps the focus, even while a list loads or is empty
     if (p === 'subs') { subLang = ''; pel = h('div.layer.subp'); el.appendChild(pel); drawSubsPanel(); return; }
     if (p === 'speed') {
       const rates = player.rates, free = rates.includes(0.5), lb = (r: number) => { let s = r.toFixed(2).replace(/0+$/, ''); if (s.endsWith('.')) s += '0'; return s; }, big = h('div.big'), ln = document.createElement('i'), kn2 = document.createElement('u'), cs = h('div.cs'), at = () => ((speed - 0.25) / 3.75) * 100 + '%';
