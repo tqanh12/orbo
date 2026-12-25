@@ -194,8 +194,11 @@ private suspend fun tvLoadArt(profileKey: String, appLang: String, onSlides: (Li
     val lang = App.profiles.firstOrNull { it.id == profileKey }?.language ?: appLang
     val key = "$profileKey|$lang"; val gen = "|$lang"
     TvArtMemo.m[key]?.let { onSlides(it); return }
+    // the first picture is shown as soon as it is decoded (originals are several MB: waiting for all of them left a black screen on a slow TV)
     val load: suspend (List<Slide>) -> List<Slide> = { l -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        l.pmap { sl -> Backdrop.loadBitmap(sl.url.tvHQ(), 1600)?.let { b -> sl.bmp = b.asImageBitmap(); sl.logoBmp = sl.logo?.let { u -> Backdrop.loadBitmap(u, 500)?.asImageBitmap() }; sl } }.filterNotNull() } }
+        val one: suspend (Slide) -> Slide? = { sl -> (Backdrop.loadBitmap(sl.url.tvHQ(), 1600) ?: Backdrop.loadBitmap(sl.url, 1280))?.let { b -> sl.bmp = b.asImageBitmap(); sl.logoBmp = sl.logo?.let { u -> Backdrop.loadBitmap(u, 500)?.asImageBitmap() }; sl } }
+        val first = l.firstNotNullOfOrNull { one(it) }
+        if (first == null) emptyList() else { onSlides(listOf(first)); listOf(first) + l.filter { it !== first }.pmap { one(it) }.filterNotNull() } } }
     val prof = App.profiles.firstOrNull { it.id == profileKey }
     if (prof != null) {
         val mine = Backdrop.loadFor(prof.id, lang, true)

@@ -75,7 +75,7 @@ private fun SecList(grab: Any? = null, content: androidx.compose.foundation.lazy
     // ▶ from the section column lands on the list's FIRST row, never the row at the same height (Cane 19/12: fixed entry points)
     LazyColumn(Modifier.fillMaxSize().onFocusChanged { has = it.hasFocus }.focusRequester(fr)
         .focusProperties { enter = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Enter) androidx.compose.ui.focus.FocusRequester.Default
-            else { scope.launch { runCatching { fr.requestFocus() } }; androidx.compose.ui.focus.FocusRequester.Cancel } } }.focusGroup(), contentPadding = PaddingValues(top = 52.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            else { scope.launch { runCatching { fr.requestFocus() } }; androidx.compose.ui.focus.FocusRequester.Cancel } } }.focusGroup(), contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 52.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable
