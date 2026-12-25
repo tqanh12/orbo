@@ -129,7 +129,7 @@ object OrboWidgets {
     private val topImgs = listOf(R.id.t_img0, R.id.t_img1, R.id.t_img2, R.id.t_img3, R.id.t_img4)
 
     fun updateAll(ctx: Context) {
-        val m = AppWidgetManager.getInstance(ctx)
+        val m: AppWidgetManager = AppWidgetManager.getInstance(ctx) ?: return   // null on systems without widgets (headsets, some TVs and cars)
         val c = m.getAppWidgetIds(ComponentName(ctx, ContinueWidget::class.java))
         val t = m.getAppWidgetIds(ComponentName(ctx, Top10Widget::class.java))
         if (c.isEmpty() && t.isEmpty()) return
