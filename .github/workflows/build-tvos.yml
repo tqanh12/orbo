@@ -15,6 +15,10 @@ on:
         description: 'Which remote tests to run in the simulator, as a JSON list, e.g. ["PlayerTests"] or ["CinemaTests/testSettings"]'
         required: false
         default: '["PlayerTests", "SpotlightTests", "CinemaTests"]'
+      runner:
+        description: 'Machine for the remote tests: macos-latest, or macos-15-intel when GitHub has no free Apple-chip Mac'
+        required: false
+        default: 'macos-latest'
       notes:
         description: 'What is new (official release only)'
         required: false
@@ -92,7 +96,7 @@ jobs:
   # The app in the Apple TV simulator with made-up servers: presses the remote on every screen and checks what is selected (UITests/RemoteTests.swift)
   remote-test:
     if: ${{ github.event_name == 'workflow_dispatch' && !inputs.official }}   # by hand: macOS runners are scarce
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 75
     permissions:
       contents: read
@@ -102,6 +106,11 @@ jobs:
         part: ${{ fromJSON(inputs.tests || '["PlayerTests"]') }}
     steps:
       - uses: actions/checkout@v4
+      - name: Newest Xcode (Intel machines start with an older one)
+        if: ${{ contains(inputs.runner, 'intel') }}
+        run: |
+          ls -d /Applications/Xcode_26*.app | grep -v beta | sort -V | tail -1 | xargs sudo xcode-select -s
+          xcodebuild -version
       - name: Install tools
         run: brew install xcodegen ffmpeg
       - name: Test films (25 minutes, two audio tracks; a short trailer)
@@ -117,7 +126,7 @@ jobs:
         run: |
           xcodegen generate --spec project-tv.yml
           xcodebuild build-for-testing -project OrboTV.xcodeproj -scheme OrboTV -configuration Debug -sdk appletvsimulator \
-            -destination 'generic/platform=tvOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -quiet
+            -destination 'generic/platform=tvOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -quiet
       - name: Press the remote
         env:
           TEST_RUNNER_SHOTS: ${{ github.workspace }}/shots
