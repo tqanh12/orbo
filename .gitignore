@@ -26,3 +26,6 @@ desktop/test/app/
 desktop/test/fail.png
 desktop/src-tauri/mpv/
 desktop/test/app-player/
+
+*.jks
+*.keystore
