@@ -347,6 +347,20 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     fun embeddedItems(): List<SubItem> = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.mapIndexed { i, g -> val f = g.mediaTrackGroup.getFormat(0)
         val lang = (f.language ?: "und"); SubItem((f.label ?: "#${i + 1}"), "embedded:$i", lang, "Built-in", stream = f.language == null || lang == "und", forced = (f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0) }
 
+    /** What the user picked by hand for this video (its subtitle's url, "" = subtitles off), kept on this device, newest 200 (Cane 25/12: the choice must survive leaving and replaying). */
+    fun saveSubPick(vid: String, url: String) {
+        if (vid.isEmpty()) return
+        val old = org.json.JSONArray(prefs.getString("subPicks", "[]") ?: "[]"); val n = org.json.JSONArray()
+        n.put(org.json.JSONArray().put(vid).put(url))
+        for (i in 0 until old.length()) { val e = old.optJSONArray(i) ?: continue; if (e.optString(0) != vid && n.length() < 200) n.put(e) }
+        prefs.edit().putString("subPicks", n.toString()).apply()
+    }
+    fun savedSubPick(vid: String): String? {
+        val a = org.json.JSONArray(prefs.getString("subPicks", "[]") ?: "[]")
+        for (i in 0 until a.length()) { val e = a.optJSONArray(i) ?: continue; if (e.optString(0) == vid) return e.optString(1) }
+        return null
+    }
+
     suspend fun choose(p: SubItem?, s: SubItem?) {
         primary = p; secondary = s; embeddedText = ""
         if (userPicked) { wl.subDirty = true; saveSubPick(videoID, p?.url ?: "") }
@@ -364,20 +378,6 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     fun seriesSub(): String? = if (cur.meta.isSeries) App.current?.seriesPicks?.get(cur.meta.imdbID)?.sub else null
     fun prio(p: Prof): List<String> { val s = seriesSub(); return if (s == null || s == "off") p.subPriority else listOf(s) + p.subPriority.filter { it != s } }
     fun rank(s: SubItem, prio: List<String>): Int = if (isUnknownSub(s)) prio.indexOf("unknown").let { if (it < 0) 999 else it } else prio.indexOfFirst { Langs.matches(s.lang, it) }.let { if (it < 0) 999 else it }
-
-    /** What the user picked by hand for this video (its subtitle's url, "" = subtitles off), kept on this device, newest 200 (Cane 25/12: the choice must survive leaving and replaying). */
-    fun saveSubPick(vid: String, url: String) {
-        if (vid.isEmpty()) return
-        val old = org.json.JSONArray(prefs.getString("subPicks", "[]") ?: "[]"); val n = org.json.JSONArray()
-        n.put(org.json.JSONArray().put(vid).put(url))
-        for (i in 0 until old.length()) { val e = old.optJSONArray(i) ?: continue; if (e.optString(0) != vid && n.length() < 200) n.put(e) }
-        prefs.edit().putString("subPicks", n.toString()).apply()
-    }
-    fun savedSubPick(vid: String): String? {
-        val a = org.json.JSONArray(prefs.getString("subPicks", "[]") ?: "[]")
-        for (i in 0 until a.length()) { val e = a.optJSONArray(i) ?: continue; if (e.optString(0) == vid) return e.optString(1) }
-        return null
-    }
 
     /** Automatic subtitle (same on every platform, Cane 25/12): the first language of the profile's list that has a file, and inside it
      *  the stream's own loose files, then the video's built-in tracks, then the subtitle addons (a hash-matched file first). "Prefer loose" still wins. */
