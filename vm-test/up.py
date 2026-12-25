@@ -53,9 +53,11 @@ try:
     else: press("Later")
     time.sleep(1); check("Later closes it", not any("New version" in x for x in texts())); shot("4-home"); start(); enter(); check("and it stays quiet today", not see("New version of Orbo", 15))
     sh("shell", "run-as", PKG, "rm", "shared_prefs/orbo-update.xml"); start(); enter(); see("New version of Orbo", 60); time.sleep(1); press("Update"); see("Downloading", 10); time.sleep(12); shot("5-installer"); t = texts(); print("INFO after download", t)
-    for i in range(12):
+    for i in range(25):
         if code() == 900: break
-        t = texts(); low = [x.lower() for x in t]; print("INFO", t, flush=True); shot(f"6-step{i}")
+        t = texts()
+        if any('Downloading' in x for x in t): time.sleep(4); continue
+        print("INFO", t, flush=True); shot(f"6-step{i}")
         b = next((x for x in t if x.lower() in ("settings", "update", "install", "update anyway", "install anyway", "more details")), None)
         if d(checkable=True).exists and not d(checkable=True).info["checked"]: d(checkable=True).click(); time.sleep(2); key(4)
         elif b and b in t and not any("New version of Orbo" == x for x in t): d(text=b).click()
