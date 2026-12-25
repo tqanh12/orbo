@@ -5,7 +5,8 @@ import UIKit
 // Only in Debug builds, and only when started with ORBO_TEST; the IPA (Release) does not contain it.
 //
 // ORBO_UI = cine | full, ORBO_SUBS = subtitles picked automatically, ORBO_DUAL = the profile has bilingual subtitles on,
-// ORBO_SLOW = slides take that many times longer, ORBO_FILM = address of the test film's folder (UITests/film-server.py).
+// ORBO_PREF = the profile's subtitle languages ("en,vi"), ORBO_LOOSE = the streams bring a subtitle file of their own ("on": and the profile prefers those),
+// ORBO_MKV = every film is an MKV with two subtitle tracks of its own, ORBO_SLOW = slides take that many times longer, ORBO_FILM = address of the test film's folder (UITests/film-server.py).
 
 enum TVTest {
     static let env = ProcessInfo.processInfo.environment
@@ -23,7 +24,7 @@ enum TVTest {
 
     static func profiles() -> [Profile] {
         var a = Profile(name: "Cane", language: "vi")
-        a.createdAt = 1; a.avatar = 1; a.autoSubs = env["ORBO_SUBS"] != nil; a.preferredSubs = ["vi", "en"]
+        a.createdAt = 1; a.avatar = 1; a.autoSubs = env["ORBO_SUBS"] != nil; a.preferredSubs = (env["ORBO_PREF"] ?? "vi,en").split(separator: ",").map(String.init); a.preferLooseSubs = env["ORBO_LOOSE"] != "off"
         if env["ORBO_DUAL"] != nil { a.prefs["bilingual"] = .b(true) }
         a.addons = [Addon(id: "cinesense", name: "Cinesense", base: Cinesense.base + "/test", catalogs: TVTestServer.catalogs, provides: ["catalog", "meta"], builtin: true),
                     Addon(id: "films", name: "Films", base: "https://films.test", catalogs: [], provides: ["stream", "subtitles"])]
@@ -117,16 +118,12 @@ final class TVTestServer: URLProtocol {
             return json(["meta": m])
         }
         if let i = parts.firstIndex(of: "stream"), i + 2 < parts.count {
-            let mkv = parts[i + 2].contains("tt10008")   // the titles of My List play the MKV (the other engine)
-            return json(["streams": ["1080p", "720p", "480p"].enumerated().map { n, q in ["name": "Films \(q)", "title": "film.\(q).\(mkv ? "mkv" : "mp4")", "url": TVTest.film + "/film.\(mkv ? "mkv" : "mp4")?s=\(n)", "behaviorHints": ["filename": "film.\(q).WEB.\(mkv ? "mkv" : "mp4")"]] as [String: Any] }])
+            let mkv = TVTest.env["ORBO_MKV"] != nil || parts[i + 2].contains("tt10008")   // the titles of My List play the MKV (the other engine)
+            return json(["streams": ["1080p", "720p", "480p"].enumerated().map { n, q in ["name": "Films \(q)", "title": "film.\(q).\(mkv ? "mkv" : "mp4")", "url": TVTest.film + "/film.\(mkv ? "mkv" : "mp4")?s=\(n)", "behaviorHints": ["filename": "film.\(q).WEB.\(mkv ? "mkv" : "mp4")"],
+                "subtitles": TVTest.env["ORBO_LOOSE"] == nil ? [] : [["id": "loose", "lang": "eng", "url": TVTest.film + "/subtitles/loose.srt"]]] as [String: Any] }])
         }
-        if parts.contains("subtitles"), !p.hasSuffix(".srt") {
-            return json(["subtitles": ["vie", "vie", "vie", "eng", "eng", "ger", "fre", "spa"].enumerated().map { ["id": "sub\($0)", "lang": $1, "url": "https://films.test/subtitles/\($0).srt"] }])
-        }
-        if p.hasSuffix(".srt") {
-            let line = ["3", "4"].contains(p.split(separator: "/").last?.prefix(1) ?? "") ? "This is subtitle number" : "Đây là phụ đề số"
-            func t(_ s: Int) -> String { String(format: "%02d:%02d:%02d,000", s / 3600, s / 60 % 60, s % 60) }
-            return (200, "text/plain", Data((0..<370).map { "\($0 + 1)\n\(t($0 * 4)) --> \(t($0 * 4 + 3))\n\(line) \($0 + 1)\n" }.joined(separator: "\n").utf8))
+        if parts.contains("subtitles") {
+            return json(["subtitles": ["vie", "vie", "vie", "eng", "eng", "ger", "fre", "spa"].enumerated().map { ["id": "sub\($0)", "lang": $1, "url": TVTest.film + "/subtitles/\($0).srt"] }])
         }
         return (404, "application/json", Data("{}".utf8))
     }
