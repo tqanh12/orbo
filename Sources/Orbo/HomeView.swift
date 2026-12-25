@@ -231,7 +231,11 @@ struct HomeView: View {
 
 struct IMDbBadge: View {
     let rating: String
+    @AppStorage("rate_imdb") private var shown = true   // Settings > Appearance > Ratings shown
     var body: some View {
+        if shown { badge }
+    }
+    private var badge: some View {
         HStack(spacing: 4) {
             Text("IMDb").font(.system(size: 10, weight: .black)).foregroundColor(.black)
                 .padding(.horizontal, 4).padding(.vertical, 1.5).background(Color(hex: 0xF5C518), in: RoundedRectangle(cornerRadius: 3))
