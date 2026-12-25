@@ -1,0 +1,20 @@
+name: tmp mac probe
+on: { push: { branches: ['claude/project-thread-r2q055'] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          uname -m; sw_vers; cd desktop && npm run mpv; cd ..
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: |
+          K=https://media.xiph.org/mango/tears_of_steel_1080p.webm; M=https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4; H=http://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_1080p.mov
+          R=https://test-videos.co.uk/vids/jellyfish/mkv/1080/Jellyfish_1080_10s_30MB.mkv
+          curl -sIL $R | head -20; /usr/bin/python3 -V
+          p() { python3 desktop/test/tmp/probe.py "$@" > "/tmp/$1.log" 2>&1; }
+          p mp4-https $M & p mkv-https $R & p mkv-start $R start=4 & p mkv-noopts $R stream-lavf-o= stream-buffer-size=128KiB & p mkv-nohw $R hwdec=no & p webm-https $K & p mkv-vtcopy $R hwdec=videotoolbox-copy & wait
+          curl -sfL -o /tmp/f.mkv $R; p mkv-file /tmp/f.mkv
+          grep -h RESULT /tmp/*.log; for f in mkv-https mkv-file mp4-https; do echo "=== $f"; head -c 9000 /tmp/$f.log; done
