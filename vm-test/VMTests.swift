@@ -25,6 +25,7 @@ final class VMTests: XCTestCase {
         if s.contains("Netflix") { return nil }
         if s.hasPrefix("Top 10 Films Today") { return "T10F" }
         if s.hasPrefix("Top 10 Series Today") { return "T10S" }
+        for c in "ABCDEFGHIJ" where s == "Mine \(c)" || s.hasPrefix("Mine \(c) ") { return "M\(c)" }
         for w in ["Films", "Shows"] { for c in "ABCDEF" where s == "\(w) \(c)" || s.hasPrefix("\(w) \(c) ") { return "\(w.first!)\(c)" } }
         return nil
     }
@@ -41,8 +42,8 @@ final class VMTests: XCTestCase {
     func scroll(_ up: Bool = true, _ part: CGFloat = 0.35) { let a = H * 0.72, b = H * (0.72 - part); up ? drag(W * 0.4, a, b) : drag(W * 0.4, b, a) }
     func collect() -> [String] {
         var out: [String] = [], same = 0
-        for _ in 0..<18 { let n = now().map { $0.0 }.filter { !out.contains($0) }; out += n; same = n.isEmpty ? same + 1 : 0; if same >= 3 { break }; scroll() }
-        return out
+        for _ in 0..<24 { let n = now().map { $0.0 }.filter { !out.contains($0) }; out += n; same = n.isEmpty ? same + 1 : 0; if same >= 3 { break }; scroll() }
+        return out.filter { !$0.hasPrefix("M") || $0 == "MG" }   // the other personal rows are empty in a new profile, so Home leaves them out
     }
 
     // MARK: going around
@@ -66,7 +67,10 @@ final class VMTests: XCTestCase {
     }
     func pick(_ n: String) { tap(n, 20); XCTAssertTrue(app.tabBars.buttons["Library"].waitForExistence(timeout: 30), "main screen"); nap(6); dismissAlerts() }
     func tab(_ n: String) { app.tabBars.buttons[n].tap(); nap(1.2) }
-    func profileHome() { tab("Profile"); for _ in 0..<5 where !button("Switch profile").exists { app.navigationBars.buttons.element(boundBy: 0).tap(); nap(0.8) } }
+    func profileHome() {
+        tab("Profile")
+        for _ in 0..<5 where !button("Switch profile").waitForExistence(timeout: 4) { let b = app.navigationBars.buttons.firstMatch; if b.exists { b.tap(); nap(0.8) } else { tab("Profile") } }
+    }
     func switchTo(_ n: String) { profileHome(); tap("Switch profile"); pick(n) }
     func openKey() -> XCUIElement { profileHome(); tap("Settings", starts: true); tap("Appearance", starts: true); let f = app.secureTextFields.firstMatch; for _ in 0..<4 where !f.exists || !f.isHittable { scroll(true, 0.25) }; return f }
     func hasKey(_ who: String, _ stage: String) -> Bool {
@@ -78,15 +82,33 @@ final class VMTests: XCTestCase {
     func list() -> [String] { listTop(); return collect() }
     func moveAbove(_ what: String, _ target: String) {
         listTop()
-        for _ in 0..<25 {
-            let r = now(); guard let i = r.firstIndex(where: { $0.0 == what }) else { scroll(true, 0.2); continue }
-            if let j = r.firstIndex(where: { $0.0 == target }) { if i < j { return }; drag(W - 34, r[i].1, r[j].1 - 14, hold: 0.7) }
-            else { drag(W - 34, r[i].1, r[0].1 + 6, hold: 0.7); scroll(false, 0.25) }
+        // the handle of a row under the tab bar can't be used: there the press would hit the bar and close the page
+        let x = { (y: CGFloat) -> CGFloat in self.flat().first { $0.0.hasPrefix("Reorder") && abs($0.1.midY - y) < 14 }?.1.midX ?? self.W - 44 }
+        for n in 0..<25 {
+            let r = now().filter { $0.1 > 150 && $0.1 < H - 130 }
+            guard let i = r.firstIndex(where: { $0.0 == what }) else { scroll(true, 0.2); continue }
+            if let j = r.firstIndex(where: { $0.0 == target }) { if i < j { return }; drag(x(r[i].1), r[i].1, r[j].1 - 14, hold: 0.8) }
+            else { drag(x(r[i].1), r[i].1, r[0].1 + 6, hold: 0.8); scroll(false, 0.25) }
+            if n < 2 { note("[move] \(what) above \(target), after drag \(n + 1)", now().map { $0.0 }) }
         }
     }
     func newProfile(_ n: String) {
         tap("Add profile"); let f = app.textFields["Name"]; XCTAssertTrue(f.waitForExistence(timeout: 10)); f.tap(); f.typeText(n + "\n"); nap(0.5)
         tap("Create"); nap(4)
+    }
+
+    /// Home as it opens, without scrolling: the rows on the screen after 1, 4, 8 and 14 s.
+    func top(_ what: String) {
+        tab("Home"); var seen: [[String]] = []
+        for (i, w) in [1.0, 3, 4, 6].enumerated() { nap(w); seen.append(now().map { $0.0 }); shot("top-\(what)-\(i)") }
+        note("top of Home, \(what)", seen); check("Home shows rows, \(what)", !(seen.last ?? []).isEmpty)
+    }
+    func testEmptyHome() {
+        start(); pick("Cane"); top("Cane"); profileHome(); tap("Switch profile"); nap(1); newProfile("Moi"); pick("Moi"); top("switched to the new profile")
+        switchTo("Cane"); top("back to Cane"); switchTo("Moi"); top("new profile again")
+        switchTo("Cane"); _ = homeRows(); switchTo("Moi"); top("new profile, Cane's Home was scrolled down")
+        openList(); note("list of the new profile", now().map { $0.0 }); shot("empty-list"); moveAbove("MC", "MA"); top("row moved")
+        app.terminate(); start(); pick("Moi"); top("new profile after a cold start"); switchTo("Cane"); top("Cane after a cold start"); switchTo("Moi"); top("new profile, cold start then switch"); note("whole Home", homeRows())
     }
 
     func testOld() {
@@ -104,9 +126,12 @@ final class VMTests: XCTestCase {
         switchTo("Cane"); check("update: Cane still has the key", hasKey("Cane", "new")); let cane = homeRows(); note("[new] Home of Cane", cane)
         switchTo("Moi"); openList(); moveAbove("T10S", "T10F"); moveAbove("SC", "FA"); let want = list(); shot("new-list-moved"); h = homeRows(); shot("new-home-moi")
         note("[new] list of Moi after moving", want); note("[new] Home of Moi after moving", h); check("the list changed", want != a); check("Home follows the moved rows", want == h); nap(6)
-        app.terminate(); start(); pick("Moi"); check("still so after a restart", homeRows() == want); check("Moi still has no key after the restart", !hasKey("Moi", "restart"))
+        // the two orders of Cane's photos of 25/12
+        openList(); moveAbove("T10F", "MA"); moveAbove("T10S", "MA"); let c1 = list(); h = homeRows(); shot("new-case1"); note("[new] both Top 10 rows on top: list", c1); note("[new] both Top 10 rows on top: Home", h); check("Home = the list, both Top 10 rows on top", c1 == h)
+        openList(); moveAbove("T10S", "T10F"); moveAbove("MG", "MB"); let c2 = list(); h = homeRows(); shot("new-case2"); note("[new] Top 10 swapped, weekly row up: list", c2); note("[new] Top 10 swapped, weekly row up: Home", h); check("Home = the list, Top 10 swapped, weekly row up", c2 == h); nap(6)
+        app.terminate(); start(); pick("Moi"); check("still so after a restart", homeRows() == c2); check("Moi still has no key after the restart", !hasKey("Moi", "restart"))
         switchTo("Cane"); check("Cane's order did not change", homeRows() == cane)
         profileHome(); tap("Switch profile"); nap(1); newProfile("Ba"); pick("Ba"); check("a profile made in the new version has no key", !hasKey("Ba", "new"))
-        let ba = homeRows(); note("[new] Home of Ba", ba); check("and has the default order, not Moi's", !ba.isEmpty && ba != want); nap(8)
+        let ba = homeRows(); note("[new] Home of Ba", ba); check("and has the default order, not Moi's", !ba.isEmpty && ba != want && ba != c2); nap(8)
     }
 }

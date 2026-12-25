@@ -252,6 +252,8 @@ struct HomeRow: Codable, Hashable, Identifiable {
 }
 
 extension Profile {
+    /// Watches more series than films (last 60 titles): decides which Top 10 row comes first in the default order.
+    var seriesFirst: Bool { let h = history.prefix(60); return h.filter { $0.type == "series" }.count * 2 > h.count }
     /// Subtitle language priority, best first (older profiles fall back to their former main/second language).
     var subPriority: [String] {
         let l = preferredSubs.isEmpty ? [primarySub, secondarySub].compactMap { $0 } : preferredSubs

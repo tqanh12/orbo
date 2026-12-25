@@ -443,7 +443,9 @@ fun CatalogsPage(back: () -> Unit) {
             p.homeRows.forEachIndexed { i, r ->
                 val label = when { r.key == "continue" -> t("history"); r.key == "topMovies" -> t("top10MoviesToday"); r.key == "topSeries" -> t("top10SeriesToday"); r.key.startsWith("cat:") -> App.catalogRows.firstOrNull { it.key == r.key }?.let { c -> App.catalogLabel(c.cat, p.showTypeSuffix) + "  ·  " + c.addon.name } ?: App.rowLabel(r.key); r.key == "netflixMovies" -> t("top10Movies") + " (Netflix)"; r.key == "netflixSeries" -> t("top10Series") + " (Netflix)"; else -> r.key.removePrefix("prov:").toIntOrNull()?.let { id -> Tmdb.providers.firstOrNull { it.first == id }?.let { pv -> tr("Top 10 · ", "Top 10 · ") + pv.second } } ?: r.key }
                 val heroable = r.key.startsWith("cat:") || r.key in listOf("topMovies", "topSeries", "netflixMovies", "netflixSeries")
-                row { Row2(label, null, {
+                // Home leaves a row out while it has (almost) nothing to show; say so here, else the two lists look different
+                val empty = r.on && (if (r.key == "continue") p.history.none { !it.completed && it.progress > 0.02 && it.progress < 0.95 } else r.key.startsWith("cat:") && RowMemo.knownCount("${p.id}|${r.key.removePrefix("cat:")}|${App.lang}") in 0..4)
+                row { Row2(label, if (empty) tr("Đang trống nên chưa hiện ở trang chủ", "Empty for now, so not on Home") else null, {
                     if (heroable) { val star = r.key in p.heroKeys || (p.heroKeys.isEmpty() && (r.key == "topMovies" || r.key == "topSeries"))
                         Icon(if (star) Icons.Filled.Star else Icons.Outlined.StarBorder, null, tint = if (star) Color(0xFFFFD60A) else Color.Gray, modifier = Modifier.size(22.dp).tap {
                             App.edit(p.id) { x -> val cur = x.heroKeys.ifEmpty { listOf("topMovies", "topSeries") }; x.heroKeys = if (r.key in cur) cur - r.key else cur + r.key }; App.reloadTick++ }) }

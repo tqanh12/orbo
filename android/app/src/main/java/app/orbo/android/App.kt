@@ -450,9 +450,19 @@ object App {
         return key
     }
 
-    fun arrangedKeys(p: Prof, keysIn: List<String>): List<String> {
-        if (p.rowsCustom) return keysIn   // changed by hand: exactly the saved order (APP_SPEC 4.5)
-        val keys = keysIn.toMutableList()
+    /** The order of the enabled rows. A list that nobody has touched gets the default order; a list changed by hand is shown exactly as saved: rowsCustom
+     *  says so, and in lists from before that flag it is told by the order itself, which is then not a default one (APP_SPEC 4.5). */
+    fun arrangedKeys(p: Prof, keys: List<String>): List<String> = if (rowsUntouched(p, keys)) defaultOrder(rawOrder(keys), seriesFirst(p)) else keys
+    private fun rowsUntouched(p: Prof, keys: List<String>): Boolean {
+        if (p.rowsCustom) return false
+        val raw = rawOrder(keys)
+        return raw == keys || defaultOrder(raw, false) == keys || defaultOrder(raw, true) == keys
+    }
+    private fun rawOrder(keys: List<String>): List<String> { val on = keys.toSet(); return (HomeRow.defaults.map { it.key } + catalogRows.map { it.key }).filter { it in on } }
+    private fun seriesFirst(p: Prof): Boolean { val h = p.history.take(60); return h.count { it.type == "series" } * 2 > h.size }
+    /** Films/series catalogs interleaved, the two Top 10 rows split apart. */
+    private fun defaultOrder(raw: List<String>, seriesFirst: Boolean): List<String> {
+        val keys = raw.toMutableList()
         val types = catalogRows.associate { it.key to it.cat.type }
         val slots = keys.indices.filter { keys[it].startsWith("cat:") }
         val tlist = slots.map { types[keys[it]] ?: "" }
@@ -467,8 +477,6 @@ object App {
         }
         val a = keys.indexOf("topMovies"); val b = keys.indexOf("topSeries")
         if (a >= 0 && b >= 0 && kotlin.math.abs(a - b) == 1) {
-            val recent = p.history.take(60)
-            val seriesFirst = recent.count { it.type == "series" } > recent.count { it.type != "series" }
             keys.removeAll { it == "topMovies" || it == "topSeries" }
             val (first, second) = if (seriesFirst) "topSeries" to "topMovies" else "topMovies" to "topSeries"
             val lead = if (keys.firstOrNull() == "continue") 1 else 0
@@ -482,9 +490,10 @@ object App {
         val p = current ?: return@withContext
         val cats = catalogRows; val keys = cats.map { it.key }.toSet()
         var rows = p.homeRows.filter { !it.key.startsWith("cat:") || it.key in keys }.toMutableList()
+        val untouched = rowsUntouched(p, rows.filter { it.on }.map { it.key })
         for (c in cats) if (rows.none { it.key == c.key }) rows += HomeRow(c.key, true)
-        // Until the user changes the list: store the arranged order (enabled rows first), so Settings > Catalogs lists the rows as Home shows them.
-        if (cats.isNotEmpty() && !p.rowsCustom) rows = (arrangedKeys(p, rows.filter { it.on }.map { it.key }).map { HomeRow(it, true) } + rows.filter { !it.on }).toMutableList()
+        // Until the user changes the list: store the default order (enabled rows first), so Settings > Catalogs lists the rows as Home shows them.
+        if (cats.isNotEmpty() && untouched) rows = (defaultOrder(rawOrder(rows.filter { it.on }.map { it.key }), seriesFirst(p)).map { HomeRow(it, true) } + rows.filter { !it.on }).toMutableList()
         if (rows != p.homeRows) mutate { it.homeRows = rows }
     }
 }
