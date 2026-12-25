@@ -93,7 +93,7 @@ jobs:
     if: ${{ inputs.vm == 'ios' || inputs.vm == 'all' }}
     strategy:
       fail-fast: false
-      matrix: { os: [macos-latest, macos-26] }
+      matrix: { os: [macos-latest, macos-26], part: [home, rows] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     steps:
@@ -116,8 +116,14 @@ jobs:
           t() { xcodebuild test-without-building -project vm-test/VM.xcodeproj -scheme VMTests -destination "id=$ID" -derivedDataPath vm-test/build -only-testing:VMTests/VMTests/$1 2>&1 | grep -E "^(INFO|PASS|FAIL|AT) |Test Case|error:|\*\* TEST"; }
           acc() { curl -s localhost:5399/test/state | python3 -c 'import json,sys; [print("INFO account", p["name"], p.get("prefs"), "|".join(r["key"] for r in p.get("homeRows", []) if r["on"])) for p in json.load(sys.stdin)["profiles"]]'; }
           dev() { plutil -p "$(xcrun simctl get_app_container "$ID" app.orbo.Orbo data)/Library/Preferences/app.orbo.Orbo.plist" | grep -E "mdblistKey|mdbKeyPer|lastProfileID" | sed 's/^/INFO device /' || true; }
-          xcrun simctl install "$ID" old/build/Build/Products/Debug-iphonesimulator/Orbo.app; echo "INFO main version:"; t testEmptyHome; acc; dev; curl -s localhost:5399/test/reset; xcrun simctl uninstall "$ID" app.orbo.Orbo; xcrun simctl install "$ID" old/build/Build/Products/Debug-iphonesimulator/Orbo.app; t testOld; acc; dev
-          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Orbo.app; t testNew; acc; dev; curl -s localhost:5399/test/reset; xcrun simctl uninstall "$ID" app.orbo.Orbo; xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Orbo.app; echo "INFO fixed version:"; t testEmptyHome; acc
+          put() { xcrun simctl uninstall "$ID" app.orbo.Orbo || true; curl -s localhost:5399/test/reset; xcrun simctl install "$ID" $1build/Build/Products/Debug-iphonesimulator/Orbo.app; }
+          if [ "${{ matrix.part }}" = home ]; then
+            echo "INFO fixed version:"; put ""; t testEmptyHome; acc; mkdir -p shots/new; mv shots/*.png shots/new/
+            echo "INFO main version:"; put old/; t testEmptyHome; acc
+          else
+            put old/; t testOld; acc; dev
+            xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Orbo.app; t testNew; acc; dev
+          fi
       - name: Small copies of the screenshots in the log
         if: always()
-        run: for f in shots/*.png; do sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out /tmp/s.jpg > /dev/null; echo "SHOT $f $(base64 -i /tmp/s.jpg | tr -d '\n')"; done
+        run: shopt -s nullglob; for f in shots/*.png shots/*/*.png; do sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out /tmp/s.jpg > /dev/null; echo "SHOT $f $(base64 -i /tmp/s.jpg | tr -d '\n')"; done
