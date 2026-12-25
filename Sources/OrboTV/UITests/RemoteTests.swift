@@ -400,3 +400,32 @@ final class GateTests: RemoteCase {
         press(.up); focus("profile.Kho")
     }
 }
+
+/// Every profile has its own order of Home rows and its own settings (APP_SPEC 4.5, 9.11).
+class RowsTests: RemoteCase {
+    /// The rows of the open Home from top to bottom: "topMovies", "topSeries" or the number of the row.
+    func rows() -> [String] {
+        var out: [String] = [], last = ""
+        for _ in 0..<20 {
+            press(.down); Thread.sleep(forTimeInterval: 0.7); let p = place; if p == last { break }; last = p
+            let l = p.split(separator: "|").map(String.init); guard l.count > 3, l[0] == "home" else { continue }
+            let n = l[3].split(separator: " ").last?.split(separator: "-").first.flatMap { Int($0) } ?? 0
+            out.append(n == 10 ? (l[3].hasPrefix("Phim") ? "topMovies" : out.contains("topSeries") ? "10" : "topSeries") : String(n))
+        }
+        return out
+    }
+    func saved() -> [[String: Any]] { (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "/tmp/orbo-profiles.json")))) as? [[String: Any]] ?? [] }
+    func testRowsPerProfile() {
+        try? FileManager.default.removeItem(atPath: "/tmp/orbo-profiles.json")
+        launch(["ORBO_ROWS": "1"]); let a = rows(); shot("rows-cane"); print("AT rows of Cane \(a)")
+        press(.up, 20); at("home|hero|0"); press(.menu); at("menu|home"); press(menuPrev, 4); at("menu|avatar|"); press(.select); at("avatar|0"); press(.select)
+        XCTAssertTrue(wait(8) { self.focusedText.contains("Cane") }, "picker: \(focusedText)"); press(.down); XCTAssertTrue(wait(4) { self.focusedText.contains("Bi") }, focusedText); press(.select)
+        at("home|hero|0", 20); Thread.sleep(forTimeInterval: 2); let b = rows(); shot("rows-bi"); print("AT rows of Bi \(b)")
+        XCTAssertEqual(a, ["3", "1", "topMovies", "topSeries", "5", "7", "9", "11", "2", "4", "6", "8", "12", "10"])
+        XCTAssertEqual(b, ["topSeries", "topMovies", "12", "8", "6", "4", "2", "11", "9", "7", "5", "3", "1", "10"])
+        Thread.sleep(forTimeInterval: 6)
+        let bi = saved().first { $0["name"] as? String == "Bi" }; print("AT prefs of Bi \(bi?["prefs"] ?? "not saved")")
+        if let p = bi?["prefs"] as? [String: Any] { XCTAssertNil(p["mdblistKey"]); XCTAssertNil(p["subSize"]) }
+    }
+}
+final class SpotlightRowsTests: RowsTests { override var ui: String { "cine" } }
