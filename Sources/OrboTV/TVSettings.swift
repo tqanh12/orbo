@@ -235,6 +235,7 @@ struct TVSettingsPage: View {
             toggle("c3a", tv.tr("Chỉ hiện ngôn ngữ ưu tiên", "Only preferred languages"), p.onlyPreferredSubs) { on in tv.edit(p.id) { $0.onlyPreferredSubs = on } }
             toggle("c3b", tv.tr("Tự chọn phụ đề", "Auto-pick subtitles"), p.autoSubs) { on in tv.edit(p.id) { $0.autoSubs = on } }
             toggle("c3c", tv.tr("Ưu tiên phụ đề kèm nguồn", "Prefer subtitles from the stream"), p.preferLooseSubs) { on in tv.edit(p.id) { $0.preferLooseSubs = on } }
+            toggle("c3f", tv.tr("Phụ đề forced", "Forced subtitles"), flag("sub_forced"), tv.tr("Khi tiếng trùng ngôn ngữ phụ đề: chỉ dùng track forced, không có thì tắt.", "When audio matches the subtitle language: forced track only, else off.")) { on in setFlag("sub_forced", on) }
             row("c3style", tv.tr("Kiểu chữ phụ đề", "Subtitle style"), tv.tr("Cỡ \(Int(num("subSize", 20))), màu, nền, vị trí", "Size \(Int(num("subSize", 20))), colour, background, position")) { sub = "__style" }
             note(tv.tr("Các lựa chọn này thuộc hồ sơ, đồng bộ với điện thoại.", "These belong to the profile and sync with your phone."))
         }
