@@ -228,7 +228,35 @@ object SubParser {
 class WatchLog { var acc = 0.0; var lastTick = 0L; var subDirty = false
     fun take(): Double { val w = acc; acc = 0.0; return w } }
 
-fun isUnknownSub(s: SubItem): Boolean = if (s.url.startsWith("embedded:")) s.stream else s.stream || s.lang.length > 8 || s.lang.any { !it.isLetter() && it != '-' && it != '_' }
+fun isUnknownSub(s: SubItem): Boolean = if (isEmbeddedSub(s)) s.stream else s.stream || weirdLang(s.lang)
+/** A "language" that is a release label, not a language. */
+fun weirdLang(l: String): Boolean = l.length > 8 || l.any { !it.isLetter() && it != '-' && it != '_' }
+fun isEmbeddedSub(s: SubItem): Boolean = s.url.startsWith("embedded:")
+
+/** Automatic subtitle (same on every platform, Cane 25/12): the first language of [prio] that has a file, and inside it
+ *  the stream's own loose files, then the video's built-in tracks, then the subtitle addons (a hash-matched file first). "Prefer loose" still wins. */
+fun autoPickSub(list: List<SubItem>, prio: List<String>, preferLoose: Boolean): SubItem? {
+    fun own(s: SubItem) = s.stream && !isEmbeddedSub(s)   // a file the source brought along
+    if (preferLoose) list.firstOrNull { !isEmbeddedSub(it) && isUnknownSub(it) }?.let { return it }
+    for (c in prio) {
+        val inLang = if (c == "unknown") list.filter { isUnknownSub(it) } else list.filter { (if (own(it)) !weirdLang(it.lang) else !isUnknownSub(it)) && Langs.matches(it.lang, c) }
+        (inLang.firstOrNull { own(it) } ?: inLang.firstOrNull { isEmbeddedSub(it) } ?: inLang.firstOrNull { it.matched } ?: inLang.firstOrNull())?.let { return it }
+    }
+    return null
+}
+
+/** The subtitle picked by hand for a video the last time; [sub] null = switched off. */
+class SubPick(val sub: SubItem?)
+/** null = not in the list (yet). A built-in track is known by its number, but another source of the same film can have other tracks:
+ *  its language has to fit too, otherwise the track of the same language is taken. Same on iOS and in tv-common/src/subs.ts. */
+fun findSubPick(url: String, lang: String, subs: List<SubItem>): SubPick? {
+    if (url.isEmpty()) return SubPick(null)
+    val same = subs.firstOrNull { it.url == url }
+    if (!url.startsWith("embedded:")) return same?.let { SubPick(it) }
+    if (same != null && same.lang == lang) return SubPick(same)
+    if (lang.isEmpty() || lang == "und") return null
+    return subs.firstOrNull { isEmbeddedSub(it) && it.lang == lang }?.let { SubPick(it) }
+}
 
 private fun clock(s: Double): String { val v = s.toInt().coerceAtLeast(0); return if (v >= 3600) "%d:%02d:%02d".format(v / 3600, v / 60 % 60, v % 60) else "%d:%02d".format(v / 60, v % 60) }
 
@@ -347,23 +375,23 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     fun embeddedItems(): List<SubItem> = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.mapIndexed { i, g -> val f = g.mediaTrackGroup.getFormat(0)
         val lang = (f.language ?: "und"); SubItem((f.label ?: "#${i + 1}"), "embedded:$i", lang, "Built-in", stream = f.language == null || lang == "und", forced = (f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0) }
 
-    /** What the user picked by hand for this video (its subtitle's url, "" = subtitles off), kept on this device, newest 200 (Cane 25/12: the choice must survive leaving and replaying). */
-    fun saveSubPick(vid: String, url: String) {
+    /** What the user picked by hand for this video: [video, subtitle url ("" = subtitles off), language], kept on this device, newest 200 (Cane 25/12: the choice must survive leaving and replaying). */
+    fun saveSubPick(vid: String, s: SubItem?) {
         if (vid.isEmpty()) return
         val old = org.json.JSONArray(prefs.getString("subPicks", "[]") ?: "[]"); val n = org.json.JSONArray()
-        n.put(org.json.JSONArray().put(vid).put(url))
+        n.put(org.json.JSONArray().put(vid).put(s?.url ?: "").put(s?.lang ?: ""))
         for (i in 0 until old.length()) { val e = old.optJSONArray(i) ?: continue; if (e.optString(0) != vid && n.length() < 200) n.put(e) }
         prefs.edit().putString("subPicks", n.toString()).apply()
     }
-    fun savedSubPick(vid: String): String? {
+    fun savedSubPick(vid: String): SubPick? {
         val a = org.json.JSONArray(prefs.getString("subPicks", "[]") ?: "[]")
-        for (i in 0 until a.length()) { val e = a.optJSONArray(i) ?: continue; if (e.optString(0) == vid) return e.optString(1) }
+        for (i in 0 until a.length()) { val e = a.optJSONArray(i) ?: continue; if (e.optString(0) == vid) return findSubPick(e.optString(1), e.optString(2), subs) }
         return null
     }
 
     suspend fun choose(p: SubItem?, s: SubItem?) {
         primary = p; secondary = s; embeddedText = ""
-        if (userPicked) { wl.subDirty = true; saveSubPick(videoID, p?.url ?: "") }
+        if (userPicked) { wl.subDirty = true; saveSubPick(videoID, p) }
         val emb = p?.url?.startsWith("embedded:") == true
         val embSel = if (emb) p else if (s?.url?.startsWith("embedded:") == true) s else null   // the one built-in track ExoPlayer can render, as primary or secondary line
         if (embSel != null) {
@@ -378,18 +406,6 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     fun seriesSub(): String? = if (cur.meta.isSeries) App.current?.seriesPicks?.get(cur.meta.imdbID)?.sub else null
     fun prio(p: Prof): List<String> { val s = seriesSub(); return if (s == null || s == "off") p.subPriority else listOf(s) + p.subPriority.filter { it != s } }
     fun rank(s: SubItem, prio: List<String>): Int = if (isUnknownSub(s)) prio.indexOf("unknown").let { if (it < 0) 999 else it } else prio.indexOfFirst { Langs.matches(s.lang, it) }.let { if (it < 0) 999 else it }
-
-    /** Automatic subtitle (same on every platform, Cane 25/12): the first language of the profile's list that has a file, and inside it
-     *  the stream's own loose files, then the video's built-in tracks, then the subtitle addons (a hash-matched file first). "Prefer loose" still wins. */
-    fun autoPick(list: List<SubItem>, p: Prof): SubItem? {
-        fun emb(s: SubItem) = s.url.startsWith("embedded:")
-        if (p.preferLooseSubs) list.firstOrNull { !emb(it) && isUnknownSub(it) }?.let { return it }
-        for (c in prio(p)) {
-            val inLang = if (c == "unknown") list.filter { isUnknownSub(it) } else list.filter { !isUnknownSub(it) && Langs.matches(it.lang, c) }
-            (inLang.firstOrNull { !emb(it) && it.stream } ?: inLang.firstOrNull { emb(it) } ?: inLang.sortedBy { !it.matched }.firstOrNull())?.let { return it }
-        }
-        return null
-    }
 
     suspend fun loadSubs(vid: String, extra: List<SubItem>) {
         val net = if (cur.offline) emptyList() else withContext(Dispatchers.IO) { runCatching { AddonClient.subtitles(App.addons, cur.meta.type, vid) }.getOrDefault(emptyList()) }
@@ -406,11 +422,12 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         subs = subs.filter { it.url.startsWith("embedded:") } + all
         val p = prof ?: return
         if (userPicked) return
-        if (!p.autoSubs || seriesSub() == "off") { subsOn = false; choose(null, null); return }
-        if (forcedActive(p)) return   // the embedded-track handler decides: forced track or nothing
+        // picked by hand the last time this video played: wins over every automatic rule, also with automatic subtitles off
         val saved = savedSubPick(vid)
-        if (saved == "") { subsOn = false; choose(null, null); return }
-        val first = subs.firstOrNull { saved != null && it.url == saved } ?: autoPick(subs, p)
+        if (saved?.sub != null) { subsOn = true; choose(saved.sub, null); return }
+        if (saved != null || !p.autoSubs || seriesSub() == "off") { subsOn = false; choose(null, null); return }
+        if (forcedActive(p)) return   // the embedded-track handler decides: forced track or nothing
+        val first = autoPickSub(subs, prio(p), p.preferLooseSubs)
         subsOn = first != null; choose(first, null)
     }
 
@@ -541,12 +558,14 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             override fun onIsPlayingChanged(b: Boolean) { paused = !b && player.playbackState != Player.STATE_BUFFERING }
             override fun onTracksChanged(tr: Tracks) { refreshAudio()
                 val emb = embeddedItems(); if (emb.isNotEmpty()) { subs = emb + subs.filter { !it.url.startsWith("embedded:") }
-                    val p = prof
-                    if (p != null && !userPicked && p.autoSubs && forcedActive(p)) {   // forced mode: forced track in the main language, otherwise no subtitles
+                    val p = prof; val saved = if (userPicked) null else savedSubPick(videoID)
+                    if (p == null || userPicked) Unit
+                    else if (saved != null) { val s = saved.sub; if (s != null && s != primary) { subsOn = true; scope.launch { choose(s, null) } } }   // picked by hand the last time: wins over every automatic rule
+                    else if (p.autoSubs && forcedActive(p)) {   // forced mode: forced track in the main language, otherwise no subtitles
                         val main = p.subPriority.firstOrNull { it != "unknown" } ?: ""
                         val f = emb.firstOrNull { it.forced && Langs.matches(it.lang, main) }
                         if (f != null) { subsOn = true; scope.launch { choose(f, null) } } else { subsOn = false; scope.launch { choose(null, null) } }
-                    } else if (p != null && !userPicked && p.autoSubs && seriesSub() != "off") { val sv = savedSubPick(videoID); val best = if (sv == "") null else subs.firstOrNull { sv != null && it.url == sv } ?: autoPick(subs, p); if (best != null && best != primary) { subsOn = true; scope.launch { choose(best, null) } } } } }   // the built-in tracks arrive after the addons': pick again over the full list
+                    } else if (p.autoSubs && seriesSub() != "off") { val best = autoPickSub(subs, prio(p), p.preferLooseSubs); if (best != null && best != primary) { subsOn = true; scope.launch { choose(best, null) } } } } }   // the built-in tracks arrive after the addons': pick again over the full list
             override fun onCues(c: CueGroup) { embeddedText = c.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
                 if (syncActive && embeddedText.isNotEmpty() && player.isPlaying && System.currentTimeMillis() - lastSeekAt > 2000) syncStarts.add(player.currentPosition / 1000.0) }
             override fun onPositionDiscontinuity(o: Player.PositionInfo, n: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis() }
