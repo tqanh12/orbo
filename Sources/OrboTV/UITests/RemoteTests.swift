@@ -294,9 +294,6 @@ class PlayerTests: RemoteCase {
         press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") }); press(.right); Thread.sleep(forTimeInterval: 0.4)
         for _ in 0..<6 where focusedID != "subs.size+" { press(focusedID == "subs.size-" ? .right : .down); Thread.sleep(forTimeInterval: 0.3) }
         focus("subs.size+"); press(.select, 5); press(.menu); focus("player.subs"); press(.menu); Thread.sleep(forTimeInterval: 1.5); shot("pair-bigger")
-        app.terminate()
-        launch(["ORBO_SUBS": "1", "ORBO_DUAL": "old"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 2 }, place)
-        press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") }); toSwitch(); XCTAssertEqual(focused.value as? String, "off")
     }
     /// Every control of the player's panels can be reached with the arrows alone.
     func testReach() {

@@ -288,14 +288,6 @@ extension TVState {
         applyDebridKeys()
     }
     /// Playback / subtitle switches live in UserDefaults (the players read them); the profile keeps a copy so the phone and TV agree.
-    /// Bilingual subtitles are off by default. An Apple TV that had a test build (where they were on without a switch that could be reached)
-    /// switches them off once per profile; a new install keeps what the profile says.
-    func dualOffOnce(_ id: UUID) {
-        let d = UserDefaults.standard; var done = d.stringArray(forKey: "tv.dualResetDone") ?? []
-        guard d.bool(forKey: "tv.dualReset"), !done.contains(id.uuidString) else { return }
-        done.append(id.uuidString); d.set(done, forKey: "tv.dualResetDone")
-        if d.bool(forKey: "bilingual") { d.set(false, forKey: "bilingual"); capturePrefs() }
-    }
     func capturePrefs() { guard let id = current?.id else { return }; edit(id) { $0.prefs = SettingsSync.local() } }
 
     func saveAge(_ id: UUID) {

@@ -99,12 +99,9 @@ final class TVState: ObservableObject {
     }
     func pick(_ p: Profile) {
         current = p; stack = []
-        let d = UserDefaults.standard
-        if d.object(forKey: "tv.dualReset") == nil { d.set(d.string(forKey: "tv.lastProfile") != nil, forKey: "tv.dualReset") }
-        d.set(p.id.uuidString, forKey: "tv.lastProfile")
+        UserDefaults.standard.set(p.id.uuidString, forKey: "tv.lastProfile")
         AddonClient.cineLang = p.language
         SettingsSync.apply(p.prefs)
-        dualOffOnce(p.id)
         Debrid.onlyDebrid = p.stream.onlyDebrid
         applyDebridKeys()
         phase = .home

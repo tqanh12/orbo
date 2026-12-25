@@ -4,8 +4,8 @@ import UIKit
 // Simulator test (`UITests/RemoteTests.swift`, job "remote-test" of build-tvos.yml): the real app with a made-up account and made-up servers.
 // Only in Debug builds, and only when started with ORBO_TEST; the IPA (Release) does not contain it.
 //
-// ORBO_UI = cine | full, ORBO_SUBS = subtitles picked automatically, ORBO_DUAL = the profile has bilingual subtitles on
-// ("old": on an Apple TV that had a test build), ORBO_SLOW = slides take that many times longer, ORBO_FILM = address of the test film's folder (UITests/film-server.py).
+// ORBO_UI = cine | full, ORBO_SUBS = subtitles picked automatically, ORBO_DUAL = the profile has bilingual subtitles on,
+// ORBO_SLOW = slides take that many times longer, ORBO_FILM = address of the test film's folder (UITests/film-server.py).
 
 enum TVTest {
     static let env = ProcessInfo.processInfo.environment
@@ -17,7 +17,6 @@ enum TVTest {
         guard on else { return }
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
         UserDefaults.standard.set(env["ORBO_UI"] ?? "full", forKey: "tvUi")
-        if env["ORBO_DUAL"] == "old" { UserDefaults.standard.set("before", forKey: "tv.lastProfile") }
         URLProtocol.registerClass(TVTestServer.self)
         URLCache.shared.removeAllCachedResponses()
     }
