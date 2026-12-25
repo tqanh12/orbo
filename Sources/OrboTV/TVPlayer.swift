@@ -822,14 +822,15 @@ struct TVPlayerView<M: TVEngine>: View {
                     if m.canStyle {
                         VStack(alignment: .leading, spacing: 13) {
                             Text(tv.tr("Kiểu hiển thị", "Style")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)
+                            // − at the left edge, + at the right: ▼ from the switch above lands on +
                             Text(tv.tr("Độ trễ phụ đề", "Subtitle delay")).font(.system(size: 16 * U))
-                            HStack(spacing: 8 * U) { stepper("minus", "d-") { subDelayStep(-0.1) }; Text(String(format: "%+.3fs", subDelay)).font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("plus", "d+") { subDelayStep(0.1) } }
+                            HStack(spacing: 8 * U) { stepper("minus", "d-") { subDelayStep(-0.1) }; Text(String(format: "%+.3fs", subDelay)).font(.system(size: 16 * U)).monospacedDigit().frame(maxWidth: .infinity); stepper("plus", "d+") { subDelayStep(0.1) } }
                             Button { subDelayStep(0) } label: { Text(tv.tr("Đặt lại", "Reset")).font(.system(size: 15 * U, weight: .semibold)).foregroundColor(Color(red: 1, green: 0.84, blue: 0.04)) }
                                 .buttonStyle(TVLinkStyle()).focused($focus, equals: .item("dr")).accessibilityIdentifier("subs.dr")
                             Text(tv.tr("Cỡ phụ đề", "Subtitle size")).font(.system(size: 16 * U))
-                            HStack(spacing: 8 * U) { stepper("minus", "size-") { subSizeStep(-2) }; Text("\(Int(subSizeNow))").font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("plus", "size+") { subSizeStep(2) } }
+                            HStack(spacing: 8 * U) { stepper("minus", "size-") { subSizeStep(-2) }; Text("\(Int(subSizeNow))").font(.system(size: 16 * U)).monospacedDigit().frame(maxWidth: .infinity); stepper("plus", "size+") { subSizeStep(2) } }
                             Text(tv.tr("Vị trí phụ đề", "Subtitle position")).font(.system(size: 16 * U))
-                            HStack(spacing: 8 * U) { stepper("arrow.down", "pos-") { subPosStep(-0.05) }; Text("\(subPosNow)%").font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("arrow.up", "pos+") { subPosStep(0.05) } }
+                            HStack(spacing: 8 * U) { stepper("arrow.down", "pos-") { subPosStep(-0.05) }; Text("\(subPosNow)%").font(.system(size: 16 * U)).monospacedDigit().frame(maxWidth: .infinity); stepper("arrow.up", "pos+") { subPosStep(0.05) } }
                             Spacer(minLength: 0)
                             if m.canBilingual {
                                 // as wide as the column: from every button above, ▼ lands here

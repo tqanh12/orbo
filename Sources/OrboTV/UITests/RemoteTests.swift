@@ -334,7 +334,7 @@ class PlayerTests: RemoteCase {
         launch(["ORBO_SUBS": "1"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 2 }, place)
         press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") })
         let style = ["subs.d-", "subs.d+", "subs.dr", "subs.size-", "subs.size+", "subs.pos-", "subs.pos+", "subs.dual"]
-        press(.right); Thread.sleep(forTimeInterval: 0.4); reach(Set(style), [.up, .up, .up, .up, .up, .left, .down, .right, .left, .down, .down, .right, .left, .down, .right, .down, .up, .left, .down])
+        press(.right); Thread.sleep(forTimeInterval: 0.4); reach(Set(style), [.up, .up, .up, .up, .up, .down, .left, .down, .down, .right, .down, .left, .down])
         reach(["subs.tog"], [.up, .up, .up, .up, .up, .up, .right])
         press(.down); Thread.sleep(forTimeInterval: 0.4); press(.left, 3); Thread.sleep(forTimeInterval: 0.4)
         var langs = Set<String>(); for k in [XCUIRemote.Button](repeating: .up, count: 5) + [XCUIRemote.Button](repeating: .down, count: 5) { langs.insert(focusedText); press(k); Thread.sleep(forTimeInterval: 0.25) }
