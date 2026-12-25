@@ -130,15 +130,15 @@ struct TVProfiles: View {
                         HStack(spacing: 0) {
                             // pencil on the left of the focused profile (◀ then OK = edit)
                             Button { editing = p.id } label: { Image(systemName: "pencil").font(.system(size: 22 * U)).frame(width: 40 * U, height: 40 * U) }
-                                .buttonStyle(TVPencilStyle()).opacity(active == p.id ? 1 : 0).disabled(active != p.id).focused($focus, equals: .edit(p.id)).frame(width: 120)
+                                .buttonStyle(TVPencilStyle()).opacity(active == p.id ? 1 : 0).disabled(active != p.id).focused($focus, equals: .edit(p.id)).accessibilityIdentifier("pencil.\(p.name)").frame(width: 120)
                             Button { if p.pin != nil { pinFor = p } else { tv.pick(p) } } label: { PickRow(p: p, on: active == p.id) }
-                                .buttonStyle(PickStyle()).focused($focus, equals: .p(p.id))
+                                .buttonStyle(PickStyle()).focused($focus, equals: .p(p.id)).accessibilityIdentifier("profile.\(p.name)")
                         }
                     }
                     if tv.profiles.count < TVState.maxProfiles && !tv.profiles.isEmpty {
                         HStack(spacing: 0) {
                             Color.clear.frame(width: 120, height: 1)   // a height: without one it fills the page and pushes + away from the profiles
-                            Button { adding = true } label: { PickRow(p: nil, on: focus == .add) }.buttonStyle(PickStyle()).focused($focus, equals: .add)
+                            Button { adding = true } label: { PickRow(p: nil, on: focus == .add) }.buttonStyle(PickStyle()).focused($focus, equals: .add).accessibilityIdentifier("profile.add")
                         }
                     }
                 }.focusSection().disabled(pinFor != nil || adding || editing != nil)   // nothing underneath an overlay can take focus
@@ -147,7 +147,7 @@ struct TVProfiles: View {
                 }
             }.padding(.leading, 140).frame(maxHeight: .infinity, alignment: .center)
             if let p = pinFor { TVPin(p: p, onClose: { pinFor = nil; refocus(.p(p.id)) }) { pinFor = nil; tv.pick(p) } }
-            if adding { TVNewProfile { adding = false; refocus(tv.profiles.last.map { .p($0.id) }) } }
+            if adding { TVNewProfile { made in adding = false; refocus(made ? tv.profiles.last.map { .p($0.id) } : .add) } }
             if let e = editing { TVProfileEditor(id: e, onSignOut: { editing = nil; Task { await tv.signOut() } }) { editing = nil; refocus(.p(e)) } }
         }
         .defaultFocus($focus, (tv.profiles.first(where: { $0.id.uuidString == UserDefaults.standard.string(forKey: "tv.lastProfile") })?.id ?? tv.profiles.first?.id).map { PF.p($0) })
@@ -158,7 +158,7 @@ struct TVProfiles: View {
         .onExitCommand { if let p = pinFor { pinFor = nil; refocus(.p(p.id)) } }
     }
 
-    private func refocus(_ f: PF?) { Task { try? await Task.sleep(nanoseconds: 120_000_000); focus = f } }
+    private func refocus(_ f: PF?) { if let f { tvFocus($focus, f) } }
 
     @ViewBuilder private var art: some View {
         if slides.indices.contains(idx) {
@@ -263,7 +263,7 @@ struct TVPin: View {
             Color.black.opacity(0.92).ignoresSafeArea()
             VStack(spacing: 18 * U) {
                 TVMascot(index: p.avatar, size: 90 * U)
-                Text(wrong ? tv.t("errInvalid") : tv.t("enterPin")).font(.system(size: 22 * U)).foregroundColor(wrong ? Color(red: 1, green: 0.54, blue: 0.48) : .white)
+                Text(wrong ? tv.t("wrongPin") : tv.t("enterPin")).font(.system(size: 22 * U)).foregroundColor(wrong ? Color(red: 1, green: 0.54, blue: 0.48) : .white)
                 HStack(spacing: 14 * U) { ForEach(0..<4, id: \.self) { i in Circle().fill(i < code.count ? Color.white : Color.white.opacity(0.2)).frame(width: 18 * U, height: 18 * U) } }
                 VStack(spacing: 10 * U) {
                     ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", "⌫"]], id: \.self) { row in
@@ -271,14 +271,14 @@ struct TVPin: View {
                             ForEach(row, id: \.self) { k in
                                 if k.isEmpty { Color.clear.frame(width: 64 * U, height: 64 * U) }
                                 else { Button { press(k) } label: { Text(k).font(.system(size: 24 * U, weight: .semibold)).frame(width: 64 * U, height: 64 * U) }
-                                    .buttonStyle(TVTileStyle(radius: 32 * U)).focused($focus, equals: k) }
+                                    .buttonStyle(TVTileStyle(radius: 32 * U)).focused($focus, equals: k).accessibilityIdentifier("key.\(k)") }
                             }
                         }
                     }
                 }.focusSection()
             }
         }
-        .defaultFocus($focus, "1")
+        .defaultFocus($focus, "1").onAppear { tvFocus($focus, "1") }
         .onExitCommand { onClose() }
     }
     private func press(_ k: String) {

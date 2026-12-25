@@ -6,7 +6,10 @@ struct TVProfileEditor: View {
     let id: UUID
     let onSignOut: (() -> Void)?
     let onDone: () -> Void
-    @State private var sub: String?          // name | avatar | lang | pin
+    @State private var sub: String?          // name | avatar | lang | pin.old | pin.new | pin.again
+    @State private var from = "name"         // the row that opened it
+    @State private var after = ""            // what the right PIN allows: pin | rmpin | kid | age | del
+    @State private var newPin = "", wrong = false
     @State private var confirmDelete = false
     @State private var name = ""
     @State private var code = ""
@@ -29,15 +32,15 @@ struct TVProfileEditor: View {
                 }.padding(.horizontal, 70 * U).padding(.vertical, 40 * U)
             }
         }
-        .onExitCommand { if sub != nil { sub = nil; focus = nil } else { onDone() } }
-        .onAppear { focus = .item("name") }
+        .onExitCommand { if sub != nil { sub = nil } else { onDone() } }
+        .onAppear { tvFocus($focus, .item("name")) }
         .onChange(of: sub) { old, s in
             switch s {
-            case "name": name = p?.name ?? ""; focus = .name
-            case "avatar": focus = .avatar(Mascot.picker(email: tv.email).first ?? 0)
-            case "lang": focus = .lang(Langs.all.first?.code ?? "en")
-            case "pin": code = ""; focus = .key("1")
-            default: focus = .item(old ?? "name")   // back from a sub-screen: the row that opened it
+            case "name": name = p?.name ?? ""; tvFocus($focus, .name)
+            case "avatar": tvFocus($focus, .avatar(p?.avatar ?? Mascot.picker(email: tv.email).first ?? 0))   // on the one in use
+            case "lang": tvFocus($focus, .lang(p?.language ?? Langs.all.first?.code ?? "en"))
+            case "pin.old", "pin.new", "pin.again": code = ""; wrong = false; tvFocus($focus, .key("1"))
+            default: tvFocus($focus, .item(from == "rmpin" ? "pin" : from))   // back from a sub-screen: the row that opened it
             }
         }
     }
@@ -52,23 +55,23 @@ struct TVProfileEditor: View {
         case "avatar":
             ScrollView { LazyVGrid(columns: [GridItem(.adaptive(minimum: 96 * U), spacing: 16 * U)], spacing: 16 * U) {
                 ForEach(Mascot.picker(email: tv.email), id: \.self) { a in
-                    Button { tv.edit(id) { $0.avatar = a }; sub = nil } label: { TVMascot(index: a, size: 96 * U) }.buttonStyle(TVTileStyle(radius: 19 * U)).focused($focus, equals: .avatar(a))
+                    Button { tv.edit(id) { $0.avatar = a }; sub = nil } label: { TVMascot(index: a, size: 96 * U) }.buttonStyle(TVTileStyle(radius: 19 * U)).focused($focus, equals: .avatar(a)).accessibilityIdentifier("avatar.\(a)")
                 }
             }.padding(10 * U) }
         case "lang":
             ScrollView { VStack(spacing: 8 * U) {
                 ForEach(Langs.all) { l in
-                    Button { tv.changeLanguage(id, to: l.code); sub = nil } label: { HStack { Text(l.name); Spacer(); if p.language == l.code { Image(systemName: "checkmark") } } }.buttonStyle(TVRowStyle()).focused($focus, equals: .lang(l.code))
+                    Button { tv.changeLanguage(id, to: l.code); sub = nil } label: { HStack { Text(l.name); Spacer(); if p.language == l.code { Image(systemName: "checkmark") } } }.buttonStyle(TVRowStyle()).focused($focus, equals: .lang(l.code)).accessibilityIdentifier("lang.\(l.code)")
                 }
             } }
-        case "pin":
+        case "pin.old", "pin.new", "pin.again":
             VStack(spacing: 14 * U) {
-                Text(tv.tr("Nhập PIN mới (4 số)", "Enter a new 4-digit PIN")).font(.system(size: 22 * U))
+                Text(tv.t(wrong ? "wrongPin" : sub == "pin.old" ? "enterOldPin" : sub == "pin.again" ? "confirmPin" : "enterNewPin")).font(.system(size: 22 * U)).foregroundColor(wrong ? Color(red: 1, green: 0.54, blue: 0.48) : .white)
                 HStack(spacing: 14 * U) { ForEach(0..<4, id: \.self) { i in Circle().fill(i < code.count ? Color.white : Color.white.opacity(0.2)).frame(width: 18 * U, height: 18 * U) } }
                 ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", "⌫"]], id: \.self) { row in
                     HStack(spacing: 10 * U) { ForEach(row, id: \.self) { k in
                         if k.isEmpty { Color.clear.frame(width: 60 * U, height: 60 * U) } else {
-                            Button { press(k) } label: { Text(k).font(.system(size: 22 * U, weight: .semibold)).frame(width: 60 * U, height: 60 * U) }.buttonStyle(TVTileStyle(radius: 30 * U)).focused($focus, equals: .key(k))
+                            Button { press(k) } label: { Text(k).font(.system(size: 22 * U, weight: .semibold)).frame(width: 60 * U, height: 60 * U) }.buttonStyle(TVTileStyle(radius: 30 * U)).focused($focus, equals: .key(k)).accessibilityIdentifier("key.\(k)")
                         }
                     } }
                 }
@@ -78,32 +81,53 @@ struct TVProfileEditor: View {
                 row("name", tv.tr("Tên", "Name"), p.name) { sub = "name" }
                 row("avatar", tv.tr("Ảnh đại diện", "Avatar"), "") { sub = "avatar" }
                 row("lang", tv.t("language"), Langs.name(p.language)) { sub = "lang" }
-                if p.pin == nil { row("pin", tv.tr("Đặt PIN", "Set a PIN"), "") { sub = "pin" } } else { row("pin", tv.tr("Xoá PIN", "Remove PIN"), "••••") { tv.edit(id) { $0.pin = nil } } }
-                row("kid", tv.tr("Hồ sơ trẻ em", "Kids profile"), p.kid ? tv.tr("Bật", "On") : tv.tr("Tắt", "Off")) { tv.edit(id) { $0.kid.toggle() }; tv.saveAge(id); tv.reloadTick += 1 }
-                if p.kid { row("age", tv.tr("Giới hạn tuổi", "Age limit"), "\(p.kidMaxAge)+") {
-                    let n = p.kidMaxAge == 7 ? 12 : (p.kidMaxAge == 12 ? 16 : 7); tv.edit(id) { $0.kidMaxAge = n }; tv.saveAge(id); tv.reloadTick += 1 } }
-                if tv.profiles.count > 1 { row("del", confirmDelete ? tv.tr("Bấm OK lần nữa để xoá vĩnh viễn", "Press OK again to delete for good") : tv.tr("Xoá hồ sơ", "Delete profile"), "") {
-                    if !confirmDelete { confirmDelete = true } else { tv.deleteProfile(id); onDone() } } }
+                row("pin", tv.t(p.pin == nil ? "setPin" : "changePin"), "") { guarded("pin") }
+                if p.pin != nil { row("rmpin", tv.t("removePin"), "••••") { guarded("rmpin") } }
+                row("kid", tv.t("kidProfile"), p.kid ? tv.tr("Bật", "On") : tv.tr("Tắt", "Off")) { guarded("kid") }
+                if p.kid { row("age", tv.tr("Giới hạn tuổi", "Age limit"), "\(p.kidMaxAge)+") { guarded("age") } }
+                if tv.profiles.count > 1 { row("del", confirmDelete ? tv.tr("Bấm OK lần nữa để xoá vĩnh viễn", "Press OK again to delete for good") : tv.t("deleteProfile"), "") {
+                    if !confirmDelete { confirmDelete = true } else { guarded("del") } } }
                 if let onSignOut { row("out", tv.t("signOut"), tv.email ?? "") { onSignOut() } }
                 Text(tv.tr("Phụ đề, hàng Home, nguồn tìm kiếm: chỉnh trên điện thoại.", "Subtitles, home rows, search sources: edit on your phone.")).font(.system(size: 14 * U)).opacity(0.6).padding(.top, 8 * U)
             } }
         }
     }
     private func row(_ k: String, _ title: String, _ value: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { HStack { Text(title).font(.system(size: 19 * U, weight: .semibold)); Spacer(); Text(value).font(.system(size: 17 * U)).opacity(0.7) } }.buttonStyle(TVRowStyle()).focused($focus, equals: .item(k))
+        Button { from = k; act() } label: { HStack { Text(title).font(.system(size: 19 * U, weight: .semibold)); Spacer(); Text(value).font(.system(size: 17 * U)).opacity(0.7) } }.buttonStyle(TVRowStyle()).focused($focus, equals: .item(k)).accessibilityIdentifier("edit.\(k)")
     }
     private func save() { let n = name.trimmingCharacters(in: .whitespaces); if !n.isEmpty { tv.edit(id) { $0.name = n } }; sub = nil }
+    /// A profile with a PIN asks for it before its PIN, its kids settings or the profile itself change (like Samsung / LG).
+    private func guarded(_ what: String) { after = what; if p?.pin != nil { sub = "pin.old" } else { allowed() } }
+    private func allowed() {
+        switch after {
+        case "pin": sub = "pin.new"; return
+        case "rmpin": tv.edit(id) { $0.pin = nil }
+        case "kid": tv.edit(id) { $0.kid.toggle() }; tv.saveAge(id); tv.reloadTick += 1
+        case "age":
+            let n = p?.kidMaxAge == 7 ? 12 : (p?.kidMaxAge == 12 ? 16 : 7)
+            tv.edit(id) { $0.kidMaxAge = n }; tv.saveAge(id); tv.reloadTick += 1
+        case "del": tv.deleteProfile(id); onDone(); return
+        default: break
+        }
+        sub = nil
+    }
     private func press(_ k: String) {
         if k == "⌫" { code = String(code.dropLast()); return }
         guard code.count < 4 else { return }
-        code += k
-        if code.count == 4 { let c = code; tv.edit(id) { $0.pin = c }; sub = nil }
+        code += k; wrong = false
+        guard code.count == 4 else { return }
+        let c = code
+        switch sub {
+        case "pin.old": if c == p?.pin { allowed() } else { code = ""; wrong = true }
+        case "pin.new": newPin = c; sub = "pin.again"
+        default: if c == newPin { tv.edit(id) { $0.pin = c }; sub = nil } else { code = ""; wrong = true }
+        }
     }
 }
 
 struct TVNewProfile: View {
     @EnvironmentObject var tv: TVState
-    let onDone: () -> Void
+    let onDone: (_ made: Bool) -> Void
     @State private var name = ""
     @State private var busy = false
     private enum F: Hashable { case name, create }
@@ -113,16 +137,16 @@ struct TVNewProfile: View {
             Color.black.opacity(0.92).ignoresSafeArea()
             VStack(spacing: 16 * U) {
                 Text(tv.tr("Hồ sơ mới", "New profile")).font(.system(size: 30 * U, weight: .bold))
-                TextField(tv.tr("Tên", "Name"), text: $name).focused($focus, equals: .name).onSubmit { go() }
+                TextField(tv.tr("Tên", "Name"), text: $name).focused($focus, equals: .name).onSubmit { go() }.accessibilityIdentifier("new.name")
                 Text(tv.tr("Add-on được chép từ hồ sơ đầu tiên. Avatar, PIN, trẻ em: chỉnh sau.", "Add-ons are copied from the first profile. Avatar, PIN, kids: edit later.")).font(.system(size: 14 * U)).opacity(0.6)
-                Button(busy ? "…" : tv.tr("Tạo", "Create")) { go() }.focused($focus, equals: .create)
+                Button(busy ? "…" : tv.tr("Tạo", "Create")) { go() }.focused($focus, equals: .create).accessibilityIdentifier("new.create")
             }.frame(width: 460 * U)
         }
-        .onAppear { focus = .name }
-        .onExitCommand { onDone() }
+        .onAppear { tvFocus($focus, .name) }
+        .onExitCommand { onDone(false) }
     }
     private func go() {
         guard !busy, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        busy = true; Task { await tv.createProfile(name: name.trimmingCharacters(in: .whitespaces)); busy = false; onDone() }
+        busy = true; Task { await tv.createProfile(name: name.trimmingCharacters(in: .whitespaces)); busy = false; onDone(true) }
     }
 }

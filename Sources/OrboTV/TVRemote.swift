@@ -22,6 +22,17 @@ func tvTrace(_ s: @autoclosure () -> String) {
     #endif
 }
 
+/// Gives the tvOS focus to `v`. Set in the same update that shows the view, it is often dropped, so it is asked for again until it is there.
+@MainActor func tvFocus<T: Hashable>(_ focus: FocusState<T?>.Binding, _ v: T) {
+    Task { @MainActor in
+        for i in 0..<8 {
+            if i > 0, focus.wrappedValue == v || (i > 2 && focus.wrappedValue != nil) { return }   // it is there, or the remote has moved on
+            focus.wrappedValue = v
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+}
+
 struct TVRemoteCatcher: UIViewRepresentable {
     let active: Bool
     let onKey: (TVKey, Bool) -> Void

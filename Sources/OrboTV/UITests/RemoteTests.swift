@@ -274,3 +274,37 @@ class PlayerTests: RemoteCase {
         press(.menu); focus("player.subs"); press(.menu); at("player|film|"); press(.menu); focus("detail.play", 8)
     }
 }
+
+/// "Who's watching?": edit a profile, the PIN, a new profile.
+final class GateTests: RemoteCase {
+    /// Only up to the picker: `launch` would open the first profile.
+    func picker() {
+        app.launchEnvironment = ["ORBO_TEST": "1", "ORBO_UI": ui, "ORBO_PIN": "1"]
+        try? FileManager.default.removeItem(atPath: "/tmp/orbo-trace.txt")
+        app.launch(); focus("profile.Cane", 30)
+    }
+    func testEdit() {
+        picker(); press(.menu); Thread.sleep(forTimeInterval: 1); focus("profile.Cane")   // Back never leaves the app
+        press(.left); focus("pencil.Cane"); shot("pencil"); press(.select); focus("edit.name"); shot("editor")
+        press(.down); focus("edit.avatar"); press(.select); XCTAssertTrue(wait(4) { self.focusedID.hasPrefix("avatar.") }, focusedID); shot("avatars"); press(.menu); focus("edit.avatar")
+        press(.down); focus("edit.lang"); press(.select); focus("lang.vi"); shot("languages"); press(.menu); focus("edit.lang")
+        press(.down); focus("edit.pin"); XCTAssertTrue(focusedText.contains("Khóa"), focusedText); press(.select); focus("key.1"); shot("new-pin")
+        press(.select, 4); Thread.sleep(forTimeInterval: 0.6); focus("key.1"); press(.select, 4)                                  // twice the same
+        focus("edit.pin"); XCTAssertTrue(focusedText.contains("Đổi"), focusedText); shot("has-pin")
+        press(.down); focus("edit.rmpin"); press(.select); focus("key.1"); press(.right); focus("key.2"); press(.select, 4); Thread.sleep(forTimeInterval: 0.5); shot("wrong-pin"); focus("key.2")
+        press(.left); focus("key.1"); press(.select, 4); focus("edit.pin"); XCTAssertTrue(wait(3) { self.focusedText.contains("Khóa") }, focusedText)
+        press(.down); focus("edit.kid"); press(.select); XCTAssertTrue(wait(3) { self.app.buttons["edit.age"].exists }); focus("edit.kid"); press(.down); focus("edit.age"); shot("kids"); press(.up); focus("edit.kid"); press(.select); focus("edit.kid")
+        press(.menu); focus("profile.Cane"); press(.select); at("home|hero|0", 30)
+    }
+    func testPin() {
+        picker(); press(.down); focus("profile.Bi"); press(.down); focus("profile.Kho"); press(.select); focus("key.1"); shot("pin")
+        press(.menu); focus("profile.Kho"); press(.select); focus("key.1")
+        press(.select, 4); Thread.sleep(forTimeInterval: 0.5); focus("key.1"); shot("pin-wrong")
+        press(.select); press(.right); focus("key.2"); press(.select); press(.right); focus("key.3"); press(.select); press(.left); press(.left); focus("key.1"); press(.down); focus("key.4"); press(.select)
+        at("home|hero|0", 30); shot("pin-home")
+    }
+    func testNew() {
+        picker(); press(.down, 3); focus("profile.add"); shot("add"); press(.select); focus("new.name"); shot("new"); press(.down); focus("new.create"); press(.menu); focus("profile.add")
+        press(.up); focus("profile.Kho")
+    }
+}

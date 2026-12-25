@@ -33,7 +33,9 @@ enum TVTest {
         a.watchlist = (1...14).map { let id = String(format: "tt10008%02d", $0); return Saved(id: id, type: "movie", name: TVTestServer.name(id), poster: "https://img.test/poster/\(id).png") }
         a.hidden = [Saved(id: "tt1000701", type: "movie", name: TVTestServer.name("tt1000701"), poster: nil), Saved(id: "tt1000702", type: "movie", name: TVTestServer.name("tt1000702"), poster: nil)]
         var b = Profile(name: "Bi", language: "en"); b.createdAt = 2; b.avatar = 3; b.addons = a.addons
-        return [a, b]
+        guard env["ORBO_PIN"] != nil else { return [a, b] }
+        var c = Profile(name: "Kho", language: "vi"); c.createdAt = 3; c.avatar = 4; c.addons = a.addons; c.pin = "1234"
+        return [a, b, c]
     }
 }
 
