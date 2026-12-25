@@ -245,7 +245,7 @@ final class PlayerModel: ObservableObject {
         let now = Date()
         if ready && !paused, let l = lastTickAt { watchedAcc += min(max(0, now.timeIntervalSince(l)), 1.5) }
         lastTickAt = now
-        if ready && time - lastSave > 20 { lastSave = time; onProgress?(time, duration) }
+        if ready && abs(time - lastSave) > 20 { lastSave = time; onProgress?(time, duration) }
         if ready && !audioApplied { audioApplied = true; Task { try? await Task.sleep(nanoseconds: 600_000_000); await applyAudioPref() } }
         let ud = UserDefaults.standard
         if ready, ud.bool(forKey: "autoSkipIntro"), let seg = activeSegment, seg.kind != "outro", !skipped.contains(seg.start) {
