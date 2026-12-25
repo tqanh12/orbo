@@ -95,7 +95,7 @@ jobs:
     if: ${{ inputs.vm == 'ios' || inputs.vm == 'all' }}
     strategy:
       fail-fast: false
-      matrix: { os: [macos-latest, macos-15] }
+      matrix: { os: [macos-latest, macos-26] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     steps:
