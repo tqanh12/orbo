@@ -468,15 +468,15 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.82f), 0.42f to Color.Black.copy(alpha = 0.35f), 0.62f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
         // the block must fit the card: on a TV with a small dp height a long summary pushed the logo up and cut it (Cane 25/12) -> fewer summary lines, then a smaller logo
-        val room = h - 2.dp - 10.dp - 28.dp - (24 + 48 + 30).dp   // card minus paddings, info line, pills and gaps
-        val descLines = if (room >= 180.dp) 3 else if (room >= 160.dp) 2 else if (room >= 140.dp) 1 else 0
-        val logoH = (room - (descLines * 20).dp).coerceIn(56.dp, 120.dp)
+        val room = h - 2.dp - 10.dp - 28.dp - (120 + 24 + 48 + 30).dp   // card minus paddings, logo, info line, pills and gaps = space for the summary
+        val descLines = (room.value / 20).toInt().coerceIn(1, 3)   // the logo keeps its size; the summary gets fewer lines, always ending in "…"
+        val logoH = 120.dp
         Column(Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 28.dp).widthIn(max = 470.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // the logo shrinks only when the summary has gone, same moment and pace as the slide down (Cane 24/12, as Samsung/LG)
             val ls by animateFloatAsState(if (hideDesc) 0.8f else 1f, tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE), label = "heroLogo")
             LogoView(m, 360.dp, logoH, Modifier.graphicsLayer { scaleX = ls; scaleY = ls; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }, fontSize = 36)
             TvInfoLine(m)
-            AnimatedVisibility(!hideDesc && descLines > 0, enter = fadeIn(tween(400)) + androidx.compose.animation.expandVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE)),
+            AnimatedVisibility(!hideDesc, enter = fadeIn(tween(400)) + androidx.compose.animation.expandVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE)),
                 exit = fadeOut(tween(450)) + androidx.compose.animation.shrinkVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE))) {   // logo glides down (ease in-out), no jump
                 m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = descLines, overflow = TextOverflow.Ellipsis) }
             }
