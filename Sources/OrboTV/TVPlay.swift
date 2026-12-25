@@ -9,7 +9,10 @@ extension SubItem {
     /// A track inside the film's file ("embedded:<number>").
     var embedded: Bool { url.hasPrefix("embedded:") }
     /// No readable language (loose files of a stream, release names, tracks without a tag): the group "Unknown".
-    var unknown: Bool { embedded ? stream : stream || lang.count > 8 || lang.contains { !$0.isLetter && $0 != "-" && $0 != "_" } }
+    var unknown: Bool { stream || (!embedded && noLang) }
+    private var noLang: Bool { lang.count > 8 || lang.contains { !$0.isLetter && $0 != "-" && $0 != "_" } }
+    /// In this language. A stream's own file counts here too when its language is known, though the list shows it under "Unknown".
+    func speaks(_ code: String) -> Bool { !(embedded ? stream : noLang) && Langs.matches(lang, code) }
 }
 
 /// Choice of the subtitle, the same rules as the iPhone (`PlayerModel.autoPick`, APP_SPEC 6.6).
@@ -24,7 +27,7 @@ struct TVSubPick: Codable {
     static func auto(_ list: [SubItem], _ prio: [String], preferLoose: Bool) -> SubItem? {
         if preferLoose, let s = list.first(where: { !$0.embedded && $0.unknown }) { return s }
         for c in prio {
-            let l = list.filter { c == "unknown" ? $0.unknown : !$0.unknown && Langs.matches($0.lang, c) }
+            let l = list.filter { c == "unknown" ? $0.unknown : $0.speaks(c) }
             if let s = l.first(where: { !$0.embedded && $0.stream }) ?? l.first(where: { $0.embedded }) ?? l.first(where: { $0.matched }) ?? l.first { return s }
         }
         return nil
