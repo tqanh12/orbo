@@ -99,11 +99,15 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 LazyVStack(alignment: .leading, spacing: 0) {   // rows below the fold load only when they come near the screen
                                     // the hero loads first: rows start only once its first picture is in (or after 4 s at most)
-                                    if rowsOpen { ForEach(rowKeys, id: \.self) { k in homeRow(k) } }
+                                    // a row is never 0 pt high: with several empty rows on top (new profile) the lazy stack built nothing at all
+                                    if rowsOpen { ForEach(rowKeys, id: \.self) { k in VStack(spacing: 0) { homeRow(k) }.frame(minHeight: 1, alignment: .top) } }
                                 }.padding(.top, 8)
+                                .id(app.currentID)   // another profile: rows and their positions start over
                                 Color.clear.frame(height: 110)
                             }
-                            .frame(minHeight: geo.size.height).background(Theme.bg)   // solid black below the hero
+                            // solid black below the hero. Top-aligned: while the first rows are known to be empty the stack is short, and centred it sat below the
+                            // screen, where a lazy stack never builds its rows, so Home stayed black (new profile, 25/12)
+                            .frame(minHeight: geo.size.height, alignment: .top).background(Theme.bg)
                         }
                         .background(ScrollObserver { y, t in scroll.update(y, t) })
                     }

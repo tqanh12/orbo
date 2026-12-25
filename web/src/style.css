@@ -438,7 +438,7 @@ select, select option { background:#1c1c1e; }
 .bar.solid { background:rgba(40,40,44,calc(.55 * var(--bo,0))); }
 
 /* reorderable settings rows: ≡ handle at the left, label shrinks */
-.item:has(.ahandle) { padding-left:8px; gap:8px; } .item .lbl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .item .lbl small { white-space:normal; }
+.item:has(.ahandle) { padding-left:8px; gap:8px; } .item .lbl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .item .lbl small { white-space:normal; } .item .lbl .emptyrow { display:block; margin-top:2px; font-size:12px; color:var(--dim, #888); }
 .item:has(.ahandle) > span:first-child { flex:none; min-width:0; overflow:visible; }
 .item.drag { background:#2a2a2e; z-index:2; box-shadow:0 6px 18px rgba(0,0,0,.5); }
 .ahandle { padding:8px 4px; }

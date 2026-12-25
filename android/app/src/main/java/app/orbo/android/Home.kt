@@ -182,7 +182,7 @@ fun HomeScreen() {
     // hero first (Cane 22/12): the rows below only start loading once the first hero slide is on screen (or after 2.5 s at the latest)
     var rowsGo by remember { mutableStateOf(false) }
     LaunchedEffect(heroes.isNotEmpty()) { if (heroes.isNotEmpty()) rowsGo = true else { delay(2500); rowsGo = true } }
-    val rowKeys = remember(App.rev, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
+    val rowKeys = remember(App.rev, p.id, filter) { App.arrangedKeys(p, p.homeRows.filter { it.on }.map { it.key }) }
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         LazyColumn(Modifier.fillMaxSize().haze(topHaze), list, contentPadding = PaddingValues(bottom = 110.dp)) {

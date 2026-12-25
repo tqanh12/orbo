@@ -21,7 +21,10 @@ function mirror(p: Profile, s: Svc, l?: Login) {
   const all = { ...(p.trackerSecrets ?? {}) }, seen = read(SEEN(p.id)); if (l) { all[s] = { token: l.access, refresh: l.refresh ?? '', user: l.user ?? '' }; seen[s] = l.access; } else { delete all[s]; delete seen[s]; }
   write(SEEN(p.id), seen); p.trackerSecrets = all; const own = read(KEY(p.id)); p.linkedServices = TRACKERS.map((x) => x[0]).filter((x) => own[x]?.access); persist(p);
 }
-export function setLogin(p: Profile, s: Svc, l: Login | null) { const own = read(KEY(p.id)); if (l) own[s] = l; else delete own[s]; write(KEY(p.id), own); mirror(p, s, l ?? undefined); }
+export function setLogin(p: Profile, s: Svc, l: Login | null) {
+  const own = read(KEY(p.id));
+  if (s === 'mdblist') { if (l) (p.prefs ??= {}).mdblistKey = l.access; else if (p.prefs?.mdblistKey === own[s]?.access) delete p.prefs?.mdblistKey; }   // the login is also the key of the extra ratings
+  if (l) own[s] = l; else delete own[s]; write(KEY(p.id), own); mirror(p, s, l ?? undefined); }
 /** After the profiles came from the account: logins made or removed on another device count here too. */
 export function syncLogins() {
   for (const p of state.profiles) {

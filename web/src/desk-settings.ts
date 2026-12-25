@@ -105,7 +105,7 @@ function storage(el: HTMLElement) {
       ptog('askDownloadSubs', false, tr('Hỏi chọn phụ đề khi tải', 'Ask which subtitles to download'), tr('Tắt: tự tải phụ đề của hai ngôn ngữ ưu tiên đầu.', 'Off: subtitles of your first two languages are saved.')),
       ptog('smartDownloads', false, tr('Tải thông minh', 'Smart downloads'), tr('Với phim bộ đã có tập tải về: xem xong một tập thì xóa file tập đó và tải tập tiếp theo.', 'For a series with downloaded episodes: after you finish one, its file is deleted and the next episode is downloaded.')))
     + sec(tr('Bộ nhớ', 'Storage')) + list(btn(t('clearCache'), '', () => { clearCache(); toast(tr('Đã xoá bộ nhớ đệm', 'Cache cleared')); }),
-      btn(t('resetHomeRows'), '', () => { edit((p) => { p.homeRows = []; }); syncRows(prof()); clearCache(); toast(t('done')); }))
+      btn(t('resetHomeRows'), '', () => { edit((p) => { p.homeRows = []; delete p.prefs?.rowsCustom; }); syncRows(prof()); clearCache(); toast(t('done')); }))
     + sec(t('profile')) + list(btn(t('deleteProfile'), t('deleteProfileNote'), () => { void confirmBox(t('deleteProfile') + '?').then(async (yes) => { if (!yes) return; await deleteProfile(prof().id); location.hash = '#/'; location.reload(); }); }, 'danger')));
 }
 Object.assign(deskPages, { advanced: storage, playback, subtitles: subtitleLook, debrid });

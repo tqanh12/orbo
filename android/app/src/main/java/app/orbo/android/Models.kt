@@ -226,6 +226,9 @@ class Prof(val j: JSONObject) {
     var kidMaxAge: Int get() = j.optInt("kidMaxAge", 12); set(v) { j.put("kidMaxAge", v) }
     var homeRows: List<HomeRow> get() = if (j.optInt("homeRowsV", 1) < 3) HomeRow.defaults else HomeRow.merged(HomeRow.parse(j.optJSONArray("homeRows")))
         set(v) { j.put("homeRowsV", 3); j.put("homeRows", v.toJsonArr { it.toJson() }) }
+    /** true once the user has moved a Home row or switched one on or off: from then on the rows are shown exactly in the saved order (APP_SPEC 4.5). */
+    var rowsCustom: Boolean get() = j.optJSONObject("prefs")?.optBoolean("rowsCustom") == true
+        set(v) { val o = j.optJSONObject("prefs") ?: JSONObject(); if (v) o.put("rowsCustom", true) else o.remove("rowsCustom"); j.put("prefs", o) }
     var subOffsets: Map<String, Double> get() = j.optJSONObject("subOffsets")?.let { o -> o.keys().asSequence().associateWith { o.optDouble(it) } } ?: emptyMap(); set(v) { j.put("subOffsets", JSONObject(v)) }
     var avatar: Int get() = j.optInt("avatar", 12); set(v) { j.put("avatar", v) }
     var pin: String? get() = j.str("pin"); set(v) { j.put("pin", v ?: JSONObject.NULL) }
