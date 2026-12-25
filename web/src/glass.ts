@@ -199,7 +199,7 @@ export function glassHero(hero: HTMLElement, heads: A.Meta[]) {
   hero.innerHTML = `<div class="gpics">${heads.map((m, k) => `<div class="gart" data-k="${k}" style="background-image:url(${esc(imgUrl(m.background || m.poster))})"></div>`).join('')}</div>
     <div class="gblur"></div><div class="gshade"></div>
     <div class="ginfos">${heads.map((m, k) => `<div class="ginfo" data-k="${k}">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
-      <div class="gmeta">${meta(m)}${m.imdbRating ? ` <span class="gbadge imdb"><b>IMDb</b> ${esc(String(m.imdbRating))}</span>` : ''}</div>
+      <div class="gmeta">${meta(m)}${m.imdbRating && pref('rate_imdb', true) ? ` <span class="gbadge imdb"><b>IMDb</b> ${esc(String(m.imdbRating))}</span>` : ''}</div>
       ${m.description ? `<div class="gdesc">${esc(m.description)}</div>` : ''}
       <div class="gbtns"><a class="gplay" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}<span>${esc(tl('play'))}</span></a><button class="gplus" data-l="${k}" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div></div>`).join('')}</div>`;
   const arts = [...hero.querySelectorAll<HTMLElement>('.gart')], infos = [...hero.querySelectorAll<HTMLElement>('.ginfo')];

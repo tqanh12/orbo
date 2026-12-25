@@ -7,7 +7,7 @@ import { catalogRows } from '@web/rows';
 import type { Meta } from '@web/addons';
 import { h, clear, img, tr } from './dom';
 import { focus, focused, group, topLayer } from './focus';
-import { button, card, busy, Rail, logoBox, setLogo } from './widgets';
+import { button, card, busy, Rail, logoBox, setLogo, imdb } from './widgets';
 import { full, unhidden, yearOf, progress, epNum, imdbOf } from './data';
 import { trailerURL } from './tmdb';
 import { openDetail } from './detail';
@@ -21,7 +21,7 @@ const HERO_H = 836, HW = 1728, HH = 812, ROW_H = 760, PAD = 96, CARD = 300, WIDE
 const heroMemo = new Map<string, Meta>(), rowAt = new Map<string, number>();
 
 /** "Series · Drama · 2023 · 45 min  IMDb 7.8" */
-function infoLine(e: HTMLElement, m: Meta) { clear(e); const parts = [m.type === 'series' ? t('series') : tr('Phim', 'Film'), m.genres?.[0], yearOf(m), m.runtime].filter(Boolean); e.appendChild(h('span', parts.join('  ·  '))); if (m.imdbRating) e.appendChild(h('span.rt', h('span.imdb', 'IMDb'), String(m.imdbRating))); }
+function infoLine(e: HTMLElement, m: Meta) { clear(e); const parts = [m.type === 'series' ? t('series') : tr('Phim', 'Film'), m.genres?.[0], yearOf(m), m.runtime].filter(Boolean); e.appendChild(h('span', parts.join('  ·  '))); const r = imdb(m); if (r) e.appendChild(r); }
 
 /** Row whose focused card stays at the same place on the left. Places are counted from closed cards: the open one is always the one at that place. */
 class CineRail extends Rail {

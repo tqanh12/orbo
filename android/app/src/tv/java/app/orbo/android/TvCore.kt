@@ -139,6 +139,10 @@ fun TvRow(label: String, value: String? = null, sub: String? = null, modifier: M
 fun TvToggleRow(label: String, on: Boolean, sub: String? = null, onChange: (Boolean) -> Unit) =
     TvRow(label, if (on) tr("Bật", "On") else tr("Tắt", "Off"), sub) { onChange(!on) }
 
+/** IMDb score of a title; nothing when it has none or the profile's IMDb switch is off (the phone's `rate_imdb`). */
+@Composable
+fun TvImdb(m: Meta) { App.rev; if (App.prefs.getBoolean("rate_imdb", true)) m.imdbRating?.let { IMDbBadge(it) } }
+
 @Composable
 fun TvAvatar(p: Prof, size: androidx.compose.ui.unit.Dp) = MascotView(p.avatar, size)
 

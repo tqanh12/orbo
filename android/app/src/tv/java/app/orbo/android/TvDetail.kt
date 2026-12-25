@@ -140,7 +140,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                 Column(Modifier.fillMaxWidth().heightIn(min = h * 0.78f).padding(start = 60.dp, top = 60.dp, end = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     LogoView(meta, 420.dp, 130.dp, fontSize = 40)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        meta.yearText?.let { TvDim(it, size = 17) }; meta.runtime?.let { TvDim(it, size = 17) }; meta.imdbRating?.let { IMDbBadge(it) }
+                        meta.yearText?.let { TvDim(it, size = 17) }; meta.runtime?.let { TvDim(it, size = 17) }; TvImdb(meta)
                         if (meta.isSeries && seasons.isNotEmpty()) TvDim(seasonCount(seasons.count { it > 0 }), size = 17)
                     }
                     meta.genres?.takeIf { it.isNotEmpty() }?.let { TvDim(it.take(4).joinToString(" · "), size = 16) }

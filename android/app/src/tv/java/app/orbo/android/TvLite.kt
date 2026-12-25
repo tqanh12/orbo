@@ -230,7 +230,7 @@ fun LiteFeatureArea(modifier: Modifier) {
         if (m != null) Column(Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 18.dp).widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LogoView(m, 340.dp, 110.dp, fontSize = 34)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                m.yearText?.let { TvDim(it) }; m.runtime?.let { TvDim(it) }; m.imdbRating?.let { IMDbBadge(it) }
+                m.yearText?.let { TvDim(it) }; m.runtime?.let { TvDim(it) }; TvImdb(m)
                 m.genres?.takeIf { it.isNotEmpty() }?.let { TvDim(it.take(3).joinToString(" · ")) }
             }
             m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }

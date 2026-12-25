@@ -60,6 +60,8 @@ export const DE: Record<string, string> = {
   'Pick the best quality source': 'Quelle mit bester Qualität wählen',
   'Off: Play opens the source list': 'Aus: Abspielen öffnet die Liste der Quellen',
   'Only debrid links': 'Nur Debrid-Links',
+  'Show IMDb rating': 'IMDb-Bewertung anzeigen',
+  'Belongs to this profile, synced with your phone': 'Gehört zu diesem Profil, mit dem Handy synchronisiert',
   'Play trailers on focus': 'Trailer beim Auswählen abspielen',
   "Off: the focused poster doesn't open wide and no trailer plays (the layout stays)": 'Aus: Das ausgewählte Poster wird nicht breiter und es läuft kein Trailer (das Layout bleibt gleich)',
   'While playing: OK = pause/play, ◀ ▶ = 10 s back/forward (hold = fast seek), ▲ ▼ = controls. On the progress bar: ◀ ▶ = 10 s, hold = fast seek.': 'Während der Wiedergabe: OK = Pause/Weiter, ◀ ▶ = 10 s zurück/vor (halten = schnell spulen), ▲ ▼ = Bedienung. Auf der Zeitleiste: ◀ ▶ = 10 s, halten = schnell spulen.',
