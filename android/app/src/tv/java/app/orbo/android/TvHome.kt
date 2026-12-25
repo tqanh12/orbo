@@ -447,6 +447,7 @@ fun TvHomePage(filter: String?) {
  * clear of the logo/info on the left; logo, info line, description, Play + More info. When its trailer plays the description
  * fades out after 5 s.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
@@ -481,7 +482,8 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
                 exit = fadeOut(tween(450)) + androidx.compose.animation.shrinkVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE))) {   // logo glides down (ease in-out), no jump
                 m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = descLines, overflow = TextOverflow.Ellipsis) }
             }
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // coming in from the rows or the bar always lands on Play, like Spotlight and the other TVs (not on the pill nearest to the card that was left)
+            Row(Modifier.padding(top = 4.dp).focusProperties { enter = { playFr } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvPill(t("play"), Icons.Filled.PlayArrow, true, Modifier.focusRequester(playFr).memoFocus()) { tvPlay(m) }
                 TvPill(tr("Thông tin", "More info"), null, false, Modifier.memoFocus()) { TvNav.open(m) }
             }
