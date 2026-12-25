@@ -365,6 +365,18 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     fun prio(p: Prof): List<String> { val s = seriesSub(); return if (s == null || s == "off") p.subPriority else listOf(s) + p.subPriority.filter { it != s } }
     fun rank(s: SubItem, prio: List<String>): Int = if (isUnknownSub(s)) prio.indexOf("unknown").let { if (it < 0) 999 else it } else prio.indexOfFirst { Langs.matches(s.lang, it) }.let { if (it < 0) 999 else it }
 
+    /** Automatic subtitle (same on every platform, Cane 25/12): the first language of the profile's list that has a file, and inside it
+     *  the stream's own loose files, then the video's built-in tracks, then the subtitle addons (a hash-matched file first). "Prefer loose" still wins. */
+    fun autoPick(list: List<SubItem>, p: Prof): SubItem? {
+        fun emb(s: SubItem) = s.url.startsWith("embedded:")
+        if (p.preferLooseSubs) list.firstOrNull { !emb(it) && isUnknownSub(it) }?.let { return it }
+        for (c in prio(p)) {
+            val inLang = if (c == "unknown") list.filter { isUnknownSub(it) } else list.filter { !isUnknownSub(it) && Langs.matches(it.lang, c) }
+            (inLang.firstOrNull { !emb(it) && it.stream } ?: inLang.firstOrNull { emb(it) } ?: inLang.sortedBy { !it.matched }.firstOrNull())?.let { return it }
+        }
+        return null
+    }
+
     suspend fun loadSubs(vid: String, extra: List<SubItem>) {
         val net = if (cur.offline) emptyList() else withContext(Dispatchers.IO) { runCatching { AddonClient.subtitles(App.addons, cur.meta.type, vid) }.getOrDefault(emptyList()) }
         val fresh = extra.map { it.copy(stream = true) } + net
@@ -382,9 +394,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         if (userPicked) return
         if (!p.autoSubs || seriesSub() == "off") { subsOn = false; choose(null, null); return }
         if (forcedActive(p)) return   // the embedded-track handler decides: forced track or nothing
-        var first: SubItem? = subs.firstOrNull { it.matched } ?: (if (p.preferLooseSubs) subs.firstOrNull { !it.url.startsWith("embedded:") && isUnknownSub(it) } else null)
-        for (c in prio(p)) { if (first != null) break
-            first = if (c == "unknown") subs.firstOrNull { isUnknownSub(it) } else subs.firstOrNull { !isUnknownSub(it) && Langs.matches(it.lang, c) } }
+        val first = autoPick(subs, p)
         subsOn = first != null; choose(first, null)
     }
 
@@ -520,7 +530,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                         val main = p.subPriority.firstOrNull { it != "unknown" } ?: ""
                         val f = emb.firstOrNull { it.forced && Langs.matches(it.lang, main) }
                         if (f != null) { subsOn = true; scope.launch { choose(f, null) } } else { subsOn = false; scope.launch { choose(null, null) } }
-                    } else if (p != null && !userPicked && p.autoSubs && seriesSub() != "off" && primary == null) { val prio = prio(p); val best = emb.filter { rank(it, prio) < 999 }.minByOrNull { rank(it, prio) }; if (best != null) { subsOn = true; scope.launch { choose(best, null) } } } } }
+                    } else if (p != null && !userPicked && p.autoSubs && seriesSub() != "off") { val best = autoPick(subs, p); if (best != null && best != primary) { subsOn = true; scope.launch { choose(best, null) } } } } }   // the built-in tracks arrive after the addons': pick again over the full list
             override fun onCues(c: CueGroup) { embeddedText = c.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
                 if (syncActive && embeddedText.isNotEmpty() && player.isPlaying && System.currentTimeMillis() - lastSeekAt > 2000) syncStarts.add(player.currentPosition / 1000.0) }
             override fun onPositionDiscontinuity(o: Player.PositionInfo, n: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis() }
@@ -815,7 +825,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 var menu by remember { mutableStateOf(false) }
                 if (panel == "episodes") Box { Text(t("season") + " " + epSeason + " ▾", color = Color.White, modifier = Modifier.tap { menu = true }.padding(vertical = 4.dp))
                     if (menu) HoldMenu(episodes.map { it.season }.distinct().sorted().map { sn -> MenuItem(t("season") + " " + sn) { epSeason = sn } }, { menu = false }) }
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (panel) {
                         "sources" -> { if (sources.none { it.playable }) Text(if (loadingSources) t("findingSources") else noSource(), color = Color.White.copy(alpha = 0.6f)); val shown = sources.filter { it.playable }.take(60); val at = shown.indexOfFirst { it.url == cur.url }.coerceAtLeast(0); shown.forEachIndexed { i, s -> val l = s.info.label; PRow(s.addon + " · " + (l.ifEmpty { s.name }), s.detail, s.url == cur.url, if (i == at) Modifier.focusRequester(panelFr) else Modifier) { switchTo(s); panel = null; scheduleHide() } } }
                         "audio" -> { if (audio.isEmpty()) Text(t("none"), color = Color.White.copy(alpha = 0.6f)); audio.forEachIndexed { i, a -> PRow(a.title, null, a.selected, if (i == audio.indexOfFirst { it.selected }.coerceAtLeast(0)) Modifier.focusRequester(panelFr) else Modifier) { selectAudio(a) } } }
@@ -991,11 +1001,11 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
             if (subsOn) {
                 Column(Modifier.width(210.dp).focusProperties { enter = { if (groups.isNotEmpty()) langFr else FocusRequester.Default } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t("languages"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEachIndexed { gi, (g, l) -> PRow("$g  (${l.size})", null, sel == g, if (sel == g || (gi == 0 && groups.none { it.first == sel })) Modifier.focusRequester(langFr) else Modifier) { onLang(g) } } }
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEachIndexed { gi, (g, l) -> PRow("$g  (${l.size})", null, sel == g, if (sel == g || (gi == 0 && groups.none { it.first == sel })) Modifier.focusRequester(langFr) else Modifier) { onLang(g) } } }
                 }
                 Column(Modifier.weight(1f).focusProperties { enter = { if (shown.isNotEmpty()) subFr else FocusRequester.Default } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t("subtitles"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val entry = shown.indexOfFirst { it == primary }.takeIf { it >= 0 } ?: shown.indexOfFirst { it == secondary }.takeIf { it >= 0 } ?: 0
                         shown.forEachIndexed { idx, s ->
                             val mark = if (primary == s) (if (bilingual) "1" else "✓") else if (secondary == s) "2" else null
@@ -1012,7 +1022,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                 }
             } else Text(t("subsOffNote"), color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp, modifier = Modifier.weight(1f))
             Column(Modifier.width(240.dp).fillMaxHeight().focusProperties { enter = { styleFr } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t("style"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(t("subDelay"), color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove, Modifier.focusRequester(styleFr)) { onOffset(Math.round((offset - 0.1) * 10) / 10.0) }; Text("%+.3fs".format(offset), color = Color.White, fontSize = 16.sp, modifier = Modifier.width(90.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onOffset(Math.round((offset + 0.1) * 10) / 10.0) } }

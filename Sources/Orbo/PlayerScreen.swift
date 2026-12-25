@@ -529,7 +529,7 @@ final class PlayerModel: ObservableObject {
         func rank(_ s: SubItem) -> Int { Self.isUnknown(s) ? (order.firstIndex(of: "unknown") ?? 999) : (order.firstIndex { Langs.matches(s.lang, $0) } ?? 999) }
         if let cur = primary {
             // an addon subtitle was already picked: switch to a subtitle muxed in the file when it ranks the same or better
-            guard !cur.matched, !(p.preferLooseSubs && Self.isUnknown(cur) && !cur.url.hasPrefix("embedded:")), !cur.url.hasPrefix("embedded:"), let best = items.min(by: { rank($0) < rank($1) }), rank(best) < 999, rank(best) <= rank(cur) else { return }
+            guard !(p.preferLooseSubs && Self.isUnknown(cur) && !cur.url.hasPrefix("embedded:")), !cur.url.hasPrefix("embedded:"), let best = items.min(by: { rank($0) < rank($1) }), rank(best) < 999, rank(best) <= rank(cur) else { return }
             subsOn = true
             Task { await choose(primary: best, secondary: nil) }
             return
@@ -565,15 +565,22 @@ final class PlayerModel: ObservableObject {
         guard let p = profile, !userPickedSub else { return }
         guard p.autoSubs, seriesSub(p) != "off" else { subsOn = false; await choose(primary: nil, secondary: nil); return }
         if forcedActive(p) { return }   // addEmbedded decides: forced track or nothing
-        // highest-priority language that has a subtitle (never an "unknown" one, never auto-bilingual)
-        var first: SubItem? = subs.first(where: { $0.matched }) ?? (p.preferLooseSubs ? subs.first(where: { !$0.url.hasPrefix("embedded:") && Self.isUnknown($0) }) : nil)
-        for c in prio(p) where first == nil {
-            if c == "unknown" { if let s = subs.first(where: { Self.isUnknown($0) }) { first = s; break } }
-            else if let s = subs.first(where: { !Self.isUnknown($0) && Langs.matches($0.lang, c) }) { first = s; break }
-        }
+        // first language of the profile's list that has a file; inside it: the stream's own loose files, then built-in tracks, then subtitle addons
+        // (a hash-matched file first). "Prefer loose" still wins. Never auto-bilingual. Same on Android / Android TV (Cane 25/12).
+        let first = autoPick(subs, p)
         if first == nil && primaryIsEmbedded { return }
         subsOn = first != nil
         await choose(primary: first, secondary: nil)
+    }
+
+    func autoPick(_ list: [SubItem], _ p: Profile) -> SubItem? {
+        func emb(_ s: SubItem) -> Bool { s.url.hasPrefix("embedded:") }
+        if p.preferLooseSubs, let s = list.first(where: { !emb($0) && Self.isUnknown($0) }) { return s }
+        for c in prio(p) {
+            let inLang = c == "unknown" ? list.filter { Self.isUnknown($0) } : list.filter { !Self.isUnknown($0) && Langs.matches($0.lang, c) }
+            if let s = inLang.first(where: { !emb($0) && $0.stream }) ?? inLang.first(where: { emb($0) }) ?? inLang.sorted(by: { $0.matched && !$1.matched }).first { return s }
+        }
+        return nil
     }
 
     static func isASS(_ s: SubItem) -> Bool {
