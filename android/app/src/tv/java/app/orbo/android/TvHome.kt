@@ -244,7 +244,7 @@ fun TvMain() {
     LaunchedEffect(tab) { TvFeature.stop() }
     // back from a title page / the player: focus returns to where it was
     val covered = TvNav.stack.isNotEmpty() || Nav.stack.isNotEmpty()
-    LaunchedEffect(covered) { if (!covered) { delay(160); TvFocusMemo.restore() } else TvFeature.stop() }
+    LaunchedEffect(covered) { if (!covered) { delay(60); TvFocusMemo.restore(force = true) } else TvFeature.stop() }
     // focusing a tab shows its page right away (after a short pause, so fast moves don't load every tab) while focus stays on the bar;
     // OK enters the page (Cane 18/12). Pages don't grab focus while they are only previewed.
     val fm = androidx.compose.ui.platform.LocalFocusManager.current

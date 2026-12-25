@@ -5,6 +5,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -37,7 +40,7 @@ import kotlinx.coroutines.*
 private fun clockTv(sec: Double): String { val s = sec.toInt(); return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 
 /** Title page for the remote (APP_SPEC 16.4): same data and play logic as the phone DetailScreen (5.2, 5.6): auto-pick or the stream list. */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TvDetail(base: Meta, autoPlay: Boolean = false) {
     val scope = rememberCoroutineScope()
@@ -128,6 +131,10 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.2f to Theme.bg, 0.6f to Theme.bg.copy(alpha = 0.5f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 0.85f to Theme.bg)))
         val pageState = androidx.compose.foundation.lazy.rememberLazyListState()
+        // the page scrolls only when the focused item is not in sight: Android TV's own rule puts it at 30 % of the height, so the page opened with its title scrolled away
+        val rowSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current; val dens = androidx.compose.ui.platform.LocalDensity.current
+        val pageSpec = remember(dens) { with(dens) { LiteMinScroll(12.dp.toPx(), 84.dp.toPx(), 100.dp.toPx()) } }
+        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pageSpec) {
         LazyColumn(Modifier.fillMaxSize(), state = pageState, contentPadding = PaddingValues(bottom = 60.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().heightIn(min = h * 0.78f).padding(start = 60.dp, top = 60.dp, end = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -142,7 +149,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                     if (resume) ProgressBar(hist!!.progress, Modifier.width(260.dp).padding(top = 4.dp))
                     Spacer(Modifier.height(6.dp))
                     // ▲ from the seasons always lands on Play, never on the button that happens to sit above (Cane 19/12)
-                    Row(Modifier.focusProperties { enter = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else playFr } }.onFocusChanged { if (it.hasFocus) scope.launch { pageState.animateScrollToItem(0) } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.focusProperties { enter = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else playFr } }.offset(x = (-8).dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp).onFocusChanged { if (it.hasFocus) scope.launch { withFrameNanos { }; pageState.animateScrollToItem(0) } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TvButton(if (resolving) t("findingSources") else playLabel, Icons.Filled.PlayArrow, Modifier.focusRequester(playFr)) { if (!resolving) startPick(playVideo, playTitle, false) }
                         if (resume) TvButton(tr("Xem từ đầu", "From the start"), Icons.Filled.Replay) {
                             App.mutate { pr -> pr.history = pr.history.map { x -> if (x.videoID == playVideo) x.copy(position = 0.0) else x } }; startPick(playVideo, playTitle, false) }
@@ -157,21 +164,21 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
             if (meta.isSeries && eps.isNotEmpty()) {
                 item {
                     // ▼ into the seasons lands on the SELECTED season, not the one under the button above (Cane 19/12)
-                    LazyRow(Modifier.focusProperties { enter = { seasonFr } }.focusGroup(), contentPadding = PaddingValues(horizontal = 60.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rowSpec) { LazyRow(Modifier.focusProperties { enter = { seasonFr } }.focusGroup(), contentPadding = PaddingValues(horizontal = 60.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(seasons) { s ->
                             var f by remember { mutableStateOf(false) }
                             Text(if (s == 0) tr("Đặc biệt", "Specials") else t("season") + " " + s, color = if (f) Color.Black else Color.White, fontSize = 16.sp, fontWeight = if (s == season) FontWeight.Bold else FontWeight.Normal,
                                 modifier = (if (s == season) Modifier.focusRequester(seasonFr) else Modifier).onFocusChanged { f = it.isFocused; if (it.isFocused) season = s }.tvClick(RoundedCornerShape(20.dp), 1.04f, ring = false) { season = s }
                                     .background(if (f) Color.White else if (s == season) Color.White.copy(alpha = 0.2f) else Color.Transparent).padding(horizontal = 16.dp, vertical = 8.dp))
                         }
-                    }
+                    } }
                 }
                 item {
                     // ▼ into the episodes lands on the first fully visible episode (left edge), not the one under the season above (Cane 19/12)
                     val epState = androidx.compose.foundation.lazy.rememberLazyListState()
                     LaunchedEffect(season) { epState.scrollToItem(0) }
                     val epFirst by remember { derivedStateOf { epState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: epState.firstVisibleItemIndex } }
-                    LazyRow(Modifier.focusProperties { enter = { if (eps.any { it.season == season }) epFr else FocusRequester.Default }; if (similar.isEmpty()) down = FocusRequester.Cancel }.focusGroup(), state = epState, contentPadding = PaddingValues(horizontal = 60.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rowSpec) { LazyRow(Modifier.focusProperties { enter = { if (eps.any { it.season == season }) epFr else FocusRequester.Default }; if (similar.isEmpty()) down = FocusRequester.Cancel }.focusGroup(), state = epState, contentPadding = PaddingValues(horizontal = 60.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         itemsIndexed(eps.filter { it.season == season }.sortedBy { it.episode }, key = { _, v -> v.id }) { idx, v ->
                             val eh = p?.history?.firstOrNull { it.videoID == v.id }
                             val title = "${meta.name} · S${v.season}E${v.episode}"
@@ -184,7 +191,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                                 v.overview?.let { Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                             }
                         }
-                    }
+                    } }
                 }
             }
             if (similar.isNotEmpty()) item {
@@ -193,13 +200,14 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                     // ▼ into "More like this" lands on the first visible poster, not the one under the button above (Cane 19/12)
                     val simState = androidx.compose.foundation.lazy.rememberLazyListState()
                     val simFirst by remember { derivedStateOf { simState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= -8 }?.index ?: simState.firstVisibleItemIndex } }
-                    LazyRow(Modifier.focusProperties { enter = { simFr }; down = FocusRequester.Cancel }.focusGroup(), state = simState, contentPadding = PaddingValues(horizontal = 60.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rowSpec) { LazyRow(Modifier.focusProperties { enter = { simFr }; down = FocusRequester.Cancel }.focusGroup(), state = simState, contentPadding = PaddingValues(horizontal = 60.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         itemsIndexed(similar.take(20), key = { _, m -> m.id }) { i, m -> TvPoster(m, 128.dp, if (i == simFirst) Modifier.focusRequester(simFr) else Modifier) }
-                    }
+                    } }
                 }
             }
         }
-        picker?.let { (vid, title) -> TvStreamPicker(meta, vid, title, streams, loadingStreams, hist) { picker = null } }
+        }
+        picker?.let { (vid, title) -> TvStreamPicker(meta, vid, title, streams, loadingStreams, hist) { picker = null; scope.launch { delay(80); if (Nav.stack.isEmpty()) runCatching { (if (meta.isSeries && vid != playVideo) epFr else playFr).requestFocus() } } } }
         trailerOpen?.let { k ->
             val fr = remember { FocusRequester() }
             fun close() { trailerOpen = null; scope.launch { delay(80); runCatching { trailerFr.requestFocus() } } }
@@ -216,17 +224,19 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
 }
 
 /** Manual stream list (right panel), same ordering as the phone (StreamPicker / debrid-only rule). */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun TvStreamPicker(meta: Meta, videoID: String, title: String, all: List<StreamItem>, loading: Boolean, hist: HistItem?, onClose: () -> Unit) {
     BackHandler { onClose() }
     val list = remember(all) { StreamPicker.pickFirst(debridOnly(all.filter { it.playable }), App.seriesPick(meta)) }
     val fr = remember { FocusRequester() }
-    LaunchedEffect(list.isNotEmpty()) { if (list.isNotEmpty()) { delay(100); runCatching { fr.requestFocus() } } }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))) {
+    val hold = remember { FocusRequester() }   // no source (yet): the panel itself holds the focus, or the remote would press the buttons of the page behind it
+    LaunchedEffect(list.isNotEmpty()) { delay(if (list.isNotEmpty()) 100L else 30L); runCatching { (if (list.isNotEmpty()) fr else hold).requestFocus() } }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else FocusRequester.Cancel } }.focusGroup()) {
         Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(560.dp).background(Color(0xF2101014)).padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(t("streams"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             TvDim(title, size = 15)
-            if (list.isEmpty()) { if (loading) TvSpinner() else TvDim(noSource()) }
+            if (list.isEmpty()) Box(Modifier.focusRequester(hold).focusable()) { if (loading) TvSpinner() else TvDim(noSource()) }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(list.take(80)) { s ->
                     val label = s.info.label
@@ -245,7 +255,7 @@ private fun TvStreamPicker(meta: Meta, videoID: String, title: String, all: List
  * Rating like Netflix TV (Cane 18/12, APP_SPEC 16.8): one thumbs-up button showing the current rating; OK opens three choices in place
  * (icon + label: Not for me / I like this / I love this), focus starts on the current one, ◀▶ stay inside, OK saves, Back closes.
  */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TvRateButton(meta: Meta) {
     val r = App.rating(meta)
@@ -263,8 +273,10 @@ private fun TvRateButton(meta: Meta) {
     }
     fun close() { open = false; back++ }
     androidx.activity.compose.BackHandler { close() }
-    LaunchedEffect(Unit) { delay(60); runCatching { optFr[((r?.takeIf { it > 0 } ?: 2) - 1).coerceIn(0, 2)].requestFocus() } }
-    Row(Modifier.background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)).padding(6.dp)
+    val whole = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }   // all three choices in sight, not only the focused one
+    LaunchedEffect(Unit) { delay(60); runCatching { optFr[(if (r in 1..3) r else 2) - 1].requestFocus() }; delay(60); runCatching { whole.bringIntoView() } }
+    Row(Modifier.bringIntoViewRequester(whole).background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)).padding(6.dp)
+        .onPreviewKeyEvent { e -> if (e.key == androidx.compose.ui.input.key.Key.DirectionUp && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { close(); true } else false }   // nothing above the buttons: `exit` is never asked for ▲
         .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else { if (d != androidx.compose.ui.focus.FocusDirection.Right) { goDir = d; close() }; FocusRequester.Cancel } } }   // ◀ past the first choice / ▲ / ▼ close the choices and move on (Cane 19/12); ▶ past the last stays
         .focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(Triple(1, Icons.Filled.ThumbDown, tr("Không hợp", "Not for me")), Triple(2, Icons.Filled.ThumbUp, tr("Thích", "I like this")), Triple(3, Icons.Filled.Favorite, tr("Rất thích", "I love this")))
