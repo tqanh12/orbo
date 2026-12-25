@@ -387,14 +387,16 @@ fun Modifier.onKeyDigit(f: (String) -> Unit): Modifier = this.onPreviewKeyEvent 
     if (e.type == KeyEventType.KeyDown && c in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9) { f((c - android.view.KeyEvent.KEYCODE_0).toString()); true } else false
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun TvNewProfile(onDone: () -> Unit) {
     var name by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     androidx.activity.compose.BackHandler { onDone() }
+    // like TvProfileEditor: the picker behind is still there, the remote must not walk into it
     fun go() { if (name.isBlank() || busy) return; busy = true; scope.launch { App.createProfile(name.trim(), App.lastLang, copyAddons = true); busy = false; onDone() } }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)), Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)).focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else FocusRequester.Cancel } }.focusGroup(), Alignment.Center) {
         Column(Modifier.width(460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(tr("Hồ sơ mới", "New profile"), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             TvField(tr("Tên", "Name"), name, { name = it }, Modifier.focusRequester(fr), onDone = { go() })

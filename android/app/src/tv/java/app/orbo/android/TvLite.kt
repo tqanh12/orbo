@@ -99,7 +99,7 @@ fun TvLiteMain(cine: Boolean = false) {
     LaunchedEffect(DeepLink.open) { DeepLink.open?.let { DeepLink.open = null; tvOpenLink(it) } }
     LaunchedEffect(DeepLink.search) { if (DeepLink.search != null) { TvNav.stack.clear(); tab = 0 } }
     val covered = TvNav.stack.isNotEmpty() || Nav.stack.isNotEmpty()
-    LaunchedEffect(covered) { if (!covered) { delay(160); TvFocusMemo.restore() } }
+    LaunchedEffect(covered) { if (!covered) { delay(60); TvFocusMemo.restore(force = true) } }
     // same as Orbo's bar: focusing a menu item previews its page, OK enters it (Cane 18/12)
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -356,9 +356,10 @@ private object LiteNoScroll : androidx.compose.foundation.gestures.BringIntoView
 
 /** Scrolls only as much as needed to keep the item (plus [margin]) on screen; 0 while it is already visible. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private class LiteMinScroll(private val margin: Float) : androidx.compose.foundation.gestures.BringIntoViewSpec {
+class LiteMinScroll(private val margin: Float, private val cardMargin: Float = margin, private val card: Float = Float.MAX_VALUE) : androidx.compose.foundation.gestures.BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val start = offset - margin; val end = offset + size + margin
+        val m = if (size >= card) cardMargin else margin   // a poster / episode has its text under it: keep that in sight too
+        val start = offset - m; val end = offset + size + m
         return when { start < 0f -> start; end > containerSize -> minOf(end - containerSize, start); else -> 0f }
     }
 }
