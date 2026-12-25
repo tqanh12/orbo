@@ -139,7 +139,7 @@ fun TvProfiles() {
             val last = App.prefs.getString("lastProfileID", null)
             val list = App.profiles
             // focus never leaves the column: Up on the top profile / Down on "+" do nothing (Cane 18/12)
-            Column(Modifier.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else FocusRequester.Cancel } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 list.forEach { p ->
                     val first = p.id == last || (list.none { it.id == last } && p == list.first())
                     PickRow(p.id == active, { active = p.id }, p.name, p.pin != null, if (first) Modifier.focusRequester(fr) else Modifier,
@@ -300,7 +300,7 @@ fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
                 Text(p.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 TvDim(tr("Sửa hồ sơ", "Edit profile"), size = 15)
             }
-            Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { inside = it.hasFocus }.focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
+            Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { inside = it.hasFocus }.focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else FocusRequester.Cancel } }.focusGroup()) {
                 when (sub) {
                     "name" -> Column(Modifier.width(480.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         var name by remember { mutableStateOf(p.name) }
