@@ -36,6 +36,8 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
           WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+          ORBO_VERSION: ${{ inputs.version }}
+          ORBO_UPDATE_TAG: android   # installed copies look here for the next version (Update.kt)
         run: gradle --no-daemon assemblePhoneDebug
       - name: Publish official release
         env:
@@ -45,6 +47,6 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/phone/debug/app-phone-debug.apk Orbo-android.apk
           gh release delete android --cleanup-tag --yes || true
-          gh release create android Orbo-android.apk --target "$GITHUB_SHA" --latest=false --title "Orbo for Android $VERSION" --notes "Official Android release $VERSION. ${NOTES}"
+          gh release create android Orbo-android.apk --target "$GITHUB_SHA" --latest=false --title "Orbo for Android $VERSION" --notes "Official Android release $VERSION (build $GITHUB_RUN_NUMBER). ${NOTES}"   # the app reads the build number
           # The archive copy is a draft: only the repo owner sees it ("Publish release" on GitHub brings it back).
           gh release view "android-v$VERSION" >/dev/null 2>&1 || gh release create "android-v$VERSION" Orbo-android.apk --target "$GITHUB_SHA" --draft --latest=false --title "Orbo for Android $VERSION" --notes "Archive of official release $VERSION. ${NOTES}"
