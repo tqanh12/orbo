@@ -204,6 +204,14 @@ class CinemaTests: RemoteCase {
             if i % 30 == 29, new.count == 4, (Int(new[1]) ?? 0) > 0 { press(.select); focus("detail.play", 8); press(.menu); XCTAssertTrue(wait(5) { self.place == new.joined(separator: "|") }, "back from the page: \(place), was \(new)") }
         }
     }
+
+    /// The whole row slides, not only the selected poster: drawn slowly, to be looked at in the screenshots.
+    func testSlide() {
+        launch(["ORBO_SLOW": "20"]); press(.down); Thread.sleep(forTimeInterval: 8)
+        press(.down); for i in 1...3 { Thread.sleep(forTimeInterval: 0.4); shot("down-\(i)") }; Thread.sleep(forTimeInterval: 7)
+        press(.right, 4); Thread.sleep(forTimeInterval: 0.6); shot("right"); Thread.sleep(forTimeInterval: 6)
+        press(.up); Thread.sleep(forTimeInterval: 0.6); shot("up"); Thread.sleep(forTimeInterval: 6); at("home|0|")
+    }
 }
 final class SpotlightTests: CinemaTests { override var ui: String { "cine" } }
 
@@ -273,6 +281,46 @@ class PlayerTests: RemoteCase {
         press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); Thread.sleep(forTimeInterval: 1); shot("mpv-subs")
         press(.menu); focus("player.subs"); press(.menu); at("player|film|"); press(.menu); focus("detail.play", 8)
     }
+
+    /// Two subtitles: one line until a second one is picked, the switch can be reached, the size buttons move both.
+    func testDual() {
+        launch(["ORBO_SUBS": "1", "ORBO_DUAL": "1"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 5 }, place); shot("one-line")
+        press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") })
+        toSwitch(); XCTAssertEqual(focused.value as? String, "on"); shot("switch")
+        press(.select); XCTAssertTrue(wait(3) { self.focused.value as? String == "off" }); press(.select); XCTAssertTrue(wait(3) { self.focused.value as? String == "on" })
+        press(.left); press(.left); Thread.sleep(forTimeInterval: 0.5); for _ in 0..<6 where !focusedText.hasPrefix("English") { press(focusedText.hasPrefix("Tiếng Việt") ? .down : .up); Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertTrue(focusedText.hasPrefix("English"), focusedText); press(.right); Thread.sleep(forTimeInterval: 0.5); press(.select); Thread.sleep(forTimeInterval: 1.5); shot("second")
+        press(.menu); focus("player.subs"); press(.menu); Thread.sleep(forTimeInterval: 1.5); shot("pair")
+        press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") }); press(.right); Thread.sleep(forTimeInterval: 0.4)
+        for _ in 0..<6 where focusedID != "subs.size+" { press(focusedID == "subs.size-" ? .right : .down); Thread.sleep(forTimeInterval: 0.3) }
+        focus("subs.size+"); press(.select, 5); press(.menu); focus("player.subs"); press(.menu); Thread.sleep(forTimeInterval: 1.5); shot("pair-bigger")
+    }
+    /// Every control of the player's panels can be reached with the arrows alone.
+    func testReach() {
+        launch(["ORBO_SUBS": "1"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 2 }, place)
+        press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") })
+        let style = ["subs.d-", "subs.d+", "subs.dr", "subs.size-", "subs.size+", "subs.pos-", "subs.pos+", "subs.dual"]
+        press(.right); Thread.sleep(forTimeInterval: 0.4); reach(Set(style), [.up, .up, .up, .up, .up, .left, .down, .right, .left, .down, .down, .right, .left, .down, .right, .down, .up, .left, .down])
+        reach(["subs.tog"], [.up, .up, .up, .up, .up, .up, .right])
+        press(.down); Thread.sleep(forTimeInterval: 0.4); press(.left, 3); Thread.sleep(forTimeInterval: 0.4)
+        var langs = Set<String>(); for k in [XCUIRemote.Button](repeating: .up, count: 5) + [XCUIRemote.Button](repeating: .down, count: 5) { langs.insert(focusedText); press(k); Thread.sleep(forTimeInterval: 0.25) }
+        langs.insert(focusedText); XCTAssertEqual(langs.filter { $0.contains("(") }.count, 5, "languages: \(langs)")
+        press(.menu); focus("player.subs"); press(.right); focus("player.audio"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") }); walk(.up, .down, 2, "audio")
+        press(.menu); focus("player.audio"); press(.right); focus("player.src"); press(.select); Thread.sleep(forTimeInterval: 2); walk(.up, .down, 3, "sources")
+        press(.menu); focus("player.src"); press(.right); focus("player.speed"); press(.select); XCTAssertTrue(wait(4) { self.focusedText.hasPrefix("1×") }); walk(.left, .right, 8, "speed")
+    }
+    private func reach(_ ids: Set<String>, _ keys: [XCUIRemote.Button]) {
+        var seen: Set<String> = [focusedID], path = [focusedID]
+        for k in keys { press(k); Thread.sleep(forTimeInterval: 0.3); seen.insert(focusedID); path.append(focusedID) }
+        XCTAssertTrue(ids.isSubset(of: seen), "not reached: \(ids.subtracting(seen).sorted()), path \(path)")
+    }
+    private func walk(_ back: XCUIRemote.Button, _ on: XCUIRemote.Button, _ n: Int, _ what: String) {
+        press(back, 10); Thread.sleep(forTimeInterval: 0.5); var seen: [String] = []
+        for _ in 0..<12 { let t = focused.exists ? "\(focusedID) \(focusedText)" : ""; if seen.last == t { break }; seen.append(t); press(on); Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertGreaterThanOrEqual(seen.count, n, "\(what): \(seen)"); print("TRACE \(what) reached \(seen)")
+    }
+    private func mkv() { press(.down, 2); at("home|1|0|"); press(.select); focus("detail.play", 8); press(.select); at("player|film|", 30) }
+    private func toSwitch() { press(.right); Thread.sleep(forTimeInterval: 0.4); for _ in 0..<7 where focusedID != "subs.dual" { press(.down); Thread.sleep(forTimeInterval: 0.3) }; focus("subs.dual") }
 }
 
 /// "Who's watching?": edit a profile, the PIN, a new profile.

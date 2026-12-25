@@ -9,8 +9,25 @@ extension String {
 }
 
 /// Movement curves of the Samsung / LG app (`style.css`): rows, posters inside a row, focus zoom.
-let TV_ROWS = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.3)
-let TV_RAIL = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.24)
+let TV_ROWS = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.3 * tvSlow)
+let TV_RAIL = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.24 * tvSlow)
+/// The simulator test draws the slides slowly, so that a screenshot catches them half way.
+private let tvSlow: Double = {
+    #if DEBUG
+    if let s = TVTest.env["ORBO_SLOW"], let n = Double(s) { return n }
+    #endif
+    return 1
+}()
+/// Slides a whole block of rows or posters as one picture. A plain `offset` gives every poster a new place instead,
+/// and then only the posters that animate something of their own glide while the others jump (Apple TV, Cane 25/12).
+private struct TVSlide: GeometryEffect {
+    var animatableData: AnimatablePair<CGFloat, CGFloat>
+    init(_ x: CGFloat, _ y: CGFloat) { animatableData = .init(x, y) }
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: animatableData.first, y: animatableData.second)) }
+}
+extension View {
+    func tvSlide(x: CGFloat = 0, y: CGFloat = 0, _ a: Animation) -> some View { modifier(TVSlide(x, y)).animation(a, value: x).animation(a, value: y) }
+}
 let TV_ZOOM = Animation.easeOut(duration: 0.16)
 
 // MARK: Page tint behind the Home hero (Orbo Cinema; same as Samsung / LG and Android TV `TvGlow`, Cane 24/12)
@@ -217,7 +234,7 @@ struct TVCinemaHomePage: View {
                 }
             }
             .frame(width: 1920, height: 952, alignment: .topLeading)
-            .animation(TV_ROWS) { $0.offset(y: p.r < 0 ? 0 : -(Self.heroH + CGFloat(p.r) * Self.rowH)) }
+            .tvSlide(y: p.r < 0 ? 0 : -(Self.heroH + CGFloat(p.r) * Self.rowH), TV_ROWS)
             .frame(width: 1920, height: 952, alignment: .topLeading).clipped().offset(y: 128)
             if p.rows.isEmpty && p.hero == nil { TVPageWait(failed: p.failed, on: p.live) }
         }

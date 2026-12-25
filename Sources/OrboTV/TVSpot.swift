@@ -46,11 +46,11 @@ struct TVSpotHomePage: View {
             }
             ZStack(alignment: .topLeading) {
                 ForEach(Array(p.rows.enumerated()), id: \.element.id) { i, row in
-                    if abs(i - max(p.r, 0)) <= 1 { TVSpotRow(row: row, on: p.live && p.r == i).offset(y: CGFloat(i) * Self.rowH) }
+                    if abs(i - max(p.r, 0)) <= 2 { TVSpotRow(row: row, on: p.live && p.r == i).offset(y: CGFloat(i) * Self.rowH) }
                 }
             }
             .frame(width: 1768, height: 497, alignment: .topLeading)
-            .animation(TV_ROWS) { $0.offset(y: -CGFloat(max(p.r, 0)) * Self.rowH) }
+            .tvSlide(y: -CGFloat(max(p.r, 0)) * Self.rowH, TV_ROWS)
             .frame(width: 1768, height: 497, alignment: .topLeading).clipped().offset(x: 152, y: 583)
             if p.rows.isEmpty && p.hero == nil { TVPageWait(failed: p.failed, on: p.live) }
         }
@@ -141,7 +141,7 @@ struct TVSpotRow: View {
                 }
             }
             .frame(width: 1768, height: TVSpotHomePage.rowH, alignment: .topLeading)
-            .animation(TV_RAIL) { $0.offset(x: -shift) }
+            .tvSlide(x: -shift, TV_RAIL)
         }
         .frame(width: 1768, height: TVSpotHomePage.rowH, alignment: .topLeading)
     }
