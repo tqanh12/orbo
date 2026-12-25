@@ -815,7 +815,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 var menu by remember { mutableStateOf(false) }
                 if (panel == "episodes") Box { Text(t("season") + " " + epSeason + " ▾", color = Color.White, modifier = Modifier.tap { menu = true }.padding(vertical = 4.dp))
                     if (menu) HoldMenu(episodes.map { it.season }.distinct().sorted().map { sn -> MenuItem(t("season") + " " + sn) { epSeason = sn } }, { menu = false }) }
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (panel) {
                         "sources" -> { if (sources.none { it.playable }) Text(if (loadingSources) t("findingSources") else noSource(), color = Color.White.copy(alpha = 0.6f)); val shown = sources.filter { it.playable }.take(60); val at = shown.indexOfFirst { it.url == cur.url }.coerceAtLeast(0); shown.forEachIndexed { i, s -> val l = s.info.label; PRow(s.addon + " · " + (l.ifEmpty { s.name }), s.detail, s.url == cur.url, if (i == at) Modifier.focusRequester(panelFr) else Modifier) { switchTo(s); panel = null; scheduleHide() } } }
                         "audio" -> { if (audio.isEmpty()) Text(t("none"), color = Color.White.copy(alpha = 0.6f)); audio.forEachIndexed { i, a -> PRow(a.title, null, a.selected, if (i == audio.indexOfFirst { it.selected }.coerceAtLeast(0)) Modifier.focusRequester(panelFr) else Modifier) { selectAudio(a) } } }
@@ -991,11 +991,11 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
             if (subsOn) {
                 Column(Modifier.width(210.dp).focusProperties { enter = { if (groups.isNotEmpty()) langFr else FocusRequester.Default } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t("languages"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEachIndexed { gi, (g, l) -> PRow("$g  (${l.size})", null, sel == g, if (sel == g || (gi == 0 && groups.none { it.first == sel })) Modifier.focusRequester(langFr) else Modifier) { onLang(g) } } }
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEachIndexed { gi, (g, l) -> PRow("$g  (${l.size})", null, sel == g, if (sel == g || (gi == 0 && groups.none { it.first == sel })) Modifier.focusRequester(langFr) else Modifier) { onLang(g) } } }
                 }
                 Column(Modifier.weight(1f).focusProperties { enter = { if (shown.isNotEmpty()) subFr else FocusRequester.Default } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t("subtitles"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val entry = shown.indexOfFirst { it == primary }.takeIf { it >= 0 } ?: shown.indexOfFirst { it == secondary }.takeIf { it >= 0 } ?: 0
                         shown.forEachIndexed { idx, s ->
                             val mark = if (primary == s) (if (bilingual) "1" else "✓") else if (secondary == s) "2" else null
@@ -1012,7 +1012,7 @@ private fun SubsPanel(subs: List<SubItem>, primary: SubItem?, secondary: SubItem
                 }
             } else Text(t("subsOffNote"), color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp, modifier = Modifier.weight(1f))
             Column(Modifier.width(240.dp).fillMaxHeight().focusProperties { enter = { styleFr } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t("style"), color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(t("subDelay"), color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Stepper(Icons.Filled.Remove, Modifier.focusRequester(styleFr)) { onOffset(Math.round((offset - 0.1) * 10) / 10.0) }; Text("%+.3fs".format(offset), color = Color.White, fontSize = 16.sp, modifier = Modifier.width(90.dp), textAlign = TextAlign.Center); Stepper(Icons.Filled.Add) { onOffset(Math.round((offset + 0.1) * 10) / 10.0) } }

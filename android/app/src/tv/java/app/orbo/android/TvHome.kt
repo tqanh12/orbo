@@ -467,14 +467,17 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
         LaunchedEffect(playing) { if (playing) { delay(1000 + 5000); hideDesc = true } else hideDesc = false }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.82f), 0.42f to Color.Black.copy(alpha = 0.35f), 0.62f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
+        // the block must fit the card: on a TV with a small dp height a long summary pushed the logo up and cut it (Cane 25/12) -> fewer summary lines, then a smaller logo
+        val descLines = 3   // the summary keeps up to 3 lines and ends in "…"; the LOGO takes what is left, so nothing leaves the card
+        val logoH = (h - 2.dp - 10.dp - 28.dp - (24 + 48 + 30 + descLines * 20).dp).coerceIn(40.dp, 120.dp)
         Column(Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 28.dp).widthIn(max = 470.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // the logo shrinks only when the summary has gone, same moment and pace as the slide down (Cane 24/12, as Samsung/LG)
             val ls by animateFloatAsState(if (hideDesc) 0.8f else 1f, tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE), label = "heroLogo")
-            LogoView(m, 360.dp, 120.dp, Modifier.graphicsLayer { scaleX = ls; scaleY = ls; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }, fontSize = 36)
+            LogoView(m, 360.dp, logoH, Modifier.graphicsLayer { scaleX = ls; scaleY = ls; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }, fontSize = 36)
             TvInfoLine(m)
             AnimatedVisibility(!hideDesc, enter = fadeIn(tween(400)) + androidx.compose.animation.expandVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE)),
                 exit = fadeOut(tween(450)) + androidx.compose.animation.shrinkVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE))) {   // logo glides down (ease in-out), no jump
-                m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = descLines, overflow = TextOverflow.Ellipsis) }
             }
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvPill(t("play"), Icons.Filled.PlayArrow, true, Modifier.focusRequester(playFr).memoFocus()) { tvPlay(m) }
