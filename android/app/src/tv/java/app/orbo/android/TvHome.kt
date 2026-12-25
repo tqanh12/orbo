@@ -163,7 +163,9 @@ object TvTabMemo {
     class Snap { var idx = 0; var off = 0; var title: String? = null; var focus = false }
     val m = HashMap<String, Snap>()
     fun key(filter: String?) = "${App.currentID}:${TvUi.mode}:${filter ?: "home"}"
-    fun clear() = m.clear()
+    /** Orbo Spotlight: the rows of each tab that have titles (where ▼ from the hero lands, and which row ▲ leaves for the hero). */
+    val filled = HashMap<String, androidx.compose.runtime.snapshots.SnapshotStateList<String>>()
+    fun clear() { m.clear(); filled.clear() }
     /** The tab [k] is being left: remember what had focus on it (only when focus really was on its page). */
     fun note(k: String?) { k ?: return; if (TvFocusMemo.last != null) m.getOrPut(k) { Snap() }.also { it.title = TvFocusMemo.lastKey; it.focus = true } }
     fun save(k: String, list: androidx.compose.foundation.lazy.LazyListState) { m.getOrPut(k) { Snap() }.also { it.idx = list.firstVisibleItemIndex; it.off = list.firstVisibleItemScrollOffset } }

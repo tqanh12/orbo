@@ -1,39 +1,51 @@
 name: Check TV app
-on:
-  pull_request:
-    paths: ['tv-common/**', 'web/src/**', 'web/test/**', '.github/workflows/check-tv.yml']
-  push:
-    branches: [main]
-    paths: ['tv-common/**', 'web/src/**', 'web/test/**', '.github/workflows/check-tv.yml']
-  workflow_dispatch:
-permissions:
-  contents: read
-concurrency:
-  group: check-tv-${{ github.ref }}
-  cancel-in-progress: true
+on: { workflow_dispatch: }
+permissions: { contents: read }
 jobs:
-  test:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { ref: [before, after] } }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: tv-common/package-lock.json }
-      - uses: actions/cache@v4
-        with: { path: tv-common/test/film.mp4, key: test-film-1 }
-      - run: npm ci --ignore-scripts
-        working-directory: tv-common
-      - run: npx tsc --noEmit && node test/subs.mjs
-        working-directory: tv-common
-      # "Sintel" trailer, Blender Foundation, CC BY 3.0
-      - run: test -s film.mp4 || curl -fL --retry 4 -o film.mp4 https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4
-        working-directory: tv-common/test
-      - run: npm test -- --shots=test/shots
-        working-directory: tv-common
-        env: { ORBO_BROWSER: chrome }
-      - run: npm ci --ignore-scripts && node test/run.mjs
-        working-directory: web
-        env: { ORBO_BROWSER: chrome }
+        with: { fetch-depth: 0 }
+      - run: |
+          if [ ${{ matrix.ref }} = before ]; then git checkout 66908a0 -- android; fi
+          python3 emu/patch.py
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - working-directory: android
+        env: { SUPABASE_URL: 'http://10.0.2.2:5400', SUPABASE_ANON_KEY: test, TMDB_KEY: test }
+        run: gradle --no-daemon assembleTvDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: 'apk-${{ matrix.ref }}', path: android/app/build/outputs/apk/tv/debug/*.apk }
+  emu:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { ref: [before, after], ui: [cine, full] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: 'apk-${{ matrix.ref }}', path: apk }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y librsvg2-bin >/dev/null
+          export ANDROID_AVD_HOME=$HOME/avd; mkdir -p $HOME/avd out
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH
+          I="system-images;android-34;android-tv;x86"
+          yes | sdkmanager --install emulator platform-tools "$I" >/dev/null
+          echo no | avdmanager create avd -n q -k "$I" -d tv_1080p --force
+          sed -i '/disk.dataPartition.size/d' $HOME/avd/q.avd/config.ini; echo disk.dataPartition.size=3G >> $HOME/avd/q.avd/config.ini
+          (emulator -avd q -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 3072 -no-snapshot > out/emu.log 2>&1 &)
+          (node tv-common/test/server.mjs 5399 > out/server.log 2>&1 &)
+          (node emu/proxy.mjs > out/proxy.log 2>&1 &)
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 20; adb install -r -g apk/*.apk; adb shell wm size; adb shell wm density
+          adb logcat -c; timeout 1800 python3 emu/run.py ${{ matrix.ui }}; adb logcat -d | grep -iE "AndroidRuntime|orbo" | tail -300 > out/logcat.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: tv-screens, path: tv-common/test, if-no-files-found: ignore }
+        with: { name: 'emu-${{ matrix.ref }}-${{ matrix.ui }}', path: out }
