@@ -55,6 +55,7 @@ extension TVState {
         guard let s = chosen, let url = s.url else { return tr("Không có nguồn phát.", "No playable source.") }
         var subs = s.subs
         for x in await AddonClient.subtitles(addons, type: m.type, id: videoID) where !subs.contains(where: { $0.url == x.url }) { subs.append(x) }
+        if Task.isCancelled { return nil }   // Back was pressed while the source was looked for
         let sub = chooseSub(subs, p)
         let h = p.history.filter { $0.videoID == videoID && !$0.completed && $0.progress < 0.95 }.max { $0.watchedAt < $1.watchedAt }
         let start = startAt ?? (fromStart ? 0 : (h?.position ?? 0))

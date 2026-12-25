@@ -237,6 +237,7 @@ extension TVState {
         if let t = profiles.first(where: { $0.id == id })?.cinesenseToken, let b = backend.accessToken { Task { await Cinesense.deleteProfile(token: t, bearer: b) } }
         saveTasks[id]?.cancel(); saveTasks[id] = nil
         profiles.removeAll { $0.id == id }
+        if current?.id == id { TVTrailers.shared.stop(); current = nil; stack = []; phase = .profiles }   // the profile in use (from Settings): choose another one
         let be = backend
         Task { try? await be.remove(id) }
     }
