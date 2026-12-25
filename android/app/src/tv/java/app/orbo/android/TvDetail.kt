@@ -263,7 +263,7 @@ private fun TvRateButton(meta: Meta) {
     }
     fun close() { open = false; back++ }
     androidx.activity.compose.BackHandler { close() }
-    LaunchedEffect(Unit) { delay(60); runCatching { optFr[((r ?: 2) - 1).coerceIn(0, 2)].requestFocus() } }
+    LaunchedEffect(Unit) { delay(60); runCatching { optFr[((r?.takeIf { it > 0 } ?: 2) - 1).coerceIn(0, 2)].requestFocus() } }
     Row(Modifier.background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)).padding(6.dp)
         .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else { if (d != androidx.compose.ui.focus.FocusDirection.Right) { goDir = d; close() }; FocusRequester.Cancel } } }   // ◀ past the first choice / ▲ / ▼ close the choices and move on (Cane 19/12); ▶ past the last stays
         .focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
