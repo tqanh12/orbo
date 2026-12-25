@@ -142,7 +142,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                     if (resume) ProgressBar(hist!!.progress, Modifier.width(260.dp).padding(top = 4.dp))
                     Spacer(Modifier.height(6.dp))
                     // ▲ from the seasons always lands on Play, never on the button that happens to sit above (Cane 19/12)
-                    Row(Modifier.focusProperties { enter = { playFr } }.onFocusChanged { if (it.hasFocus) scope.launch { pageState.animateScrollToItem(0) } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.focusProperties { enter = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Enter) FocusRequester.Default else playFr } }.onFocusChanged { if (it.hasFocus) scope.launch { pageState.animateScrollToItem(0) } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TvButton(if (resolving) t("findingSources") else playLabel, Icons.Filled.PlayArrow, Modifier.focusRequester(playFr)) { if (!resolving) startPick(playVideo, playTitle, false) }
                         if (resume) TvButton(tr("Xem từ đầu", "From the start"), Icons.Filled.Replay) {
                             App.mutate { pr -> pr.history = pr.history.map { x -> if (x.videoID == playVideo) x.copy(position = 0.0) else x } }; startPick(playVideo, playTitle, false) }
