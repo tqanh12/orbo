@@ -26,6 +26,7 @@ func tvTrace(_ s: @autoclosure () -> String) {
 @MainActor func tvFocus<T: Hashable>(_ focus: FocusState<T?>.Binding, _ v: T) {
     Task { @MainActor in
         for i in 0..<8 {
+            tvTrace("focus \(i): want \(v), is \(String(describing: focus.wrappedValue))")
             if i > 0, focus.wrappedValue == v || (i > 2 && focus.wrappedValue != nil) { return }   // it is there, or the remote has moved on
             focus.wrappedValue = v
             try? await Task.sleep(nanoseconds: 100_000_000)

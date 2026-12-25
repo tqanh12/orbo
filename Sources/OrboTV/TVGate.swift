@@ -108,6 +108,7 @@ struct TVProfiles: View {
     @State private var pinFor: Profile?
     @State private var editing: UUID?
     @State private var adding = false
+    @State private var listTick = 0
     @State private var active: UUID?
     @State private var slides: [Meta] = []
     @State private var logos: [String: String] = [:]
@@ -141,7 +142,7 @@ struct TVProfiles: View {
                             Button { adding = true } label: { PickRow(p: nil, on: focus == .add) }.buttonStyle(PickStyle()).focused($focus, equals: .add).accessibilityIdentifier("profile.add")
                         }
                     }
-                }.focusSection().disabled(pinFor != nil || adding || editing != nil)   // nothing underneath an overlay can take focus
+                }.focusSection().disabled(pinFor != nil || adding || editing != nil).id(listTick)   // nothing underneath an overlay can take focus; built anew when it closes (a button that was disabled with the focus on it holds on to it)
                 if tv.profiles.isEmpty {
                     Text(tv.tr("Chưa có hồ sơ. Tạo trên app Orbo (điện thoại).", "No profiles yet. Create one in the Orbo phone app.")).font(.system(size: 17 * U)).foregroundColor(.white.opacity(0.7)).frame(width: 300 * U)
                 }
@@ -158,7 +159,7 @@ struct TVProfiles: View {
         .onExitCommand { if let p = pinFor { pinFor = nil; refocus(.p(p.id)) } }
     }
 
-    private func refocus(_ f: PF?) { if let f { tvFocus($focus, f) } }
+    private func refocus(_ f: PF?) { listTick += 1; if let f { tvFocus($focus, f) } }
 
     @ViewBuilder private var art: some View {
         if slides.indices.contains(idx) {
