@@ -1,0 +1,58 @@
+name: Release official Windows and Linux apps
+# By hand only. Nothing is built: the files now in the test release latest-desktop become the official ones, under the fixed tags `windows` and `linux`
+# (stable links, and what the apps ask for updates), plus archive drafts windows-v<version> and linux-v<version>.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 1.0.1; has to be the one in desktop/src-tauri/tauri.conf.json'
+        required: true
+      build:
+        description: 'Build number of the latest-desktop that was checked'
+        required: true
+      notes:
+        description: 'What is new'
+        required: false
+        default: ''
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      BUILD: ${{ inputs.build }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - run: |
+          set -euo pipefail
+          gh release view latest-desktop --json name --jq .name | grep -qF "build $BUILD)" || { echo "latest-desktop is another build by now"; exit 1; }
+          SHA=$(gh api "repos/$GH_REPO/commits/latest-desktop" --jq .sha)
+          gh api "repos/$GH_REPO/contents/desktop/src-tauri/tauri.conf.json?ref=$SHA" -H 'Accept: application/vnd.github.raw' | python3 -c 'import json, os, sys; v = json.load(sys.stdin)["version"]; assert v == os.environ["VERSION"], "that build is version " + v'
+          gh release download latest-desktop -p Orbo-windows-setup.exe -p 'Orbo-linux.*'
+          SAME="**Update:** install a newer version over this one. Your profiles and downloaded films stay."
+          PLAYER="Orbo has its own player (MKV, MP4 and the other common formats). You can choose another installed player in Settings › Playback."
+          # the apps read "This is build N" (older copies the title) and the file names: keep both
+          END="This is build $BUILD, built from commit $SHA. $NOTES"
+          {
+            printf '%s\n\n' "Orbo $VERSION for Windows 10 and 11 (64-bit)." \
+              '**Install:** download `Orbo-windows-setup.exe` and run it. The installer is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**.' \
+              "$SAME" "$PLAYER" "SHA-256: \`$(sha256sum Orbo-windows-setup.exe | cut -d' ' -f1)\`" "$END"
+          } > windows.md
+          {
+            printf '%s\n\n' "Orbo $VERSION for Linux (64-bit PC, x86-64)." '**Install** (download one file below, open a terminal in the folder it is in):'
+            printf '%s\n' '- **Ubuntu 22.04, Debian 12, Linux Mint 21 or later:** `Orbo-linux.deb`, then `sudo apt install ./Orbo-linux.deb`' \
+              '- **Fedora:** `Orbo-linux.rpm`, then `sudo dnf install ./Orbo-linux.rpm`' \
+              '- **Other systems, or without installing:** `Orbo-linux.AppImage`, then `chmod +x Orbo-linux.AppImage && ./Orbo-linux.AppImage`' ''
+            printf '%s\n\n' "$SAME" "$PLAYER"; echo 'SHA-256:'; for f in deb rpm AppImage; do echo "- \`Orbo-linux.$f\` \`$(sha256sum "Orbo-linux.$f" | cut -d' ' -f1)\`"; done; printf '\n%s\n' "$END"
+          } > linux.md
+          out() {   # tag, system, files
+            t=$1 s=$2; shift 2
+            gh release delete "$t" --cleanup-tag --yes || true
+            gh release create "$t" "$@" --target "$SHA" --latest=false --title "Orbo for $s $VERSION (build $BUILD)" --notes-file "$t.md"
+            gh release view "$t-v$VERSION" >/dev/null 2>&1 || gh release create "$t-v$VERSION" "$@" --target "$SHA" --draft --latest=false --title "Orbo for $s $VERSION" --notes "Archive of official release $VERSION (build $BUILD). $NOTES"
+          }
+          out windows Windows Orbo-windows-setup.exe
+          out linux Linux Orbo-linux.deb Orbo-linux.rpm Orbo-linux.AppImage
