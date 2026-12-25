@@ -11,26 +11,33 @@ final class TVTrailers: ObservableObject {
     @Published private(set) var url: URL?
     @Published private(set) var forID: String?
     @Published var playing = false
+    /// The remote has rested 2 s: the loaded trailer may start, picture and sound together.
+    @Published private(set) var go = false
+    /// Width / height of the trailer's picture.
+    @Published var ratio: CGFloat = 16 / 9
     private var job: Task<Void, Never>?
     private static var cache: [String: URL?] = [:]
     static var on: Bool { UserDefaults.standard.object(forKey: "tvTrailers") as? Bool ?? true }
 
-    /// A title got focus: after 2 s (the logo shows first, passing through loads nothing) its trailer starts loading hidden; it shows once it really plays.
+    /// A title got focus: after 0.7 s (passing through loads nothing) its trailer loads hidden and paused, from 2 s on it plays (Samsung / LG, Cane 24/12).
     func focus(_ m: Meta?) {
         guard let m, Self.on, m.imdbID.hasPrefix("tt") else { stop(); return }
         if forID == m.id { return }
         stop()
         forID = m.id
         job = Task {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)   // the focus must rest 2 s before the trailer loads, like Samsung/LG (Cane 24/12)
+            let t0 = Date()
+            try? await Task.sleep(nanoseconds: 700_000_000)
             guard !Task.isCancelled else { return }
             let u: URL?
             if let c = Self.cache[m.imdbID] { u = c } else { u = await Self.resolve(m); Self.cache[m.imdbID] = .some(u) }
-            guard !Task.isCancelled, forID == m.id else { return }
-            url = u
+            guard !Task.isCancelled, forID == m.id, u != nil else { return }
+            ratio = 16 / 9; url = u
+            try? await Task.sleep(nanoseconds: UInt64(max(0, 2 - Date().timeIntervalSince(t0)) * 1e9))
+            if !Task.isCancelled { go = true }
         }
     }
-    func stop() { job?.cancel(); job = nil; url = nil; forID = nil; playing = false }
+    func stop() { job?.cancel(); job = nil; if url != nil { url = nil }; if forID != nil { forID = nil }; if playing { playing = false }; if go { go = false } }
     func ended() { playing = false; url = nil }   // back to the picture (never an end screen); refocusing the title plays it again
 
     /// IMDb's own mp4 first; when IMDb has none, the YouTube trailer TMDB lists, through the iOS app's player API (HLS, else the best muxed file).
@@ -93,6 +100,8 @@ final class TVTrailers: ObservableObject {
 /// The picture layer of a trailer (fills its box, centred, no zoom beyond covering). Sound on; reports when frames really play and when it ends.
 struct TVTrailerLayer: UIViewRepresentable {
     let url: URL
+    let go: Bool
+    var onRatio: (CGFloat) -> Void
     var onPlaying: () -> Void
     var onEnded: () -> Void
     func makeCoordinator() -> Coord { Coord() }
@@ -102,11 +111,11 @@ struct TVTrailerLayer: UIViewRepresentable {
         p.isMuted = false
         v.layer_.player = p
         v.layer_.videoGravity = .resizeAspectFill
-        context.coordinator.attach(p, onPlaying: onPlaying, onEnded: onEnded)
-        p.play()
+        context.coordinator.attach(p, onRatio: onRatio, onPlaying: onPlaying, onEnded: onEnded)
+        if go { p.play() }
         return v
     }
-    func updateUIView(_ v: PlayerView, context: Context) {}
+    func updateUIView(_ v: PlayerView, context: Context) { if go, !context.coordinator.gone { context.coordinator.gone = true; v.layer_.player?.play() } }
     static func dismantleUIView(_ v: PlayerView, coordinator: Coord) { coordinator.stop(); v.layer_.player?.pause(); v.layer_.player = nil }
 
     final class PlayerView: UIView {
@@ -116,12 +125,13 @@ struct TVTrailerLayer: UIViewRepresentable {
         required init?(coder: NSCoder) { fatalError() }
     }
     final class Coord {
-        var obs: NSKeyValueObservation?; var end: NSObjectProtocol?; var stopped = false
-        func attach(_ p: AVPlayer, onPlaying: @escaping () -> Void, onEnded: @escaping () -> Void) {
+        var obs: NSKeyValueObservation?; var size: NSKeyValueObservation?; var end: NSObjectProtocol?; var gone = false
+        func attach(_ p: AVPlayer, onRatio: @escaping (CGFloat) -> Void, onPlaying: @escaping () -> Void, onEnded: @escaping () -> Void) {
             obs = p.observe(\.timeControlStatus, options: [.new]) { pl, _ in if pl.timeControlStatus == .playing { DispatchQueue.main.async { onPlaying() } } }
+            size = p.currentItem?.observe(\.presentationSize, options: [.new]) { i, _ in let s = i.presentationSize; if s.width > 0, s.height > 0 { DispatchQueue.main.async { onRatio(s.width / s.height) } } }
             end = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: p.currentItem, queue: .main) { _ in onEnded() }
         }
-        func stop() { stopped = true; obs = nil; if let e = end { NotificationCenter.default.removeObserver(e) } }
+        func stop() { obs = nil; size = nil; if let e = end { NotificationCenter.default.removeObserver(e) } }
     }
 }
 
@@ -131,7 +141,7 @@ struct TVTrailerOverlay: View {
     @ObservedObject private var t = TVTrailers.shared
     var body: some View {
         if t.forID == id, let u = t.url {
-            TVTrailerLayer(url: u, onPlaying: { t.playing = true }, onEnded: { t.ended() })
+            TVTrailerLayer(url: u, go: t.go, onRatio: { t.ratio = $0 }, onPlaying: { t.playing = true }, onEnded: { t.ended() })
                 .id(u).opacity(t.playing ? 1 : 0).animation(.easeInOut(duration: 0.5), value: t.playing).allowsHitTesting(false)
         }
     }

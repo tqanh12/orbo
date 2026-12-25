@@ -10,7 +10,7 @@ struct TVStackHost: View {
             let top = tv.stack.lastIndex(where: { if case .detail = $0 { return true }; return false })
             ForEach(Array(tv.stack.enumerated()), id: \.offset) { i, r in
                 if case .detail(let m, let auto) = r {
-                    TVDetail(meta: m, autoPlay: auto).id("\(i)|\(m.id)").opacity(i == top ? 1 : 0).disabled(i != top)
+                    TVDetail(meta: m, autoPlay: auto, top: i == top && tv.stack.last != .player).id("\(i)|\(m.id)").opacity(i == top ? 1 : 0).disabled(i != top)
                 }
             }
         }
@@ -25,6 +25,8 @@ struct TVDetail: View {
     @EnvironmentObject var tv: TVState
     let meta: Meta
     let autoPlay: Bool
+    /// The page the remote is on (not under another title page or the player).
+    let top: Bool
     @State private var full: Meta?
     @State private var logo: String?
     @State private var season = 1
@@ -34,11 +36,14 @@ struct TVDetail: View {
     @State private var showSources = false
     @State private var similar: [Meta] = []
     @State private var rateOpen = false
+    @State private var inRates = false
     @State private var trailerURL: URL?
     @State private var trailerOpen = false
-    private enum F: Hashable { case play, restart, trailer, list, rate, rateOpt(Int), ep(String), season(Int) }
+    private enum F: Hashable { case play, restart, trailer, list, rate, rateOpt(Int), ep(String), season(Int), sim(String) }
     @FocusState private var focus: F?
     @State private var lastFocus: F?
+    @State private var work: Task<Void, Never>?
+    private var onButtons: Bool { switch focus { case .play?, .restart?, .trailer?, .list?, .rate?, .rateOpt?: return true; default: return false } }
     private var m: Meta { full ?? meta }
     private var inList: Bool { tv.inWatchlist(meta) }
     private var videos: [Video] { (m.videos ?? []).filter { $0.season != nil && $0.episode != nil }.sorted { ($0.season!, $0.episode!) < ($1.season!, $1.episode!) } }
@@ -46,91 +51,150 @@ struct TVDetail: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color.black.ignoresSafeArea()
-            GeometryReader { g in
-                TVRemoteImage(url: (m.background ?? meta.background)?.tvHQ).frame(width: g.size.width, height: g.size.height).clipped().opacity(0.9)
-            }.ignoresSafeArea()
-            LinearGradient(stops: [.init(color: .black.opacity(0.9), location: 0), .init(color: .black.opacity(0.45), location: 0.5), .init(color: .clear, location: 0.8)], startPoint: .leading, endPoint: .trailing).ignoresSafeArea()
-            LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14 * U) {
-                    Spacer().frame(height: m.isSeries ? 60 * U : 150 * U)
-                    TVLogo(meta: m, logo: logo, width: 420 * U, height: 140 * U, fontSize: 40 * U)
-                    TVInfoLine(meta: m)
-                    if let c = m.cast, !c.isEmpty { Text(tv.tr("Diễn viên: ", "Cast: ") + c.prefix(4).joined(separator: ", ")).font(.system(size: 15 * U)).foregroundColor(.white.opacity(0.7)).lineLimit(1).frame(maxWidth: 560 * U, alignment: .leading) }
-                    if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 16 * U)).lineSpacing(4 * U).foregroundColor(.white.opacity(0.9)).lineLimit(4).frame(maxWidth: 560 * U, alignment: .leading) }
-                    HStack(spacing: 12 * U) {
-                        Button { start(nil) } label: { HStack(spacing: 8 * U) { Image(systemName: "play.fill"); Text(history != nil ? tv.tr("Tiếp tục", "Resume") : tv.t("play")) } }
-                            .buttonStyle(TVPillStyle(primary: true)).focused($focus, equals: .play)
-                        if history != nil { Button { start(nil, fromStart: true) } label: { Text(tv.tr("Xem từ đầu", "Start over")) }.buttonStyle(TVPillStyle()).focused($focus, equals: .restart) }
-                        if trailerURL != nil { Button { TVTrailers.shared.stop(); trailerOpen = true } label: { HStack(spacing: 8 * U) { Image(systemName: "film"); Text("Trailer") } }.buttonStyle(TVPillStyle()).focused($focus, equals: .trailer) }
-                        Button { toggleList() } label: { HStack(spacing: 8 * U) { Image(systemName: inList ? "checkmark" : "plus"); Text(tv.t("myList")) } }.buttonStyle(TVPillStyle()).focused($focus, equals: .list)
-                        if rateOpen {
-                            ForEach([(1, "hand.thumbsdown", tv.tr("Không hợp", "Not for me")), (2, "hand.thumbsup", tv.tr("Thích", "Like")), (3, "heart.fill", tv.tr("Rất thích", "Love"))], id: \.0) { r in
-                                Button { tv.rate(meta, r.0); rateOpen = false; focus = .rate } label: { HStack(spacing: 6 * U) { Image(systemName: r.1); Text(r.2) } }
-                                    .buttonStyle(TVPillStyle(selected: tv.rating(meta) == r.0)).focused($focus, equals: .rateOpt(r.0))
-                            }
-                        } else {
-                            Button { rateOpen = true; Task { try? await Task.sleep(nanoseconds: 100_000_000); focus = .rateOpt(tv.rating(meta) == 0 ? 2 : tv.rating(meta)) } } label: {
-                                Image(systemName: tv.rating(meta) == 1 ? "hand.thumbsdown.fill" : (tv.rating(meta) == 3 ? "heart.fill" : (tv.rating(meta) == 2 ? "hand.thumbsup.fill" : "hand.thumbsup")))
-                            }.buttonStyle(TVPillStyle()).focused($focus, equals: .rate)
-                        }
-                    }.padding(.top, 6 * U).focusSection()
-                    if let msg { Text(msg).font(.system(size: 16 * U)).foregroundColor(Color(red: 1, green: 0.78, blue: 0.4)) }
-                    if m.isSeries { episodes }
-                    if !similar.isEmpty { similarRow }
-                    Spacer().frame(height: 80 * U)
-                }.padding(.horizontal, ROW_PAD)
+            Color.black
+            TVFadeImage(url: (m.background ?? meta.background)?.tvHQ, wait: full == nil).frame(width: 1536, height: 918, alignment: .top).clipped().offset(x: 384)
+            LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black, location: 0.85)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .black, location: 0.2), .init(color: .black.opacity(0.5), location: 0.6), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        head.frame(minHeight: 842, alignment: .topLeading).id("head")
+                        if m.isSeries, !videos.isEmpty { episodes }
+                        if !similar.isEmpty { similarRow }
+                        Color.clear.frame(height: 120)
+                    }.frame(width: 1920, alignment: .leading)
+                }
+                // on the buttons the page is at its top: logo, facts and text in full
+                .onChange(of: onButtons) { _, on in if on { withAnimation(TV_ROWS) { proxy.scrollTo("head", anchor: .top) } } }
             }
         }
+        .frame(width: 1920, height: 1080).clipped()
         .fullScreenCover(isPresented: $trailerOpen) { if let u = trailerURL { TVTrailerFull(url: u).ignoresSafeArea() } }
         .sheet(isPresented: $showSources) { TVSources(streams: sources) { s in showSources = false; play(s) } }
         .task {
             full = await tv.fullMeta(meta)
+            if let s = videos.first(where: { ($0.season ?? 0) > 0 })?.season { season = Int(targetVideoID(nil).split(separator: ":").dropFirst().first ?? "") ?? s }
+            if autoPlay, top, !started { start(nil) }   // only now is the right episode known
+            logo = await tv.logo(meta); logoReady = true
             if meta.imdbID.hasPrefix("tt") { trailerURL = await TVTrailers.url(for: meta) }
-            logo = await tv.logo(meta)
-            if let s = videos.first(where: { ($0.season ?? 0) > 0 })?.season { season = history.flatMap { Int($0.videoID.split(separator: ":").dropFirst().first ?? "") } ?? s }
-            similar = tv.unhidden(await TmdbDetail.similar(imdb: meta.imdbID, series: meta.isSeries, lang: tv.lang)).filter { $0.poster != nil }
+            var l = tv.unhidden(await TmdbDetail.similar(imdb: meta.imdbID, series: meta.isSeries, lang: tv.lang)).filter { $0.poster != nil }
+            if let p = tv.current, p.kid { l = await Kids.filter(l, maxAge: p.kidMaxAge) }
+            similar = Array(l.prefix(20))
         }
-        .onAppear { focus = .play; if autoPlay { Task { try? await Task.sleep(nanoseconds: 200_000_000); start(nil) } } }
-        .onChange(of: focus) { _, f in if let f, !rateOpen { lastFocus = f } }
-        // back from the player: the episode / button that started it, not always Play
-        .onChange(of: tv.stack.count) { _, _ in Task { try? await Task.sleep(nanoseconds: 150_000_000); if focus == nil { focus = lastFocus ?? .play } } }
-        .onExitCommand { if rateOpen { rateOpen = false; focus = .rate } else if !busy { tv.stack.removeLast() } }
+        .defaultFocus($focus, .play)
+        .onAppear { focus = .play }
+        .onChange(of: focus) { _, f in
+            if let f, !rateOpen { lastFocus = f }
+            if case .season(let n)? = f, n != season { season = n }   // resting on a season shows its episodes
+            // leaving the three answers closes them; before the focus is there (the button they replace had it) it is not leaving
+            if rateOpen, let f { if case .rateOpt = f { inRates = true } else if inRates { rateOpen = false; lastFocus = f } }
+        }
+        // back from the player or from "More like this": the episode / button / poster that was left, not always Play
+        .onChange(of: top) { _, on in if on { restore() } }
+        .onExitCommand { if rateOpen { rateOpen = false; refocus(.rate) } else { work?.cancel(); if case .detail? = tv.stack.last { tv.stack.removeLast() } } }
+    }
+    @State private var logoReady = false
+    @State private var started = false
+    private func restore() { let f = lastFocus ?? .play; Task { try? await Task.sleep(nanoseconds: 60_000_000); focus = f; try? await Task.sleep(nanoseconds: 250_000_000); if top, focus == nil { focus = .play } } }
+    private func refocus(_ f: F) { Task { try? await Task.sleep(nanoseconds: 60_000_000); focus = f } }
+
+    private var head: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            TVLogo(meta: m, logo: logo, width: 840, height: 260, fontSize: 80, pending: !logoReady).frame(minHeight: 120, alignment: .bottomLeading)
+            HStack(spacing: 24) {
+                if let y = m.yearText { Text(y) }
+                if let r = m.runtime, !r.isEmpty { Text(r) }
+                if let r = m.imdbRating, !r.isEmpty { TVImdb(rating: r, size: 28) }
+                let n = Set(videos.compactMap { $0.season }.filter { $0 > 0 }).count
+                if n > 0 { Text("\(n) \(tv.t("season").lowercased())") }
+            }.font(.system(size: 34)).foregroundColor(.white.opacity(0.65))
+            if let g = m.genres, !g.isEmpty { Text(g.prefix(4).joined(separator: " · ")).font(.system(size: 32)).foregroundColor(.white.opacity(0.65)).lineLimit(1) }
+            if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 34)).lineSpacing(5).foregroundColor(.white.opacity(0.85)).lineLimit(4).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 1280, alignment: .leading) }
+            if let c = m.cast, !c.isEmpty { Text(tv.tr("Diễn viên: ", "Cast: ") + c.prefix(4).joined(separator: ", ")).font(.system(size: 30)).foregroundColor(.white.opacity(0.65)).lineLimit(1).frame(maxWidth: 1280, alignment: .leading) }
+            if let h = history {
+                ZStack(alignment: .leading) { Capsule().fill(Color.white.opacity(0.3)); Capsule().fill(LinearGradient(colors: Theme.heritageBar, startPoint: .leading, endPoint: .trailing)).frame(width: 520 * min(1, max(0.01, h.progress))) }.frame(width: 520, height: 8)
+            }
+            buttons
+            if let msg { Text(msg).font(.system(size: 32)).foregroundColor(Color(red: 1, green: 0.78, blue: 0.4)) }
+        }.padding(.horizontal, 120).padding(.top, 120).padding(.bottom, 12)
+    }
+
+    private var playLabel: String {
+        if busy { return tv.t("findingSources") }
+        let e = videos.first { $0.id == targetVideoID(nil) }
+        let tag = e.map { "S\($0.season ?? 0) E\($0.episode ?? 0)" }
+        if let h = history { let t = Int(h.position); return tv.tr("Tiếp tục", "Resume") + " " + (m.isSeries ? tag ?? "" : "· " + (t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t % 3600 / 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60))) }
+        if m.isSeries, let e, let tag, e.season != 1 || e.episode != 1 { return tv.t("play") + " " + tag }
+        return tv.t("play")
+    }
+    private var buttons: some View {
+        HStack(spacing: 24) {
+            Button { start(nil) } label: { HStack(spacing: 16) { if busy { ProgressView() } else { Image(systemName: "play.fill") }; Text(playLabel) } }
+                .buttonStyle(TVPageButtonStyle()).focused($focus, equals: .play).accessibilityIdentifier("detail.play")
+            if history != nil { Button { start(nil, fromStart: true) } label: { HStack(spacing: 16) { Image(systemName: "arrow.counterclockwise"); Text(tv.tr("Xem từ đầu", "From the start")) } }.buttonStyle(TVPageButtonStyle()).focused($focus, equals: .restart).accessibilityIdentifier("detail.restart") }
+            if trailerURL != nil { Button { TVTrailers.shared.stop(); trailerOpen = true } label: { HStack(spacing: 16) { Image(systemName: "film"); Text("Trailer") } }.buttonStyle(TVPageButtonStyle()).focused($focus, equals: .trailer).accessibilityIdentifier("detail.trailer") }
+            Button { toggleList() } label: { HStack(spacing: 16) { Image(systemName: inList ? "checkmark" : "plus"); Text(tv.t("myList")) } }.buttonStyle(TVPageButtonStyle()).focused($focus, equals: .list).accessibilityIdentifier("detail.list")
+            if rateOpen {
+                HStack(spacing: 12) {
+                    ForEach([(1, "hand.thumbsdown.fill", tv.tr("Không hợp", "Not for me")), (2, "hand.thumbsup.fill", tv.tr("Thích", "I like this")), (3, "heart.fill", tv.tr("Rất thích", "I love this"))], id: \.0) { r in
+                        Button { tv.rate(meta, r.0); rateOpen = false; refocus(.rate) } label: { HStack(spacing: 14) { Image(systemName: r.1); Text(r.2) } }
+                            .buttonStyle(TVPageButtonStyle(selected: tv.rating(meta) == r.0)).focused($focus, equals: .rateOpt(r.0))
+                    }
+                }
+            } else {
+                Button { inRates = false; rateOpen = true; refocus(.rateOpt(tv.rating(meta) == 0 ? 2 : tv.rating(meta))) } label: {
+                    Image(systemName: tv.rating(meta) == 1 ? "hand.thumbsdown.fill" : (tv.rating(meta) == 3 ? "heart.fill" : (tv.rating(meta) == 2 ? "hand.thumbsup.fill" : "hand.thumbsup")))
+                }.buttonStyle(TVPageButtonStyle(round: true)).focused($focus, equals: .rate).accessibilityIdentifier("detail.rate")
+            }
+        }.focusSection().defaultFocus($focus, .play, priority: .userInitiated)   // ▲ from the seasons or the posters: always Play, not the button above by chance
     }
 
     private var episodes: some View {
-        VStack(alignment: .leading, spacing: 10 * U) {
-            let seasons = Array(Set(videos.compactMap { $0.season })).sorted()
+        VStack(alignment: .leading, spacing: 0) {
+            let seasons = Array(Set(videos.compactMap { $0.season })).sorted { ($0 == 0 ? Int.max : $0) < ($1 == 0 ? Int.max : $1) }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8 * U) { ForEach(seasons, id: \.self) { s in
-                    Button { season = s } label: { Text(s == 0 ? tv.tr("Đặc biệt", "Specials") : "\(tv.tr("Mùa", "Season")) \(s)") }.buttonStyle(TVPillStyle(selected: season == s)).focused($focus, equals: .season(s))
-                } }.padding(.vertical, 6 * U)
-            }.scrollClipDisabled().focusSection()
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 14 * U) {
-                    ForEach(videos.filter { $0.season == season }) { v in
-                        Button { start(v.id) } label: {
-                            VStack(alignment: .leading, spacing: 6 * U) {
-                                ZStack { Theme.surface; TVRemoteImage(url: v.thumbnail ?? m.background) }.frame(width: 240 * U, height: 135 * U).clipShape(RoundedRectangle(cornerRadius: 8 * U))
-                                Text("\(v.episode ?? 0). \(v.title ?? "")").font(.system(size: 14 * U, weight: .semibold)).lineLimit(1).frame(width: 240 * U, alignment: .leading)
-                            }
-                        }.buttonStyle(TVTileStyle()).focused($focus, equals: .ep(v.id))
-                    }
-                }.padding(.vertical, 14 * U)
-            }.scrollClipDisabled().focusSection()
+                HStack(spacing: 20) { ForEach(seasons, id: \.self) { s in
+                    Button { season = s } label: { Text(s == 0 ? tv.t("specials") : "\(tv.t("season")) \(s)") }.buttonStyle(TVChipStyle(selected: season == s)).focused($focus, equals: .season(s))
+                } }.padding(.vertical, 12).padding(.horizontal, 120)
+            }.scrollClipDisabled().focusSection().defaultFocus($focus, .season(season), priority: .userInitiated)   // the open season, not the chip that happens to be nearest
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 32) {
+                        ForEach(videos.filter { $0.season == season }) { v in
+                            Button { start(v.id) } label: { episode(v) }.buttonStyle(TVCardTapStyle()).focused($focus, equals: .ep(v.id)).id(v.id)
+                        }
+                    }.padding(.top, 28).padding(.bottom, 24).padding(.horizontal, 120)
+                }
+                .scrollClipDisabled().focusSection().defaultFocus($focus, .ep(entryEpisode), priority: .userInitiated)
+                .onAppear { proxy.scrollTo(entryEpisode, anchor: .center) }
+                .onChange(of: season) { _, _ in proxy.scrollTo(entryEpisode, anchor: .center) }
+            }
         }
+    }
+    /// ▼ from the seasons goes to the episode that is next to watch, else to the first.
+    private var entryEpisode: String {
+        if case .ep(let id)? = lastFocus, videos.first(where: { $0.id == id })?.season == season { return id }
+        let t = targetVideoID(nil), l = videos.filter { $0.season == season }
+        return l.contains { $0.id == t } ? t : l.first?.id ?? ""
+    }
+    private func episode(_ v: Video) -> some View {
+        let h = tv.current?.history.first { $0.videoID == v.id }
+        return VStack(alignment: .leading, spacing: 12) {
+            TVEpisodeThumb(url: v.thumbnail ?? m.background, progress: h.map { $0.completed ? 1 : $0.progress })
+            Text("\(v.episode ?? 0). \(v.title ?? "")").font(.system(size: 30, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+            Text(v.overview ?? "").font(.system(size: 26)).foregroundColor(.white.opacity(0.6)).lineLimit(2).multilineTextAlignment(.leading).frame(height: 70, alignment: .topLeading)
+        }.frame(width: 520, alignment: .leading)
     }
 
     private var similarRow: some View {
-        VStack(alignment: .leading, spacing: 6 * U) {
-            Text(tv.tr("Tương tự", "More like this")).font(.system(size: 19 * U, weight: .semibold))
+        VStack(alignment: .leading, spacing: 0) {
+            Text(tv.t("moreLikeThis")).font(.system(size: 38, weight: .semibold)).padding(.horizontal, 120).padding(.top, 32)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12 * U) {
+                LazyHStack(spacing: 28) {
                     ForEach(similar) { s in
-                        Button { tv.open(s, from: nil) } label: { TVRemoteImage(url: s.poster).frame(width: 120 * U, height: 180 * U) }.buttonStyle(TVTileStyle())
+                        Button { tv.open(s) } label: { TVPosterFace(m: s, w: 256, h: 384, radius: 16, on: false) }.buttonStyle(TVTileStyle(radius: 16)).focused($focus, equals: .sim(s.id))
                     }
-                }.padding(.vertical, 14 * U)
+                }.padding(.vertical, 28).padding(.horizontal, 120)
             }.scrollClipDisabled().focusSection()
         }
     }
@@ -147,28 +211,76 @@ struct TVDetail: View {
         return h.completed && i + 1 < mains.count ? mains[i + 1].id : h.videoID
     }
 
-    private func pickSource() {
-        let id = targetVideoID(nil); busy = true; msg = nil
+    /// "Pick the best source" is off: the list of sources of `picking`.
+    @State private var picking: String?
+    private func pickSource(_ videoID: String?) {
+        let id = targetVideoID(videoID); picking = id; busy = true; msg = nil
         Task {
             sources = await AddonClient.collectStreams(tv.addons, type: meta.type, id: id, wait: 4).filter { $0.playable }
             busy = false
+            guard top else { return }
             if sources?.isEmpty == true { msg = tv.tr("Không có nguồn phát.", "No playable source.") } else { showSources = true }
         }
     }
 
     private func start(_ videoID: String?, fromStart: Bool = false) {
         guard !busy else { return }
+        started = true
         // Settings > Playback: "pick the best source" off = Play opens the source list
-        if tv.current?.stream.mode == "manual" { pickSource(); return }
+        if tv.current?.stream.mode == "manual" { pickSource(videoID); return }
         busy = true; msg = nil
         let id = targetVideoID(videoID)
-        Task { msg = await tv.play(meta: m, videos: videos, videoID: id, fromStart: fromStart); busy = false }
+        work = Task { msg = await tv.play(meta: m, videos: videos, videoID: id, fromStart: fromStart); busy = false }
     }
 
     private func play(_ s: StreamItem) {
         busy = true; msg = nil
-        let id = targetVideoID(nil)
-        Task { msg = await tv.play(meta: m, videos: videos, videoID: id, source: s); busy = false }
+        let id = picking ?? targetVideoID(nil)
+        work = Task { msg = await tv.play(meta: m, videos: videos, videoID: id, source: s); busy = false }
+    }
+}
+
+/// Buttons of a title page: grey plates, the one under the remote white.
+struct TVPageButtonStyle: ButtonStyle {
+    var selected = false
+    var round = false
+    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, selected: selected, round: round) }
+    struct Body<L: View>: View {
+        let label: L; let selected: Bool, round: Bool
+        @Environment(\.isFocused) private var f
+        var body: some View {
+            label.font(.system(size: 34, weight: .semibold)).lineLimit(1).fixedSize().foregroundColor(f ? .black : .white).padding(.horizontal, round ? 0 : 44).frame(minWidth: 92).frame(height: 92)
+                .background(Capsule().fill(Color.white.opacity(f ? 1 : selected ? 0.35 : 0.16))).scaleEffect(f ? 1.06 : 1).animation(TV_ZOOM, value: f)
+        }
+    }
+}
+struct TVChipStyle: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, selected: selected) }
+    struct Body<L: View>: View {
+        let label: L; let selected: Bool
+        @Environment(\.isFocused) private var f
+        var body: some View {
+            label.font(.system(size: 32, weight: f || selected ? .bold : .medium)).fixedSize().foregroundColor(f ? .black : .white).padding(.horizontal, 32).frame(height: 72)
+                .background(Capsule().fill(Color.white.opacity(f ? 1 : selected ? 0.2 : 0))).scaleEffect(f ? 1.04 : 1).animation(TV_ZOOM, value: f)
+        }
+    }
+}
+/// The style wrapper that draws nothing itself: the label shows the focus.
+struct TVCardTapStyle: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label } }
+struct TVEpisodeThumb: View {
+    let url: String?
+    let progress: Double?
+    var w: CGFloat = 520, h: CGFloat = 292
+    @Environment(\.isFocused) private var f
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color(red: 0.11, green: 0.11, blue: 0.125)
+            TVRemoteImage(url: url).frame(width: w, height: h).clipped()
+            TVCardMarks(progress: progress, badge: nil, w: w, h: h)
+        }
+        .frame(width: w, height: h).clipShape(RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white, lineWidth: 6).opacity(f ? 1 : 0))
+        .scaleEffect(f ? 1.06 : 1).animation(TV_ZOOM, value: f)
     }
 }
 
@@ -183,7 +295,7 @@ struct TVSources: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(st.name).font(.headline)
                             let mkv = st.url?.pathExtension.lowercased() == "mkv"
-                            Text([st.info.label, mkv ? "MKV: not playable on Apple TV yet" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundColor(.secondary)
+                            Text([st.info.label, mkv ? "MKV" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundColor(.secondary)
                             Text(st.detail).font(.caption2).foregroundColor(.secondary).lineLimit(2)
                         }
                     }
