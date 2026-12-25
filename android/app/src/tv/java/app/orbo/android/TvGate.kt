@@ -269,7 +269,7 @@ private fun TvPickerArt(pid: String?, modifier: Modifier) {
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black, 0.1f to Color.Black.copy(alpha = 0.72f), 0.3f to Color.Black.copy(alpha = 0.18f), 0.5f to Color.Transparent)))   // less dark on the left (Cane 18/12)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
                 Column(Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val lb = sl.logoBmp
+                    val lb = sl.logoBmp?.takeIf { runCatching { !LogoTone.isOpaqueBox(it.asAndroidBitmap()) }.getOrDefault(true) }   // a solid-box "logo" would turn into a white rectangle
                     if (lb != null) { val dk = remember(lb) { runCatching { LogoTone.isDark(lb.asAndroidBitmap()) }.getOrDefault(false) }
                         androidx.compose.foundation.Image(lb, null, Modifier.size(300.dp, 96.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = if (dk) androidx.compose.ui.graphics.ColorFilter.tint(Color.White) else null) }
                     else Text(sl.name, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
