@@ -802,7 +802,7 @@ struct TVPlayerView<M: TVEngine>: View {
                             Text(tv.tr("Độ trễ phụ đề", "Subtitle delay")).font(.system(size: 16 * U))
                             HStack(spacing: 8 * U) { stepper("minus", "d-") { subDelayStep(-0.1) }; Text(String(format: "%+.3fs", subDelay)).font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("plus", "d+") { subDelayStep(0.1) } }
                             Button { subDelayStep(0) } label: { Text(tv.tr("Đặt lại", "Reset")).font(.system(size: 15 * U, weight: .semibold)).foregroundColor(Color(red: 1, green: 0.84, blue: 0.04)) }
-                                .buttonStyle(TVLinkStyle()).focused($focus, equals: .item("dr"))
+                                .buttonStyle(TVLinkStyle()).focused($focus, equals: .item("dr")).accessibilityIdentifier("subs.dr")
                             Text(tv.tr("Cỡ phụ đề", "Subtitle size")).font(.system(size: 16 * U))
                             HStack(spacing: 8 * U) { stepper("minus", "size-") { subSizeStep(-2) }; Text("\(Int(subSizeNow))").font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("plus", "size+") { subSizeStep(2) } }
                             Text(tv.tr("Vị trí phụ đề", "Subtitle position")).font(.system(size: 16 * U))
@@ -832,7 +832,7 @@ struct TVPlayerView<M: TVEngine>: View {
     }
     /// iOS-style switch (blue when on) as one focusable control.
     private func switchPill(_ on: Bool, _ id: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { pill(on) }.buttonStyle(TVLinkStyle(ring: true)).focused($focus, equals: .item(id))
+        Button(action: action) { pill(on) }.buttonStyle(TVLinkStyle(ring: true)).focused($focus, equals: .item(id)).accessibilityIdentifier("subs.\(id)")
     }
 
     /// Episodes (Android TV EpRow): season menu, then a picture + number + title + three lines of summary per episode.
