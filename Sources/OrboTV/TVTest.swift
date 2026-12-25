@@ -6,7 +6,7 @@ import UIKit
 //
 // ORBO_UI = cine | full, ORBO_SUBS = subtitles picked automatically, ORBO_DUAL = the profile has bilingual subtitles on,
 // ORBO_PREF = the profile's subtitle languages ("en,vi"), ORBO_LOOSE = the streams bring a subtitle file of their own ("on": and the profile prefers those),
-// ORBO_SLOW = slides take that many times longer, ORBO_FILM = address of the test film's folder (UITests/film-server.py).
+// ORBO_MKV = every film is an MKV with two subtitle tracks of its own, ORBO_SLOW = slides take that many times longer, ORBO_FILM = address of the test film's folder (UITests/film-server.py).
 
 enum TVTest {
     static let env = ProcessInfo.processInfo.environment
@@ -118,7 +118,7 @@ final class TVTestServer: URLProtocol {
             return json(["meta": m])
         }
         if let i = parts.firstIndex(of: "stream"), i + 2 < parts.count {
-            let mkv = parts[i + 2].contains("tt10008")   // the titles of My List play the MKV (the other engine)
+            let mkv = TVTest.env["ORBO_MKV"] != nil || parts[i + 2].contains("tt10008")   // the titles of My List play the MKV (the other engine)
             return json(["streams": ["1080p", "720p", "480p"].enumerated().map { n, q in ["name": "Films \(q)", "title": "film.\(q).\(mkv ? "mkv" : "mp4")", "url": TVTest.film + "/film.\(mkv ? "mkv" : "mp4")?s=\(n)", "behaviorHints": ["filename": "film.\(q).WEB.\(mkv ? "mkv" : "mp4")"],
                 "subtitles": TVTest.env["ORBO_LOOSE"] == nil ? [] : [["id": "loose", "lang": "eng", "url": TVTest.film + "/subtitles/loose.srt"]]] as [String: Any] }])
         }
