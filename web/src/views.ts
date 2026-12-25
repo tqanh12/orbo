@@ -258,7 +258,7 @@ export async function homeView(el: HTMLElement) {
       const m = heads[k];
       hero.querySelectorAll('.bg').forEach((bg, n) => bg.classList.toggle('on', n === k));
       box.innerHTML = `<div class="info fresh">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h2>${esc(m.name)}</h2>`}
-        <div class="meta">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>${(m.genres ?? []).length ? `<div class="genres">${esc((m.genres ?? []).slice(0, 3).join(' · '))}</div>` : ''}
+        <div class="meta">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating && pref('rate_imdb', true) ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>${(m.genres ?? []).length ? `<div class="genres">${esc((m.genres ?? []).slice(0, 3).join(' · '))}</div>` : ''}
         <div class="desc">${esc(m.description ?? '')}</div>
         <div class="btns"><a class="cbtn white" href="#/title/${m.type}/${encodeURIComponent(m.id)}">${I.play}${esc(t('play'))}</a><button class="cbtn" id="hl">${inList(p.watchlist, m.id) ? I.check : I.plus}${esc(t('myList'))}</button></div></div>`;
       if (heads.length > 1) { dots.set(k, HERO_MS); arm(); }
@@ -751,7 +751,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     el.innerHTML = `<button class="back" id="bk">${I.back}</button>
       <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}</div>
       <div class="dbody">
-        <div class="chips">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>
+        <div class="chips">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating && pref('rate_imdb', true) ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>
         ${(info?.genres ?? m.genres ?? []).length ? `<div class="gen">${esc((info?.genres ?? m.genres ?? []).join(' · '))}</div>` : ''}
         <button class="cbtn white full" id="play">${I.play}${esc(t('play'))}${isSeries && nextUnwatched ? ` S${nextUnwatched.season}E${nextUnwatched.episode}` : ''}</button>
         ${m.description ? `<div class="desc ${more ? '' : 'clamp'}" id="desc">${esc(m.description)}</div>${(m.description.length > 150) ? `<button class="link" id="more" style="align-self:flex-start">${esc(more ? t('showLess') : t('showMore'))}</button>` : ''}` : ''}

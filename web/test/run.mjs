@@ -49,6 +49,14 @@ const go = (h) => p.evaluate((x) => { location.hash = x; }, h), T = {
     const kept = await old(swapped); ok(/Top 10.*Series/i.test(kept[0]) && /Top 10/.test(kept[1]), 'an older order made by hand stays: ' + kept.join(' | '));
     const fresh = await old([{ key: 'continue', on: true }, { key: 'topMovies', on: true }, { key: 'topSeries', on: true }]); ok(!/Top 10/.test(fresh[1]), 'a new list gets the default order: ' + fresh.join(' | ')); ok(/Empty for now/.test(fresh[0]), 'an empty row says why Home leaves it out');
   },
+  /** IMDb switched off: no score on the big picture of Home either (Cane 25/12). */
+  async imdb() {
+    const n = () => p.locator('.ghero .imdb').count();
+    await go('#/home'); await p.waitForSelector('.ghero .gmeta'); await until(async () => (await n()) > 0, 'the score is on the big picture');
+    await go('#/settings/appearance'); await p.locator('[data-rt=imdb]').click(); await go('#/home'); await p.waitForSelector('.ghero .gmeta'); await until(async () => (await n()) === 0, 'switched off: no score on the big picture'); await shot('imdb-off');
+    await until(async () => (await state()).profiles[0].prefs?.rate_imdb === false, 'the switch goes to the account');
+    await go('#/settings/appearance'); await p.locator('[data-rt=imdb]').click(); await go('#/home'); await until(async () => (await n()) > 0, 'and back on');
+  },
   /** Title page > actor > a film of theirs, back again; company page; reviews (APP_SPEC 5.4, 5.5). */
   async people() {
     await go('#/home'); await go('#/title/movie/tt9900014'); await p.getByText('Some doors open twice.').waitFor(); const rv = p.locator('[data-row=rev] .grev'); await rv.first().scrollIntoViewIfNeeded(); await shot('web-title'); ok((await rv.count()) === 2, 'two reviews'); await rv.first().click(); await p.locator('.sheet .grev.open').waitFor(); await p.mouse.click(10, 10);
