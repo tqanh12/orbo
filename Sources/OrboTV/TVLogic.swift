@@ -182,10 +182,12 @@ extension TVState {
     }
 
     /// Remembers what plays for a series (stream addon / release group / quality) so the next episode uses the same source (APP_SPEC 5.6a).
-    func rememberPick(_ m: Meta, stream: StreamItem?) {
-        guard m.isSeries, m.imdbID.hasPrefix("tt"), let cur = current, let stream else { return }
+    func rememberPick(_ m: Meta, stream: StreamItem?, sub: String? = nil) {
+        guard m.isSeries, m.imdbID.hasPrefix("tt"), let cur = current else { return }
         let old = cur.seriesPicks[m.imdbID]
-        var p = StreamPicker.makePick(stream, old: old)
+        var p = stream.map { StreamPicker.makePick($0, old: old) } ?? old ?? SeriesPick()
+        if let sub { p.sub = sub }
+        guard !p.addon.isEmpty || p.sub != nil else { return }
         var cmp = old; cmp?.at = 0; var neu = p; neu.at = 0
         guard cmp != neu else { return }
         p.at = Date().timeIntervalSince1970 * 1000

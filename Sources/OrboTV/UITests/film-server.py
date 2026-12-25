@@ -6,6 +6,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_HEAD(self): self.answer(False)
     def do_GET(self): self.answer(True)
     def answer(self, body):
+        if "/subtitles/" in self.path: return self.subtitle(body)
         path = self.translate_path(self.path)
         if not os.path.isfile(path): return self.send_error(404)
         size = os.path.getsize(path); a, b = 0, size - 1
@@ -28,6 +29,14 @@ class H(http.server.SimpleHTTPRequestHandler):
                     if not d: break
                     self.wfile.write(d); left -= len(d)
             except (BrokenPipeError, ConnectionResetError): pass
+    def subtitle(self, body):
+        """Any /subtitles/<name>.srt: a line every four seconds that says which file it is; 3 and 4 are the English ones."""
+        name = os.path.basename(self.path).split(".")[0]
+        line = "This is subtitle number" if name in ("3", "4", "loose") else "Đây là phụ đề số"
+        t = lambda s: "%02d:%02d:%02d,000" % (s // 3600, s // 60 % 60, s % 60)
+        d = "\n".join(f"{i + 1}\n{t(i * 4)} --> {t(i * 4 + 3)}\n{line} {i + 1} ({name})\n" for i in range(370)).encode()
+        self.send_response(200); self.send_header("Content-Type", "text/plain; charset=utf-8"); self.send_header("Content-Length", str(len(d))); self.end_headers()
+        if body: self.wfile.write(d)
     def log_message(self, *a): pass
 
 os.chdir(sys.argv[1])

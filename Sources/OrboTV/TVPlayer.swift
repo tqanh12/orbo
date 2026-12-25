@@ -7,10 +7,12 @@ import MediaPlayer
 // AVPlayer (MP4 / HLS, display + audio matching by the system) or mpv (MKV, external subtitles).
 
 struct TVSubOpt: Identifiable, Hashable {
-    let id: String
+    let id: String        // address of the file, or "embedded:<number>"
     let lang: String
     let label: String
-    var unknown = false
+    let note: String
+    let unknown: Bool
+    init(_ s: SubItem) { id = s.url; lang = s.lang; label = s.embedded ? s.id : s.addon; note = s.embedded ? s.addon : s.id; unknown = s.unknown }
 }
 
 @MainActor
@@ -20,7 +22,10 @@ protocol TVEngine: ObservableObject, TVRemoteHook {
     var paused: Bool { get }
     var started: Bool { get }
     var audio: [AudioTrack] { get }
-    var subOpts: [TVSubOpt] { get }
+    /// Every subtitle there is: the file's own tracks first, then the addons'.
+    var subItems: [SubItem] { get }
+    /// The subtitle to start with, asked once when the file's own tracks are known.
+    var startSub: ([SubItem], String?) -> SubItem? { get set }
     var subID: String? { get }
     var speed: Double { get }
     var segments: [TVSeg] { get set }
@@ -58,13 +63,13 @@ extension TVEngine {
 
 struct TVPlayerHost: View {
     @EnvironmentObject var tv: TVState
-    @State private var forceOther = false
+    @State private var failed: UUID?   // the playback whose first engine failed
     var body: some View {
         if let ctx = tv.playCtx {
-            let mpv = ctx.useMPV != forceOther
+            let mpv = ctx.useMPV != (failed == ctx.id)
             Group {
-                if mpv { TVPlayerView(ctx: ctx, onFailed: { forceOther.toggle() }, make: TVMPVModel()) }
-                else { TVPlayerView(ctx: ctx, onFailed: { forceOther.toggle() }, make: TVAVModel()) }
+                if mpv { TVPlayerView(ctx: ctx, onFailed: { failed = failed == ctx.id ? nil : ctx.id }, make: TVMPVModel()) }
+                else { TVPlayerView(ctx: ctx, onFailed: { failed = failed == ctx.id ? nil : ctx.id }, make: TVAVModel()) }
             }.id("\(ctx.id)|\(mpv)").background(Color.black.ignoresSafeArea())
         } else { Color.black.ignoresSafeArea() }
     }
@@ -96,7 +101,9 @@ final class TVAVModel: NSObject, TVEngine {
     @Published var started = false
     @Published var speed = 1.0
     @Published var audio: [AudioTrack] = []
-    @Published var subOpts: [TVSubOpt] = []
+    @Published private var tracks: [SubItem] = []
+    var subItems: [SubItem] { tracks + (ctx?.subs ?? []) }
+    var startSub: ([SubItem], String?) -> SubItem? = { _, _ in nil }
     @Published var subID: String?
     @Published var segments: [TVSeg] = []
     var watched = 0.0
@@ -167,6 +174,8 @@ final class TVAVModel: NSObject, TVEngine {
             audioGroup = try? await item.asset.loadMediaSelectionGroup(for: .audible)
             subGroup = try? await item.asset.loadMediaSelectionGroup(for: .legible)
             refreshTracks()
+            let s = startSub(subItems, audio.first { $0.selected }?.lang)
+            pickSub(s?.embedded == true ? s.map { TVSubOpt($0) } : nil)   // also none: the system may have switched one on by itself
         }
     }
     private func lang(_ o: AVMediaSelectionOption) -> String { o.extendedLanguageTag ?? o.locale?.identifier ?? "" }
@@ -181,13 +190,14 @@ final class TVAVModel: NSObject, TVEngine {
             }
         }
         if let g = subGroup {
-            var out: [TVSubOpt] = []
+            var out: [SubItem] = []
             for (i, o) in g.options.enumerated() where !o.hasMediaCharacteristic(.containsOnlyForcedSubtitles) {
-                let id = "e\(i)"; subMap[id] = o
-                out.append(TVSubOpt(id: id, lang: lang(o), label: o.displayName, unknown: lang(o).isEmpty))
+                let id = "embedded:\(i)"; subMap[id] = o
+                var s = SubItem(id: o.displayName, url: id, lang: lang(o).isEmpty ? "und" : lang(o), addon: "Built-in"); s.stream = lang(o).isEmpty
+                out.append(s)
                 if sel.selectedMediaOption(in: g) == o { subID = id }
             }
-            subOpts = out
+            tracks = out
             if sel.selectedMediaOption(in: g) == nil { subID = nil }
         }
     }
@@ -200,7 +210,7 @@ final class TVAVModel: NSObject, TVEngine {
     func setSpeed(_ s: Double) { speed = s; player.defaultRate = Float(s); if player.timeControlStatus != .paused { player.rate = Float(s) } }
     func pickAudio(_ a: AudioTrack) { if let g = audioGroup, let o = audioMap[a.id] { player.currentItem?.select(o, in: g); refreshTracks() } }
     func pickSub(_ o: TVSubOpt?) {
-        guard let g = subGroup else { return }
+        guard let g = subGroup else { subID = nil; return }
         player.currentItem?.select(o.flatMap { subMap[$0.id] }, in: g)
         subID = o?.id
     }
@@ -246,11 +256,15 @@ final class TVMPVModel: TVEngine {
     var onProgress: (Double, Double, Double) -> Void = { _, _, _ in }
     var onEnd: () -> Void = {}
 
-    var subOpts: [TVSubOpt] {
-        guard let c = ctx else { return [] }
-        let emb = subTracks.map { t in TVSubOpt(id: "t:\(t.id)", lang: t.lang, label: t.title, unknown: t.lang.isEmpty) }
-        let ext = c.subs.filter { !$0.bitmap }.prefix(60).map { s in TVSubOpt(id: "x:\(s.id)", lang: s.lang, label: s.addon, unknown: s.stream || s.lang.count > 8) }
-        return emb + ext
+    var startSub: ([SubItem], String?) -> SubItem? = { _, _ in nil }
+    private var subAsked = false
+    var subItems: [SubItem] {
+        subTracks.map { t -> SubItem in
+            let none = t.lang.isEmpty || t.lang == "und", name = t.title.isEmpty ? "#\(t.id)" : t.title
+            var s = SubItem(id: t.bitmap ? name + " · PGS" : (t.ass ? name + " · ASS" : name), url: "embedded:" + t.id, lang: none ? "und" : t.lang, addon: "Built-in")
+            s.bitmap = t.bitmap; s.ass = t.ass; s.forced = t.forced || t.title.lowercased().contains("forced"); s.stream = none
+            return s
+        } + (ctx?.subs ?? [])
     }
 
     private var holdPaused = true
@@ -264,7 +278,10 @@ final class TVMPVModel: TVEngine {
         guard !started else { return }
         started = true
         matchDisplay()
-        Task { try? await Task.sleep(nanoseconds: 700_000_000); guard !self.stopped else { return }; self.audio = self.host.audioTracks(); self.subTracks = self.host.subTracks() }
+        Task { try? await Task.sleep(nanoseconds: 700_000_000); guard !self.stopped else { return }
+            self.audio = self.host.audioTracks(); self.subTracks = self.host.subTracks()
+            if !self.subAsked, let s = self.startSub(self.subItems, self.audio.first { $0.selected }?.lang) { self.pickSub(TVSubOpt(s)) }
+        }
     }
 
     func begin(_ c: TVPlayCtx) {
@@ -292,7 +309,6 @@ final class TVMPVModel: TVEngine {
         // and the audio output is opened after the HDMI route had time to settle (it crackled until the volume was touched, Cane 24/12).
         host.load(c.url, start: c.start, headers: c.headers, paused: true)
         Task { try? await Task.sleep(nanoseconds: 8_000_000_000); self.release() }
-        if let s = c.chosenSub { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); guard !self.stopped else { return }; self.host.addSub(s.url); self.subID = "x:\(s.id)"; self.showSubs() } }
     }
     /// Multichannel output to the AV receiver (5.1 / 7.1 PCM instead of a stereo downmix).
     static func configureAudioSession() {
@@ -317,9 +333,9 @@ final class TVMPVModel: TVEngine {
     func seek(to t: Double) { let v = max(0, min(dur > 0 ? dur - 1 : .infinity, t)); host.seek(to: v); pos = v }
     func pickAudio(_ a: AudioTrack) { host.setAudio(a.id); audio = host.audioTracks() }
     func pickSub(_ o: TVSubOpt?) {
+        subAsked = true
         guard let o else { host.setSub(nil, bitmap: true); subID = nil; showSubs(); return }
-        if o.id.hasPrefix("x:"), let s = ctx?.subs.first(where: { "x:\($0.id)" == o.id }) { host.addSub(s.url) }
-        else if o.id.hasPrefix("t:"), let t = subTracks.first(where: { "t:\($0.id)" == o.id }) { host.setSub(t.id, bitmap: true) }
+        if o.id.hasPrefix("embedded:") { host.setSub(String(o.id.dropFirst(9)), bitmap: true) } else { host.addSub(o.id) }
         subID = o.id
         showSubs()
     }
@@ -333,9 +349,10 @@ final class TVMPVModel: TVEngine {
     func pickSecond(_ o: TVSubOpt?) {
         guard let o else { host.setSecondarySub(nil); secondID = nil; sub2Text = ""; showSubs(); return }
         secondID = o.id; showSubs()
-        if o.id.hasPrefix("x:"), let s = ctx?.subs.first(where: { "x:\($0.id)" == o.id }) {
-            host.addSubQuiet(s.url) { [weak self] id in guard let self, self.secondID == o.id else { return }; self.host.setSecondarySub(id); self.showSubs() }
-        } else if o.id.hasPrefix("t:") { host.setSecondarySub(String(o.id.dropFirst(2))) }
+        if o.id.hasPrefix("embedded:") { host.setSecondarySub(String(o.id.dropFirst(9))) }
+        else {
+            host.addSubQuiet(o.id) { [weak self] id in guard let self, self.secondID == o.id else { return }; self.host.setSecondarySub(id); self.showSubs() }
+        }
     }
     func setSubDelay(_ d: Double) { host.setSubDelay(-d) }   // Orbo's offset > 0 shows a cue earlier; mpv's delay > 0 shows it later
     func stop() { guard !stopped else { return }; stopped = true; resetDisplay(); host.stop(); if TVLan.shared.hook === self { TVLan.shared.hook = nil } }
@@ -434,7 +451,7 @@ struct TVPlayerView<M: TVEngine>: View {
             hideTask?.cancel()
             if pn != nil { panelFocus() } else if let old { to(Self.icon(of: old)); scheduleHide() }
         }
-        .onChange(of: m.started) { _, s in if s { installSiri(); if bilingualOn { m.setOwnSubs(true) } } }
+        .onChange(of: m.started) { _, s in if s { installSiri(); if bilingualOn { m.setOwnSubs(true) }; subDelay = tv.current?.subOffsets[ctx.videoID] ?? 0; if subDelay != 0 { m.setSubDelay(subDelay) } } }
         .onChange(of: Int(m.pos)) { _, _ in updateNowPlaying() }
         .onChange(of: m.paused) { _, p in updateNowPlaying(); if p, m.started, at == .film, target == nil, !finishing, m.dur - m.pos > 2 { reveal(.buttons) } else { scheduleHide() } }   // paused by ▶, Siri or the phone: the controls show it
         .onPlayPauseCommand { flip() }
@@ -443,6 +460,7 @@ struct TVPlayerView<M: TVEngine>: View {
             m.onFailed = { m.stop(); onFailed() }   // the engine that failed must be silent before the other one starts
             m.onProgress = { p, d, w in tv.saveProgress(ctx, position: p, duration: d, watched: w) }
             m.onEnd = { finish(ended: true) }
+            m.startSub = { tv.startSub($0, ctx.meta, ctx.videoID, audio: $1) }
             m.begin(ctx)
             m.segments = ctx.meta.isSeries ? await tv.loadSegments(ctx.videoID) : []
         }
@@ -583,7 +601,7 @@ struct TVPlayerView<M: TVEngine>: View {
             if o.unknown { return pref.firstIndex(of: "unknown") ?? -1 }
             return pref.firstIndex { Langs.matches(o.lang, $0) } ?? 99
         }
-        var l = m.subOpts.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map { $0.element }
+        var l = m.subItems.map { TVSubOpt($0) }.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map { $0.element }
         if p?.onlyPreferredSubs == true, !pref.isEmpty { l = l.filter { rank($0) < 99 } }   // same rule as the iPhone player
         return l
     }
@@ -629,9 +647,9 @@ struct TVPlayerView<M: TVEngine>: View {
                             row(src.addon + " · " + src.name.replacingOccurrences(of: "\n", with: " "), src.detail.replacingOccurrences(of: "\n", with: " "), src.url == ctx.url, "src\(i)") { switchTo(src) }
                         }
                     }
-                }.padding(12)
+                }.padding(.horizontal, 20).padding(.vertical, 28)   // room for the focused row: a scroll view cuts off what grows out of it
             }
-        }.padding(28)
+        }.padding(.horizontal, 20).padding(.vertical, 28)
     }
     /// A panel with nothing to choose still holds the focus, so Back works.
     private func emptyRow(_ s: String) -> some View { row(s, nil, false, "none") { closePanel() } }
@@ -694,8 +712,15 @@ struct TVPlayerView<M: TVEngine>: View {
         return subGroups.first?.name ?? ""
     }
     private func setSubsOn(_ on: Bool) {
-        if on { if let o = lastSub ?? subList.first(where: { $0.id == m.subID }) ?? subGroups.first(where: { $0.name == subLangNow })?.items.first ?? subList.first { m.pickSub(o); lastSub = o } }
-        else { if let id = m.subID { lastSub = subList.first { $0.id == id } }; m.pickSub(nil) }
+        if on { if let o = lastSub ?? subList.first(where: { $0.id == m.subID }) ?? subGroups.first(where: { $0.name == subLangNow })?.items.first ?? subList.first { use(o) } }
+        else { if let id = m.subID { lastSub = subList.first { $0.id == id } }; use(nil) }
+    }
+    /// The user's own choice of the main subtitle (nil = off): used now and remembered for this video.
+    private func use(_ o: TVSubOpt?) {
+        if let o { lastSub = o }
+        tv.subPicked(o.flatMap { o in m.subItems.first { $0.url == o.id } }, ctx)
+        if let o, !m.canStyle, !o.id.hasPrefix("embedded:") { restart(ctx.stream, forceMPV: true) }   // Apple's player only knows the tracks of the file: mpv goes on from here with this one
+        else { m.pickSub(o) }
     }
     private func subDelayStep(_ d: Double) {
         subDelay = d == 0 ? 0 : ((subDelay + d) * 10).rounded() / 10
@@ -720,13 +745,13 @@ struct TVPlayerView<M: TVEngine>: View {
     /// Android TV's pick rules: single = toggle; bilingual = first pick is line 1, second pick is line 2, picking line 1 again promotes line 2.
     private func pickSubUI(_ o: TVSubOpt) {
         if !bilingualOn {
-            if m.subID == o.id { m.pickSub(nil) } else { m.pickSub(o); lastSub = o }
+            if m.subID == o.id { use(nil) } else { use(o) }
             m.pickSecond(nil)
         } else if m.subID == o.id {
             let sec = m.secondID.flatMap { id in subList.first { $0.id == id } }
-            m.pickSecond(nil); m.pickSub(sec)
+            m.pickSecond(nil); use(sec)
         } else if m.secondID == o.id { m.pickSecond(nil) }
-        else if m.subID == nil { m.pickSub(o); lastSub = o }
+        else if m.subID == nil { use(o) }
         else { m.pickSecond(o) }
     }
     private func cleanCue(_ t: String) -> String {
@@ -772,8 +797,7 @@ struct TVPlayerView<M: TVEngine>: View {
                                         .buttonStyle(TVCardRowStyle(selected: g.name == sel)).focused($focus, equals: .item("lang:\(g.name)"))
                                 }
                                 if groups.isEmpty { Text(tv.tr("Không có phụ đề", "No subtitles")).font(.system(size: 15 * U)).opacity(0.6) }
-                            }
-.padding(8 * U) }
+                            }.padding(.horizontal, 10 * U).padding(.vertical, 14 * U) }
                         }.frame(width: 215 * U).focusSection()
                         VStack(alignment: .leading, spacing: 8 * U) {
                             Text(tv.tr("Phụ đề", "Subtitles")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6).padding(.leading, 12)
@@ -784,29 +808,29 @@ struct TVPlayerView<M: TVEngine>: View {
                                         HStack {
                                             VStack(alignment: .leading, spacing: 2 * U) {
                                                 Text((o.label.isEmpty ? langName(o) : o.label) + "  #\(i + 1)").font(.system(size: 16 * U, weight: .semibold)).lineLimit(1)
-                                                Text("\(langName(o)) · \(o.id.split(separator: ":").last.map(String.init) ?? o.id)").font(.system(size: 12 * U)).opacity(0.6).lineLimit(1)
+                                                Text("\(langName(o)) · \(o.note)").font(.system(size: 12 * U)).opacity(0.6).lineLimit(1)
                                             }
                                             Spacer()
                                             if mark == "✓" { Image(systemName: "checkmark") }
                                             else if let mk = mark { Text(mk).font(.system(size: 14 * U, weight: .bold)).foregroundColor(.white).frame(width: 26 * U, height: 26 * U).background(Circle().fill(Color.black)) }
                                         }
-                                    }.buttonStyle(TVCardRowStyle(selected: mark != nil)).focused($focus, equals: .item(o.id))
+                                    }.buttonStyle(TVCardRowStyle(selected: mark != nil)).focused($focus, equals: .item(o.id)).accessibilityIdentifier("sub.\(o.id)")
                                 }
-                            }
-.padding(8 * U) }
+                            }.padding(.horizontal, 10 * U).padding(.vertical, 14 * U) }
                         }.frame(maxWidth: .infinity).focusSection()
                     } else { Text(tv.tr("Không có phụ đề", "No subtitles")).font(.system(size: 30)).opacity(0.6).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading) }
                     if m.canStyle {
                         VStack(alignment: .leading, spacing: 13) {
                             Text(tv.tr("Kiểu hiển thị", "Style")).font(.system(size: 15 * U, weight: .semibold)).opacity(0.6)
+                            // − at the left edge, + at the right: ▼ from the switch above lands on +
                             Text(tv.tr("Độ trễ phụ đề", "Subtitle delay")).font(.system(size: 16 * U))
-                            HStack(spacing: 8 * U) { stepper("minus", "d-") { subDelayStep(-0.1) }; Text(String(format: "%+.3fs", subDelay)).font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("plus", "d+") { subDelayStep(0.1) } }
+                            HStack(spacing: 8 * U) { stepper("minus", "d-") { subDelayStep(-0.1) }; Text(String(format: "%+.3fs", subDelay)).font(.system(size: 16 * U)).monospacedDigit().frame(maxWidth: .infinity); stepper("plus", "d+") { subDelayStep(0.1) } }
                             Button { subDelayStep(0) } label: { Text(tv.tr("Đặt lại", "Reset")).font(.system(size: 15 * U, weight: .semibold)).foregroundColor(Color(red: 1, green: 0.84, blue: 0.04)) }
                                 .buttonStyle(TVLinkStyle()).focused($focus, equals: .item("dr")).accessibilityIdentifier("subs.dr")
                             Text(tv.tr("Cỡ phụ đề", "Subtitle size")).font(.system(size: 16 * U))
-                            HStack(spacing: 8 * U) { stepper("minus", "size-") { subSizeStep(-2) }; Text("\(Int(subSizeNow))").font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("plus", "size+") { subSizeStep(2) } }
+                            HStack(spacing: 8 * U) { stepper("minus", "size-") { subSizeStep(-2) }; Text("\(Int(subSizeNow))").font(.system(size: 16 * U)).monospacedDigit().frame(maxWidth: .infinity); stepper("plus", "size+") { subSizeStep(2) } }
                             Text(tv.tr("Vị trí phụ đề", "Subtitle position")).font(.system(size: 16 * U))
-                            HStack(spacing: 8 * U) { stepper("arrow.down", "pos-") { subPosStep(-0.05) }; Text("\(subPosNow)%").font(.system(size: 16 * U)).monospacedDigit().frame(width: 84 * U); stepper("arrow.up", "pos+") { subPosStep(0.05) } }
+                            HStack(spacing: 8 * U) { stepper("arrow.down", "pos-") { subPosStep(-0.05) }; Text("\(subPosNow)%").font(.system(size: 16 * U)).monospacedDigit().frame(maxWidth: .infinity); stepper("arrow.up", "pos+") { subPosStep(0.05) } }
                             Spacer(minLength: 0)
                             if m.canBilingual {
                                 // as wide as the column: from every button above, ▼ lands here
@@ -832,7 +856,7 @@ struct TVPlayerView<M: TVEngine>: View {
     }
     /// iOS-style switch (blue when on) as one focusable control.
     private func switchPill(_ on: Bool, _ id: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { pill(on) }.buttonStyle(TVLinkStyle(ring: true)).focused($focus, equals: .item(id)).accessibilityIdentifier("subs.\(id)")
+        Button(action: action) { pill(on) }.buttonStyle(TVLinkStyle(ring: true)).focused($focus, equals: .item(id)).accessibilityIdentifier("subs.\(id)").accessibilityValue(on ? "on" : "off")
     }
 
     /// Episodes (Android TV EpRow): season menu, then a picture + number + title + three lines of summary per episode.
@@ -847,7 +871,7 @@ struct TVPlayerView<M: TVEngine>: View {
             }
             ScrollViewReader { proxy in
                 TVFitScroll(max: 600) {
-                    VStack(spacing: 12) { ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in epRow(v).id(v.id) } }.padding(12)
+                    VStack(spacing: 12) { ForEach(ctx.videos.filter { ($0.season ?? 0) == epSeason && $0.episode != nil }.sorted { $0.episode! < $1.episode! }) { v in epRow(v).id(v.id) } }.padding(.horizontal, 20).padding(.vertical, 28)
                 }.focusSection().onAppear { proxy.scrollTo(ctx.videoID, anchor: .center) }
             }
         }.padding(28)
@@ -998,13 +1022,14 @@ struct TVPlayerView<M: TVEngine>: View {
         }
     }
     /// Another source from the player: same position, same episode.
-    private func switchTo(_ src: StreamItem) {
+    private func switchTo(_ src: StreamItem) { restart(src) }
+    private func restart(_ src: StreamItem, forceMPV: Bool = false) {
         guard !finishing else { return }
         finishing = true
         let at = m.pos
         if m.dur > 0 { tv.saveProgress(ctx, position: m.pos, duration: m.dur, watched: m.watched) }
         m.stop()
-        Task { await tv.flushHistory(); if let e = await tv.play(meta: ctx.meta, videos: ctx.videos, videoID: ctx.videoID, source: src, startAt: at) { tv.error = e; if tv.stack.last == .player { tv.stack.removeLast() } } }
+        Task { await tv.flushHistory(); if let e = await tv.play(meta: ctx.meta, videos: ctx.videos, videoID: ctx.videoID, source: src, forceMPV: forceMPV, startAt: at) { tv.error = e; if tv.stack.last == .player { tv.stack.removeLast() } } }
     }
     private func playNext() { if let n = nextID { playEpisode(n) } }
     private func playEpisode(_ id: String) {

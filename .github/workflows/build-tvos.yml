@@ -106,8 +106,8 @@ jobs:
         part: ${{ fromJSON(inputs.tests || '["PlayerTests"]') }}
     steps:
       - uses: actions/checkout@v4
-      - name: Newest Xcode (Intel machines start with an older one)
-        if: ${{ contains(inputs.runner, 'intel') }}
+      - name: Newest Xcode (machines other than macos-latest start with an older one)
+        if: ${{ inputs.runner && inputs.runner != 'macos-latest' }}
         run: |
           ls -d /Applications/Xcode_26*.app | grep -v beta | sort -V | tail -1 | xargs sudo xcode-select -s
           xcodebuild -version
@@ -124,12 +124,28 @@ jobs:
           mkdir -p films shots
           ffmpeg -loglevel error -f lavfi -i testsrc2=s=854x480:r=12 -f lavfi -i sine=f=300 -f lavfi -i sine=f=600 -t 1500 -map 0 -map 1 -map 2 \
             -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 24 -c:a aac -b:a 48k -metadata:s:a:0 language=eng -metadata:s:a:1 language=vie -movflags +faststart films/film.mp4
-          ffmpeg -loglevel error -i films/film.mp4 -map 0 -c copy films/film.mkv
+          for l in English Deutsch; do python3 -c 'import sys; t=lambda s: "%02d:%02d:%02d,000" % (s//3600, s//60%60, s%60); print("\n".join(f"{i+1}\n{t(i*4)} --> {t(i*4+3)}\nBuilt-in {sys.argv[1]} {i+1}\n" for i in range(370)))' $l > $l.srt; done
+          ffmpeg -loglevel error -i films/film.mp4 -i English.srt -i Deutsch.srt -map 0 -map 1 -map 2 -c copy -c:s srt \
+            -metadata:s:s:0 language=eng -metadata:s:s:0 title=English -metadata:s:s:1 language=ger -metadata:s:s:1 title=Deutsch films/film.mkv
           ffmpeg -loglevel error -i films/film.mp4 -t 20 -map 0:v -map 0:a:0 -c copy -movflags +faststart films/trailer.mp4
           ls -la films
           nohup python3 Sources/OrboTV/UITests/film-server.py films > /dev/null 2>&1 &
       - name: Build
         run: |
+          if [ "${{ inputs.runner || 'macos-latest' }}" != macos-latest ]; then   # the compiler of the other machines gives up on two long expressions: the table of texts is filled line by line, the look-up goes step by step
+            python3 - <<'PY'
+          import re
+          p = 'Sources/Orbo/Loc.swift'; s = open(p).read()
+          i = s.index('static let table: [String: [String: String]] = ['); j = s.index('\n    ]\n', i)
+          a, b = s[i:j].split('\n', 1)
+          b = re.sub(r'(?m)^        ("[^"]+"): (\[.*\]),?[ \t]*(//.*)?$', r'        t[\1] = \2', b)
+          s = s[:i] + 'static let table: [String: [String: String]] = {\n        var t: [String: [String: String]] = [:]\n' + b + '\n        return t\n    }()\n' + s[j + 7:]
+          k = s.index('table[key]?[lang] ??'); e = s.index('\n', k)
+          parts = [x.strip() for x in s[k:e].split('??')]
+          s = s[:k] + '\n        '.join(f'if let x: String = {x} {{ return x }}' for x in parts[:-1]) + '\n        return ' + parts[-1] + s[e:]
+          open(p, 'w').write(s)
+          PY
+          fi
           xcodegen generate --spec project-tv.yml
           xcodebuild build-for-testing -project OrboTV.xcodeproj -scheme OrboTV -configuration Debug -sdk appletvsimulator \
             -destination 'generic/platform=tvOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -quiet
