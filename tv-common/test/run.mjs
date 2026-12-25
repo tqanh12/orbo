@@ -227,6 +227,12 @@ const S = {
       await x.p.evaluate(() => { const o = Date.now; Date.now = () => o() + 40 * 60000; }); await x.k('Escape'); await x.k(fwd); await x.w(600); await x.k(back); await x.w(2500); await x.k(into); await sits(a, n + 'a page built again'); await x.k('ArrowRight'); await x.w(500); x.ok((await spot()) !== a, n + 'and goes on from there');
     }
   },
+  /** Up to the banner and down again, also from a row that was moved sideways and after another tab: always back on the poster that was left (the Android TV app lost it, 25/12). */
+  async banner(x) {
+    await x.home(); const cine = await x.p.evaluate(() => localStorage.getItem('orbo.tvUi') !== 'full'), play = /^btn( pill)?( pri)?\|Play/; await x.k('ArrowDown');
+    for (const n of [0, 1, 6]) { await x.k('ArrowRight', n); await x.is(/^(card|cc)/, 'a poster'); const at = (await x.foc()).split('|')[1]; for (let i = 0; i < 2; i++) { await x.k('ArrowUp'); await x.is(play, 'the banner'); await x.k('ArrowDown'); await x.is(new RegExp(at.slice(0, 12).replace(/[^\w ]/g, '.')), `the same poster, ${n} to the side`); } }
+    await x.k('ArrowUp'); await x.k('ArrowRight'); await x.is(/More info/, 'the second button'); await x.k('ArrowDown'); await x.is(/^(card|cc)/, 'down from the second button'); await x.k('ArrowUp'); await x.k('Escape'); await x.is(/^(mi|tb)/, 'menu'); await x.k(cine ? 'ArrowDown' : 'ArrowRight'); await x.w(600); await x.k(cine ? 'ArrowUp' : 'ArrowLeft'); await x.w(600); await x.k(cine ? 'ArrowRight' : 'ArrowDown'); await x.is(play, 'the banner after a look at another tab'); await x.k('ArrowDown'); await x.is(/^(card|cc)/, 'and down to the rows');
+  },
   /** Top 10: the poster covers a little of every number, also when the page is drawn before the font of the numbers is there. */
   async rank(x) {
     await x.p.route('**/rank*.woff2', async (r) => { await new Promise((q) => setTimeout(q, 4000)); await r.continue().catch(() => {}); }); await x.home(); for (let i = 0; i < 9 && !(await x.p.$('.row.near .rk .foc')); i++) await x.k('ArrowDown'); await x.w(4500);
@@ -272,7 +278,7 @@ const walk = (seed, n, jump) => async (x) => {
   await x.home(); await jump?.(x); for (let i = 0; i < n; i++) { const f = await x.foc(); let key = KEYS[Math.floor(rnd() * KEYS.length)]; if (key === 'Enter' && /Sign out|Exit|Delete|Remove|Clear|^sr.*(Off|On)$|Profile|avatar|Thoát/i.test(f)) key = 'ArrowDown'; if (key === 'Enter' && /^pav|^pen/.test(f)) { await x.k('Enter'); await x.w(600); continue; } await x.k(key); }
 };
 S.walk1 = walk(11, 260); S.walk2 = walk(29, 260); S.walk3 = walk(47, 220, async (x) => { await x.k('ArrowDown', 3); await x.k('Enter'); await x.w(700); }); S.walk4 = walk(83, 220, async (x) => { await x.k('ArrowLeft'); await x.k('ArrowUp'); await x.k('Enter'); }); S.walk5 = walk(101, 220, async (x) => { await x.k('ArrowLeft'); await x.k('ArrowDown', 4); await x.k('Enter'); });
-S.cinrows = S.rows; S.cinwalk1 = walk(13, 260); S.cinwalk2 = walk(37, 260); S.cinwalk3 = walk(71, 220, async (x) => { await x.k('ArrowDown', 4); });
+S.cinrows = S.rows; S.cinbanner = S.banner; S.cinwalk1 = walk(13, 260); S.cinwalk2 = walk(37, 260); S.cinwalk3 = walk(71, 220, async (x) => { await x.k('ArrowDown', 4); });
 const want = args.filter((a) => !a.startsWith('-')), names = want.length ? want : Object.keys(S); let port = +(process.env.ORBO_PORT || 5410), bad = 0; const queue = names.map((n) => [n, port++]);
 await Promise.all(Array.from({ length: +(process.env.ORBO_JOBS || 5) }, async () => { for (let j; (j = queue.shift()); ) { const [n, at] = j, t0 = Date.now(), x = await open(at, n === 'german' ? { lang: 'de' } : n === 'arabic' ? { lang: 'ar' } : n === 'layout' ? { ui: null } : /^cin/.test(n) ? { ui: 'full' } : {}, n !== 'login' && n !== 'pair'); try { await S[n](x); if (x.errors.length) throw new Error('script error: ' + x.errors[0]); console.log(`ok    ${n}  ${((Date.now() - t0) / 1000).toFixed(1)} s`); } catch (e) { bad++; console.log(`FAIL  ${n}: ${e.message}`); await x.p.screenshot({ path: join(here, `fail-${n}.png`) }).catch(() => {}); } await x.close(); } }));
 await browser.close(); console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

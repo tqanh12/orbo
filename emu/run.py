@@ -47,27 +47,31 @@ def start():
     return f
 def scenario(name): say('=====',name); start()
 M=None
-for MODE in sys.argv[1:]:
+PART=sys.argv[2]
+for MODE in sys.argv[1:2]:
     cine=MODE=='cine'; menu=(lambda *k:k)
-    scenario('1 hero, down, up, down')
-    step(['D'],'1-down'); step(['U'],'1-up','Play'); step(['D'],'1-down-again'); step(['D'],'1-row2'); step(['U'],'1-row1'); step(['U'],'1-hero','Play'); step(['D'],'1-down-3')
-    scenario('2 row moved sideways, hero, down')
-    step(['D'],'2-down'); a=step(['R']*5,'2-right5'); h=step(['U'],'2-hero','Play'); step(['D'],'2-down-back',re.escape(a[0]) if a else None,h); h=step(['U'],'2-hero2','Play'); step(['R'],'2-info','More'); step(['D'],'2-down-from-info',None,h)
-    scenario('3 other tab and back')
-    films=['D','OK'] if cine else ['R','R','OK']; ser=['D','OK'] if cine else ['L','OK']; back2=['U','OK'] if cine else ['R','OK']
-    step(['B'],'3-menu'); step(films,'3-films'); step(['D'],'3-films-row1'); step(['R']*4,'3-films-right'); f=step(['D','R','R'],'3-films-row2')
-    step(['B'],'3-menu2'); step(ser,'3-series'); time.sleep(1); step(['B'],'3-menu3'); g=step(back2,'3-films-again',re.escape(f[0]) if f else None); 
-    step(['U','U'],'3-films-hero','Play'); step(['D'],'3-films-down',None,('Play',[]) ); step(['D'],'3-films-down2'); 
-    say('--- only looking at another tab, then right back in (the video)')
-    step(['U','U','U'],'3-hero','Play'); step(['B'],'3-menu4'); step(['D'] if cine else ['L'],'3-peek'); time.sleep(1.5); step(['U'] if cine else ['R'],'3-peek-back'); time.sleep(1.5); h=step(['R'] if cine else ['D'],'3-in'); step(['D'],'3-in-down',None,h); step(['D'],'3-in-down2')
-    scenario('4 random walk')
-    random.seed(7); prev=None; hist=[]
-    for i in range(int(os.environ.get('STEPS','90'))):
-        k=random.choice(['D','D','D','U','U','R','R','R','L','B']); hist.append(k); key(k,gap=.5); time.sleep(.5); f=foc()
-        if f and 'Exit' in f[0] and 'Cancel' in str(texts(dump())): key('B')
-        if f is None or f[0].startswith('GROUP') :
-            time.sleep(1); f=foc()
-            if f is None or f[0].startswith('GROUP'): bad.append(f'4-walk{i}'); shot(f'4-walk{i}'); say('BAD  walk',i,' '.join(hist[-12:]),f,'before',prev); key('B'); 
-        else: say('walk',i,k,f)
-        prev=f
+    if PART=='1':
+        scenario('1 hero, down, up, down')
+        step(['D'],'1-down'); step(['U'],'1-up','Play'); step(['D'],'1-down-again'); step(['D'],'1-row2'); step(['U'],'1-row1'); step(['U'],'1-hero','Play'); step(['D'],'1-down-3')
+        scenario('2 row moved sideways, hero, down')
+        step(['D'],'2-down'); a=step(['R']*5,'2-right5'); h=step(['U'],'2-hero','Play'); step(['D'],'2-down-back',re.escape(a[0]) if a else None,h); h=step(['U'],'2-hero2','Play'); step(['R'],'2-info','More'); step(['D'],'2-down-from-info',None,h)
+    if PART=='3':
+        scenario('3 other tab and back')
+        films=['D','OK'] if cine else ['R','R','OK']; ser=['D','OK'] if cine else ['L','OK']; back2=['U','OK'] if cine else ['R','OK']
+        step(['B'],'3-menu'); step(films,'3-films'); step(['D'],'3-films-row1'); step(['R']*4,'3-films-right'); f=step(['D','R','R'],'3-films-row2')
+        step(['B'],'3-menu2'); step(ser,'3-series'); time.sleep(1); step(['B'],'3-menu3'); g=step(back2,'3-films-again',re.escape(f[0]) if f else None); 
+        step(['U','U'],'3-films-hero','Play'); step(['D'],'3-films-down',None,('Play',[]) ); step(['D'],'3-films-down2'); 
+        say('--- only looking at another tab, then right back in (the video)')
+        step(['U','U','U'],'3-hero','Play'); step(['B'],'3-menu4'); step(['D'] if cine else ['L'],'3-peek'); time.sleep(1.5); step(['U'] if cine else ['R'],'3-peek-back'); time.sleep(1.5); h=step(['R'] if cine else ['D'],'3-in'); step(['D'],'3-in-down',None,h); step(['D'],'3-in-down2')
+    if PART=='4':
+        scenario('4 random walk')
+        random.seed(7); prev=None; hist=[]
+        for i in range(int(os.environ.get('STEPS','90'))):
+            k=random.choice(['D','D','D','U','U','R','R','R','L','B']); hist.append(k); key(k,gap=.5); time.sleep(.5); f=foc()
+            if f and 'Exit' in f[0] and 'Cancel' in str(texts(dump())): key('B')
+            if f is None or f[0].startswith('GROUP') :
+                time.sleep(1); f=foc()
+                if f is None or f[0].startswith('GROUP'): bad.append(f'4-walk{i}'); shot(f'4-walk{i}'); say('BAD  walk',i,' '.join(hist[-12:]),f,'before',prev); key('B'); 
+            else: say('walk',i,k,f)
+            prev=f
     say('===== RESULT',MODE,'bad:',len(bad),bad); bad=[]
