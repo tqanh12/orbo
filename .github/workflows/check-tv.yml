@@ -23,7 +23,7 @@ jobs:
         with: { path: tv-common/test/film.mp4, key: test-film-1 }
       - run: npm ci --ignore-scripts
         working-directory: tv-common
-      - run: npx tsc --noEmit
+      - run: npx tsc --noEmit && node test/subs.mjs
         working-directory: tv-common
       # "Sintel" trailer, Blender Foundation, CC BY 3.0
       - run: test -s film.mp4 || curl -fL --retry 4 -o film.mp4 https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4
