@@ -12,6 +12,9 @@
     <application>
         <meta-data android:name="com.oculus.supportedDevices" android:value="all" />
         <meta-data android:name="com.oculus.handtracking.version" android:value="V2.0" />
+        <!-- both asked for by Meta's guide "Add Spatial SDK to an existing 2D app": the headset's own library, and the app's screen shown inside the room -->
+        <uses-native-library android:name="libossdk.oculus.so" android:required="false" />
+        <activity android:name=".MainActivity" android:allowEmbedded="true" />
         <activity
             android:name=".QuestActivity"
             android:label="Orbo Cinema"
