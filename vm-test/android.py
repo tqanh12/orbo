@@ -74,10 +74,10 @@ def collect(n=14):
     out, same = [], 0
     for _ in range(n):
         new = [k for k in rows_now() if k not in out]; out += new; same = 0 if new else same + 1
-        if same >= 3: break
+        if same >= 4: break
         swipe()
     return out
-def tab(name): 
+def tab(name):
     e = max((x for x in nodes() if (x[0].get("text") or "") == name), key=lambda x: x[4]); d.click((e[1] + e[3]) // 2, (e[2] + e[4]) // 2); time.sleep(1.5)
 def back(n=1):
     for _ in range(n): d.press("back"); time.sleep(0.8)
@@ -99,8 +99,8 @@ def key_field():
 def shows_key(who, stage):
     e, has, v = key_field(); shot(f"{stage}-key-{who}"); back(2); note(f"[{stage}] key field of {who}", f"{'filled' if has else 'empty'}; on the device: '{device_key()}'"); return has
 def cat_list():
-    settings("Settings", "Content & Discovery", "Catalogs"); time.sleep(1); r = collect(6); 
-    for _ in range(5): swipe(False, 0.45)
+    settings("Settings", "Content & Discovery", "Catalogs"); time.sleep(1); r = collect(14); 
+    for _ in range(9): swipe(False, 0.45)
     return r
 def move_above(what, target):
     """Taps the ▲ of a row until it stands directly above `target`."""
@@ -118,6 +118,11 @@ def new_profile(name):
         if d(text="Create").exists and d(text="Create").info["bounds"]["bottom"] < H - 20: break
         swipe()
     text("Create").click(); time.sleep(4)
+def top_of_home(stage, what):
+    """What Home shows right after opening it, without scrolling."""
+    tab("Home"); seen = []
+    for _ in range(4): time.sleep(2.5); seen.append(rows_now())
+    shot(f"{stage}-top-{what}"); note(f"[{stage}] top of Home, {what}", seen); check(f"[{stage}] Home shows rows, {what}", bool(seen[-1]))
 def switch(name): tab("Profile"); text("Switch profile").click(); pick(name)
 
 def phone():
@@ -125,10 +130,10 @@ def phone():
     text("Sign in", 60); f = d(className="android.widget.EditText"); f[0].set_text("cane@test.local"); f[1].set_text("test-only-1234"); time.sleep(0.5)
     text("Sign in").click(); pick("Cane"); shot("old-home-cane"); note("[old] Home of Cane", home_rows())
     e, _, _ = key_field(); e.set_text("test-key-cane"); time.sleep(2); shot("old-key-typed"); back(2)
-    tab("Profile"); text("Switch profile").click(); text("Choose profile", 20); new_profile("Moi"); pick("Moi")
+    tab("Profile"); text("Switch profile").click(); text("Choose profile", 20); new_profile("Moi"); pick("Moi"); top_of_home("old", "new profile")
     old_has = shows_key("Moi", "old"); check("old version shows the bug: Cane's key in the new profile", old_has)
-    a = cat_list(); move_above("T10S", "T10F") if a.index("T10S") > a.index("T10F") else None; time.sleep(1); b = collect(6); shot("old-list-moved"); back(3)
-    h = home_rows(); note("[old] list after moving Top 10 series up", b); note("[old] Home of Moi", h); shot("old-home-moi"); check("old version shows the bug: Home ignores the order of the list", b != h)
+    a = cat_list(); move_above("T10S", "T10F") if a.index("T10S") > a.index("T10F") else None; time.sleep(1); b = collect(14); shot("old-list-moved"); back(3)
+    top_of_home("old", "after moving"); h = home_rows(); note("[old] list after moving Top 10 series up", b); note("[old] Home of Moi", h); shot("old-home-moi"); check("old version shows the bug: Home ignores the order of the list", b != h)
     time.sleep(6)
 
     install(NEW); start(); pick("Moi")
@@ -136,8 +141,8 @@ def phone():
     a = cat_list(); shot("new-list-before"); note("[new] list of Moi before moving", a); back(3); h = home_rows(); note("[new] Home of Moi before moving", h); check("Home = list before moving", a == h)
     switch("Cane"); check("update: Cane still has the key", shows_key("Cane", "new")); cane = home_rows(); note("[new] Home of Cane", cane); time.sleep(5); cane_saved = account("Cane").get("homeRows")
     switch("Moi"); cat_list(); move_above("T10S", "T10F"); move_above("SC", "FA"); time.sleep(1)
-    for _ in range(5): swipe(False, 0.45)
-    want = collect(6); shot("new-list-moved"); back(3); h = home_rows(); note("[new] list of Moi after moving", want); note("[new] Home of Moi after moving", h); shot("new-home-moi")
+    for _ in range(9): swipe(False, 0.45)
+    want = collect(14); shot("new-list-moved"); back(3); h = home_rows(); note("[new] list of Moi after moving", want); note("[new] Home of Moi after moving", h); shot("new-home-moi")
     check("the list changed", want != a); check("Home follows the moved rows", want == h)
     time.sleep(6); start(); pick("Moi"); check("still so after a restart", home_rows() == want)
     check("Moi still has no key after the restart", not shows_key("Moi", "restart"))
@@ -149,14 +154,14 @@ def phone():
     check("account: Cane's rows untouched", c.get("homeRows") == cane_saved)
 
 # ---------------------------------------------------------------- TV
-def row(k): return {"continue": "continue", "T10F": "topMovies", "T10S": "topSeries"}.get(k) or f"cat:app.cinesense|{'movie' if k[0] == 'F' else 'series'}|{'f' if k[0] == 'F' else 's'}{k[1]}"
+def row(k, who="moi"): return {"continue": "continue", "T10F": "topMovies", "T10S": "topSeries"}.get(k) or f"cat:community.cinesense.tok{who}|{'movie' if k[0] == 'F' else 'series'}|{'f' if k[0] == 'F' else 's'}{k[1]}"
 def tv_profile(i, name, order, prefs):
-    p = json.loads(json.dumps(server("/test/state")["profiles"][0])); p.update(id=f"{i}" * 8 + "-1111-4111-8111-" + f"{i}" * 12, name=name, cinesenseToken="tok" + name.lower(), createdAt=1000 * i, prefs=prefs, homeRowsV=3, homeRows=[{"key": row(k), "on": True} for k in ["continue"] + order]); return p
+    p = json.loads(json.dumps(server("/test/state")["profiles"][0])); p.update(id=f"{i}" * 8 + "-1111-4111-8111-" + f"{i}" * 12, name=name, cinesenseToken="tok" + name.lower(), createdAt=1000 * i, prefs=prefs, homeRowsV=3, homeRows=[{"key": row(k, name.lower()), "on": True} for k in ["continue"] + order]); return p
 def key(k, n=1):
     for _ in range(n): d.press(k); time.sleep(0.45)
 def tv_rows():
     out = []
-    for _ in range(22):
+    for _ in range(34):
         time.sleep(0.8); out += [k for k in rows_now() if k not in out]; key("down")
     return out
 def tv_open(name):
@@ -183,7 +188,7 @@ def tv():
         if stage == "old": check("old version shows the bug: order not as set on the phone", a != A or b != B); continue
         check("Cane's rows as set on the phone", a == A); check("Moi's rows as set on the phone", b == B)
         check("Cane has the key, Moi none", ka == "test-key-cane" and kb == ""); check("nothing of Cane's went into Moi's account data", "mdblistKey" not in m["prefs"] and "subSize" not in m["prefs"], str(m["prefs"]))
-        check("rows in the account untouched", [r["key"] for r in m["homeRows"] if r["on"]] == [row(k) for k in ["continue"] + B])
+        check("rows in the account untouched", [r["key"] for r in m["homeRows"] if r["on"]][:15] == [row(k) for k in ["continue"] + B])
         tv_open_new("Ba"); tv_open("Ba"); shot("new-ba"); c = tv_rows(); note("[new] Home of Ba, made on the TV", c); time.sleep(6); p = account("Ba")
         check("a profile made on the TV has no key and none of the others' settings", device_key() == "" and "mdblistKey" not in p["prefs"] and "subSize" not in p["prefs"], str(p.get("prefs"))); check("and its own default order", len(c) == 14 and c not in (A, B))
 def tv_open_new(name):

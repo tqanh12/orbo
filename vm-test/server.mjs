@@ -11,7 +11,9 @@ const png = (() => { const m = new Map(); return (h) => { if (m.has(h)) return m
   const out = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ch('IHDR', hd), ch('IDAT', deflateSync(raw)), ch('IEND', Buffer.alloc(0))]); m.set(h, out); return out; }; })();
 // like the real add-on: all film rows first, then all series rows
 const cats = [...Array.from({ length: FILMS }, (_, i) => ({ type: 'movie', id: 'f' + L[i], name: 'Films ' + L[i] })), ...Array.from({ length: SERIES }, (_, i) => ({ type: 'series', id: 's' + L[i], name: 'Shows ' + L[i] }))];
-const manifest = { id: 'app.cinesense', name: 'Cinesense', version: '1.0.0', description: 'test', resources: ['catalog', 'meta'], types: ['movie', 'series'], catalogs: cats.map((c) => ({ ...c, extra: [{ name: 'skip' }] })) };
+// ten personal rows stand first, like in the real add-on; only Cane has watched something, so they are empty for every other profile
+const mine = Array.from('ABCDEFGHIJ', (l, i) => ({ type: i === 4 || i === 9 ? 'series' : 'movie', id: 'p' + l, name: 'Mine ' + l }));
+const manifest = (tok) => ({ id: 'community.cinesense.' + tok.slice(0, 8), name: 'Cinesense', version: '1.0.0', description: 'test', resources: ['catalog', 'meta'], types: ['movie', 'series'], catalogs: [...mine, ...cats].map((c) => ({ ...c, extra: [{ name: 'skip' }] })) });
 const item = (o, series, row, i) => { const id = `tt${series ? 2 : 1}${String(row).padStart(3, '0')}${String(i).padStart(3, '0')}`; return { id, type: series ? 'series' : 'movie', name: `Title ${series ? 'S' : 'F'}${row}-${i}`, poster: `${o}/img/${row * 20 + i}.png`, background: `${o}/img/${row * 20 + i}.png`, releaseInfo: '2020', imdbRating: '7.1', description: 'A made-up title.' }; };
 let n = 1, db; const log = [];
 const fresh = () => ({ codes: {}, profiles: [{ id: '11111111-1111-4111-8111-111111111111', name: 'Cane', language: 'en', primarySub: 'en', preferredSubs: ['en'], cinesenseToken: 'tokcane', appKey: 'k', createdAt: 1000, avatar: 13, kid: false, kidMaxAge: 12, onlyReleased: false,
@@ -41,7 +43,8 @@ http.createServer((req, res) => {
       if (path === '/api/tv/start') return json({ code: 'TESTCODE', secret: 's', url: 'https://test.local/tv' });
       if (/^\/api\/tv\/.*\/poll$/.test(path)) return json({ status: 'done', payload: { token_hash: 'hash-ok' } });
       if (path === '/api/app/top10') { const l = (s) => Array.from({ length: 10 }, (_, i) => { const x = item(o, s, 90, i); return { tmdb: i + 1, imdb: x.id, type: x.type, title: x.name, poster: x.poster, backdrop: x.background, date: '2020-01-01', age: 6, adult: false }; }); return json({ generatedAt: Date.now(), movie: l(false), tv: l(true) }); }
-      if (/\/manifest\.json$/.test(path)) return json(manifest);
+      if (/\/manifest\.json$/.test(path)) return json(manifest(path.split('/')[1]));
+      const pm = /^\/([^/]+)\/catalog\/(movie|series)\/p([A-J])(\/skip=.*)?\.json$/.exec(path); if (pm) return json({ metas: pm[4] || pm[1] !== 'tokcane' ? [] : Array.from({ length: 12 }, (_, i) => item(o, pm[2] === 'series', 20 + 'ABCDEFGHIJ'.indexOf(pm[3]), i)) });
       const c = /\/catalog\/(movie|series)\/([fs])([A-F])(\/skip=.*)?\.json$/.exec(path); if (c) return json({ metas: c[4] ? [] : Array.from({ length: 12 }, (_, i) => item(o, c[1] === 'series', L.indexOf(c[3]) + 1, i)) });
       const t = /\/meta\/(movie|series)\/tt[12](\d{3})(\d{3})\.json$/.exec(path); if (t) return json({ meta: item(o, t[1] === 'series', +t[2], +t[3]) });
       if (/\/metas$/.test(path)) return json({ metas: [] });
