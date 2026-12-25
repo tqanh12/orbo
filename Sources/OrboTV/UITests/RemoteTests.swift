@@ -277,7 +277,7 @@ class PlayerTests: RemoteCase {
 
 /// "Who's watching?": edit a profile, the PIN, a new profile.
 final class GateTests: RemoteCase {
-    /// Only up to the picker: `launch` would open the first profile.
+    /// (The picker speaks the language of the Apple TV: English in the simulator.) Only up to the picker: `launch` would open the first profile.
     func picker() {
         app.launchEnvironment = ["ORBO_TEST": "1", "ORBO_UI": ui, "ORBO_PIN": "1"]
         try? FileManager.default.removeItem(atPath: "/tmp/orbo-trace.txt")
@@ -288,11 +288,11 @@ final class GateTests: RemoteCase {
         press(.left); focus("pencil.Cane"); shot("pencil"); press(.select); focus("edit.name"); shot("editor")
         press(.down); focus("edit.avatar"); press(.select); XCTAssertTrue(wait(4) { self.focusedID.hasPrefix("avatar.") }, focusedID); shot("avatars"); press(.menu); focus("edit.avatar")
         press(.down); focus("edit.lang"); press(.select); focus("lang.vi"); shot("languages"); press(.menu); focus("edit.lang")
-        press(.down); focus("edit.pin"); XCTAssertTrue(focusedText.contains("Khóa"), focusedText); press(.select); focus("key.1"); shot("new-pin")
+        press(.down); focus("edit.pin"); XCTAssertTrue(focusedText.contains("Lock"), focusedText); press(.select); focus("key.1"); shot("new-pin")
         press(.select, 4); Thread.sleep(forTimeInterval: 0.6); focus("key.1"); press(.select, 4)                                  // twice the same
-        focus("edit.pin"); XCTAssertTrue(focusedText.contains("Đổi"), focusedText); shot("has-pin")
+        focus("edit.pin"); XCTAssertTrue(focusedText.contains("Change"), focusedText); shot("has-pin")
         press(.down); focus("edit.rmpin"); press(.select); focus("key.1"); press(.right); focus("key.2"); press(.select, 4); Thread.sleep(forTimeInterval: 0.5); shot("wrong-pin"); focus("key.2")
-        press(.left); focus("key.1"); press(.select, 4); focus("edit.pin"); XCTAssertTrue(wait(3) { self.focusedText.contains("Khóa") }, focusedText)
+        press(.left); focus("key.1"); press(.select, 4); focus("edit.pin"); XCTAssertTrue(wait(3) { self.focusedText.contains("Lock") }, focusedText)
         press(.down); focus("edit.kid"); press(.select); XCTAssertTrue(wait(3) { self.app.buttons["edit.age"].exists }); focus("edit.kid"); press(.down); focus("edit.age"); shot("kids"); press(.up); focus("edit.kid"); press(.select); focus("edit.kid")
         press(.menu); focus("profile.Cane"); press(.select); at("home|hero|0", 30)
     }

@@ -17,10 +17,11 @@ struct TVProfileEditor: View {
     private enum F: Hashable { case item(String), avatar(Int), lang(String), key(String), name }
     @FocusState private var focus: F?
     private var p: Profile? { tv.profiles.first { $0.id == id } }
+    private var avatars: [Int] { Mascot.picker(email: tv.email) }   // the same 16 pictures as older numbers, 16 apart
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.95).ignoresSafeArea()
+            Color.black.ignoresSafeArea()
             if let p {
                 HStack(alignment: .top, spacing: 50 * U) {
                     VStack(spacing: 14 * U) {
@@ -38,7 +39,7 @@ struct TVProfileEditor: View {
         .onChange(of: sub) { old, s in
             switch s {
             case "name": name = p?.name ?? ""; tvFocus($focus, .name)
-            case "avatar": tvFocus($focus, .avatar(p?.avatar ?? Mascot.picker(email: tv.email).first ?? 0))   // on the one in use
+            case "avatar": tvFocus($focus, .avatar(avatars.first { ($0 - (p?.avatar ?? 0)) % 16 == 0 } ?? avatars.first ?? 0))   // on the one in use
             case "lang": tvFocus($focus, .lang(p?.language ?? Langs.all.first?.code ?? "en"))
             case "pin.old", "pin.new", "pin.again": code = ""; wrong = false; tvFocus($focus, .key("1"))
             default: tvFocus($focus, .item(from == "rmpin" ? "pin" : from))   // back from a sub-screen: the row that opened it
@@ -135,7 +136,7 @@ struct TVNewProfile: View {
     @FocusState private var focus: F?
     var body: some View {
         ZStack {
-            Color.black.opacity(0.92).ignoresSafeArea()
+            Color.black.ignoresSafeArea()
             VStack(spacing: 16 * U) {
                 Text(tv.tr("Hồ sơ mới", "New profile")).font(.system(size: 30 * U, weight: .bold))
                 TextField(tv.tr("Tên", "Name"), text: $name).focused($focus, equals: .name).onSubmit { go() }.accessibilityIdentifier("new.name")
