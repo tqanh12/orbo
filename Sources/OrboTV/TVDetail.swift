@@ -39,11 +39,12 @@ struct TVDetail: View {
     @State private var inRates = false
     @State private var trailerURL: URL?
     @State private var trailerOpen = false
-    private enum F: Hashable { case play, restart, trailer, list, rate, rateOpt(Int), ep(String), season(Int), sim(String) }
+    @State private var descOpen = false
+    private enum F: Hashable { case play, restart, trailer, list, rate, rateOpt(Int), ep(String), season(Int), sim(String), desc, descClose }
     @FocusState private var focus: F?
     @State private var lastFocus: F?
     @State private var work: Task<Void, Never>?
-    private var onButtons: Bool { switch focus { case .play?, .restart?, .trailer?, .list?, .rate?, .rateOpt?: return true; default: return false } }
+    private var onButtons: Bool { switch focus { case .play?, .restart?, .trailer?, .list?, .rate?, .rateOpt?, .desc?: return true; default: return false } }
     private var m: Meta { full ?? meta }
     private var inList: Bool { tv.inWatchlist(meta) }
     private var videos: [Video] { (m.videos ?? []).filter { $0.season != nil && $0.episode != nil }.sorted { ($0.season!, $0.episode!) < ($1.season!, $1.episode!) } }
@@ -52,13 +53,13 @@ struct TVDetail: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.black
-            TVFadeImage(url: (m.background ?? meta.background)?.tvHQ, wait: full == nil).frame(width: 1536, height: 918, alignment: .top).clipped().offset(x: 384)
-            LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black, location: 0.85)], startPoint: .top, endPoint: .bottom)
-            LinearGradient(stops: [.init(color: .black, location: 0.2), .init(color: .black.opacity(0.5), location: 0.6), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
+            TVFadeImage(url: (m.background ?? meta.background)?.tvHQ, wait: full == nil).frame(width: 1920, height: 1080, alignment: .top).clipped()
+            LinearGradient(stops: [.init(color: .clear, location: 0.4), .init(color: .black.opacity(0.75), location: 0.66), .init(color: .black, location: 0.96)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .black.opacity(0.88), location: 0), .init(color: .black.opacity(0.6), location: 0.38), .init(color: .clear, location: 0.72)], startPoint: .leading, endPoint: .trailing)
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
-                        head.frame(minHeight: 842, alignment: .topLeading).id("head")
+                        head.frame(minHeight: 654, alignment: .bottomLeading).id("head")
                         if m.isSeries, !videos.isEmpty { episodes }
                         if !similar.isEmpty { similarRow }
                         Color.clear.frame(height: 120)
@@ -68,6 +69,7 @@ struct TVDetail: View {
                 .onChange(of: onButtons) { _, on in if on { withAnimation(TV_ROWS) { proxy.scrollTo("head", anchor: .top) } } }
             }
         }
+        .overlay { if descOpen { descPanel } }
         .frame(width: 1920, height: 1080).clipped()
         .fullScreenCover(isPresented: $trailerOpen) { if let u = trailerURL { TVTrailerFull(url: u).ignoresSafeArea() } }
         .sheet(isPresented: $showSources) { TVSources(streams: sources) { s in showSources = false; play(s) } }
@@ -91,7 +93,7 @@ struct TVDetail: View {
         }
         // back from the player or from "More like this": the episode / button / poster that was left, not always Play
         .onChange(of: top) { _, on in if on { restore() } }
-        .onExitCommand { if rateOpen { rateOpen = false; refocus(.rate) } else { work?.cancel(); if case .detail? = tv.stack.last { tv.stack.removeLast() } } }
+        .onExitCommand { if descOpen { descOpen = false; refocus(.desc) } else if rateOpen { rateOpen = false; refocus(.rate) } else { work?.cancel(); if case .detail? = tv.stack.last { tv.stack.removeLast() } } }
     }
     @State private var logoReady = false
     @State private var started = false
@@ -107,16 +109,34 @@ struct TVDetail: View {
                 if let r = m.imdbRating, !r.isEmpty { TVImdb(rating: r, size: 28) }
                 let n = Set(videos.compactMap { $0.season }.filter { $0 > 0 }).count
                 if n > 0 { Text("\(n) \(tv.t("season").lowercased())") }
+                if let g = m.genres, !g.isEmpty { Text(g.prefix(3).joined(separator: " · ")) }
             }.font(.system(size: 34)).foregroundColor(.white.opacity(0.65))
-            if let g = m.genres, !g.isEmpty { Text(g.prefix(4).joined(separator: " · ")).font(.system(size: 32)).foregroundColor(.white.opacity(0.65)).lineLimit(1) }
-            if let d = m.description, !d.isEmpty { Text(d).font(.system(size: 34)).lineSpacing(5).foregroundColor(.white.opacity(0.85)).lineLimit(4).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 1280, alignment: .leading) }
-            if let c = m.cast, !c.isEmpty { Text(tv.tr("Diễn viên: ", "Cast: ") + c.prefix(4).joined(separator: ", ")).font(.system(size: 30)).foregroundColor(.white.opacity(0.65)).lineLimit(1).frame(maxWidth: 1280, alignment: .leading) }
+            if let d = m.description, !d.isEmpty {
+                // two lines; OK opens the whole text + cast (Cane 25/12, layout 4)
+                Button { descOpen = true } label: {
+                    (Text(d) + Text(d.count > 150 ? "  " + tv.tr("Xem thêm", "More") : "").bold()).font(.system(size: 34)).lineSpacing(5).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 1280, alignment: .leading)
+                }.buttonStyle(TVDescStyle()).focused($focus, equals: .desc)
+            }
             if let h = history {
                 ZStack(alignment: .leading) { Capsule().fill(Color.white.opacity(0.3)); Capsule().fill(LinearGradient(colors: Theme.heritageBar, startPoint: .leading, endPoint: .trailing)).frame(width: 520 * min(1, max(0.01, h.progress))) }.frame(width: 520, height: 8)
             }
             buttons
             if let msg { Text(msg).font(.system(size: 32)).foregroundColor(Color(red: 1, green: 0.78, blue: 0.4)) }
         }.padding(.horizontal, 120).padding(.top, 120).padding(.bottom, 12)
+    }
+
+    private var descPanel: some View {
+        ZStack(alignment: .trailing) {
+            Color.black.opacity(0.6)
+            VStack(alignment: .leading, spacing: 24) {
+                Text(m.name).font(.system(size: 52, weight: .bold))
+                Text(([m.yearText, m.runtime].compactMap { $0 } + (m.genres ?? []).prefix(4)).joined(separator: "  ·  ")).font(.system(size: 30)).foregroundColor(.white.opacity(0.65))
+                ScrollView { Text(m.description ?? "").font(.system(size: 34)).lineSpacing(8).foregroundColor(.white.opacity(0.92)).frame(maxWidth: .infinity, alignment: .leading) }
+                if let c = m.cast, !c.isEmpty { Text(tv.tr("Diễn viên", "Cast")).font(.system(size: 28)).foregroundColor(.white.opacity(0.55)); Text(c.joined(separator: ", ")).font(.system(size: 30)) }
+                Button { descOpen = false; refocus(.desc) } label: { Text(tv.tr("Đóng", "Close")) }.buttonStyle(TVPageButtonStyle()).focused($focus, equals: .descClose)
+            }.padding(60).frame(width: 1000, height: 1080, alignment: .topLeading).background(Color(white: 0.06, opacity: 0.95))
+        }
+        .focusSection().onAppear { refocus(.descClose) }
     }
 
     private var playLabel: String {
@@ -241,6 +261,16 @@ struct TVDetail: View {
 }
 
 /// Buttons of a title page: grey plates, the one under the remote white.
+/// The two-line summary on a title page: plain text that gets a soft frame when the remote rests on it.
+struct TVDescStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label) }
+    struct Body<L: View>: View {
+        let label: L
+        @Environment(\.isFocused) private var f
+        var body: some View { label.foregroundColor(.white.opacity(0.85)).padding(.horizontal, 24).padding(.vertical, 12).background(RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(f ? 0.2 : 0))).overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white, lineWidth: f ? 4 : 0)).padding(.horizontal, -24).animation(TV_ZOOM, value: f) }
+    }
+}
+
 struct TVPageButtonStyle: ButtonStyle {
     var selected = false
     var round = false
