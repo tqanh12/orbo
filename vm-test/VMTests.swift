@@ -43,7 +43,7 @@ final class VMTests: XCTestCase {
     func collect() -> [String] {
         var out: [String] = [], same = 0
         for _ in 0..<24 { let n = now().map { $0.0 }.filter { !out.contains($0) }; out += n; same = n.isEmpty ? same + 1 : 0; if same >= 3 { break }; scroll() }
-        return out.filter { !$0.hasPrefix("M") }   // the personal rows are empty in a new profile, so Home leaves them out
+        return out.filter { !$0.hasPrefix("M") || $0 == "MG" }   // the other personal rows are empty in a new profile, so Home leaves them out
     }
 
     // MARK: going around
@@ -119,9 +119,12 @@ final class VMTests: XCTestCase {
         switchTo("Cane"); check("update: Cane still has the key", hasKey("Cane", "new")); let cane = homeRows(); note("[new] Home of Cane", cane)
         switchTo("Moi"); openList(); moveAbove("T10S", "T10F"); moveAbove("SC", "FA"); let want = list(); shot("new-list-moved"); h = homeRows(); shot("new-home-moi")
         note("[new] list of Moi after moving", want); note("[new] Home of Moi after moving", h); check("the list changed", want != a); check("Home follows the moved rows", want == h); nap(6)
-        app.terminate(); start(); pick("Moi"); check("still so after a restart", homeRows() == want); check("Moi still has no key after the restart", !hasKey("Moi", "restart"))
+        // the two orders of Cane's photos of 25/12
+        openList(); moveAbove("T10F", "MA"); moveAbove("T10S", "MA"); let c1 = list(); h = homeRows(); shot("new-case1"); note("[new] both Top 10 rows on top: list", c1); note("[new] both Top 10 rows on top: Home", h); check("Home = the list, both Top 10 rows on top", c1 == h)
+        openList(); moveAbove("T10S", "T10F"); moveAbove("MG", "MB"); let c2 = list(); h = homeRows(); shot("new-case2"); note("[new] Top 10 swapped, weekly row up: list", c2); note("[new] Top 10 swapped, weekly row up: Home", h); check("Home = the list, Top 10 swapped, weekly row up", c2 == h); nap(6)
+        app.terminate(); start(); pick("Moi"); check("still so after a restart", homeRows() == c2); check("Moi still has no key after the restart", !hasKey("Moi", "restart"))
         switchTo("Cane"); check("Cane's order did not change", homeRows() == cane)
         profileHome(); tap("Switch profile"); nap(1); newProfile("Ba"); pick("Ba"); check("a profile made in the new version has no key", !hasKey("Ba", "new"))
-        let ba = homeRows(); note("[new] Home of Ba", ba); check("and has the default order, not Moi's", !ba.isEmpty && ba != want); nap(8)
+        let ba = homeRows(); note("[new] Home of Ba", ba); check("and has the default order, not Moi's", !ba.isEmpty && ba != want && ba != c2); nap(8)
     }
 }
