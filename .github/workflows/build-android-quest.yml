@@ -34,12 +34,14 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
           WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+          ORBO_UPDATE_TAG: ${{ github.ref == 'refs/heads/main' && 'latest-quest' || '' }}   # Quest has no official release yet: the app follows this one (Update.kt)
         run: gradle --no-daemon assembleQuestDebug
       - uses: actions/upload-artifact@v4
         with:
           name: Orbo-quest
           path: android/app/build/outputs/apk/quest/debug/*.apk
       - name: Publish to GitHub Release (tag latest-quest)
+        if: github.ref == 'refs/heads/main'   # headsets install this from inside the app: only what is merged
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
