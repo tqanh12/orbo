@@ -83,6 +83,8 @@ def visible(l): return [k for k in l if k[0] != 'M' or k == 'MG']   # the other 
 def tab(name):
     for _ in range(6):   # the tab bar only shows on the first page of a tab
         if d(text="Library").exists: break
+        swipe(False, 0.25)   # it also hides while Home is scrolled down
+        if d(text="Library").exists: break
         back()
     e = max((x for x in nodes() if (x[0].get("text") or "") == name), key=lambda x: x[4]); d.click((e[1] + e[3]) // 2, (e[2] + e[4]) // 2); time.sleep(1.5)
 def back(n=1):
