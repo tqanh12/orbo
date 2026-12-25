@@ -468,9 +468,8 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.82f), 0.42f to Color.Black.copy(alpha = 0.35f), 0.62f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
         // the block must fit the card: on a TV with a small dp height a long summary pushed the logo up and cut it (Cane 25/12) -> fewer summary lines, then a smaller logo
-        val room = h - 2.dp - 10.dp - 28.dp - (120 + 24 + 48 + 30).dp   // card minus paddings, logo, info line, pills and gaps = space for the summary
-        val descLines = (room.value / 20).toInt().coerceIn(1, 3)   // the logo keeps its size; the summary gets fewer lines, always ending in "…"
-        val logoH = 120.dp
+        val descLines = 3   // the summary keeps up to 3 lines and ends in "…"; the LOGO takes what is left, so nothing leaves the card
+        val logoH = (h - 2.dp - 10.dp - 28.dp - (24 + 48 + 30 + descLines * 20).dp).coerceIn(40.dp, 120.dp)
         Column(Modifier.align(Alignment.BottomStart).padding(start = 34.dp, bottom = 28.dp).widthIn(max = 470.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // the logo shrinks only when the summary has gone, same moment and pace as the slide down (Cane 24/12, as Samsung/LG)
             val ls by animateFloatAsState(if (hideDesc) 0.8f else 1f, tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE), label = "heroLogo")
