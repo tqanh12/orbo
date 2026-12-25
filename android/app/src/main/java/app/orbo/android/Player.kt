@@ -231,6 +231,10 @@ class WatchLog { var acc = 0.0; var lastTick = 0L; var subDirty = false
 fun isUnknownSub(s: SubItem): Boolean = if (isEmbeddedSub(s)) s.stream else s.stream || weirdLang(s.lang)
 /** A "language" that is a release label, not a language. */
 fun weirdLang(l: String): Boolean = l.length > 8 || l.any { !it.isLetter() && it != '-' && it != '_' }
+/** Subtitles stored as pictures; once ExoPlayer has parsed a track, the original type is in [androidx.media3.common.Format.codecs]. */
+@androidx.annotation.OptIn(UnstableApi::class)
+fun isPictureSub(f: androidx.media3.common.Format): Boolean = listOf(f.sampleMimeType, f.codecs).any {
+    it == androidx.media3.common.MimeTypes.APPLICATION_VOBSUB || it == androidx.media3.common.MimeTypes.APPLICATION_PGS || it == androidx.media3.common.MimeTypes.APPLICATION_DVBSUBS }
 fun isEmbeddedSub(s: SubItem): Boolean = s.url.startsWith("embedded:")
 
 /** Automatic subtitle (same on every platform, Cane 25/12): the first language of [prio] that has a file, and inside it
@@ -300,6 +304,8 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var seekDelta by remember { mutableStateOf<Int?>(null) }; var epSeason by remember { mutableIntStateOf(1) }
     var loadingSources by remember { mutableStateOf(false) }
     val errors = remember { mutableStateListOf<String>() }
+    var restarted by remember { mutableStateOf("") }   // the link already restarted after an internal player error
+    var noBuiltIn by remember { mutableStateOf("") }   // the link whose built-in subtitles are left alone after that
     val triedSources = remember { mutableSetOf<String>() }
     val wl = remember { WatchLog() }
 
@@ -372,7 +378,10 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
         val g = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.getOrNull(t.id) ?: return
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build(); refreshAudio()
     }
-    fun embeddedItems(): List<SubItem> = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.mapIndexed { i, g -> val f = g.mediaTrackGroup.getFormat(0)
+    /** The built-in text tracks this player can show; "embedded:N" keeps the number among all of them. Picture subtitles (DVD VobSub, Blu-ray PGS) are left out:
+     *  a VobSub track forced onto ExoPlayer ends the whole film with "Unexpected runtime error", PGS gives cues without text (APP_SPEC 6.11). */
+    fun embeddedItems(): List<SubItem> = if (noBuiltIn == cur.url) emptyList() else player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.mapIndexedNotNull { i, g -> val f = g.mediaTrackGroup.getFormat(0)
+        if (!g.isTrackSupported(0) || isPictureSub(f)) return@mapIndexedNotNull null
         val lang = (f.language ?: "und"); SubItem((f.label ?: "#${i + 1}"), "embedded:$i", lang, "Built-in", stream = f.language == null || lang == "und", forced = (f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0) }
 
     /** What the user picked by hand for this video: [video, subtitle url ("" = subtitles off), language], kept on this device, newest 200 (Cane 25/12: the choice must survive leaving and replaying). */
@@ -570,10 +579,22 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                 if (syncActive && embeddedText.isNotEmpty() && player.isPlaying && System.currentTimeMillis() - lastSeekAt > 2000) syncStarts.add(player.currentPosition / 1000.0) }
             override fun onPositionDiscontinuity(o: Player.PositionInfo, n: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis() }
             override fun onPlayerError(e: PlaybackException) {
-                errors += "${e.errorCodeName}: ${e.message}"
+                // the real reason sits in the cause ("Unexpected runtime error" alone says nothing)
+                val why = generateSequence(e.cause) { it.cause }.take(3).lastOrNull()
+                errors += "${e.errorCodeName}: ${e.message}" + (why?.let { "\n${it.javaClass.simpleName}: ${it.message ?: it.stackTrace.firstOrNull()?.let { f -> "${f.fileName}:${f.lineNumber}" }}" } ?: "")
                 // the connection died while the app was in the background: reopen the same link where it was, paused,
                 // instead of the loading screen / another source (APP_SPEC 6.12)
                 if (ready && bg.recent() && !bg.tried) { bg.tried = true; val at = (time * 1000).toLong(); player.playWhenReady = false; player.seekTo(at); player.prepare(); return }
+                // an internal player error, not a bad file: once per link, start again at the same place without built-in subtitles
+                if (e.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK && restarted != cur.url) {
+                    val hadText = primary?.let { isEmbeddedSub(it) } == true || secondary?.let { isEmbeddedSub(it) } == true || syncActive
+                    restarted = cur.url
+                    if (hadText) { noBuiltIn = cur.url; primary = null; secondary = null; embeddedText = ""; subs = subs.filter { !isEmbeddedSub(it) } }
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                    player.seekTo(player.currentPosition); player.prepare()
+                    if (hadText) scope.launch { loadSubs(videoID, cur.extraSubs) }   // pick again, now from the files only
+                    return
+                }
                 triedSources += cur.url
                 val next = sources.filter { it.playable && it.url !in triedSources }.firstOrNull()
                 if (cur.fallback && next != null) { App.showToast(tr("Nguồn lỗi, thử nguồn khác", "Source failed, trying another")); switchTo(next) } else failed = e.errorCodeName
@@ -1109,11 +1130,14 @@ object StreamTuning {
         // ExoPlayer keeps buffered media on the Java heap: use at most ~40 % of it (largeHeap is usually 256-512 MB)
         val heap = Runtime.getRuntime().maxMemory()
         val bytes = (heap * 0.4).toLong().coerceIn(48L shl 20, 320L shl 20).toInt()
+        // the watched part kept for a quick seek back counts in the same budget: at 80 Mbit/s (4K remux) it may take at most half,
+        // otherwise nothing new is loaded and ExoPlayer stops with "Playback stuck buffering and not loading"
+        val backMs = (bytes / 2 / 10_000).coerceAtMost(20_000)
         return androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(20_000, 300_000, 2_000, 6_000)
             .setTargetBufferBytes(bytes)
             .setPrioritizeTimeOverSizeThresholds(false)
-            .setBackBuffer(20_000, true)
+            .setBackBuffer(backMs, true)
             .build()
     }
 }
