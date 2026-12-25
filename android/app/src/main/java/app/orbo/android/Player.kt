@@ -745,6 +745,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
                         val barMod = if (!Flavor.tv) Modifier else Modifier.focusRequester(barFr).onFocusChanged { barF = it.isFocused; if (!it.isFocused && barHold != null) { barHold = null; scrubbing = false } }
                             .onKeyEvent { e ->
                                 val dir = when (e.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> 0 }
+                                if (dir == 0 && e.type == KeyEventType.KeyDown && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter)) { tvToggle(); scheduleHide(); return@onKeyEvent true }   // OK on the bar = pause / play (it did nothing)
                                 if (dir == 0) return@onKeyEvent false
                                 when (e.type) {
                                     KeyEventType.KeyDown -> { val r = e.nativeKeyEvent.repeatCount
