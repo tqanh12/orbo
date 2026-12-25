@@ -34,7 +34,7 @@ jobs:
           name: Orbo-androidtv-debug
           path: android/app/build/outputs/apk/tv/release/*.apk
       - name: Publish to GitHub Release (tag latest-androidtv)
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'   # a branch pushed late must not replace the test build of main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
