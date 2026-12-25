@@ -116,6 +116,9 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
     var chosenAt by remember { mutableLongStateOf(0L) }
     val playFr = remember { FocusRequester() }
     val rowFr = remember { FocusRequester() }
+    // the first row with something in it: rows without titles (Continue watching, a new profile's personal rows) draw nothing, so ▼ has to skip them
+    val filled = remember(p.id, filter) { mutableStateListOf<String>() }
+    val firstRow = rowKeys.indexOfFirst { it in filled }
     val heroScope = rememberCoroutineScope()
     // a new title (or a page opened on top): trailer off at once; its trailer starts loading hidden right away
     val onMenu = TvBarPreview.menu || TvBarPreview.active   // standing on the menu only previews the page: no trailer until you enter it (APP_SPEC 16.12b)
@@ -212,13 +215,13 @@ fun CineHomePage(filter: String?, menuW: androidx.compose.ui.unit.Dp) {
                 contentPadding = PaddingValues(bottom = 420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 itemsIndexed(rowKeys, key = { _, k -> k }) { i, k ->
                     Box(Modifier.onFocusChanged { if (it.hasFocus) { heroMode = false; if (atRow != i) { atRow = i; scope.launch { list.animateScrollToItem(i) } } } }
-                        .then(if (i == 0) Modifier.onPreviewKeyEvent { e ->
+                        .then(if (i == firstRow) Modifier.onPreviewKeyEvent { e ->
                             // ▲ from the first row: back to the hero (its buttons come back first, then take focus)
                             if (e.key == Key.DirectionUp && e.type == KeyEventType.KeyDown) {
                                 heroMode = true; scope.launch { withFrameNanos { }; withFrameNanos { }; runCatching { playFr.requestFocus() } }; true
                             } else false
                         } else Modifier)) {
-                        LiteHomeRow(k, filter, if (i == 0) rowFr else null) { if (!firstSet) firstSet = true }
+                        LiteHomeRow(k, filter, if (i == firstRow) rowFr else null) { if (k !in filled) filled += k; if (!firstSet) firstSet = true }
                     }
                 }
             }

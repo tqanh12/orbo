@@ -681,9 +681,14 @@ struct HomeRowsView: View {
         List {
             Section { ForEach(rows) { r in
                 HStack {
-                    Toggle(label(r), isOn: Binding(get: { r.on }, set: { v in
+                    Toggle(isOn: Binding(get: { r.on }, set: { v in
                         app.edit(profileID) { p in if let i = p.homeRows.firstIndex(where: { $0.key == r.key }) { p.homeRows[i].on = v; p.rowsCustom = true } }
-                    }))
+                    })) {
+                        Text(label(r))
+                        if r.on, profileID == app.currentID, app.rowIsEmpty(r.key) {
+                            Text(app.tr("Đang trống nên chưa hiện ở trang chủ", "Empty for now, so not on Home")).font(.caption).foregroundColor(.gray)
+                        }
+                    }
                     if r.key.hasPrefix("cat:") || r.key == "topMovies" || r.key == "topSeries" {
                         let hero = prof?.heroKeys.contains(r.key) ?? false
                         Button {

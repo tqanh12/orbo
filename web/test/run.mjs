@@ -43,6 +43,11 @@ const go = (h) => p.evaluate((x) => { location.hash = x; }, h), T = {
     await until(async () => (await saved()).prefs?.rowsCustom === true, 'the account knows the rows were moved by hand'); await until(async () => /^topMovies,topSeries,/.test(on(await saved()).join()), 'and has the new order');
     await go('#/home'); await p.locator('#rows .rowtitle').nth(1).waitFor(); const seen = await p.locator('#rows .rowtitle').allTextContents(); ok(/Top 10/.test(seen[0]) && /Top 10/.test(seen[1]), 'Home has the same order: ' + seen.join(' | ')); await shot('web-rows');
     await go('#/settings/catalogs'); await p.locator('#rowlist .item').first().waitFor(); ok((await listed()).join() === want.join(), 'and Settings still lists it');
+    // an order from before the rowsCustom flag: it differs from the default one, so it was made by hand and stays; the untouched default list is put in the default order
+    const rows = (await saved()).homeRows, swapped = [rows.find((r) => r.key === 'topSeries'), rows.find((r) => r.key === 'topMovies'), ...rows.filter((r) => !/^top/.test(r.key))];
+    const old = async (homeRows) => { await p.goto(o + '/test/state'); const x = structuredClone(await saved()); x.homeRows = homeRows; delete x.prefs.rowsCustom; x.history = []; await fetch(o + '/rest/v1/profiles', { method: 'POST', body: JSON.stringify([{ id: x.id.toLowerCase(), data: x }]) }); await p.goto(o + '/app/#/settings/catalogs'); await p.locator('#rowlist .item').first().waitFor(); await p.waitForTimeout(500); return listed(); };
+    const kept = await old(swapped); ok(/Top 10.*Series/i.test(kept[0]) && /Top 10/.test(kept[1]), 'an older order made by hand stays: ' + kept.join(' | '));
+    const fresh = await old([{ key: 'continue', on: true }, { key: 'topMovies', on: true }, { key: 'topSeries', on: true }]); ok(!/Top 10/.test(fresh[1]), 'a new list gets the default order: ' + fresh.join(' | ')); ok(/Empty for now/.test(fresh[0]), 'an empty row says why Home leaves it out');
   },
   /** Title page > actor > a film of theirs, back again; company page; reviews (APP_SPEC 5.4, 5.5). */
   async people() {

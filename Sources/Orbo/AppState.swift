@@ -484,6 +484,13 @@ final class AppState: ObservableObject {
         return out
     }
 
+    /// Rows that Home leaves out because they have (almost) nothing to show, known from the last time they were loaded; Settings says so.
+    func rowIsEmpty(_ key: String) -> Bool {
+        if key == "continue" { return !(current?.history ?? []).contains { !$0.completed && $0.progress > 0.02 && $0.progress < 0.95 } }
+        guard key.hasPrefix("cat:"), let n = d.object(forKey: "rowCount|" + key.dropFirst(4)) as? Int else { return false }
+        return n < 5
+    }
+
     /// Searchable catalogs of enabled addons, in the profile's chosen order (new ones appended, on by default).
     var searchCats: [(key: String, addon: Addon, cat: CatalogDef)] {
         var out: [(String, Addon, CatalogDef)] = []
@@ -505,11 +512,18 @@ final class AppState: ObservableObject {
         return n + " – " + t(c.type == "series" ? "series" : "films")
     }
 
-    /// Adds newly appeared catalogs to the profile's row list (on while fewer than 12 are on) and drops vanished ones.
-    /// Order of the enabled rows until the user changes the list (`rowsCustom`): films/series catalogs interleaved, the two Top 10 rows split apart.
-    func arrangedKeys(_ p: Profile, keys: [String]) -> [String] {
-        if p.rowsCustom { return keys }
-        var keys = keys
+    /// The order of the enabled rows. A list that nobody has touched gets the default order (`defaultOrder`); a list changed by hand is shown exactly as saved:
+    /// `rowsCustom` says so, and in lists from before that flag it is told by the order itself, which is then not a default one (APP_SPEC 4.5).
+    func arrangedKeys(_ p: Profile, keys: [String]) -> [String] { rowsUntouched(p, keys) ? defaultOrder(rawOrder(keys), seriesFirst: p.seriesFirst) : keys }
+    func rowsUntouched(_ p: Profile, _ keys: [String]) -> Bool {
+        if p.rowsCustom { return false }
+        let raw = rawOrder(keys)
+        return raw == keys || defaultOrder(raw, seriesFirst: false) == keys || defaultOrder(raw, seriesFirst: true) == keys
+    }
+    private func rawOrder(_ keys: [String]) -> [String] { let on = Set(keys); return (HomeRow.defaults.map { $0.key } + catalogRows.map { $0.key }).filter { on.contains($0) } }
+    /// Films/series catalogs interleaved, the two Top 10 rows split apart.
+    private func defaultOrder(_ raw: [String], seriesFirst: Bool) -> [String] {
+        var keys = raw
         // Catalogs grouped by type (all films, then all series) are interleaved so the page alternates.
         let types = Dictionary(catalogRows.map { ($0.key, $0.cat.type) }, uniquingKeysWith: { a, _ in a })
         let slots = keys.indices.filter { keys[$0].hasPrefix("cat:") }
@@ -526,8 +540,6 @@ final class AppState: ObservableObject {
             for (n, i) in slots.enumerated() { keys[i] = merged[n] }
         }
         if let a = keys.firstIndex(of: "topMovies"), let b = keys.firstIndex(of: "topSeries"), abs(a - b) == 1 {
-            let recent = p.history.prefix(60)
-            let seriesFirst = recent.filter { $0.type == "series" }.count > recent.filter { $0.type != "series" }.count
             keys.removeAll { $0 == "topMovies" || $0 == "topSeries" }
             let (first, second) = seriesFirst ? ("topSeries", "topMovies") : ("topMovies", "topSeries")
             let lead = keys.first == "continue" ? 1 : 0
@@ -537,6 +549,7 @@ final class AppState: ObservableObject {
         return keys
     }
 
+    /// Adds newly appeared catalogs to the profile's row list and drops vanished ones.
     func syncCatalogRows() {
         guard let p = current else { return }
         let cats = catalogRows
@@ -549,6 +562,7 @@ final class AppState: ObservableObject {
         }
         let hiddenKey = "cineAutoHidden-\(p.id)"
         var autoHidden = Set(d.stringArray(forKey: hiddenKey) ?? [])
+        let untouched = rowsUntouched(p, rows.filter { $0.on }.map { $0.key })
         for c in cats where !rows.contains(where: { $0.key == c.key }) { rows.append(HomeRow(key: c.key, on: true)) }
         for i in rows.indices {
             guard let c = cats.first(where: { $0.key == rows[i].key }), isCineTop(c), !autoHidden.contains(rows[i].key) else { continue }
@@ -556,9 +570,9 @@ final class AppState: ObservableObject {
             autoHidden.insert(rows[i].key)
         }
         d.set(Array(autoHidden), forKey: hiddenKey)
-        // Until the user changes the list: store the arranged order (enabled rows first), so Settings → Catalogs lists the rows as Home shows them.
-        if !cats.isEmpty, !p.rowsCustom {
-            rows = arrangedKeys(p, keys: rows.filter { $0.on }.map { $0.key }).map { HomeRow(key: $0, on: true) } + rows.filter { !$0.on }
+        // Until the user changes the list: store the default order (enabled rows first), so Settings → Catalogs lists the rows as Home shows them.
+        if !cats.isEmpty, untouched {
+            rows = defaultOrder(rawOrder(rows.filter { $0.on }.map { $0.key }), seriesFirst: p.seriesFirst).map { HomeRow(key: $0, on: true) } + rows.filter { !$0.on }
         }
         if rows != p.homeRows { mutateCurrent { $0.homeRows = rows } }
     }

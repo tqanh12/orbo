@@ -418,7 +418,7 @@ class RowsTests: RemoteCase {
     func testRowsPerProfile() {
         try? FileManager.default.removeItem(atPath: "/tmp/orbo-profiles.json")
         launch(["ORBO_ROWS": "1"]); let a = rows(); shot("rows-cane"); print("AT rows of Cane \(a)")
-        press(.up, 20); at("home|hero|0"); press(.menu); at("menu|home"); press(menuPrev, 4); at("menu|avatar|"); press(.select); at("avatar|0"); press(.select)
+        for _ in 0..<20 where !place.hasPrefix("home|hero") { press(.up); Thread.sleep(forTimeInterval: 0.4) }; at("home|hero|0"); press(.menu); at("menu|home"); press(menuPrev, 4); at("menu|avatar|"); press(.select); at("avatar|0"); press(.select)
         XCTAssertTrue(wait(8) { self.focusedText.contains("Cane") }, "picker: \(focusedText)"); press(.down); XCTAssertTrue(wait(4) { self.focusedText.contains("Bi") }, focusedText); press(.select)
         at("home|hero|0", 20); Thread.sleep(forTimeInterval: 2); let b = rows(); shot("rows-bi"); print("AT rows of Bi \(b)")
         XCTAssertEqual(a, ["3", "1", "topMovies", "topSeries", "5", "7", "9", "11", "2", "4", "6", "8", "12", "10"])
@@ -426,6 +426,13 @@ class RowsTests: RemoteCase {
         Thread.sleep(forTimeInterval: 6)
         let bi = saved().first { $0["name"] as? String == "Bi" }; print("AT prefs of Bi \(bi?["prefs"] ?? "not saved")")
         if let p = bi?["prefs"] as? [String: Any] { XCTAssertNil(p["mdblistKey"]); XCTAssertNil(p["subSize"]) }
+        // a profile made on the Apple TV: the default rows, nothing of the first profile's settings
+        for _ in 0..<20 where !place.hasPrefix("home|hero") { press(.up); Thread.sleep(forTimeInterval: 0.4) }; press(.menu); at("menu|home"); press(menuPrev, 4); at("menu|avatar|"); press(.select); at("avatar|0"); press(.select)
+        XCTAssertTrue(wait(8) { self.app.buttons["profile.add"].exists }, "picker"); press(.down, 4); focus("profile.add"); press(.select); focus("new.name"); press(.select); Thread.sleep(forTimeInterval: 1.5); app.typeText("Cy\n"); shot("rows-new")
+        if !wait(6, { self.saved().contains { $0["name"] as? String == "Cy" } }) { press(.menu); press(.down); focus("new.create"); press(.select) }
+        XCTAssertTrue(wait(12) { self.saved().contains { $0["name"] as? String == "Cy" } }, "the new profile is saved")
+        let cy = saved().first { $0["name"] as? String == "Cy" } ?? [:], order = (cy["homeRows"] as? [[String: Any]] ?? []).filter { $0["on"] as? Bool == true }.compactMap { $0["key"] as? String }; print("AT new profile: rows \(order), prefs \(cy["prefs"] ?? "none")")
+        XCTAssertEqual(order, ["continue", "topMovies", "topSeries"], "only the default rows, the catalogs follow when it opens"); let own = cy["prefs"] as? [String: Any] ?? [:]; XCTAssertNil(own["mdblistKey"]); XCTAssertNil(own["subSize"]); XCTAssertNil(own["rowsCustom"])
     }
 }
 final class SpotlightRowsTests: RowsTests { override var ui: String { "cine" } }
