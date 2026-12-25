@@ -22,18 +22,18 @@
       "versions": [
         {
           "version": "0.1.0",
-          "buildVersion": "267",
-          "date": "2026-12-25T20:47:27Z",
+          "buildVersion": "266",
+          "date": "2026-12-25T20:53:23Z",
           "downloadURL": "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa",
-          "size": 21044664,
+          "size": 21033307,
           "minOSVersion": "17.0",
-          "localizedDescription": "Test build 267"
+          "localizedDescription": "Test build 266"
         }
       ],
       "version": "0.1.0",
-      "versionDate": "2026-12-25T20:47:27Z",
+      "versionDate": "2026-12-25T20:53:23Z",
       "downloadURL": "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa",
-      "size": 21044664
+      "size": 21033307
     }
   ],
   "news": []
