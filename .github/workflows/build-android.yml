@@ -17,6 +17,13 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
+      - name: Prepare signing key
+        run: |
+          echo "${{ secrets.ORBO_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/orbo-release.jks"
+          test -s "$RUNNER_TEMP/orbo-release.jks" || { echo "ORBO_KEYSTORE_BASE64 secret missing"; exit 1; }
+          echo "ORBO_KEYSTORE_FILE=$RUNNER_TEMP/orbo-release.jks" >> "$GITHUB_ENV"
+          echo "ORBO_KEY_ALIAS=${{ secrets.ORBO_KEY_ALIAS }}" >> "$GITHUB_ENV"
+          echo "ORBO_KEYSTORE_PASSWORD=${{ secrets.ORBO_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
       - name: Build debug APK
         working-directory: android
         env:
@@ -37,4 +44,4 @@ jobs:
           cp android/app/build/outputs/apk/phone/debug/app-phone-debug.apk Orbo-android.apk
           gh release delete latest-android --cleanup-tag --yes || true
           gh release create latest-android Orbo-android.apk --target "$GITHUB_SHA" --prerelease --title "Orbo for Android (test, build ${{ github.run_number }})" \
-            --notes "Debug-signed APK (installable directly) from commit $GITHUB_SHA."
+            --notes "APK signed with the Orbo key (installable directly) from commit $GITHUB_SHA."
