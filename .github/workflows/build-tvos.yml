@@ -124,7 +124,9 @@ jobs:
           mkdir -p films shots
           ffmpeg -loglevel error -f lavfi -i testsrc2=s=854x480:r=12 -f lavfi -i sine=f=300 -f lavfi -i sine=f=600 -t 1500 -map 0 -map 1 -map 2 \
             -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 24 -c:a aac -b:a 48k -metadata:s:a:0 language=eng -metadata:s:a:1 language=vie -movflags +faststart films/film.mp4
-          ffmpeg -loglevel error -i films/film.mp4 -map 0 -c copy films/film.mkv
+          for l in English Deutsch; do python3 -c 'import sys; t=lambda s: "%02d:%02d:%02d,000" % (s//3600, s//60%60, s%60); print("\n".join(f"{i+1}\n{t(i*4)} --> {t(i*4+3)}\nBuilt-in {sys.argv[1]} {i+1}\n" for i in range(370)))' $l > $l.srt; done
+          ffmpeg -loglevel error -i films/film.mp4 -i English.srt -i Deutsch.srt -map 0 -map 1 -map 2 -c copy -c:s srt \
+            -metadata:s:s:0 language=eng -metadata:s:s:0 title=English -metadata:s:s:1 language=ger -metadata:s:s:1 title=Deutsch films/film.mkv
           ffmpeg -loglevel error -i films/film.mp4 -t 20 -map 0:v -map 0:a:0 -c copy -movflags +faststart films/trailer.mp4
           ls -la films
           nohup python3 Sources/OrboTV/UITests/film-server.py films > /dev/null 2>&1 &

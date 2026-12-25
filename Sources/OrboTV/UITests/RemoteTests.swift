@@ -295,6 +295,38 @@ class PlayerTests: RemoteCase {
         for _ in 0..<6 where focusedID != "subs.size+" { press(focusedID == "subs.size-" ? .right : .down); Thread.sleep(forTimeInterval: 0.3) }
         focus("subs.size+"); press(.select, 5); press(.menu); focus("player.subs"); press(.menu); Thread.sleep(forTimeInterval: 1.5); shot("pair-bigger")
     }
+    /// The subtitle in use when the player opens: the row its panel opens on.
+    private func inUse(_ id: String, _ shotName: String, _ line: UInt = #line) {
+        openSubs(); focus("sub." + id, 6, #filePath, line); shot(shotName)
+    }
+    private func openSubs() { press(.up); focus("player.play"); press(.right); focus("player.subs"); press(.select); XCTAssertTrue(wait(4) { !self.focusedID.hasPrefix("player.") }) }
+    private func again() {   // out of the film and in again
+        press(.menu); focus("player.subs"); press(.menu); at("player|film|"); press(.menu); focus("detail.play", 8); press(.select); at("player|film|", 30); playing()
+    }
+    private func playing() { let a = sec; XCTAssertTrue(wait(30) { self.sec >= 2 && self.sec > a }, place); Thread.sleep(forTimeInterval: 2.5) }
+    private let addon = "http://127.0.0.1:8099/subtitles/"
+
+    /// Automatic choice: the first language that has a file; in it the stream's own file, the film's own track, then the addons. A choice by hand is kept for the film.
+    func testSubPick() {
+        launch(["ORBO_SUBS": "1", "ORBO_PREF": "vi,en"]); mkv(); playing(); inUse(addon + "0.srt", "vi-first")   // the film's own tracks are English and German: Vietnamese goes first
+        press(.left); Thread.sleep(forTimeInterval: 0.4); press(.down); XCTAssertTrue(wait(3) { self.focusedText.hasPrefix("English") }, focusedText)
+        press(.right); Thread.sleep(forTimeInterval: 0.4); press(.up, 3); focus("sub.embedded:1"); press(.down); focus("sub." + addon + "3.srt"); press(.select); Thread.sleep(forTimeInterval: 0.6); shot("by-hand")
+        again(); inUse(addon + "3.srt", "by-hand-again")
+        press(.up); focus("sub.embedded:1"); press(.select); again(); inUse("embedded:1", "track-again")
+        press(.select); XCTAssertTrue(wait(3) { self.app.buttons["subs.tog"].value as? String == "off" })   // off is a choice too
+        again(); openSubs(); XCTAssertEqual(app.buttons["subs.tog"].value as? String, "off"); shot("off-again")
+    }
+    func testSubOrder() {
+        launch(["ORBO_SUBS": "1", "ORBO_PREF": "fr,en"]); mkv(); playing(); inUse(addon + "6.srt", "fr"); app.terminate()
+        launch(["ORBO_SUBS": "1", "ORBO_PREF": "it,en,vi"]); mkv(); playing(); inUse("embedded:1", "own-track"); app.terminate()
+        launch(["ORBO_SUBS": "1", "ORBO_PREF": "en,vi", "ORBO_LOOSE": "1"]); mkv(); playing(); inUse(addon + "loose.srt", "loose")
+    }
+    /// An addon's subtitle picked while Apple's player plays: the film goes on in the other player with it.
+    func testSubEngine() {
+        film(); XCTAssertTrue(wait(20) { self.sec >= 4 }, place); openSubs(); shot("list"); XCTAssertEqual(app.buttons["subs.tog"].value as? String, "off")
+        press(.right); XCTAssertTrue(wait(3) { self.focusedID.hasPrefix("sub.") }, focusedID); let id = focusedID, t = sec; press(.select)
+        at("player|film|", 30); playing(); XCTAssertGreaterThanOrEqual(sec, t); shot("line"); openSubs(); focus(id); shot("panel")
+    }
     /// Every control of the player's panels can be reached with the arrows alone.
     func testReach() {
         launch(["ORBO_SUBS": "1"]); mkv(); XCTAssertTrue(wait(30) { self.sec >= 2 }, place)
