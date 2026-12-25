@@ -155,6 +155,7 @@ struct TVSettingsPage: View {
         // the same two cards as the first-launch "Choose your TV layout" screen, the one in use marked (◀▶ move, OK picks)
         TVUIPicker(focus: $focus, ids: (TVFocus.item(first), TVFocus.item("c7b")), current: tv.ui, names: (first, "c7b")) { m in if m != tv.ui { tv.keepSettings = m == "cine" ? first : "c7b"; tv.setUI(m) } }
         note(tv.tr("Đổi giao diện sẽ áp dụng ngay.", "The new layout applies right away."))
+        toggle("c7imdb", tv.tr("Hiện điểm IMDb", "Show IMDb rating"), flag("rate_imdb", def: true), tv.tr("Theo hồ sơ này, đồng bộ với điện thoại", "Belongs to this profile, synced with your phone")) { setFlag("rate_imdb", $0) }
     }
 
     @ViewBuilder private func profile(_ p: Profile) -> some View {

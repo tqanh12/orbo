@@ -513,7 +513,7 @@ fun TvInfoLine(m: Meta, size: Int = 15) {
     val parts = listOfNotNull(if (m.isSeries) t("series") else tr("Phim", "Film"), m.genres?.firstOrNull(), m.yearText, m.runtime)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(parts.joinToString("  ·  "), color = Color.White, fontSize = size.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        m.imdbRating?.let { IMDbBadge(it) }
+        TvImdb(m)
     }
 }
 

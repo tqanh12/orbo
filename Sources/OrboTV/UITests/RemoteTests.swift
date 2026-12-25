@@ -168,7 +168,7 @@ class CinemaTests: RemoteCase {
         press(toMenu); at("menu|settings|settings"); press(intoPage); focus("sec0")
         for i in 1...8 { press(.down); focus("sec\(i)"); press(.right); focus("c\(i)first"); shot("settings-\(i)"); press(.left); focus("sec\(i)") }
         // the other layout and back: the remote stays on the same card
-        press(.up); focus("sec7"); press(.right); focus("c7first"); press(.menu); at("menu|settings"); go("home"); press(intoPage); at("home|hero|0")
+        press(.up); focus("sec7"); press(.right); focus("c7first"); press(.down); focus("c7imdb"); press(.select); focus("c7imdb"); shot("settings-imdb"); press(.select); press(.menu); at("menu|settings"); go("home"); press(intoPage); at("home|hero|0")
     }
 
     func testDetailSeries() {

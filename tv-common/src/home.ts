@@ -9,7 +9,7 @@ import { syncRows, arrangedKeys, catalogRows } from '@web/rows';
 import type { Meta } from '@web/addons';
 import { h, clear, tr } from './dom';
 import { focus, focused, group, topLayer } from './focus';
-import { button, card, busy, Rail, logoBox, setLogo } from './widgets';
+import { button, card, busy, Rail, logoBox, setLogo, imdb } from './widgets';
 import { full, unhidden, yearOf, progress, epNum, imdbOf } from './data';
 import { hiddenIds } from '@web/store';
 import { trailerURL, topOn, weekTop, PROVIDERS } from './tmdb';
@@ -24,7 +24,7 @@ const heroMemo = new Map<string, Meta>();
 /** Trailers: loaded silently once the focus has rested TRAILER_LOAD ms, picture and sound start together after TRAILER_AT (Cane 24/12). */
 export const TRAILER_LOAD = 700, TRAILER_AT = 2000;
 /** What a Home page was built from; another value = build it again. */
-export const madeOf = (k: Kind) => { const p = state.current!; return JSON.stringify([p.id, lang(), rowKeys(k), kidOpts(), [...hiddenIds()], p.showTypeSuffix]); };
+export const madeOf = (k: Kind) => { const p = state.current!; return JSON.stringify([p.id, lang(), rowKeys(k), kidOpts(), [...hiddenIds()], p.showTypeSuffix, pref('rate_imdb', true)]); };
 /** A kept page is built again (at the same place) after this long, for new titles. */
 export const KEEP_MS = 30 * 60_000;
 /** Digits 1 to 10 of fonts/rank.woff2 in em: advance, and where the ink ends on the right. Written down, not measured: before the font has loaded a measurement gives another font's widths, the same for every digit, and the thin 1 stood away from its poster.
@@ -47,7 +47,7 @@ export class Feature {
     this.at(350, () => { const s = this.seq; void full(m).then((f) => { if (s !== this.seq) return; this.text(f, true); if (f.background && !m.background) this.picture(f.background); }); }); if (live) this.arm(m);
   }
   private text(m: Meta, final: boolean) {
-    setLogo(this.logo, m, final); clear(this.ml); const y = yearOf(m); if (y) this.ml.appendChild(h('span', y)); if (m.runtime) this.ml.appendChild(h('span', m.runtime)); if (m.imdbRating) this.ml.appendChild(h('span.rt', h('span.imdb', 'IMDb'), String(m.imdbRating)));
+    setLogo(this.logo, m, final); clear(this.ml); const y = yearOf(m); if (y) this.ml.appendChild(h('span', y)); if (m.runtime) this.ml.appendChild(h('span', m.runtime)); const r = imdb(m); if (r) this.ml.appendChild(r);
     this.gen.textContent = (m.genres ?? []).slice(0, 3).join(' · '); this.desc.textContent = m.description ?? ''; this.drop();
   }
   /** How far the logo glides down when the text under it goes away: the text's real height. */

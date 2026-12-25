@@ -147,6 +147,20 @@ const S = {
     const place = async (n) => { x.ok((await x.p.$$eval('.set .cat .c', (l) => l.slice(-3).map((e) => e.innerText).join())) === 'Debrid,Appearance,About', n + ': sections'); await x.k('ArrowLeft', n === 'Cinema' ? 2 : 1); await x.k('ArrowUp', 6); await x.is(/Profile/, n + ': profile'); await x.w(200); const b = await x.p.innerText('.set .body'); x.ok(/Edit profile/.test(b) && !/layout|Spotlight/i.test(b), n + ': the layout is not in the profile section'); await x.shot('19-profile-' + n); await x.k('ArrowDown', 6); await x.k('ArrowRight'); await x.is(/^uic cur\|/, n + ': the card in use'); }; await place('Cinema');
     await x.k('ArrowLeft'); await x.is(/^uic\|Orbo Spotlight/, 'the other card'); await x.k('ArrowLeft'); await x.is(/^c sel\|Appearance/, 'and out again'); await x.k('ArrowRight'); await x.k('ArrowLeft'); await x.k('Enter'); await x.is(/^btn pill\|Play/, 'Spotlight at once', 8000); x.ok(await x.p.$('.menu'), 'with its menu on the left'); await x.k('ArrowLeft'); await x.k('ArrowDown', 4); await x.k('Enter'); await x.is(/Account/, 'settings'); await x.k('ArrowDown', 7); await x.k('ArrowRight'); await x.is(/^uic cur\|Orbo Spotlight In use/, 'the card says Spotlight'); await x.shot('19-cards-spotlight'); await place('Spotlight'); await x.p.reload(); await x.is(/^pav/, 'no question the second time', 15000);
   },
+  /** The IMDb switch of the profile (the phone's `rate_imdb`): off hides the score on Home and on the title page, and is sent to the account. */
+  async imdb(x) {
+    const score = () => x.p.$$eval('.rt', (l) => l.filter((e) => e.offsetParent && getComputedStyle(e).visibility !== 'hidden').length);
+    for (const cine of [false, true]) {
+      if (cine) { await x.p.evaluate(() => localStorage.setItem('orbo.tvUi', 'full')); await x.p.reload(); await x.is(/^pav/, 'profile picker', 15000); await x.k('Enter'); await x.is(/^btn pill pri\|Play/, 'Home', 8000); } else await x.home();
+      const n = cine ? 'Cinema' : 'Spotlight';
+      const settings = async () => { if (cine) { await x.k('ArrowUp'); await x.is(/^tb sel\|Home/, 'the bar'); await x.k('ArrowRight', 4); } else { await x.k('ArrowLeft'); await x.k('ArrowDown', 4); } await x.k('Enter'); await x.is(/Account/, n + ': settings'); await x.k('ArrowDown', 7); await x.k('ArrowRight'); await x.is(/^uic cur/, n + ': the cards'); await x.k('ArrowDown'); };
+      const home = async () => { await x.k('Escape'); if (cine) await x.k('ArrowLeft', 4); else await x.k('ArrowUp', 4); await x.k('Enter'); await x.is(/Play/, n + ': Home'); await x.w(900); };
+      await x.w(900); x.ok((await score()) > 0, n + ': the score shows by default'); await settings(); await x.is(/IMDb.*On$/, n + ': on'); await x.k('Enter'); await x.is(/IMDb.*Off$/, n + ': off'); await x.shot('25-imdb-' + n);
+      await home(); x.ok((await score()) === 0, n + ': no score on Home'); await x.shot('25-imdb-home-' + n);
+      await x.k('ArrowRight'); await x.k('Enter'); await x.w(1500); x.ok((await score()) === 0, n + ': no score on the title page'); await x.shot('25-imdb-title-' + n); await x.k('Escape'); await x.w(4500); x.ok((await x.state()).profiles[0].prefs?.rate_imdb === false, n + ': sent to the account');
+      await x.k('ArrowLeft'); await settings(); await x.is(/IMDb.*Off$/, n + ': still off'); await x.k('Enter'); await home(); x.ok((await score()) > 0, n + ': back on Home at once');
+    }
+  },
   /** Orbo Cinema: banner, wide card, rows, bar. */
   async cinema(x) {
     const left = () => x.p.evaluate(() => Math.round(document.querySelector('.foc').getBoundingClientRect().left));
