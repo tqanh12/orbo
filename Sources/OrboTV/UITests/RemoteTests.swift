@@ -319,7 +319,9 @@ class PlayerTests: RemoteCase {
     func testSubOrder() {
         launch(["ORBO_SUBS": "1", "ORBO_PREF": "fr,en"]); mkv(); playing(); inUse(addon + "6.srt", "fr"); app.terminate()
         launch(["ORBO_SUBS": "1", "ORBO_PREF": "it,en,vi"]); mkv(); playing(); inUse("embedded:1", "own-track"); app.terminate()
-        launch(["ORBO_SUBS": "1", "ORBO_PREF": "en,vi", "ORBO_LOOSE": "1"]); mkv(); playing(); inUse(addon + "loose.srt", "loose")
+        launch(["ORBO_SUBS": "1", "ORBO_PREF": "vi,en", "ORBO_LOOSE": "on"]); mkv(); playing(); inUse(addon + "loose.srt", "loose"); app.terminate()
+        launch(["ORBO_SUBS": "1", "ORBO_PREF": "vi,en", "ORBO_LOOSE": "off"]); mkv(); playing(); inUse(addon + "0.srt", "not-preferred"); app.terminate()
+        launch(["ORBO_SUBS": "1", "ORBO_PREF": "en,vi", "ORBO_LOOSE": "off"]); mkv(); playing(); inUse(addon + "loose.srt", "in-its-language")
     }
     /// An addon's subtitle picked while Apple's player plays: the film goes on in the other player with it.
     func testSubEngine() {

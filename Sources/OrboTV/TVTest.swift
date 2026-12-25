@@ -5,7 +5,7 @@ import UIKit
 // Only in Debug builds, and only when started with ORBO_TEST; the IPA (Release) does not contain it.
 //
 // ORBO_UI = cine | full, ORBO_SUBS = subtitles picked automatically, ORBO_DUAL = the profile has bilingual subtitles on,
-// ORBO_PREF = the profile's subtitle languages ("en,vi"), ORBO_LOOSE = the streams bring a subtitle file of their own,
+// ORBO_PREF = the profile's subtitle languages ("en,vi"), ORBO_LOOSE = the streams bring a subtitle file of their own ("on": and the profile prefers those),
 // ORBO_SLOW = slides take that many times longer, ORBO_FILM = address of the test film's folder (UITests/film-server.py).
 
 enum TVTest {
@@ -24,7 +24,7 @@ enum TVTest {
 
     static func profiles() -> [Profile] {
         var a = Profile(name: "Cane", language: "vi")
-        a.createdAt = 1; a.avatar = 1; a.autoSubs = env["ORBO_SUBS"] != nil; a.preferredSubs = (env["ORBO_PREF"] ?? "vi,en").split(separator: ",").map(String.init)
+        a.createdAt = 1; a.avatar = 1; a.autoSubs = env["ORBO_SUBS"] != nil; a.preferredSubs = (env["ORBO_PREF"] ?? "vi,en").split(separator: ",").map(String.init); a.preferLooseSubs = env["ORBO_LOOSE"] != "off"
         if env["ORBO_DUAL"] != nil { a.prefs["bilingual"] = .b(true) }
         a.addons = [Addon(id: "cinesense", name: "Cinesense", base: Cinesense.base + "/test", catalogs: TVTestServer.catalogs, provides: ["catalog", "meta"], builtin: true),
                     Addon(id: "films", name: "Films", base: "https://films.test", catalogs: [], provides: ["stream", "subtitles"])]
