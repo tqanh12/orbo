@@ -54,7 +54,7 @@ A cinematic streaming app for the add-ons you already use. Rows that know your t
 | **Android** | [Download the APK](https://github.com/tqanh12/orbo/releases/download/latest-android/Orbo-android.apk) |
 | **Android TV** | [Download the TV APK](https://github.com/tqanh12/orbo/releases/download/latest-androidtv/Orbo-androidtv.apk) |
 | **Web** | [orbo-tv.pages.dev](https://orbo-tv.pages.dev), nothing to install. Streams open in an external player. |
-| **Apple TV** | Experimental, tvOS builds come from GitHub Actions. |
+| **Apple TV** | [Download the IPA](https://github.com/tqanh12/orbo/releases/download/appletv/OrboTV.ipa), unsigned: sign it with TVSign, then install it on your Apple TV. |
 
 Orbo does not host or provide any content. Install the catalog, stream and subtitle add-ons you already use.
 
