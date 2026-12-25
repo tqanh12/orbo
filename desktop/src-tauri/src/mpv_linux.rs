@@ -46,8 +46,9 @@ static ASKED: AtomicBool = AtomicBool::new(false);
 static WANT_AWAKE: AtomicBool = AtomicBool::new(false);
 
 /// Called by libmpv from its own threads: a new picture may be there.
+/// The next picture waits for the page's messages: a computer that draws slower than the film runs would otherwise only draw, and not even hear "close".
 unsafe extern "C" fn wake(_: *mut c_void) {
-    if !ASKED.swap(true, SeqCst) { glib::idle_add_full(glib::Priority::DEFAULT, || { ASKED.store(false, SeqCst); FILM.with_borrow(|f| if let Some(Film { area, api: Some(a), rc }) = f { if unsafe { (a.update)(*rc) } & 1 != 0 { area.queue_render(); } }); glib::ControlFlow::Break }); }
+    if !ASKED.swap(true, SeqCst) { glib::idle_add_full(glib::Priority::LOW, || { ASKED.store(false, SeqCst); FILM.with_borrow(|f| if let Some(Film { area, api: Some(a), rc }) = f { if unsafe { (a.update)(*rc) } & 1 != 0 { area.queue_render(); } }); glib::ControlFlow::Break }); }
 }
 fn symbol(lib: &str, name: &[u8]) -> Option<Proc> {
     // SAFETY: the two functions asked for have this type; the library stays loaded
