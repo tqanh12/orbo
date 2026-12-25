@@ -220,8 +220,9 @@ def tv_open_new(name):
         if d(textContains="watching").exists: break
         time.sleep(1)
     time.sleep(2); key("down", 5); time.sleep(0.5); key("center"); time.sleep(2); d(className="android.widget.EditText").set_text(name); time.sleep(1); shot("new-profile")
-    if d(text="Create").exists: d(text="Create").click()
-    time.sleep(6)
+    sh("shell", "input", "keyevent", "4"); time.sleep(1.5)   # the keyboard covers Create
+    for _ in range(3): key("down")
+    shot("new-profile-create"); key("center"); time.sleep(8); note("[picker] after Create", [n.get("text") for n, *_ in nodes() if n.get("text")])
 
 err = None
 try: (tv if kind == "tv" else phone)()
