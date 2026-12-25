@@ -129,7 +129,7 @@ Mọi chỗ có màu đều đọc **token** `Theme.*` (iOS `Theme` trong `Util.
 - **Android / Android TV** (`Update.kt`, `TvUpdate.kt`): theo tag `android` / `androidtv`. Tag do workflow phát hành đặt qua `ORBO_UPDATE_TAG`; bản test để trống nên không bao giờ hỏi. Tải xong thì mở trình cài đặt của máy; Android tự kiểm tra chữ ký. File giữ trong cache tới khi app lên bản mới.
 - **Quest**: chưa có bản chính thức nên theo `latest-quest` (chỉ đăng từ `main`). Kính không mở được trình cài đặt thì app báo cài bằng SideQuest.
 - **Windows** (cài bằng setup) và **Linux AppImage**: app tự tải, thay bản cũ rồi mở lại (19.7). `.deb`, `.rpm`, `.msi`, Mac: nút mở trang tải.
-- **iPhone**: như 2.4. Apple TV, Samsung, LG: chưa có.
+- **Apple TV** (`TVUpdate.swift`): chỉ một dòng báo ở màn chọn hồ sơ, tvOS không cho app tự cài. **iPhone**: như 2.4. Samsung, LG: chưa có.
 
 ## 3. Khởi động, Intro, Đăng nhập, Chọn profile
 
