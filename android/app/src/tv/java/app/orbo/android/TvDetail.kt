@@ -141,7 +141,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                     LogoView(meta, 420.dp, 130.dp, fontSize = 40)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         meta.yearText?.let { TvDim(it, size = 17) }; meta.runtime?.let { TvDim(it, size = 17) }; meta.imdbRating?.let { IMDbBadge(it) }
-                        if (meta.isSeries && seasons.isNotEmpty()) TvDim("${seasons.count { it > 0 }} " + t("season").lowercase(), size = 17)
+                        if (meta.isSeries && seasons.isNotEmpty()) TvDim(seasonCount(seasons.count { it > 0 }), size = 17)
                     }
                     meta.genres?.takeIf { it.isNotEmpty() }?.let { TvDim(it.take(4).joinToString(" · "), size = 16) }
                     meta.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.88f), fontSize = 17.sp, lineHeight = 23.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp)) }
