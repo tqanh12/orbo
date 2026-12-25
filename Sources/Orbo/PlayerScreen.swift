@@ -525,22 +525,12 @@ final class PlayerModel: ObservableObject {
             return
         }
         guard !userPickedSub, let p = currentProfile, p.autoSubs, seriesSub(p) != "off" else { return }
-        let order = prio(p)
-        func rank(_ s: SubItem) -> Int { Self.isUnknown(s) ? (order.firstIndex(of: "unknown") ?? 999) : (order.firstIndex { Langs.matches(s.lang, $0) } ?? 999) }
-        if let cur = primary {
-            // an addon subtitle was already picked: switch to a subtitle muxed in the file when it ranks the same or better
-            guard !cur.matched, !(p.preferLooseSubs && Self.isUnknown(cur) && !cur.url.hasPrefix("embedded:")), !cur.url.hasPrefix("embedded:"), let best = items.min(by: { rank($0) < rank($1) }), rank(best) < 999, rank(best) <= rank(cur) else { return }
-            subsOn = true
-            Task { await choose(primary: best, secondary: nil) }
-            return
-        }
-        for c in order {
-            if let s = items.first(where: { c == "unknown" ? PlayerModel.isUnknown($0) : (!PlayerModel.isUnknown($0) && Langs.matches($0.lang, c)) }) {
-                subsOn = true
-                Task { await choose(primary: s, secondary: nil) }
-                return
-            }
-        }
+        // the built-in tracks arrive after the addons': pick again over the full list (a hand pick for this video wins)
+        let sv = Self.savedSubPick(videoID)
+        if sv == "" { return }
+        guard let best = subs.first(where: { sv != nil && $0.url == sv }) ?? autoPick(subs, p), best.url != primary?.url else { return }
+        subsOn = true
+        Task { await choose(primary: best, secondary: nil) }
     }
     var currentProfile: Profile?
 
@@ -565,15 +555,35 @@ final class PlayerModel: ObservableObject {
         guard let p = profile, !userPickedSub else { return }
         guard p.autoSubs, seriesSub(p) != "off" else { subsOn = false; await choose(primary: nil, secondary: nil); return }
         if forcedActive(p) { return }   // addEmbedded decides: forced track or nothing
-        // highest-priority language that has a subtitle (never an "unknown" one, never auto-bilingual)
-        var first: SubItem? = subs.first(where: { $0.matched }) ?? (p.preferLooseSubs ? subs.first(where: { !$0.url.hasPrefix("embedded:") && Self.isUnknown($0) }) : nil)
-        for c in prio(p) where first == nil {
-            if c == "unknown" { if let s = subs.first(where: { Self.isUnknown($0) }) { first = s; break } }
-            else if let s = subs.first(where: { !Self.isUnknown($0) && Langs.matches($0.lang, c) }) { first = s; break }
-        }
+        // first language of the profile's list that has a file; inside it: the stream's own loose files, then built-in tracks, then subtitle addons
+        // (a hash-matched file first). "Prefer loose" still wins. Never auto-bilingual. Same on Android / Android TV (Cane 25/12).
+        let sv = Self.savedSubPick(videoID)
+        if sv == "" { subsOn = false; await choose(primary: nil, secondary: nil); return }
+        let first = subs.first(where: { sv != nil && $0.url == sv }) ?? autoPick(subs, p)
         if first == nil && primaryIsEmbedded { return }
         subsOn = first != nil
         await choose(primary: first, secondary: nil)
+    }
+
+    /// What the user picked by hand for this video (its subtitle's url, "" = subtitles off), on this device, newest 200 (Cane 25/12).
+    static func saveSubPick(_ vid: String, _ url: String) {
+        guard !vid.isEmpty else { return }
+        var a = (UserDefaults.standard.array(forKey: "subPicks") as? [[String]] ?? []).filter { $0.first != vid }
+        a.insert([vid, url], at: 0)
+        UserDefaults.standard.set(Array(a.prefix(200)), forKey: "subPicks")
+    }
+    static func savedSubPick(_ vid: String) -> String? {
+        (UserDefaults.standard.array(forKey: "subPicks") as? [[String]])?.first(where: { $0.first == vid && $0.count > 1 })?[1]
+    }
+
+    func autoPick(_ list: [SubItem], _ p: Profile) -> SubItem? {
+        func emb(_ s: SubItem) -> Bool { s.url.hasPrefix("embedded:") }
+        if p.preferLooseSubs, let s = list.first(where: { !emb($0) && Self.isUnknown($0) }) { return s }
+        for c in prio(p) {
+            let inLang = c == "unknown" ? list.filter { Self.isUnknown($0) } : list.filter { !Self.isUnknown($0) && Langs.matches($0.lang, c) }
+            if let s = inLang.first(where: { !emb($0) && $0.stream }) ?? inLang.first(where: { emb($0) }) ?? inLang.sorted(by: { $0.matched && !$1.matched }).first { return s }
+        }
+        return nil
     }
 
     static func isASS(_ s: SubItem) -> Bool {
@@ -592,7 +602,7 @@ final class PlayerModel: ObservableObject {
 
     func choose(primary p: SubItem?, secondary s: SubItem?) async {
         primary = p; secondary = s
-        if userPickedSub { subDirty = true }
+        if userPickedSub { subDirty = true; Self.saveSubPick(videoID, p?.url ?? "") }
         embeddedText = ""
         // ASS/SSA (embedded, or an external .ass/.ssa file): mpv's libass draws it (styles, fonts, positions, karaoke); Orbo draws everything else
         var draws = false, extASS = false
