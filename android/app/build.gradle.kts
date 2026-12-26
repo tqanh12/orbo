@@ -13,7 +13,7 @@ android {
         applicationId = "app.orbo.android"
         minSdk = 24
         targetSdk = 34
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionCode = (System.getenv("ORBO_VERSION_CODE")?.ifEmpty { null } ?: System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()   // official releases pass the test build's number + 1: a test install can be updated by the official one
         versionName = env("ORBO_VERSION").ifEmpty { "1.0" }
         // Update from inside the app (Update.kt, APP_SPEC 2.5): the GitHub release this build follows, set by the workflow that publishes it. Empty = never asks.
         buildConfigField("String", "UPDATE_TAG", "\"${env("ORBO_UPDATE_TAG")}\"")
@@ -24,7 +24,7 @@ android {
         buildConfigField("String", "TMDB_KEY", "\"${env("TMDB_KEY").trim()}\"")
         buildConfigField("String", "WETRAKR_CLIENT_ID", "\"${env("WETRAKR_CLIENT_ID").trim()}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"139353072678-go1nm5i7ipcbjem5kbat5n9jrm46v6hv.apps.googleusercontent.com\"")
-        buildConfigField("int", "BUILD_NUMBER", (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
+        buildConfigField("int", "BUILD_NUMBER", (System.getenv("ORBO_VERSION_CODE")?.ifEmpty { null } ?: System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }   // no x86 / x86_64 native libs (ML Kit, ...): smaller APK, every phone / TV box is ARM
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${env("SUPABASE_ANON_KEY").trim()}\"")
     }

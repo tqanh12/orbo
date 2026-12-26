@@ -29,6 +29,9 @@ jobs:
           echo "ORBO_KEYSTORE_FILE=$RUNNER_TEMP/orbo-release.jks" >> "$GITHUB_ENV"
           echo "ORBO_KEY_ALIAS=${{ secrets.ORBO_KEY_ALIAS }}" >> "$GITHUB_ENV"
           echo "ORBO_KEYSTORE_PASSWORD=${{ secrets.ORBO_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+      - name: Version code above the newest test build
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: echo "ORBO_VERSION_CODE=$(( $(gh release view latest-androidtv --repo "$GITHUB_REPOSITORY" --json name --jq .name | grep -oE 'build [0-9]+' | grep -oE '[0-9]+') + 1 ))" >> "$GITHUB_ENV"
       - name: Build TV release APK
         working-directory: android
         env:
@@ -47,6 +50,6 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/tv/release/app-tv-release.apk Orbo-androidtv.apk
           gh release delete androidtv --cleanup-tag --yes || true
-          gh release create androidtv Orbo-androidtv.apk --target "$GITHUB_SHA" --latest=false --title "Orbo for Android TV $VERSION" --notes "Official Android TV release $VERSION (build $GITHUB_RUN_NUMBER). ${NOTES}"   # the app reads the build number
+          gh release create androidtv Orbo-androidtv.apk --target "$GITHUB_SHA" --latest=false --title "Orbo for Android TV $VERSION" --notes "Official Android TV release $VERSION (build $ORBO_VERSION_CODE). ${NOTES}"   # the app reads the build number
           # The archive copy is a draft: only the repo owner sees it ("Publish release" on GitHub brings it back).
           gh release view "androidtv-v$VERSION" >/dev/null 2>&1 || gh release create "androidtv-v$VERSION" Orbo-androidtv.apk --target "$GITHUB_SHA" --draft --latest=false --title "Orbo for Android TV $VERSION" --notes "Archive of official release $VERSION. ${NOTES}"
