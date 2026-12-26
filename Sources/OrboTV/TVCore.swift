@@ -140,12 +140,18 @@ struct TVLogo: View {
     /// The logo is still being looked up: nothing is drawn yet, not the plain name first.
     var pending = false
     @State private var dark = false
+    @State private var img: UIImage?
     var body: some View {
         if let l = logo ?? meta.logo, !l.isEmpty {
             // same rule as iOS (LogoTone): only a black / very dark logo is drawn white
-            TVRemoteImage(url: l, fit: true).brightness(dark ? 1 : 0)
+            // LogoTone cuts the transparent margin, so every logo fills its box alike (Cane 25/12)
+            Group { if let img { Image(uiImage: img).resizable().scaledToFit().brightness(dark ? 1 : 0) } else { Color.clear } }
                 .frame(width: width, height: height, alignment: align)
-                .task(id: l) { dark = await LogoTone.isDark(l.replacingOccurrences(of: "http://", with: "https://")) }
+                .task(id: l) {
+                    let u = l.replacingOccurrences(of: "http://", with: "https://")
+                    img = await LogoTone.image(u)
+                    dark = await LogoTone.isDark(u)
+                }
         } else if pending { Color.clear.frame(width: width, height: height)
         } else {
             Text(meta.name).font(.system(size: fontSize, weight: .bold)).foregroundColor(.white).lineLimit(2).frame(maxWidth: width, alignment: align == .center ? .center : .leading)
