@@ -22,18 +22,18 @@
       "versions": [
         {
           "version": "1.0.0",
-          "buildVersion": "1008",
-          "date": "2026-12-25T14:07:22Z",
+          "buildVersion": "1010",
+          "date": "2026-12-26T14:26:43Z",
           "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
-          "size": 20897794,
+          "size": 20911073,
           "minOSVersion": "17.0",
-          "localizedDescription": "A picked subtitle is remembered with its language and always wins; subtitle files of the source are used in their language."
+          "localizedDescription": "Orbo 1.0.0"
         }
       ],
       "version": "1.0.0",
-      "versionDate": "2026-12-25T14:07:22Z",
+      "versionDate": "2026-12-26T14:26:43Z",
       "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
-      "size": 20897794
+      "size": 20911073
     }
   ],
   "news": []
