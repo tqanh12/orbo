@@ -163,7 +163,9 @@ object TvTabMemo {
     class Snap { var idx = 0; var off = 0; var title: String? = null; var focus = false }
     val m = HashMap<String, Snap>()
     fun key(filter: String?) = "${App.currentID}:${TvUi.mode}:${filter ?: "home"}"
-    fun clear() = m.clear()
+    /** Orbo Spotlight: the rows of each tab that have titles (where ▼ from the hero lands, and which row ▲ leaves for the hero). */
+    val filled = HashMap<String, androidx.compose.runtime.snapshots.SnapshotStateList<String>>()
+    fun clear() { m.clear(); filled.clear() }
     /** The tab [k] is being left: remember what had focus on it (only when focus really was on its page). */
     fun note(k: String?) { k ?: return; if (TvFocusMemo.last != null) m.getOrPut(k) { Snap() }.also { it.title = TvFocusMemo.lastKey; it.focus = true } }
     fun save(k: String, list: androidx.compose.foundation.lazy.LazyListState) { m.getOrPut(k) { Snap() }.also { it.idx = list.firstVisibleItemIndex; it.off = list.firstVisibleItemScrollOffset } }
@@ -445,6 +447,7 @@ fun TvHomePage(filter: String?) {
  * clear of the logo/info on the left; logo, info line, description, Play + More info. When its trailer plays the description
  * fades out after 5 s.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
@@ -479,7 +482,8 @@ private fun TvHero(m: Meta?, h: Dp, playFr: FocusRequester, onFocus: () -> Unit)
                 exit = fadeOut(tween(450)) + androidx.compose.animation.shrinkVertically(tween(TV_SLIDE_MS, easing = TV_SLIDE_EASE))) {   // logo glides down (ease in-out), no jump
                 m.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = descLines, overflow = TextOverflow.Ellipsis) }
             }
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // coming in from the rows or the bar always lands on Play, like Spotlight and the other TVs (not on the pill nearest to the card that was left)
+            Row(Modifier.padding(top = 4.dp).focusProperties { enter = { playFr } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvPill(t("play"), Icons.Filled.PlayArrow, true, Modifier.focusRequester(playFr).memoFocus()) { tvPlay(m) }
                 TvPill(tr("Thông tin", "More info"), null, false, Modifier.memoFocus()) { TvNav.open(m) }
             }
@@ -595,9 +599,10 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
     val enterFr = remember { FocusRequester() }
     // the card at the fixed place (first one not tucked under the left padding): where focus lands when it comes from another row
     var rowFocus by remember { mutableStateOf(false) }
-    var focused by remember { mutableStateOf<Int?>(null) }
+    var focused by remember { mutableStateOf(TvRowScroll.at[key]) }
     // ... and coming back into the row: the card it left, while that one is still on screen (Cane 20/12: ▲▼ must not move one on)
-    val firstVis by remember { derivedStateOf { val vis = state.layoutInfo.visibleItemsInfo
+    val firstVis by remember { derivedStateOf { val vis = state.layoutInfo.visibleItemsInfo; val fo = focused
+        if (vis.isEmpty() && fo != null && fo in 0 until count) fo else   // not laid out yet
         vis.firstOrNull { it.index == focused && it.offset + it.size / 2 >= 0 }?.index ?: vis.firstOrNull { it.offset >= -8 }?.index ?: state.firstVisibleItemIndex } }
     val lead = with(LocalDensity.current) { (ROW_PAD.dp + if (ranked) RANK_SLOT else 0.dp).toPx() }
     val spec = remember(lead) { LeadSpec(lead) }
@@ -610,7 +615,7 @@ private fun TvCardRow(title: String, count: Int, ranked: Boolean, onRowFocus: ()
                 horizontalArrangement = Arrangement.spacedBy(if (ranked) 10.dp else 12.dp)) {
                 items(count) { i ->
                     val mod = if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier
-                    card(i, mod) { focused = i }
+                    card(i, mod) { focused = i; TvRowScroll.at[key] = i }
                 }
             }
         }
@@ -714,7 +719,7 @@ internal fun RankedSlot(rank: Int, posterW: Dp = POSTER_W, tuckK: Float = 1f, ca
 @Composable
 private fun TvContinueRow(info: Boolean, onRowFocus: () -> Unit) {
     val p = App.current ?: return
-    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
+    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.position > 30 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
     if (items.isEmpty()) return
     var busy by remember { mutableStateOf<String?>(null) }
     TvCardRow(t("history"), items.size, false, onRowFocus, info = info) { i, mod, onFocused ->

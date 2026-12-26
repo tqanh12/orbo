@@ -30,14 +30,16 @@ final class TVTrailers: ObservableObject {
             try? await Task.sleep(nanoseconds: 700_000_000)
             guard !Task.isCancelled else { return }
             let u: URL?
-            if let c = Self.cache[m.imdbID] { u = c } else { u = await Self.resolve(m); Self.cache[m.imdbID] = .some(u) }
+            if let c = Self.cache[m.imdbID] { u = c } else { u = await Self.resolve(m); if !Task.isCancelled { Self.cache[m.imdbID] = .some(u) } }   // a cancelled lookup fails like "no trailer": never remembered
             guard !Task.isCancelled, forID == m.id, u != nil else { return }
             ratio = 16 / 9; url = u
             try? await Task.sleep(nanoseconds: UInt64(max(0, 2 - Date().timeIntervalSince(t0)) * 1e9))
             if !Task.isCancelled { go = true }
         }
     }
-    func stop() { job?.cancel(); job = nil; if url != nil { url = nil }; if forID != nil { forID = nil }; if playing { playing = false }; if go { go = false } }
+    /// Players of the trailer layers still alive: stop() silences them at once, without waiting for SwiftUI to remove the view (the old trailer's sound kept playing for seconds, Cane 25/12).
+    static let players = NSHashTable<AVPlayer>.weakObjects()
+    func stop() { for p in Self.players.allObjects { p.isMuted = true; p.pause() }; job?.cancel(); job = nil; if url != nil { url = nil }; if forID != nil { forID = nil }; if playing { playing = false }; if go { go = false } }
     func ended() { playing = false; url = nil }   // back to the picture (never an end screen); refocusing the title plays it again
 
     /// IMDb's own mp4 first; when IMDb has none, the YouTube trailer TMDB lists, through the iOS app's player API (HLS, else the best muxed file).
@@ -109,6 +111,7 @@ struct TVTrailerLayer: UIViewRepresentable {
         let v = PlayerView()
         let p = AVPlayer(url: url)
         p.isMuted = false
+        TVTrailers.players.add(p)
         v.layer_.player = p
         v.layer_.videoGravity = .resizeAspectFill
         context.coordinator.attach(p, onRatio: onRatio, onPlaying: onPlaying, onEnded: onEnded)

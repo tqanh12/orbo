@@ -36,10 +36,20 @@ object LogoTone {
         if (url in missing) return null
         repeat(3) {
             val b = Backdrop.loadBitmap(url, 600)
-            if (b != null) { if (images.size >= 120) images.clear(); images[url] = b; return b }   // bounded: long sessions
+            if (b != null) { val t = trimmed(b); if (images.size >= 120) images.clear(); images[url] = t; return t }   // bounded: long sessions
             delay(400)
         }
         return null
+    }
+
+    /** TMDB logos come with very different transparent borders, so one language's logo looked bigger than another's: the empty margin is cut off. */
+    private fun trimmed(b: Bitmap): Bitmap {
+        val w = b.width; val h = b.height; if (w == 0 || h == 0) return b
+        val px = IntArray(w * h); b.getPixels(px, 0, w, 0, 0, w, h)
+        var x0 = w; var x1 = -1; var y0 = h; var y1 = -1
+        for (y in 0 until h) for (x in 0 until w) if ((px[y * w + x] ushr 24) > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+        if (x1 < x0 || y1 < y0 || (x1 - x0 + 1 == w && y1 - y0 + 1 == h)) return b
+        return Bitmap.createBitmap(b, x0, y0, x1 - x0 + 1, y1 - y0 + 1)
     }
 
     suspend fun isDark(url: String): Boolean = dark[url] ?: withContext(Dispatchers.Default) {

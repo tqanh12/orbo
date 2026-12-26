@@ -77,7 +77,7 @@ object WidgetFeed {
     fun continueItems(): List<JSONObject> {
         val p = App.current ?: return emptyList()
         val seen = mutableSetOf<String>(); val hid = App.hiddenIds()
-        return p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(8).map { h ->
+        return p.history.filter { !it.completed && it.position > 30 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(8).map { h ->
             val c = h.videoID.split(":")
             val mins = ((h.duration - h.position) / 60).toInt()
             val left = if (mins > 0) tr("còn $mins phút", "$mins min left") else null

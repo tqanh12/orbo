@@ -250,7 +250,7 @@ struct ContinueRow: View {
     @EnvironmentObject var app: AppState
     private var items: [HistItem] {
         var seen = Set<String>(); let hid = app.hiddenIDs
-        return (app.current?.history ?? []).filter { !$0.completed && $0.progress > 0.02 && $0.progress < 0.95 && !hid.contains($0.imdb) && seen.insert($0.imdb).inserted }.prefix(15).map { $0 }
+        return (app.current?.history ?? []).filter { !$0.completed && $0.position > 30 && $0.progress < 0.95 && !hid.contains($0.imdb) && seen.insert($0.imdb).inserted }.prefix(15).map { $0 }
     }
     var body: some View {
         if !items.isEmpty {

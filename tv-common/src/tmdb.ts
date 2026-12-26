@@ -52,7 +52,7 @@ export function trailerURL(imdb: string): Promise<string | null> {
         body: JSON.stringify({ operationName: 'T', query: 'query T($id: ID!) { title(id: $id) { latestTrailer { playbackURLs { displayName { value } videoMimeType url } } } }', variables: { id: imdb } }) });
       const l: any[] = (await r.json())?.data?.title?.latestTrailer?.playbackURLs ?? []; const h = (x: any) => +(/(\d{3,4})p/.exec(x.displayName?.value ?? '')?.[1] ?? 0) || (/^sd$/i.test(x.displayName?.value ?? '') ? 480 : 0);
       return l.filter((x) => x.videoMimeType === 'MP4' && h(x) <= 1080).sort((a, b) => h(b) - h(a))[0]?.url ?? null;
-    } catch { return null; }
+    } catch { trailers.delete(imdb); return null; }   // a failed request is not "no trailer": the next focus asks again
   })());
   return trailers.get(imdb)!;
 }

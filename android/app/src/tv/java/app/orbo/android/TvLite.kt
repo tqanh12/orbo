@@ -246,22 +246,22 @@ private fun LiteRowHead(s: String) = Text(s, color = Color.White, fontSize = (19
 
 /** One home row, same keys, sources and filters as the phone (APP_SPEC 4.5): continue, Top 10s, add-on catalogs, providers. */
 @Composable
-fun LiteHomeRow(key: String, filter: String?, firstFr: FocusRequester?, onFirstReady: () -> Unit) {
+fun LiteHomeRow(key: String, filter: String?, firstFr: FocusRequester?, onEmpty: () -> Unit = {}, onFirstReady: () -> Unit) {
     val p = App.current ?: return
     val lang = App.lang; val kid = p.kid
     when {
-        key == "continue" -> if (filter == null) LiteContinueRow(firstFr, onFirstReady)
-        key == "topMovies" -> if (filter != "series") LiteMetaRow(if (kid) tr("Top 10 phim cho bé", "Top 10 movies for kids") else t("top10MoviesToday"), "top|m|$kid|$lang", true, firstFr, onFirstReady) { SharedTop10.load(false, if (kid) p.kidMaxAge else null, p.onlyReleased, lang) }
-        key == "topSeries" -> if (filter != "movie") LiteMetaRow(if (kid) tr("Top 10 series cho bé", "Top 10 series for kids") else t("top10SeriesToday"), "top|s|$kid|$lang", true, firstFr, onFirstReady) { SharedTop10.load(true, if (kid) p.kidMaxAge else null, p.onlyReleased, lang) }
-        key == "netflixMovies" -> if (filter != "series" && !kid) LiteMetaRow(t("top10Movies"), "nf|m", true, firstFr, onFirstReady) { liteFiltered(Top10.load(false), p, false) }
-        key == "netflixSeries" -> if (filter != "movie" && !kid) LiteMetaRow(t("top10Series"), "nf|s", true, firstFr, onFirstReady) { liteFiltered(Top10.load(true), p, false) }
+        key == "continue" -> if (filter == null) LiteContinueRow(firstFr, onEmpty, onFirstReady)
+        key == "topMovies" -> if (filter != "series") LiteMetaRow(if (kid) tr("Top 10 phim cho bé", "Top 10 movies for kids") else t("top10MoviesToday"), "top|m|$kid|$lang", true, firstFr, onEmpty, onFirstReady) { SharedTop10.load(false, if (kid) p.kidMaxAge else null, p.onlyReleased, lang) }
+        key == "topSeries" -> if (filter != "movie") LiteMetaRow(if (kid) tr("Top 10 series cho bé", "Top 10 series for kids") else t("top10SeriesToday"), "top|s|$kid|$lang", true, firstFr, onEmpty, onFirstReady) { SharedTop10.load(true, if (kid) p.kidMaxAge else null, p.onlyReleased, lang) }
+        key == "netflixMovies" -> if (filter != "series" && !kid) LiteMetaRow(t("top10Movies"), "nf|m", true, firstFr, onEmpty, onFirstReady) { liteFiltered(Top10.load(false), p, false) }
+        key == "netflixSeries" -> if (filter != "movie" && !kid) LiteMetaRow(t("top10Series"), "nf|s", true, firstFr, onEmpty, onFirstReady) { liteFiltered(Top10.load(true), p, false) }
         key.startsWith("prov:") -> if (Tmdb.key.isNotEmpty() && !kid) key.drop(5).toIntOrNull()?.let { id -> Tmdb.providers.firstOrNull { it.first == id }?.let { pv ->
-            LiteMetaRow(t("topOn", pv.second), "prov|$id|$lang", true, firstFr, onFirstReady) { liteFiltered(Tmdb.topOn(id, lang), p, false) } } }
+            LiteMetaRow(t("topOn", pv.second), "prov|$id|$lang", true, firstFr, onEmpty, onFirstReady) { liteFiltered(Tmdb.topOn(id, lang), p, false) } } }
         key.startsWith("cat:") -> App.catalogRows.firstOrNull { it.key == key }?.let { c ->
             val label = ((c.cat.name ?: "") + " " + c.cat.id).lowercase()
             val isTop = listOf("top", "rank", "hạng", "netflix", "trending", "popular", "thịnh hành", "phổ biến").any { it in label }
             if ((filter == null || filter == c.cat.type) && !(kid && isTop))
-                LiteMetaRow(App.catalogLabel(c.cat, p.showTypeSuffix), "${p.id}|$key|$lang", false, firstFr, onFirstReady, cached = { App.unhidden(AddonClient.cachedCatalog(c.addon, c.cat)) }) {
+                LiteMetaRow(App.catalogLabel(c.cat, p.showTypeSuffix), "${p.id}|$key|$lang", false, firstFr, onEmpty, onFirstReady, cached = { App.unhidden(AddonClient.cachedCatalog(c.addon, c.cat)) }) {
                     var all = AddonClient.catalog(c.addon, c.cat)
                     if (all.size in 1..23) all = all + AddonClient.catalog(c.addon, c.cat, skip = all.size).filter { n -> all.none { it.id == n.id } }
                     liteFiltered(all, p, c.addon.isCinesense)
@@ -281,7 +281,7 @@ private object LiteRowMemo { val m = java.util.concurrent.ConcurrentHashMap<Stri
 fun liteLangReset() { LiteRowMemo.m.clear(); LiteFeature.clearLang() }
 
 @Composable
-fun LiteMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusRequester?, onFirstReady: () -> Unit, cached: (() -> List<Meta>)? = null, load: suspend () -> List<Meta>) {
+fun LiteMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusRequester?, onEmpty: () -> Unit, onFirstReady: () -> Unit, cached: (() -> List<Meta>)? = null, load: suspend () -> List<Meta>) {
     var items by remember(memo) { mutableStateOf(LiteRowMemo.m[memo] ?: (if (App.current?.kid == true) null else cached?.invoke()) ?: emptyList()) }
     var loaded by remember(memo) { mutableStateOf(items.isNotEmpty()) }
     LaunchedEffect(memo, App.reloadTick) {
@@ -290,8 +290,7 @@ fun LiteMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusRequ
         if (l.isNotEmpty() || items.isEmpty()) items = l
         loaded = true; if (items.isNotEmpty()) LiteRowMemo.m[memo] = items
     }
-    if (items.isEmpty() && loaded) return
-    if (!ranked && loaded && items.size < 5) return
+    if (loaded && (items.isEmpty() || (!ranked && items.size < 5))) { LaunchedEffect(Unit) { onEmpty() }; return }
     val sc = LocalLiteScale.current
     val w = 128.dp * sc
     Column {
@@ -299,14 +298,13 @@ fun LiteMetaRow(title: String, memo: String, ranked: Boolean, firstFr: FocusRequ
         if (items.isEmpty()) Row(Modifier.padding(start = 40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(6) { SkeletonCard(w) } }
         else {
             LaunchedEffect(Unit) { onFirstReady() }
-            LiteRowList(memo, items.size, if (ranked) 6.dp else 14.dp) { i, em ->
+            LiteRowList(memo, items.size, if (ranked) 6.dp else 14.dp, firstFr) { i, em ->
                     val m = items[i]
-                    val fm = em.then(if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier)
-                    if (ranked && sc < 1f) RankedSlot(i + 1, w, tuckK = 0.3f) { LitePoster(m, w, fm, expand = true) }   // UI 3: Orbo's hollow number behind the poster, tucked less: the poster grows on focus (Cane 19/12)
+                    if (ranked && sc < 1f) RankedSlot(i + 1, w, tuckK = 0.3f) { LitePoster(m, w, em, expand = true) }   // UI 3: Orbo's hollow number behind the poster, tucked less: the poster grows on focus (Cane 19/12)
                     else if (ranked) Row(verticalAlignment = Alignment.Bottom) {
                         Text("${i + 1}", fontFamily = RankFont, fontSize = (118 * sc).sp, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.offset(y = 18.dp * sc).padding(end = 2.dp))
-                        LitePoster(m, w, fm, expand = true)
-                    } else LitePoster(m, w, fm, expand = true)
+                        LitePoster(m, w, em, expand = true)
+                    } else LitePoster(m, w, em, expand = true)
             }
         }
     }
@@ -326,21 +324,21 @@ fun LitePoster(m: Meta, w: Dp, modifier: Modifier = Modifier, @Suppress("UNUSED_
 }
 
 @Composable
-private fun LiteContinueRow(firstFr: FocusRequester?, onFirstReady: () -> Unit) {
+private fun LiteContinueRow(firstFr: FocusRequester?, onEmpty: () -> Unit, onFirstReady: () -> Unit) {
     val p = App.current ?: return
-    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
-    if (items.isEmpty()) return
+    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.position > 30 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
+    if (items.isEmpty()) { LaunchedEffect(Unit) { onEmpty() }; return }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { onFirstReady() }
     Column {
         LiteRowHead(t("history"))
-        LiteRowList("continue|${p.id}", items.size, 14.dp) { i, em ->
+        LiteRowList("continue|${p.id}", items.size, 14.dp, firstFr) { i, em ->
                 val h = items[i]
                 val m = Meta(h.imdb, h.type, h.name, h.poster)
                 val ep = if (h.type == "series") h.videoID.split(":").takeIf { it.size >= 3 }?.let { "S${it[1]} E${it[2]}" } else null
                 Box {
-                    LitePoster(m, 128.dp * LocalLiteScale.current, em.then(if (i == 0 && firstFr != null) Modifier.focusRequester(firstFr) else Modifier), expand = true, progress = h.progress, badge = ep) {
+                    LitePoster(m, 128.dp * LocalLiteScale.current, em, expand = true, progress = h.progress, badge = ep) {
                         if (busy == null) { busy = h.videoID; scope.launch { try { launchContinue(h, m) } finally { busy = null } } } }
                     if (busy == h.videoID) TvSpinner(Modifier.align(Alignment.Center))
                 }
@@ -365,25 +363,33 @@ class LiteMinScroll(private val margin: Float, private val cardMargin: Float = m
 }
 
 /** Scroll position of every Lite / Orbo row by its key, so a row comes back where IT was (switching tabs, coming back from a page). */
-object TvRowScroll { val m = HashMap<String, Pair<Int, Int>>() }
+object TvRowScroll {
+    val m = HashMap<String, Pair<Int, Int>>()
+    /** ... and the poster that had the focus there: a row that is built again must not start from the one before it (it went back one poster each time, 25/12). */
+    val at = HashMap<String, Int>()
+}
 
 /**
  * A Lite row with its own memory (Cane 18/12): coming from another row lands on the first fully visible poster of THIS row (its start
  * when untouched), never the poster in the same column; the row keeps its own scroll position.
+ * [rowFr]: a requester of the page for this row (▼ from the hero). It sits on that same poster, never on poster 1: once the row has
+ * been moved sideways poster 1 does not exist any more and asking for it did nothing (Cane 25/12: stuck on the hero).
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun LiteRowList(key: String, count: Int, spacing: Dp, item: @Composable (Int, Modifier) -> Unit) {
+private fun LiteRowList(key: String, count: Int, spacing: Dp, rowFr: FocusRequester? = null, item: @Composable (Int, Modifier) -> Unit) {
     val saved = TvRowScroll.m[key]
     val state = androidx.compose.foundation.lazy.rememberLazyListState(saved?.first ?: 0, saved?.second ?: 0)
     DisposableEffect(key) { onDispose { TvRowScroll.m[key] = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset } }
-    val enterFr = remember { FocusRequester() }
+    val ownFr = remember { FocusRequester() }
+    val enterFr = rowFr ?: ownFr
     // where focus lands when it comes back into the row: the poster it left, while that one is still on screen (Cane 20/12: in the
     // Top 10 row of UI 3 the number sticks out left of the poster, so "first card not under the padding" was the NEXT one: ▲▼ moved
     // focus one rank on); otherwise the first card that is at least half on screen
-    var last by remember(key) { mutableIntStateOf(-1) }
+    var last by remember(key) { mutableIntStateOf(TvRowScroll.at[key] ?: -1) }
     val firstVis by remember { derivedStateOf {
         val vis = state.layoutInfo.visibleItemsInfo
+        if (vis.isEmpty() && last in 0 until count) last else   // not laid out yet
         vis.firstOrNull { it.index == last && it.offset + it.size / 2 >= 0 }?.index
             ?: vis.firstOrNull { it.offset + it.size / 2 >= 0 }?.index ?: state.firstVisibleItemIndex } }
     // the row moves only when the focused poster would leave the screen (Android TV's default "pivot" scrolled it on every step,
@@ -396,7 +402,7 @@ private fun LiteRowList(key: String, count: Int, spacing: Dp, item: @Composable 
     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
         LazyRow(state = state, modifier = Modifier.fillMaxWidth().focusProperties { enter = { enterFr } }.focusGroup(),
             contentPadding = PaddingValues(start = 40.dp, end = if (cine) 400.dp else 40.dp, top = 10.dp * LocalLiteScale.current, bottom = 10.dp * LocalLiteScale.current), horizontalArrangement = Arrangement.spacedBy(spacing * LocalLiteScale.current)) {
-            items(count) { i -> item(i, (if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier).onFocusChanged { if (it.hasFocus) last = i }) }
+            items(count) { i -> item(i, (if (i == firstVis) Modifier.focusRequester(enterFr) else Modifier).onFocusChanged { if (it.hasFocus) { last = i; TvRowScroll.at[key] = i } }) }
         }
     }
 }

@@ -27,7 +27,7 @@ object TvWatchNext {
     fun sync(c: Context) {
         val p = App.current ?: return
         val hid = App.hiddenIds()
-        val items = run { val seen = mutableSetOf<String>(); p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(10) }
+        val items = run { val seen = mutableSetOf<String>(); p.history.filter { !it.completed && it.position > 30 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(10) }
         val prefs = c.getSharedPreferences("orbo-tv", 0)
         App.scope.launch(Dispatchers.IO) {
             runCatching {
