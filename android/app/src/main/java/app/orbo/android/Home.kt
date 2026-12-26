@@ -413,7 +413,7 @@ object Top10 {
 @Composable
 fun ContinueRow() {
     val p = App.current ?: return
-    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.progress > 0.02 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
+    val items = remember(App.rev) { val seen = mutableSetOf<String>(); val hid = App.hiddenIds(); p.history.filter { !it.completed && it.position > 30 && it.progress < 0.95 && it.imdb !in hid && seen.add(it.imdb) }.take(15) }
     if (items.isEmpty()) return
     Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         RowTitle(t("history"))

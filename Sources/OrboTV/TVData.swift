@@ -142,7 +142,7 @@ extension TVState {
     func continueItems() -> [HistItem] {
         guard let p = current else { return [] }
         let hid = hidden; var seen = Set<String>()
-        return Array(p.history.sorted { $0.watchedAt > $1.watchedAt }.filter { !$0.completed && $0.progress > 0.02 && $0.progress < 0.95 && !hid.contains($0.imdb) && seen.insert($0.imdb).inserted }.prefix(15))
+        return Array(p.history.sorted { $0.watchedAt > $1.watchedAt }.filter { !$0.completed && $0.position > 30 && $0.progress < 0.95 && !hid.contains($0.imdb) && seen.insert($0.imdb).inserted }.prefix(15))
     }
 
     func top10(series: Bool) async -> [Meta] {

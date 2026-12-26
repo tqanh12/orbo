@@ -35,6 +35,27 @@ export function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
   return toneCache.get(url)!;
 }
 
+const trimCache = new Map<string, Promise<string>>();
+/** TMDB logos come with very different transparent borders (one language's logo looked bigger than another's): the empty margin is cut off.
+ *  Falls back to the original url when the pixels cannot be read (no CORS). */
+export function trimmed(url: string): Promise<string> {
+  if (!trimCache.has(url)) trimCache.set(url, (async () => {
+    try {
+      const im = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const w = im.naturalWidth, h = im.naturalHeight; if (!w || !h) return url;
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(im, 0, 0);
+      const d = x.getImageData(0, 0, w, h).data; let x0 = w, x1 = -1, y0 = h, y1 = -1;
+      for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (d[(y * w + xx) * 4 + 3] > 12) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < x0 || y1 < y0 || (x1 - x0 + 1 === w && y1 - y0 + 1 === h)) return url;
+      const cw = x1 - x0 + 1, ch = y1 - y0 + 1, o = document.createElement('canvas'); o.width = cw; o.height = ch;
+      o.getContext('2d')!.drawImage(c, x0, y0, cw, ch, 0, 0, cw, ch);
+      return await new Promise<string>((res) => o.toBlob((b) => res(b ? URL.createObjectURL(b) : url), 'image/png'));
+    } catch { return url; }
+  })());
+  return trimCache.get(url)!;
+}
+
 async function tmdbLogos(imdb: string, series: boolean): Promise<string[]> {
   if (!TMDB_KEY) return [];
   const eyJ = TMDB_KEY.startsWith('eyJ'), hdr = eyJ ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = eyJ ? '' : '&api_key=' + TMDB_KEY;
@@ -76,5 +97,5 @@ export async function resolveLogo(m: Meta): Promise<{ url: string; dark: boolean
 /** resolveLogo applied to a Meta, never waiting longer than `ms` (the hero must not stall on a slow logo) */
 export async function withLogo<T extends Meta>(m: T, ms = 2500): Promise<T> {
   const r = await Promise.race([resolveLogo(m), new Promise<null>((res) => setTimeout(() => res(null), ms))]);
-  return r ? { ...m, logo: r.url, logoDark: r.dark } : m;
+  return r ? { ...m, logo: await trimmed(r.url), logoDark: r.dark } : m;
 }
