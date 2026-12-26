@@ -279,6 +279,20 @@ const walk = (seed, n, jump) => async (x) => {
 };
 S.walk1 = walk(11, 260); S.walk2 = walk(29, 260); S.walk3 = walk(47, 220, async (x) => { await x.k('ArrowDown', 3); await x.k('Enter'); await x.w(700); }); S.walk4 = walk(83, 220, async (x) => { await x.k('ArrowLeft'); await x.k('ArrowUp'); await x.k('Enter'); }); S.walk5 = walk(101, 220, async (x) => { await x.k('ArrowLeft'); await x.k('ArrowDown', 4); await x.k('Enter'); });
 S.cinrows = S.rows; S.cinbanner = S.banner; S.cinwalk1 = walk(13, 260); S.cinwalk2 = walk(37, 260); S.cinwalk3 = walk(71, 220, async (x) => { await x.k('ArrowDown', 4); });
+/** Every key on every page: after each key the remote must still have a focus on the screen, and the focus must not be a trap (16 keys that include all four directions and Back, same element all along). */
+const crawl = (seed, n, jump) => async (x) => {
+  let a = seed; const rnd = () => ((a = (a * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff), KEYS = ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowUp', 'ArrowUp', 'ArrowLeft', 'ArrowLeft', 'Enter', 'Enter', 'Escape'];
+  await x.home(); await jump?.(x); const trail = []; let lost = 0;
+  for (let i = 0; i < n; i++) {
+    const f = await x.foc(); let key = KEYS[Math.floor(rnd() * KEYS.length)];
+    if (key === 'Enter' && /Sign out|Exit|Delete|Remove|Clear|^sr.*(Off|On)$|Profile|avatar|Thoát|Reset|Log out/i.test(f)) key = 'ArrowDown';
+    await x.k(key); await x.w(120); const g = await x.foc();
+    if (!g) { await x.w(500); if (!(await x.foc())) { x.ok(false, `focus lost after ${key} from "${f}" (step ${i})`); lost++; if (lost > 2) return; await x.p.keyboard.press('Escape'); await x.w(300); } continue; }
+    trail.push([key, g]); if (trail.length > 16) trail.shift();
+    if (trail.length === 16 && trail.every((t) => t[1] === g) && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Escape'].every((d) => trail.some((t) => t[0] === d))) { x.ok(false, `focus trap on "${g}" (step ${i})`); return; }
+  }
+};
+for (const [i, seed] of [3, 5, 8, 13, 21, 34, 55, 89].entries()) { S['crawl' + i] = crawl(seed, 300, i % 4 === 1 ? async (x) => { await x.k('ArrowLeft'); await x.k('ArrowDown', 2); await x.k('Enter'); } : i % 4 === 2 ? async (x) => { await x.k('ArrowLeft'); await x.k('ArrowDown', 4); await x.k('Enter'); } : i % 4 === 3 ? async (x) => { await x.k('ArrowLeft'); await x.k('ArrowDown', 3); await x.k('Enter'); } : undefined); S['cincrawl' + i] = S['crawl' + i]; }
 const want = args.filter((a) => !a.startsWith('-')), names = want.length ? want : Object.keys(S); let port = +(process.env.ORBO_PORT || 5410), bad = 0; const queue = names.map((n) => [n, port++]);
 await Promise.all(Array.from({ length: +(process.env.ORBO_JOBS || 5) }, async () => { for (let j; (j = queue.shift()); ) { const [n, at] = j, t0 = Date.now(), x = await open(at, n === 'german' ? { lang: 'de' } : n === 'arabic' ? { lang: 'ar' } : n === 'layout' ? { ui: null } : /^cin/.test(n) ? { ui: 'full' } : {}, n !== 'login' && n !== 'pair'); try { await S[n](x); if (x.errors.length) throw new Error('script error: ' + x.errors[0]); console.log(`ok    ${n}  ${((Date.now() - t0) / 1000).toFixed(1)} s`); } catch (e) { bad++; console.log(`FAIL  ${n}: ${e.message}`); await x.p.screenshot({ path: join(here, `fail-${n}.png`) }).catch(() => {}); } await x.close(); } }));
 await browser.close(); console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);
