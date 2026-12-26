@@ -1008,7 +1008,7 @@ struct PlayerScreen: View {
             HStack(spacing: 14) { Spacer(); Color.clear.frame(width: 44, height: 44); icon("arrow.left") { dismiss() } }
             Spacer()
             VStack(spacing: 14) {
-                LogoView(meta: request.meta, maxWidth: 320, maxHeight: 130, font: .largeTitle.bold())
+                LogoView(meta: request.meta, maxWidth: 320, maxHeight: 130, font: .largeTitle.bold(), alignment: .center)
                 Text(model.switchingEpisode ? app.t("findingSources") : model.useMPV ? app.t("openingStream") : app.t("buildingPlayer")).font(.callout.weight(.semibold)).foregroundColor(.white.opacity(0.7))
             }
             Spacer()
