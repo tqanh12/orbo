@@ -46,7 +46,7 @@ enum LogoTone {
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return img }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         var x0 = w, x1 = -1, y0 = h, y1 = -1
-        for y in 0..<h { for x in 0..<w where px[(y * w + x) * 4 + 3] > 12 { if x < x0 { x0 = x }; if x > x1 { x1 = x }; if y < y0 { y0 = y }; if y > y1 { y1 = y } } }
+        for y in 0..<h { for x in 0..<w where px[(y * w + x) * 4 + 3] > 100 { if x < x0 { x0 = x }; if x > x1 { x1 = x }; if y < y0 { y0 = y }; if y > y1 { y1 = y } } }
         guard x1 >= x0, y1 >= y0, (x1 - x0 + 1 < w || y1 - y0 + 1 < h) else { return img }
         guard let c = cg.cropping(to: CGRect(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1)) else { return img }
         return UIImage(cgImage: c, scale: img.scale, orientation: img.imageOrientation)
