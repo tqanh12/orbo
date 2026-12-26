@@ -1,0 +1,40 @@
+name: Release official Samsung and LG TV packages
+# By hand only. Nothing is built: the files now in the test releases latest-tizen / latest-webos become the official ones under the fixed tags
+# `tizen` and `webos` (stable links on the landing page and in tv-install.html), plus archive drafts tizen-v<version> and webos-v<version>.
+# The version has to be the one in tv-tizen/config.xml and tv-webos/appinfo.json.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 1.0.0'
+        required: true
+      notes:
+        description: 'What is new'
+        required: false
+        default: ''
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - run: |
+          set -euo pipefail
+          SHA=$(gh api "repos/$GH_REPO/commits/latest-tizen" --jq .sha)
+          gh api "repos/$GH_REPO/contents/tv-tizen/config.xml?ref=$SHA" -H 'Accept: application/vnd.github.raw' | grep -q "version=\"$VERSION\"" || { echo "latest-tizen is not version $VERSION"; exit 1; }
+          SHA2=$(gh api "repos/$GH_REPO/commits/latest-webos" --jq .sha)
+          gh api "repos/$GH_REPO/contents/tv-webos/appinfo.json?ref=$SHA2" -H 'Accept: application/vnd.github.raw' | python3 -c 'import json, os, sys; v = json.load(sys.stdin)["version"]; assert v == os.environ["VERSION"], "latest-webos is version " + v'
+          gh release download latest-tizen -p Orbo-tizen.wgt
+          gh release download latest-webos -p Orbo-webos.ipk
+          out() {   # tag, system, file, sha, how
+            gh release delete "$1" --cleanup-tag --yes || true
+            gh release create "$1" "$3" --target "$4" --latest=false --title "Orbo for $2 $VERSION" --notes "Orbo $VERSION for $2. $5 Built from commit $4. $NOTES"
+            gh release view "$1-v$VERSION" >/dev/null 2>&1 || gh release create "$1-v$VERSION" "$3" --target "$4" --draft --latest=false --title "Orbo for $2 $VERSION (archive)" --notes "Archive of official release $VERSION. $NOTES"
+          }
+          out tizen "Samsung TV" Orbo-tizen.wgt "$SHA" "Not in the Samsung store: install it through Developer Mode, step by step at https://tqanh12.github.io/orbo/tv-install.html#samsung (the package is unsigned: sign it with your own Samsung certificate)."
+          out webos "LG TV" Orbo-webos.ipk "$SHA2" "Not in the LG store: install it through Developer Mode, step by step at https://tqanh12.github.io/orbo/tv-install.html#lg."
