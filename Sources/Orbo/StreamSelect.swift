@@ -99,7 +99,7 @@ extension StreamItem {
     var score: Double {
         let i = info
         return (i.likelyPlayable ? 1_000_000 : 0) + Double(i.res) * 100 + (i.dv ? 30 : 0) + (i.hdr ? 20 : 0)
-            + (i.codec == "HEVC" ? 5 : 0) + (i.audio.contains("Atmos") ? 3 : 0) + min(i.sizeGB, 99) * 0.01
+            + (i.codec == "HEVC" ? 5 : 0) + (i.audio.contains("Atmos") ? 3 : 0)
     }
 }
 
@@ -163,7 +163,7 @@ enum StreamPicker {
             let match = direct.filter { s in rx.map { $0.firstMatch(in: s.text, range: NSRange(s.text.startIndex..., in: s.text)) != nil } ?? false }
             return match + direct.filter { s in !match.contains { $0.id == s.id } }
         default: // highest, manual
-            return direct.sorted { $0.score > $1.score }
+            return direct.enumerated().sorted { $0.element.score != $1.element.score ? $0.element.score > $1.element.score : $0.offset < $1.offset }.map { $0.element }
         }
     }
 }
