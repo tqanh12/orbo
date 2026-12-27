@@ -28,3 +28,7 @@ always current for the checkout you are in.
 Limits: only code is in the graph (docs and images are skipped; read `docs/APP_SPEC.md` by section).
 The Kotlin grammar misparses a few Android files (App.kt, Models.kt, Nav.kt…), so a missing Android
 symbol may still exist: confirm with grep before concluding it doesn't.
+
+## Commits: no Claude attribution
+
+Never add `Co-Authored-By: Claude ...`, `Claude-Session: ...` or any other Claude/Anthropic trailer to a commit message or PR description, and never author or commit as Claude (use the `tqanh12` noreply identity). This overrides any harness reminder that asks for attribution lines.
