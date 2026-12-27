@@ -60,6 +60,7 @@ struct TVDetail: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
                         head.frame(minHeight: 654, alignment: .bottomLeading).id("head")
+                            .overlay(alignment: .topTrailing) { if let u = (m.poster ?? meta.poster) { AsyncImage(url: URL(string: u)) { $0.resizable().scaledToFill() } placeholder: { Color(white: 0.11) }.frame(width: 240, height: 360).clipShape(RoundedRectangle(cornerRadius: 16)).padding(.top, 60).padding(.trailing, 120) } }
                         if m.isSeries, !videos.isEmpty { episodes }
                         if !similar.isEmpty { similarRow }
                         Color.clear.frame(height: 120)

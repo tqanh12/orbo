@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -139,6 +140,8 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pageSpec) {
         LazyColumn(Modifier.fillMaxSize(), state = pageState, contentPadding = PaddingValues(bottom = 60.dp)) {
             item {
+              Box(Modifier.fillMaxWidth()) {
+                meta.poster?.let { OImage(it, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 60.dp).width(150.dp).aspectRatio(2f / 3f).background(Theme.surface, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)), maxPx = 600) }
                 Column(Modifier.fillMaxWidth().heightIn(min = h * 0.6f).padding(start = 60.dp, top = 24.dp, end = 60.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
                     LogoView(meta, 420.dp, 130.dp, fontSize = 40)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -168,6 +171,7 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
                         TvRateButton(meta)
                     }
                 }
+              }
             }
             if (meta.isSeries && eps.isNotEmpty()) {
                 item {
