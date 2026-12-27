@@ -28,7 +28,7 @@ val StreamItem.info: StreamInfo get() {
     val ext = url?.substringBefore("?")?.substringAfterLast('.', "")?.lowercase() ?: ""
     return StreamInfo(res, has("hdr"), has("dolby.?vision|\\bdovi\\b|\\bdv\\b"), codec, gb, !(ext in listOf("mkv", "avi", "wmv", "flv", "webm", "ts") || codec == "AV1"), au)
 }
-val StreamItem.score: Double get() { val i = info; return (if (i.likelyPlayable) 1_000_000 else 0) + i.res * 100.0 + (if (i.dv) 30 else 0) + (if (i.hdr) 20 else 0) + (if (i.codec == "HEVC") 5 else 0) + (if ("Atmos" in i.audio) 3 else 0) + minOf(i.sizeGB, 99.0) * 0.01 }
+val StreamItem.score: Double get() { val i = info; return (if (i.likelyPlayable) 1_000_000 else 0) + i.res * 100.0 + (if (i.dv) 30 else 0) + (if (i.hdr) 20 else 0) + (if (i.codec == "HEVC") 5 else 0) + (if ("Atmos" in i.audio) 3 else 0) }
 
 /** Release group of the file ("Show.S01E02.1080p.WEB.h264-NTb.mkv" -> "ntb"); same rule as iOS. Empty if none. */
 private val groupRx = Regex("(?i)(?:s\\d{1,2}e\\d{1,3}|\\d{3,4}p|x26[45]|h\\.?26[45]|hevc|web|bluray|hdtv)\\S*-([a-z0-9]{2,15})(?:\\.(?:mkv|mp4|avi|m4v|ts))?(?![a-z0-9.])")

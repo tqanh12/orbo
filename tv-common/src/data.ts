@@ -62,12 +62,12 @@ function playableHere(s: Stream): boolean {
   const ext = /\.([a-z0-9]{2,4})$/i.exec((s.filename || s.url || '').split('?')[0])?.[1]?.toLowerCase() ?? '';
   return !(['avi', 'wmv', 'flv'].includes(ext) || (ext === 'mkv' && !mkv) || (info(s).codec === 'AV1' && !av1));
 }
-export const score = (s: Stream) => { const i = info(s); return (playableHere(s) ? 1_000_000 : 0) + i.res * 100 + (i.dv ? 30 : 0) + (i.hdr ? 20 : 0) + (i.codec === 'HEVC' ? 5 : 0) + (i.audio.includes('Atmos') ? 3 : 0) + Math.min(i.gb, 99) * 0.01; };
+export const score = (s: Stream) => { const i = info(s); return (playableHere(s) ? 1_000_000 : 0) + i.res * 100 + (i.dv ? 30 : 0) + (i.hdr ? 20 : 0) + (i.codec === 'HEVC' ? 5 : 0) + (i.audio.includes('Atmos') ? 3 : 0); };
 export function order(all: Stream[], prefs = streamPrefs(), pick?: A.SeriesPick | null): Stream[] {
   const direct = all.filter((s) => s.playable); let base: Stream[];
   if (prefs.mode === 'first') base = direct;
   else if (prefs.mode === 'regex') { let rx: RegExp | null = null; try { rx = new RegExp(prefs.regex, 'i'); } catch { /* invalid */ } const m = direct.filter((s) => rx?.test(s.name + ' ' + s.detail)); base = [...m, ...direct.filter((s) => !m.includes(s))]; }
-  else base = direct.map((s) => ({ s, k: score(s) })).sort((a, b) => b.k - a.k).map((x) => x.s);
+  else base = direct.map((s, n) => ({ s, k: score(s), n })).sort((a, b) => b.k - a.k || a.n - b.n).map((x) => x.s);
   return A.pickFirst(base, pick);
 }
 const streamMemo = new Map<string, { at: number; list: Stream[] }>();
