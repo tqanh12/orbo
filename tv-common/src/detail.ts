@@ -20,7 +20,7 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
   const wrap = h('div.dw', desc); focusable(wrap, { ok: info });
   const clampText = () => { if (!fullText) return; const max = 2 * 46 + 4, put = (n: number) => { clear(desc); desc.appendChild(document.createTextNode(n >= fullText.length ? fullText : fullText.slice(0, n).replace(/[\s,.;:]+\S*$/, '') + '… ')); if (n < fullText.length) desc.appendChild(h('b.xt', tr('Xem thêm', 'More', 'Mehr'))); return desc.offsetHeight <= max; };
     if (put(fullText.length)) return; let a = 0, z = fullText.length; while (z - a > 1) { const k = (a + z) >> 1; if (put(k)) a = k; else z = k; } put(a); };
-  const box = h('div.scroll', top, seasons, eps, sim, h('div.end')), el = h('div.layer.bg.det', bg, h('div.shade'), box); box.dataset.pad = '60'; top.dataset.head = '1'; el.classList.add('vnew'); for (const x of [logo, ml, wrap, pbar, btns]) top.appendChild(x);
+  const box = h('div.scroll', top, seasons, eps, sim, h('div.end')), el = h('div.layer.bg.det', bg, h('div.shade'), box); box.dataset.pad = '60'; top.dataset.head = '1'; el.classList.add('vnew'); for (const x of [logo, ml, wrap, pbar, btns]) top.appendChild(x); const dpost = h('div.dpost'); top.appendChild(dpost); const postr = () => { if (m.poster && !dpost.firstChild) dpost.appendChild(img(m.poster.replace('/poster/small/', '/poster/medium/'), '', m.poster)); };
   const layer: Layer = { el, back: () => { if (rating) { unrate(); return; } alive = false; popLayer(layer); }, resumed: () => { const s = layer.saved, away = !!s && s.isConnected && !btns.contains(s); drawButtons(!away); marks.forEach((f) => f()); if (away) focus(s!); } }; let marks: (() => void)[] = []; document.getElementById('stage')!.appendChild(el); pushLayer(layer);
   let playB: HTMLElement, rateB: HTMLElement, rating = false, at = 0; const unrate = () => { rating = false; drawButtons(); focus(rateB); }; /** With the focus on the buttons the page is at its top: logo, facts and text in full. */
   const settle = () => { const f = focused(); if (f && btns.contains(f)) reveal(f); }, noteAt = () => { at = Math.max(0, Array.from(btns.querySelectorAll('.f')).indexOf(focused() as any)); };
@@ -53,9 +53,9 @@ export function openDetail(base: Meta, o: { autoPlay?: boolean } = {}) {
       c.show = () => { if (!shown) { shown = true; th.insertBefore(img(v.thumbnail, '', m.background), th.firstChild); } }; b.appendChild(bi); th.appendChild(b); mark(); marks.push(mark); return c as HTMLElement; });
     const rail = new Rail('div.rail', cells, cells, 120, 5, true); eps.appendChild(rail.el);
   }
-  drawButtons(); text(false); art();
+  drawButtons(); text(false); art(); postr();
   void full(base).then(async (f) => {
-    if (!alive) return; m = { ...f, id: base.id, type: base.type }; text(true); art(); drawButtons(); drawSeasons(); if (o.autoPlay && topLayer() === layer) void play(playTarget(m).vid);
+    if (!alive) return; m = { ...f, id: base.id, type: base.type }; text(true); art(); postr(); drawButtons(); drawSeasons(); if (o.autoPlay && topLayer() === layer) void play(playTarget(m).vid);
     void trailerURL(imdbOf(m.id)).then((u) => { if (alive && u) { hasTrailer = u; if (!rating) drawButtons(); } });
     void similar(m).then(async (l) => { l = unhidden(l); const p = state.current!; if (p.kid) l = await kidFilter(l, p.kidMaxAge ?? 12); if (!alive || !l.length) return; sim.appendChild(h('h3', t('moreLikeThis'))); const cs: HTMLElement[] = l.slice(0, 20).map((x) => { const c: HTMLElement = card(x, { ok: () => openDetail(x), focus: () => r.touch(c) }); return c; }), r = new Rail('div.rail', cs, cs, 120, 8, true); sim.appendChild(r.el); settle(); });
     const w = await withEpisodes(m); if (alive && w !== m) { const inEps = focused() && (eps.contains(focused()) || seasons.contains(focused())), idx = inEps ? Array.from(eps.querySelectorAll('.ep')).indexOf(focused() as any) : -1; m = w; drawSeasons(); if (inEps) focus((eps.querySelectorAll<HTMLElement>('.ep')[idx]) ?? seasons.querySelector<HTMLElement>('.sel')); }
