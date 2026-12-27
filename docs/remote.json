@@ -1,8 +1,8 @@
 {
   "stable": {
-    "version": "1.0.0",
-    "build": 1010,
-    "notes": "Orbo 1.0.0",
+    "version": "1.0.2",
+    "build": 1011,
+    "notes": "Best quality now prefers the add-on listed higher when two sources are equal.",
     "url": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa"
   },
   "minBuild": 0,
