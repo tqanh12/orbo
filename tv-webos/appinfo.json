@@ -1,6 +1,6 @@
 {
   "id": "app.orbo.tv",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "vendor": "Orbo",
   "type": "web",
   "main": "index.html",
