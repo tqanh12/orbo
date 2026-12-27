@@ -280,6 +280,7 @@ struct SourcesView: View {
     @State private var addKind: String?
     @State private var err: String?
     @State private var plexBusy = false
+    @State private var showFilm4k = false
     @Environment(\.dismiss) private var dismiss
 
     private func addPlex() {
@@ -339,8 +340,12 @@ struct SourcesView: View {
                         NavigationLink(value: f) { Label(f.name, systemImage: "folder") }
                     }.onDelete { idx in for i in idx { store.remove(store.folders[i]) } }
                 }
+                Section(header: Text("Film4k (beta)"), footer: Text(app.tr("Mở trang Film4k, tự bấm xác minh rồi bấm phát; Orbo bắt link và phát bằng trình phát của app.", "Opens the Film4k site: pass its check and press play; Orbo picks up the link and plays it in its own player."))) {
+                    Button { showFilm4k = true } label: { Label(app.tr("Mở Film4k", "Open Film4k"), systemImage: "globe") }
+                }
                 if let e = err { Section { Text(e).foregroundColor(.red) } }
             }
+            .sheet(isPresented: $showFilm4k) { Film4kSheet { player.request = $0 }.environmentObject(app) }
             .fullScreenCover(item: $player.request) { PlayerScreen(request: $0) }
             .navigationTitle(app.tr("Nguồn ngoài", "External sources"))
             .navigationBarTitleDisplayMode(.inline)
