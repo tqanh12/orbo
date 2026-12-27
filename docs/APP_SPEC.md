@@ -807,6 +807,8 @@ Title đã "Ẩn" (`profile.hidden`) không được hiện ở **bất kỳ đ�
 - **Sửa profile** (bút chì ở màn chọn, hoặc Cài đặt > Profile & ngôn ngữ > Sửa profile): tên, avatar (lưới mascot), ngôn ngữ, đặt/xoá PIN (bàn phím số), trẻ em + giới hạn tuổi (7/12/16), xoá profile (OK hai lần; không xoá được profile cuối), Đăng xuất (chỉ ở màn chọn). Ảnh bên phải chiếm ~80 % màn hình, phần tối bên trái ít hơn. Logo intro trên TV nhỏ hơn (0,62x).
 
 ### 16.4 Giao diện chính (kiểu Netflix TV, Cane 18/12)
+
+- **Trang chi tiết TV (Cane 27/12, cả 4 TV)**: mô tả 2 dòng (OK mở đủ), không dòng diễn viên ở trang; **poster dọc 240×360 (Android TV 150dp), bo 16, ở góc trên-phải** (lề phải 120, cách trên 60), cuộn cùng phần đầu trang.
 - **Thanh bar ở TRÊN** (không còn menu trái): avatar ▾ góc trên-trái, giữa là 🔍 · Trang chủ · Series · Phim · Danh sách · ⚙ (Cài đặt), chữ "Orbo" bên phải. Tab đang mở có nền xám, tab đang focus nền trắng. **Đi ngang qua tab không mở gì** (không tự mở bàn phím/Danh sách); chỉ OK mới mở.
 - **Lướt trên bar/menu là xem trước trang** (Cane 18/12, cả Orbo và Lite): dừng ~0,3 s trên một tab thì trang đó hiện ngay phía sau nhưng focus vẫn ở bar để lướt tiếp; trang xem trước không lấy focus, không mở bàn phím/danh sách con; OK mới vào trang.
 - Lên bar: đi lên quá hàng trên cùng, hoặc **Back** ở bất kỳ đâu trong trang -> focus về đúng tab đang mở. **Back không bao giờ thoát app** (kể cả màn đăng nhập/chọn profile); thoát bằng nút Home của remote hoặc avatar ▾ -> "Thoát Orbo". Menu avatar: profile hiện tại "Đổi profile", "Thoát Orbo". Khi menu avatar đang mở, ◀/▶ đóng menu và focus về tab đang mở (không lọt sang tab phía sau); ▲/▼ chỉ đi trong menu.
