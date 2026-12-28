@@ -25,6 +25,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
@@ -183,7 +186,9 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 var tried by remember(base.id) { mutableStateOf(art != null || wide) }
                 LaunchedEffect(base.id) { if (!tried) { art = withContext(Dispatchers.IO) { TmdbDetail.portraitArt(base.imdbID, base.isSeries) }; tried = true } }
                 val artUrl = if (wide) (meta.background ?: meta.poster) else (art ?: meta.poster ?: meta.background)
-                Box(Modifier.fillMaxWidth().height(artH).background(if (wide) Theme.bg else Color(0xFF202024)).clipToBounds()) {
+                var heroOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+                var logoRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+                Box(Modifier.fillMaxWidth().height(artH).background(if (wide) Theme.bg else Color(0xFF202024)).clipToBounds().onGloballyPositioned { heroOrigin = it.positionInWindow() }) {
                     // tablet: landscape art in the right ~66%, cropped sideways around the subject (faces, else saliency), fading to black on its left edge and at the bottom
                     var artBias by remember(artUrl) { mutableStateOf(0f) }
                     var artBiasY by remember(artUrl) { mutableStateOf(0f) }
@@ -220,6 +225,13 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         Box(Modifier.fillMaxSize().graphicsLayer { alpha = artAlpha; translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
                             OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(artBias, artBiasY))
                             OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(artBias, artBiasY))
+                            // Cane 28/12: instead of a dark halo, the picture itself is blurred in a soft patch around the logo
+                            logoRect?.let { r -> Box(Modifier.matchParentSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+                                drawContent()
+                                val c = androidx.compose.ui.geometry.Offset(r.center.x - heroOrigin.x, r.center.y - heroOrigin.y)
+                                val rad = maxOf(r.width, r.height) * 0.75f + 36.dp.toPx()
+                                drawRect(Brush.radialGradient(0f to Color.Black, 0.5f to Color.Black, 1f to Color.Transparent, center = c, radius = rad), blendMode = BlendMode.DstIn)
+                            }) { OImage(artUrl, Modifier.fillMaxSize().blur(22.dp), 700, alignment = BiasAlignment(artBias, artBiasY), fade = 0) } }
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.48f to Color.Transparent, 0.78f to Color.Black.copy(alpha = 0.55f), 1f to Theme.bg)))
                             Box(Modifier.matchParentSize().drawBehind { drawRect(Brush.radialGradient(listOf(Color.Black.copy(alpha = scrimA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, size.height), radius = size.width * 0.62f)) })
                         }
@@ -237,7 +249,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer()); Box(Modifier.fillMaxWidth(0.86f).height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
                     } else Column(if (wide) Modifier.align(Alignment.BottomStart).width(580.dp).padding(start = 60.dp, bottom = 40.dp) else Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp)) {
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = if (wide) 0.6f else 0f), androidx.compose.ui.geometry.Offset(0f, 2f), if (wide) 10f else 0f))) {
-                        LogoView(meta, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 230.dp else 300.dp, maxHeight = if (wide) 100.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                        LogoView(meta, modifier = if (wide) Modifier.onGloballyPositioned { logoRect = it.boundsInWindow() } else Modifier, halo = !wide, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 230.dp else 300.dp, maxHeight = if (wide) 100.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
                         val metaRow: @Composable () -> Unit = {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }

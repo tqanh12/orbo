@@ -80,7 +80,7 @@ object LogoTone {
 }
 
 @Composable
-fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30, bgLum: Float? = null) {
+fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30, bgLum: Float? = null, halo: Boolean = true) {
     var img by remember(meta.id) { mutableStateOf<Bitmap?>(null) }; var isDark by remember(meta.id) { mutableStateOf(false) }; var failed by remember(meta.id) { mutableStateOf(false) }
     val lang = App.lang
     LaunchedEffect(meta.id, lang, meta.logo) {
@@ -113,9 +113,9 @@ fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier:
         val diff = if (bgLum != null && logoLum != null) kotlin.math.abs(logoLum - bgLum) else null
         // a dark logo only needs to turn white on a dark picture; on a bright one (the art is no longer darkened) it stays readable as it is
         val whiteLogo = isDark && !(bgLum != null && bgLum >= 0.35f)
-        val halo = !whiteLogo && diff != null && diff < 0.45f
+        val showHalo = halo && !whiteLogo && diff != null && diff < 0.45f
         if (b != null) {
-            if (halo) repeat(3) { Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight).blur(7.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.9f))) }
+            if (showHalo) repeat(3) { Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight).blur(7.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.9f))) }
             Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentScale = ContentScale.Fit, colorFilter = if (whiteLogo) ColorFilter.tint(Color.White) else null)
         }
         else if (failed) Text(meta.name, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.ExtraBold)
