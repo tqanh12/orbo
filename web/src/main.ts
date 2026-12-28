@@ -317,3 +317,9 @@ function rowArrows() {
 }
 new MutationObserver(() => rowArrows()).observe(document.getElementById('app') ?? document.body, { childList: true, subtree: true });
 rowArrows();
+
+// a title logo that fails to load shows the title as text instead of an empty or broken box
+document.addEventListener('error', (e) => {
+  const t = e.target;
+  if (t instanceof HTMLImageElement && t.classList.contains('logo')) { const h = document.createElement('h2'); h.textContent = t.alt; t.replaceWith(h); }
+}, true);
