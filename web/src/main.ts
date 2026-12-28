@@ -323,3 +323,16 @@ document.addEventListener('error', (e) => {
   const t = e.target;
   if (t instanceof HTMLImageElement && t.classList.contains('logo')) { const h = document.createElement('h2'); h.textContent = t.alt; t.replaceWith(h); }
 }, true);
+
+// a title logo is drawn at the size of its box (its CSS max-width / max-height): a small logo (e.g. the Vietnamese Doomsday one) is scaled UP to the standard size, keeping its shape
+function fitLogo(im: HTMLImageElement) {
+  if (!im.naturalWidth || !im.naturalHeight || /\/icon-/.test(im.src)) return;
+  if (im.style.width && !im.dataset.fit) return;   // sized by the tablet detail page itself
+  const cs = getComputedStyle(im), mw = parseFloat(cs.maxWidth), mh = parseFloat(cs.maxHeight);
+  if (!(mw > 0) || !(mh > 0)) return;
+  const asp = im.naturalWidth / im.naturalHeight, w = mw / asp <= mh ? mw : mh * asp;
+  im.dataset.fit = '1'; im.style.width = `${Math.round(w)}px`; im.style.height = `${Math.round(w / asp)}px`;
+}
+document.addEventListener('load', (e) => { const t = e.target; if (t instanceof HTMLImageElement && t.classList.contains('logo')) fitLogo(t); }, true);
+let fitTimer = 0;
+addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = window.setTimeout(() => document.querySelectorAll<HTMLImageElement>('img.logo[data-fit]').forEach(fitLogo), 150); });
