@@ -241,7 +241,7 @@ struct LogoView: View {
     /// brightness of the picture behind the logo (iPad detail): when the logo's own brightness is close to it, the logo is drawn white
     var bgLum: CGFloat? = nil
     /// iPad detail: the logo fills its box (small ones are enlarged) and the picture behind it is blurred in a soft ellipse that follows the logo's size (only once the logo has loaded)
-    var fit: Bool = false
+    var fit: Bool = true
     var blurPatch: Bool = false
     @State private var img: UIImage?
     @State private var logoRgb: RGB?
