@@ -238,16 +238,20 @@ struct LogoView: View {
     var maxHeight: CGFloat = 90
     var font: Font = .system(size: 30, weight: .heavy)
     var alignment: Alignment = .leading
+    /// brightness of the picture behind the logo (iPad detail): when the logo's own brightness is close to it, the logo is drawn white
+    var bgLum: CGFloat? = nil
     @State private var img: UIImage?
+    @State private var logoLum: CGFloat?
     @State private var dark = false
     @State private var failed = false
 
     private var isImdb: Bool { meta.id.hasPrefix("tt") }
+    private var lowContrast: Bool { if let b = bgLum, let l = logoLum { return abs(l - b) < 0.22 }; return false }
 
     var body: some View {
         Group {
             if let img {
-                Group { if dark { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
+                Group { if dark || lowContrast { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
                     .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: alignment)
                     .shadow(color: .black.opacity(0.45), radius: 4)
             } else if failed {
@@ -283,6 +287,7 @@ struct LogoView: View {
         guard let u = found, let i = await LogoTone.image(u) else { img = nil; failed = true; return }
         LogoTone.remember(memo, u)
         dark = await LogoTone.isDark(u)
+        logoLum = ArtLumCalc.logo(i)
         img = i; failed = false
     }
 }

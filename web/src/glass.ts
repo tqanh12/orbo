@@ -418,7 +418,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     art.style.backgroundImage = `url(${u})`; art.classList.toggle('portrait', portrait);
     if (art.style.opacity === '0') { art.style.transition = 'opacity .3s ease'; art.style.opacity = '1'; }
   };
-  // iPad / PC width: landscape backdrop on the right (74% of the width, 30px past the edge), the subject centred in what stays visible (same as Android/iOS)
+  // iPad / PC width (Apple TV style): landscape backdrop across the full width, subject placed by focalPoint (same as Android/iOS)
   if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk')) {
     void (async () => {
       const u = (await tmdbBackdrop(m.id, m.type)) ?? imgUrl(m.background || m.poster || ''); if (!u) return;
@@ -427,9 +427,23 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       const im = new Image(); im.crossOrigin = 'anonymous'; im.src = u;
       try { await im.decode(); } catch { show(); return; }
       const f = await focalPoint(im); const box = art.getBoundingClientRect();
+      // brightness of the picture behind the text (bottom left): the brighter, the stronger the scrim; the logo goes white when its own brightness is close
+      const lumOf = (src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, alphaOnly: boolean): number | null => {
+        try {
+          const c = document.createElement('canvas'); c.width = 24; c.height = 12; const g = c.getContext('2d', { willReadFrequently: true })!;
+          g.drawImage(src, sx, sy, sw, sh, 0, 0, 24, 12); const d = g.getImageData(0, 0, 24, 12).data; let s = 0, n = 0;
+          for (let i = 0; i < 288; i++) { const a = d[i * 4 + 3] / 255; if (alphaOnly && a < 0.5) continue; s += (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255; n++; }
+          return n ? s / n : null;
+        } catch { return null; }
+      };
+      const bg = lumOf(im, im.naturalWidth * 0.05, im.naturalHeight * 0.45, im.naturalWidth * 0.45, im.naturalHeight * 0.55, false);
+      if (bg !== null) {
+        art.style.setProperty('--scrim', String(Math.min(0.62, Math.max(0.18, 0.12 + bg * 0.85)).toFixed(2)));
+        const lg = el.querySelector<HTMLImageElement>('.gdin img.logo');
+        if (lg) { const li = new Image(); li.crossOrigin = 'anonymous'; li.src = lg.src; try { await li.decode(); const ll = lumOf(li, 0, 0, li.naturalWidth, li.naturalHeight, true); if (ll !== null && Math.abs(ll - bg) < 0.22) lg.classList.add('lowc'); } catch { /* logo not readable here: keep its own colours */ } }
+      }
       if (!f || !box.width) { show(); return; }
-      const [px, py] = coverPosition(im.naturalWidth, im.naturalHeight, box.width, box.height, f, 0.38).split(' ').map(parseFloat);
-      art.style.backgroundPosition = `${Math.max(0, px - 7.5).toFixed(1)}% ${py}%`;   // a little left of centring = subject slightly further right (Cane 28/12)
+      art.style.backgroundPosition = coverPosition(im.naturalWidth, im.naturalHeight, box.width, box.height, f, 0.38);
       show();
     })();
     return;
