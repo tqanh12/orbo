@@ -5,6 +5,7 @@ import './glass.css';
 import { t, lang } from './i18n';
 import { I, imgUrl, posterCard, sheet } from './ui';
 import { DESKTOP } from './config';
+import { focalPoint, coverPosition, tmdbBackdrop } from './views';
 import { openLink } from './desktop';
 import { links } from './tracking';
 import { personCard, companyCard, reviewCard, bindReviews } from './person';
@@ -417,6 +418,19 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     art.style.backgroundImage = `url(${u})`; art.classList.toggle('portrait', portrait);
     if (art.style.opacity === '0') { art.style.transition = 'opacity .3s ease'; art.style.opacity = '1'; }
   };
+  // iPad / PC width: landscape backdrop on the right (74% of the width, 30px past the edge), the subject centred in what stays visible (same as Android/iOS)
+  if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk')) {
+    void (async () => {
+      const u = (await tmdbBackdrop(m.id, m.type)) ?? imgUrl(m.background || m.poster || ''); if (!u) return;
+      art.classList.remove('portrait'); art.classList.add('wide'); art.style.backgroundImage = `url(${u})`; art.style.opacity = '1';
+      const im = new Image(); im.crossOrigin = 'anonymous'; im.src = u;
+      try { await im.decode(); } catch { return; }
+      const f = await focalPoint(im); if (!f) return;
+      const box = art.getBoundingClientRect(); if (!box.width) return;
+      art.style.backgroundPosition = coverPosition(im.naturalWidth, im.naturalHeight, box.width, box.height, f, 0.38);
+    })();
+    return;
+  }
   if (!seed) void portraitArt(m.id, m.type).then((u) => {
     const fb = imgUrl(m.background || m.poster || ''), src = u ?? fb; if (!src) return;
     const im = new Image(); im.src = src;

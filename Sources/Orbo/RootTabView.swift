@@ -75,6 +75,8 @@ struct RootTabView: View {
 }
 
 private struct InDetailSheetKey: EnvironmentKey { static let defaultValue = false }
+private struct PadBackKey: EnvironmentKey { static let defaultValue: () -> Void = {} }
+extension EnvironmentValues { var padBack: () -> Void { get { self[PadBackKey.self] } set { self[PadBackKey.self] = newValue } } }
 extension EnvironmentValues { var inDetailSheet: Bool { get { self[InDetailSheetKey.self] } set { self[InDetailSheetKey.self] = newValue } } }
 
 struct NoPressStyle: ButtonStyle {
@@ -109,11 +111,12 @@ struct MetaLink<Label: View>: View {
     }
 }
 
-/// iPad: the detail page as a centred panel over the blurred app, as tall as the screen. Tap outside or the X closes it.
+/// iPad: the detail page full screen, growing out of the tapped poster. The chevron (top left) goes back one page, or closes it from the first page.
 struct PadDetailPanel: View {
     @EnvironmentObject var app: AppState
     let meta: Meta
     @State private var shown = false
+    @State private var path = NavigationPath()
 
     private func close() {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { shown = false }
@@ -122,7 +125,7 @@ struct PadDetailPanel: View {
 
     var body: some View {
         GeometryReader { geo in
-            let w = min(640, geo.size.width - 40)
+            let w = geo.size.width
             let g = geo.frame(in: .global)
             let from = app.padDetailFrom
             let startScale: CGFloat = from == .zero ? 0.92 : max(0.1, from.width / w)
@@ -131,22 +134,15 @@ struct PadDetailPanel: View {
                 // the system's own backdrop blur fading in: far cheaper per frame than blurring the whole app view tree
                 ZStack { Rectangle().fill(.ultraThinMaterial); Color.black.opacity(0.3) }
                     .opacity(shown ? 1 : 0).ignoresSafeArea().onTapGesture { close() }
-                NavigationStack {
+                NavigationStack(path: $path) {
                     DetailView(meta: meta)
                         .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
                 }
                 .frame(width: w, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                 .background(Theme.bg)
-                .clipShape(RoundedRectangle(cornerRadius: shown ? 22 : 12, style: .continuous))
-                .overlay(alignment: .topTrailing) {
-                    HStack(spacing: 10) {
-                        CastCornerButton()   // next to close, like Netflix (APP_SPEC 16.7)
-                        Button { close() } label: {
-                            Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white).cornerCircle(34)
-                        }
-                    }.padding(.top, geo.safeAreaInsets.top + 14).padding(.trailing, 14)
-                }
+                .clipShape(RoundedRectangle(cornerRadius: shown ? 0 : 12, style: .continuous))
                 .environment(\.inDetailSheet, true)
+                .environment(\.padBack, { if !path.isEmpty { path.removeLast() } else { close() } })
                 .scaleEffect(shown ? 1 : startScale)
                 .offset(shown ? .zero : startOffset)
                 .opacity(shown ? 1 : 0)

@@ -369,10 +369,30 @@ struct DetailArt: View {
         GeometryReader { g in
             let minY = g.frame(in: .named("dscroll")).minY
             let stretch = max(0, minY)
-            PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch), fit: !GlassArt.portraitDevice, stretch: stretch)
-                .offset(y: minY > 0 ? -minY : -minY * 0.5)
+            Group {
+                if AppState.isPad { WideDetailArt(meta: meta, size: CGSize(width: width, height: height + stretch)) }
+                else { PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch), fit: !GlassArt.portraitDevice, stretch: stretch) }
+            }
+            .offset(y: minY > 0 ? -minY : -minY * 0.5)
         }
         .frame(width: width, height: height)
+    }
+}
+
+/// iPad detail: landscape art in the right ~74 % (30 pt of its right edge off screen), cropped sideways around the subject (faces, else saliency),
+/// fading to the page colour on its left edge and at the bottom, so the text column never covers a face. Same as the Android tablet page.
+struct WideDetailArt: View {
+    let meta: Meta
+    let size: CGSize
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            ZStack { Shimmer(); FocusImage(url: URL(string: meta.bgURL ?? ""), targetY: 0.38) }
+                .frame(width: size.width * 0.74, height: size.height).clipped()
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3)], startPoint: .leading, endPoint: .trailing))
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .offset(x: 30)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topTrailing).background(Theme.bg).clipped()
     }
 }
 

@@ -62,7 +62,7 @@ export function warmProfile(p: { addons: any[]; cinesenseToken?: string; appKey?
   }));
 }
 /** Textless TMDB backdrop (w1280, CORS-enabled so the subject can be located); null without a TMDB key / match. Cached for a day. */
-async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> {
+export async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> {
   if (!TMDB_KEY) return null;
   const hdr = TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = TMDB_KEY.startsWith('eyJ') ? '' : '&api_key=' + TMDB_KEY;
   try {
@@ -76,7 +76,7 @@ async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> 
 }
 /** Where the subject of a landscape image is (0..1, 0..1), like Focus.point in the app: faces first (the browser's FaceDetector where it exists,
  *  union of the two biggest), else an attention guess; null when the canvas is tainted. */
-async function focalPoint(im: HTMLImageElement): Promise<{ x: number; y: number } | null> {
+export async function focalPoint(im: HTMLImageElement): Promise<{ x: number; y: number } | null> {
   const FD = (window as any).FaceDetector;
   if (FD) try {
     const faces: { boundingBox: DOMRectReadOnly }[] = await new FD({ maxDetectedFaces: 4, fastMode: true }).detect(im);
@@ -111,7 +111,7 @@ function salient(im: HTMLImageElement): { x: number; y: number } | null {
   } catch { return null; }
 }
 /** CSS background-position that puts the focal point at (centre, targetY) of a `cover`-fitted box, without leaving the image. */
-function coverPosition(iw: number, ih: number, bw: number, bh: number, f: { x: number; y: number }, targetY: number): string {
+export function coverPosition(iw: number, ih: number, bw: number, bh: number, f: { x: number; y: number }, targetY: number): string {
   const sc = Math.max(bw / iw, bh / ih), sw = iw * sc, sh = ih * sc;
   const ox = Math.min(0, Math.max(bw - sw, bw / 2 - f.x * sw)), oy = Math.min(0, Math.max(bh - sh, bh * targetY - f.y * sh));
   const px = sw > bw ? (ox / (bw - sw)) * 100 : 50, py = sh > bh ? (oy / (bh - sh)) * 100 : 50;

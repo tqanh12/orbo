@@ -19,6 +19,7 @@ struct PlayRequest: Identifiable {
 struct DetailView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.inDetailSheet) private var inDetailSheet
+    @Environment(\.padBack) private var padBack
     @Environment(\.dismiss) private var dismiss
     private let downloads = DownloadManager.shared   // not observed: progress ticks must not re-render this heavy page
     @State var meta: Meta
@@ -97,11 +98,11 @@ struct DetailView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let artH = geo.size.height * 0.9 - 57
+            let artH = AppState.isPad ? min(640, geo.size.height * 0.9 - 57) : geo.size.height * 0.9 - 57
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     // Orbo Glass: tall art (no title text) that scrolls up at half speed and stretches when pulled down; the info sits on a frosted fade over its lower part
-                    ZStack(alignment: .bottom) {
+                    ZStack(alignment: AppState.isPad ? .bottomLeading : .bottom) {
                         DetailArt(meta: meta, width: geo.size.width, height: artH)
                         glassInfo
                     }
@@ -128,11 +129,11 @@ struct DetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Back + Cast are our own buttons over the page, not system bar items: the system bar came back empty after a
         // cancelled swipe-down (zoom) dismiss, and its glass wrapped the cast circle in a second frame (APP_SPEC 5.1, 16.7).
-        .toolbar(inDetailSheet ? .automatic : .hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .overlay(alignment: .top) {
-            if !inDetailSheet {
+            if !inDetailSheet || AppState.isPad {   // iPad panel: same chevron + cast, the chevron goes back one page or closes the panel
                 HStack {
-                    Button { dismiss() } label: {
+                    Button { if inDetailSheet { padBack() } else { dismiss() } } label: {
                         Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundColor(.white).cornerCircle(44)
                     }.accessibilityLabel(app.t("back"))
                     Spacer()
@@ -242,8 +243,8 @@ struct DetailView: View {
     }
 
     private var glassInfo: some View {
-        VStack(alignment: center ? .center : .leading, spacing: 12) {
-            LogoView(meta: meta, maxWidth: center ? 290 : 340, maxHeight: center ? 110 : 120, font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading)
+        VStack(alignment: center ? .center : .leading, spacing: AppState.isPad ? 16 : 12) {
+            LogoView(meta: meta, maxWidth: center ? 290 : (AppState.isPad ? 400 : 340), maxHeight: center ? 110 : (AppState.isPad ? 160 : 120), font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading)
             Text(typeLine).font(.system(size: 16)).foregroundColor(.white.opacity(0.92))
             HStack(spacing: 12) {
                 GlassPlayPill(title: playLabel, wide: center)
@@ -268,23 +269,25 @@ struct DetailView: View {
             }
             .frame(maxWidth: .infinity, alignment: center ? .center : .leading)
         }
-        .padding(.horizontal, 20).padding(.top, 70).padding(.bottom, 20)
+        .padding(.leading, AppState.isPad ? 60 : 20).padding(.trailing, 20).padding(.top, 70).padding(.bottom, AppState.isPad ? 40 : 20)
+        .frame(maxWidth: AppState.isPad ? 580 : .infinity, alignment: center ? .center : .leading)
         .frame(maxWidth: .infinity, alignment: center ? .center : .leading)
         .background(alignment: .bottom) {
-            ZStack {
+            if !AppState.isPad { ZStack {
                 Rectangle().fill(.ultraThinMaterial)
                     .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.16)))
                     .padding(.top, 62)   // the blur starts level with the logo, not 70 pt above it (Cane 22/12)
                 LinearGradient(colors: [.clear, Theme.bg.opacity(0.72), Theme.bg], startPoint: .top, endPoint: .bottom)
-            }
+            } }
         }
     }
 
     /// Two lines; THÊM (MORE) at the end of the second line opens the rest, ẨN (LESS) closes it.
     private var descBlock: some View {
         let long = overview.count > 90
+        let lines = AppState.isPad ? 3 : 2
         return VStack(alignment: .trailing, spacing: 2) {
-            Text(overview).font(.system(size: 16)).foregroundColor(.white.opacity(0.78)).lineLimit(overviewOpen ? nil : 2)
+            Text(overview).font(.system(size: 16)).foregroundColor(.white.opacity(0.78)).lineLimit(overviewOpen ? nil : lines)
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 .overlay(alignment: .bottomTrailing) {
                     if long && !overviewOpen {

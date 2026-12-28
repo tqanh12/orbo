@@ -137,6 +137,24 @@ html.glass #dcard { overscroll-behavior-y:contain; }
   html.glass #dcard .gdhead { margin-top:min(-30dvh,-280px); }
   html.glass #dcard .gcirc { position:absolute; }
 }
+/* iPad / tablet detail: full screen; landscape art on the right fading out to the left and bottom, text column bottom left (same as Android/iOS) */
+@media (min-width:700px) {
+  html.glass:not(.desk) #dview.on { align-items:stretch; padding:0; }
+  html.glass:not(.desk) #dcard { width:100%; max-width:none; height:100dvh; height:var(--vh, 100dvh); max-height:none; border-radius:0; box-shadow:none; }
+  html.glass:not(.desk) #dcard .gdart { height:min(70dvh,640px); width:74%; margin-left:auto; margin-right:-30px; background-position:center 38%;
+    -webkit-mask-image:linear-gradient(to right, transparent, #000 30%), linear-gradient(to bottom, #000 70%, transparent); -webkit-mask-composite:source-in;
+    mask-image:linear-gradient(to right, transparent, #000 30%), linear-gradient(to bottom, #000 70%, transparent); mask-composite:intersect; }
+  html.glass:not(.desk) #dcard .gdhead { margin-top:calc(-1 * min(70dvh,640px)); min-height:min(70dvh,640px); padding:0 0 40px; display:flex; align-items:flex-end; pointer-events:none; }
+  html.glass:not(.desk) #dcard .gdhead .gblur { display:none; }
+  html.glass:not(.desk) #dcard .gdin { align-items:flex-start; text-align:left; gap:16px; width:580px; max-width:100%; padding:0 20px 0 60px; box-sizing:border-box; pointer-events:auto; }
+  html.glass:not(.desk) #dcard .gdin .logo { max-width:400px; max-height:160px; object-position:left bottom; }
+  html.glass:not(.desk) #dcard .gmeta { justify-content:flex-start; }
+  html.glass:not(.desk) #dcard .gdesc2:not(.open) span { -webkit-line-clamp:3; max-height:66px;
+    -webkit-mask-size:100% 44px, 100% 22px; -webkit-mask-position:0 0, 0 44px; mask-size:100% 44px, 100% 22px; mask-position:0 0, 0 44px; }
+  html.glass:not(.desk) #dcard .gsec h3 { margin-left:60px; margin-right:60px; }
+  html.glass:not(.desk) #dcard .gstrip { padding-left:60px; padding-right:60px; scroll-padding-left:60px; }
+  html.glass:not(.desk) #dcard .gdbody { padding-top:0; }
+}
 
 /* ---------- UI chooser (first launch + Settings) ---------- */
 .uich { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
