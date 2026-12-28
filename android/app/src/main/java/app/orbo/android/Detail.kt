@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
@@ -166,6 +167,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         if (meta.isSeries) { val v = eps.firstOrNull { it.id == hist.videoID }; if (v != null) tr("Tiếp tục S${v.season}, T${v.episode} · ${mins}p", "Continue S${v.season} E${v.episode} · ${mins}m") else tr("Tiếp tục · ${mins}p", "Continue · ${mins}m") } else tr("Tiếp tục · ${mins}p", "Continue · ${mins}m")
     } else t("play")
 
+    val descAll = if (meta.fromCinesense && !meta.description.isNullOrEmpty()) meta.description!! else (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         val detailList = rememberLazyListState()
         // no pull-down past the top (spec 5.1): the stretch/glow overscroll is switched off on this page
@@ -175,25 +177,34 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 // Glass detail: big art (textless portrait on a phone) that scrolls slower than the page, a blurred lower part, and logo / facts / buttons over it
                 val artH = (cfg.screenHeightDp * 0.9f - 57f).dp.coerceAtLeast(420.dp).let { if (wide) minOf(it, 640.dp) else it }
                 var art by remember(base.id) { mutableStateOf(TmdbDetail.portraitMemo(base.imdbID)) }
-                var tried by remember(base.id) { mutableStateOf(art != null || wide) }
+                var tried by remember(base.id) { mutableStateOf(art != null) }
                 LaunchedEffect(base.id) { if (!tried) { art = withContext(Dispatchers.IO) { TmdbDetail.portraitArt(base.imdbID, base.isSeries) }; tried = true } }
-                val artUrl = if (wide) (meta.background ?: meta.poster) else (art ?: meta.poster ?: meta.background)
+                val artUrl = art ?: meta.poster ?: meta.background
                 Box(Modifier.fillMaxWidth().height(artH).background(Color(0xFF202024)).clipToBounds()) {
-                    if (tried && artUrl != null) {
+                    if (tried && artUrl != null && wide) {
+                        // tablet: the textless portrait art is zoomed over the right ~70% and fades to black on its left edge and at the bottom, so the text never covers the faces
+                        Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.69f).graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
+                            OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(0f, -0.56f))
+                            OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(0f, -0.56f))
+                            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Theme.bg, 0.42f to Color.Transparent)))
+                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.62f to Color.Transparent, 1f to Theme.bg)))
+                        }
+                    } else if (tried && artUrl != null) {
                         Box(Modifier.fillMaxSize().graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
                             OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = Alignment.TopCenter)
                             OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = Alignment.TopCenter)
                             Box(Modifier.fillMaxSize().fadeInDown((1f - 300f / artH.value).coerceIn(0.5f, 0.85f))) { OImage(artUrl, Modifier.fillMaxSize().blur(26.dp), 500, alignment = Alignment.TopCenter, fade = 0) }
                         }
                     }
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black)))
+                    if (!wide) Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black)))
                     if (!ready) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(170.dp, 44.dp).clip(RoundedCornerShape(8.dp)).shimmer()); Box(Modifier.size(130.dp, 12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.size(280.dp, 50.dp).clip(CircleShape).shimmer()); Box(Modifier.size(50.dp).clip(CircleShape).shimmer()) }
                         Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer()); Box(Modifier.fillMaxWidth(0.86f).height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
-                    } else Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        LogoView(meta, maxWidth = 300.dp, maxHeight = 118.dp, alignment = Alignment.BottomCenter)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    } else Column(if (wide) Modifier.align(Alignment.BottomStart).width(580.dp).padding(start = 60.dp, bottom = 40.dp) else Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp)) {
+                        LogoView(meta, maxWidth = if (wide) 400.dp else 300.dp, maxHeight = if (wide) 160.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                        val metaRow: @Composable () -> Unit = {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
                             meta.runtime?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
                             if (App.prefs.getBoolean("rate_imdb", true)) meta.imdbRating?.let { IMDbBadge(it) }
@@ -206,21 +217,29 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                 if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(meta, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(meta, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(meta, 3) }), { rate = false })
                             }
                         }
+                        }
+                        if (!wide) metaRow()
                         val gs = (if (meta.fromCinesense) meta.genres else null) ?: info?.genres?.ifEmpty { null } ?: meta.genres ?: emptyList()
-                        if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = if (wide) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {   // Play stretches so the buttons span the full width (web / iOS)
                             PlayPill(if (resolving) t("findingSources") else playLabel, Modifier.weight(1f), wide = false, onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
                             val inList = App.inWatchlist(meta)
                             GlassCircle(50.dp, onClick = { App.toggleWatchlist(meta) }) { Icon(if (inList) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                             if (!meta.isSeries) GlassCircle(50.dp, onClick = { startPick(meta.id, meta.name, false, true) }) { Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                         }
+                        if (wide && descAll.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
+                            Text(descAll, color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp, lineHeight = 22.sp, maxLines = if (descOpen) 100 else 3, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().animateContentSize())
+                            if (descAll.length > 130) Text(if (descOpen) t("showLess").uppercase() else t("showMore").uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+                                modifier = Modifier.align(Alignment.BottomEnd).background(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black)).padding(start = 40.dp).tap { Haptic.select(); descOpen = !descOpen })
+                        }
+                        if (wide) metaRow()
                     }
                 }
             }
             if (ready) item {
-                Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.padding(horizontal = if (wide) 60.dp else 20.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val desc = if (meta.fromCinesense && !meta.description.isNullOrEmpty()) meta.description!! else (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
-                    if (desc.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
+                    if (desc.isNotEmpty() && !wide) Box(Modifier.fillMaxWidth()) {
                         Text(desc, color = Color.White.copy(alpha = 0.78f), fontSize = 16.sp, lineHeight = 22.sp, maxLines = if (descOpen) 100 else 2, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().animateContentSize())
                         if (desc.length > 110) Text(if (descOpen) t("showLess").uppercase() else t("showMore").uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
                             modifier = Modifier.align(Alignment.BottomEnd).background(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black)).padding(start = 40.dp).tap { Haptic.select(); descOpen = !descOpen })
