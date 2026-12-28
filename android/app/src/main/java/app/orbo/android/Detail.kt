@@ -237,7 +237,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer()); Box(Modifier.fillMaxWidth(0.86f).height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
                     } else Column(if (wide) Modifier.align(Alignment.BottomStart).width(580.dp).padding(start = 60.dp, bottom = 40.dp) else Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp)) {
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = if (wide) 0.6f else 0f), androidx.compose.ui.geometry.Offset(0f, 2f), if (wide) 10f else 0f))) {
-                        LogoView(meta, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 320.dp else 300.dp, maxHeight = if (wide) 160.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                        LogoView(meta, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 230.dp else 300.dp, maxHeight = if (wide) 100.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
                         val metaRow: @Composable () -> Unit = {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
@@ -296,7 +296,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                             Box { Row(Modifier.frost(CircleShape, 0.5f).tap { seasonMenu = true }.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (season == 0) t("specials") else t("season") + " " + season, color = Color.White, fontSize = 17.sp); Icon(Icons.Filled.UnfoldMore, null, tint = Color.White, modifier = Modifier.padding(start = 6.dp).size(18.dp)) }
                                 if (seasonMenu) HoldMenu(seasons.map { sn -> MenuItem(if (sn == 0) t("specials") else t("season") + " " + sn) { season = sn } }, { seasonMenu = false }) }
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { eps.filter { it.season == season }.sortedBy { it.episode }.forEach { v ->
+                            val epCards: @Composable () -> Unit = { eps.filter { it.season == season }.sortedBy { it.episode }.forEach { v ->
                                 val h = p?.history?.firstOrNull { it.videoID == v.id }
                                 val ex = info?.episodeStills?.get(v.season)?.get(v.episode)
                                 val txt = ex?.overview?.ifBlank { null } ?: v.overview ?: ""
@@ -304,27 +304,33 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                 var open by remember(v.id) { mutableStateOf(false) }
                                 var epMenu by remember(v.id) { mutableStateOf(false) }
                                 // every card is the same size (2 lines of summary); MORE opens it with a height animation, long press = pick the source
-                                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f)).glassRim(RoundedCornerShape(20.dp), 0.12f)
+                                Column((if (wide) Modifier.width(320.dp) else Modifier.fillMaxWidth()).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f)).glassRim(RoundedCornerShape(20.dp), 0.12f)
                                     .tapOrHold({ startPick(v.id, ept, true, false) }) { Haptic.select(); epMenu = true }.padding(10.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(136.dp, 85.dp).clip(RoundedCornerShape(12.dp)).background(Theme.surface)) {
-                                            OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
-                                            Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
-                                            if (h != null && !h.completed && h.progress > 0.01) PurpleBar(h.progress, Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth())
-                                            if (h?.completed == true) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Color(0xFF6D5DFC), CircleShape).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
-                                        }
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            ex?.runtime?.let { Text("$it ${t("min")}", color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp) }
-                                        }
-                                        Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { startPick(v.id, ept, false, true) })
-                                        Box { Icon(Icons.Filled.MoreHoriz, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { epMenu = true })
-                                            if (epMenu) HoldMenu(buildList {
-                                                add(MenuItem(t("streams")) { startPick(v.id, ept, false, false) })
-                                                add(MenuItem(t("download")) { startPick(v.id, ept, false, true) })
-                                                if (h != null && !h.completed) add(MenuItem(tr("Xóa tiến độ xem", "Remove watch progress"), true) { App.clearProgress(v.id) })
-                                            }, { epMenu = false }) }
+                                    val imgM = if (wide) Modifier.fillMaxWidth().aspectRatio(1.6f) else Modifier.size(136.dp, 85.dp)
+                                    val imageBox: @Composable () -> Unit = {
+                                                                            Box(imgM.clip(RoundedCornerShape(12.dp)).background(Theme.surface)) {
+                                                                                OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
+                                                                                Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
+                                                                                if (h != null && !h.completed && h.progress > 0.01) PurpleBar(h.progress, Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth())
+                                                                                if (h?.completed == true) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Color(0xFF6D5DFC), CircleShape).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
                                     }
+                                    val titleCol: @Composable (Modifier) -> Unit = { m ->
+                                                                            }
+                                                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                                                Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                                                ex?.runtime?.let { Text("$it ${t("min")}", color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp) }
+                                    }
+                                    val acts: @Composable () -> Unit = {
+                                                                            }
+                                                                            Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { startPick(v.id, ept, false, true) })
+                                                                            Box { Icon(Icons.Filled.MoreHoriz, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { epMenu = true })
+                                                                                if (epMenu) HoldMenu(buildList {
+                                                                                    add(MenuItem(t("streams")) { startPick(v.id, ept, false, false) })
+                                                                                    add(MenuItem(t("download")) { startPick(v.id, ept, false, true) })
+                                                                                    if (h != null && !h.completed) add(MenuItem(tr("Xóa tiến độ xem", "Remove watch progress"), true) { App.clearProgress(v.id) })
+                                    }
+                                    if (wide) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { imageBox(); Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { titleCol(Modifier.weight(1f)); acts() } }
+                                    else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { imageBox(); titleCol(Modifier.weight(1f)); acts() }
                                     if (txt.isNotEmpty()) Box {
                                         Text(txt, color = Theme.text.copy(alpha = 0.75f), fontSize = 14.sp, lineHeight = 19.sp, minLines = if (wide) 3 else 2, maxLines = if (open) 30 else if (wide) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                                         if (txt.length > 90) Text(if (open) t("showLess").uppercase() else t("showMore").uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
@@ -332,6 +338,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                     }
                                 }
                             } }
+                            if (wide) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) { epCards() }
+                            else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { epCards() }
                         }
                         t("detailsTab") -> {
                             info?.tagline?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Theme.text.copy(alpha = 0.7f), fontSize = 14.sp, fontWeight = FontWeight.Medium) }

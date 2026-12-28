@@ -245,7 +245,7 @@ struct DetailView: View {
 
     private var glassInfo: some View {
         VStack(alignment: center ? .center : .leading, spacing: AppState.isPad ? 16 : 12) {
-            LogoView(meta: meta, maxWidth: center ? 290 : (AppState.isPad ? 320 : 340), maxHeight: center ? 110 : (AppState.isPad ? 160 : 120), font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading, bgLum: AppState.isPad ? artLum.lum[meta.id] : nil)
+            LogoView(meta: meta, maxWidth: center ? 290 : (AppState.isPad ? 230 : 340), maxHeight: center ? 110 : (AppState.isPad ? 100 : 120), font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading, bgLum: AppState.isPad ? artLum.lum[meta.id] : nil)
             Text(typeLine).font(.system(size: 16)).foregroundColor(.white.opacity(0.92))
             HStack(spacing: 12) {
                 GlassPlayPill(title: playLabel, wide: center)
@@ -331,9 +331,16 @@ struct DetailView: View {
                 }.foregroundColor(.white)
             }.disabled(seasons.count < 2).padding(.horizontal, 20)
             // one glass card per episode, all the same size; the summary grows downwards with THÊM / ẨN
-            LazyVStack(spacing: 12) {
-                ForEach(eps) { v in episodeRow(v) }
-            }.padding(.horizontal, 16)
+            if AppState.isPad {
+                // tablet: a horizontal row of boxes, one per episode (picture on top, summary under it; MORE grows the box downwards)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 14) { ForEach(eps) { v in episodeRow(v) } }.padding(.horizontal, 60)
+                }
+            } else {
+                LazyVStack(spacing: 12) {
+                    ForEach(eps) { v in episodeRow(v) }
+                }.padding(.horizontal, 16)
+            }
         }
     }
 
@@ -354,9 +361,9 @@ struct DetailView: View {
         let open = openEps.contains(v.id)
         let hi = app.current?.history.first(where: { $0.videoID == v.id })
         let done = app.current?.history.contains(where: { $0.videoID == v.id && $0.completed }) == true
-        let imgW: CGFloat = AppState.isPad ? 200 : 136
+        let imgW: CGFloat = AppState.isPad ? 316 : 136
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
+            AnyLayout(AppState.isPad ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))) {
                 CachedImage(url: still, maxPixel: 480) { Theme.surface }
                     .frame(width: imgW, height: imgW * 0.625).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(Image(systemName: "play.circle").font(.title2).foregroundColor(.white.opacity(0.85)))
@@ -385,9 +392,10 @@ struct DetailView: View {
                         Image(systemName: "play.fill").font(.system(size: 10))
                         if let r = extra?.runtime { Text("\(r) \(app.t("min"))").font(.caption) }
                         Spacer(minLength: 0)
+                        Button { startPick(v.id, title: epTitle, download: true) } label: { Image(systemName: "arrow.down.circle").font(.system(size: 17, weight: .regular)).foregroundColor(.white.opacity(0.9)).frame(width: 34, height: 28).contentShape(Rectangle()) }
                         Menu { episodeMenu(v, epTitle) } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundColor(.white.opacity(0.9)).frame(width: 34, height: 28).contentShape(Rectangle()) }
                     }.foregroundColor(.white.opacity(0.7))
-                }
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
             if !text.isEmpty {
                 Text(text).font(.footnote).foregroundColor(.white.opacity(0.75)).lineLimit(open ? nil : (AppState.isPad ? 3 : 2)).fixedSize(horizontal: false, vertical: true)
@@ -401,6 +409,7 @@ struct DetailView: View {
             }
         }
         .padding(12)
+        .frame(width: AppState.isPad ? 340 : nil, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.07)))
         .glassEdge(18)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

@@ -149,7 +149,7 @@ html.glass #dcard { overscroll-behavior-y:contain; }
   html.glass:not(.desk) #dcard .gdhead { margin-top:calc(-1 * min(70dvh,640px)); min-height:min(70dvh,640px); padding:0 0 40px; display:flex; align-items:flex-end; pointer-events:none; }
   html.glass:not(.desk) #dcard .gdhead .gblur { display:none; }
   html.glass:not(.desk) #dcard .gdin { align-items:flex-start; text-align:left; gap:16px; width:580px; max-width:100%; padding:0 20px 0 60px; box-sizing:border-box; pointer-events:auto; }
-  html.glass:not(.desk) #dcard .gdin .logo { max-width:320px; max-height:160px; object-position:left bottom; }
+  html.glass:not(.desk) #dcard .gdin .logo { max-width:230px; max-height:100px; object-position:left bottom; }
   html.glass:not(.desk) #dcard .gmeta { justify-content:flex-start; }
   html.glass:not(.desk) #dcard .gdesc2:not(.open) span { -webkit-line-clamp:3; max-height:66px;
     -webkit-mask-size:100% 44px, 100% 22px; -webkit-mask-position:0 0, 0 44px; mask-size:100% 44px, 100% 22px; mask-position:0 0, 0 44px; }
@@ -452,3 +452,13 @@ html.glass .ppgrid { padding-left:20px; padding-right:20px; }
 /* desktop app: logos of the rating sources (settings, title page) */
 .rln { display:inline-flex; align-items:center; gap:12px; } .rl { height:22px; width:30px; object-fit:contain; flex:none; } .rl.tm { width:auto; height:auto; padding:3px 5px; border-radius:4px; background:linear-gradient(90deg,#90cea1,#01b4e4); color:#0d253f; font:800 10px/1 system-ui,sans-serif; }
 html.glass .gbadge.xr.lg { border:0; padding-left:0; padding-right:0; gap:5px; font-size:14px; } .gbadge.lg .rl:not(.tm) { height:18px; width:auto; }
+
+/* tablet / web >=700: episodes = a horizontal row of boxes, one per episode (picture on top, summary under it; MORE grows the box downwards) */
+@media (min-width:700px) {
+  html.glass:not(.desk) .gelist { flex-direction:row; align-items:flex-start; overflow-x:auto; gap:14px; padding:0 60px 4px; scrollbar-width:none; }
+  html.glass:not(.desk) .gelist::-webkit-scrollbar { display:none; }
+  html.glass:not(.desk) .gelist .gep { flex:none; width:320px; display:flex; flex-direction:column; align-items:stretch; gap:10px; }
+  html.glass:not(.desk) .gelist .gepimg { width:100%; }
+  html.glass:not(.desk) .gelist .geptx { flex:none; width:100%; }
+  html.glass:not(.desk) .gelist .gepw { width:100%; }
+}
