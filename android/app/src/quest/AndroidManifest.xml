@@ -22,6 +22,14 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".QuestPanelActivity"
+            android:exported="false"
+            android:allowEmbedded="true"
+            android:resizeableActivity="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|density|uiMode" />
+        <activity
             android:name=".QuestActivity"
             android:label="Orbo Cinema"
             android:exported="true"

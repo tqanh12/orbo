@@ -66,7 +66,7 @@ class QuestActivity : AppSystemActivity() {
         // The Orbo app itself. 1600x900 dp keeps the phone-tablet layout (>=600dp wide); the panel size in metres is changed live.
         ActivityPanelRegistration(
             R.id.orbo_panel,
-            classIdCreator = { MainActivity::class.java },
+            classIdCreator = { QuestPanelActivity::class.java },
             settingsCreator = { screenSettings() },
         ),
         ComposeViewPanelRegistration(
@@ -117,32 +117,11 @@ class QuestActivity : AppSystemActivity() {
         controls?.setComponent(Transform(Pose(Vector3(x, h + 0.7f, z - 0.8f))))
     }
 
-    /** Cinema: screen on the z = 0 wall, six rows of seats on rising steps, dark red carpet, walls and ceiling. The viewer picks a seat with the strip. */
+    /** Cinema: screen on the z = 0 wall, six rows on rising steps, curtains, wall slats, ceiling lights. Geometry comes from RoomData (generated). */
     private fun buildRoom() {
-        val wall = 0xFF3A3050; val carpet = 0xFF6B1A2B; val seat = 0xFFB02A48; val trim = 0xFFE0B050
-        val d = 11.5f; val zc = d / 2f - 0.3f
-        box(Vector3(0f, -0.03f, zc), Vector3(10f, 0.06f, d), carpet)                   // floor
-        box(Vector3(0f, 5.5f, zc), Vector3(10f, 0.1f, d), 0xFF28203A)                  // ceiling
-        box(Vector3(0f, 2.75f, -0.25f), Vector3(10f, 5.5f, 0.1f), wall)                // screen wall
-        box(Vector3(0f, 2.75f, d - 0.3f), Vector3(10f, 5.5f, 0.1f), wall)              // back wall
-        box(Vector3(-5f, 2.75f, zc), Vector3(0.1f, 5.5f, d), wall)                     // side walls
-        box(Vector3(5f, 2.75f, zc), Vector3(0.1f, 5.5f, d), wall)
-        box(Vector3(0f, 1.9f, -0.12f), Vector3(6.4f, 3.7f, 0.04f), 0xFF050407)         // black screen surround
-        box(Vector3(0f, 0.12f, 0.5f), Vector3(6.4f, 0.24f, 1.0f), 0xFF3A2A50)          // stage step
-        for (sx in floatArrayOf(-4.9f, 4.9f)) for (z in 1.0f..10.0f step 1.5f)          // wall lights
-            box(Vector3(sx * 0.98f, 2.2f, z), Vector3(0.06f, 0.5f, 0.12f), trim)
-        for (r in 0 until rows) {
-            val z = rowZ(r); val h = rowH(r)
-            if (r > 0) {
-                box(Vector3(0f, h / 2f, z - 0.15f), Vector3(10f, h, 1.3f), carpet)          // the step this row stands on
-                box(Vector3(0f, h + 0.02f, z - 0.78f), Vector3(10f, 0.04f, 0.05f), trim)    // lit step edge
-            }
-            for (c in 0 until cols) {
-                val x = seatX(c)
-                box(Vector3(x, h + 0.22f, z), Vector3(0.62f, 0.12f, 0.6f), seat)            // cushion
-                box(Vector3(x, h + 0.55f, z + 0.3f), Vector3(0.62f, 0.62f, 0.12f), seat)    // backrest
-                box(Vector3(x, h + 0.1f, z), Vector3(0.5f, 0.2f, 0.5f), 0xFF3A1A28)         // base
-            }
+        for (p in RoomData.BOXES.split(';')) {
+            val v = p.split(',')
+            box(Vector3(v[0].toFloat(), v[1].toFloat(), v[2].toFloat()), Vector3(v[3].toFloat(), v[4].toFloat(), v[5].toFloat()), v[6].toLong())
         }
     }
 
