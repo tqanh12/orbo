@@ -229,8 +229,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                             // Cane 28/12: instead of a dark halo, the picture itself is blurred in a soft patch around the logo
                             logoRect?.let { r -> Box(Modifier.matchParentSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
                                 drawContent()
-                                val c = androidx.compose.ui.geometry.Offset(r.center.x - heroOrigin.x, r.center.y - heroOrigin.y + 30.dp.toPx())   // centred on the logo, a bit lower so it covers the area below it too
-                                val ra = r.width / 2f + 75.dp.toPx(); val rb = r.height / 2f + 85.dp.toPx()   // an ellipse hugging the logo: same margin left and right
+                                val c = androidx.compose.ui.geometry.Offset(r.center.x - heroOrigin.x, r.center.y - heroOrigin.y + 0.05f * r.height + 30.dp.toPx())   // centred on the logo, a bit lower so it covers the area below it too
+                                val ra = r.width * 0.8f + 20.dp.toPx(); val rb = r.height * 0.85f + 50.dp.toPx()   // an ellipse that follows the logo's size: same margin left and right
                                 withTransform({ scale(1f, rb / ra, pivot = c) }) {
                                     drawRect(Brush.radialGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent, center = c, radius = ra), topLeft = androidx.compose.ui.geometry.Offset(-size.width * 3f, -size.height * 6f), size = androidx.compose.ui.geometry.Size(size.width * 7f, size.height * 14f), blendMode = BlendMode.DstIn)
                                 }
@@ -252,7 +252,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer()); Box(Modifier.fillMaxWidth(0.86f).height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
                     } else Column(if (wide) Modifier.align(Alignment.BottomStart).width(580.dp).padding(start = 60.dp, bottom = 40.dp) else Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp)) {
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = if (wide) 0.6f else 0f), androidx.compose.ui.geometry.Offset(0f, 2f), if (wide) 10f else 0f))) {
-                        LogoView(meta, modifier = if (wide) Modifier.onGloballyPositioned { logoRect = it.boundsInWindow() } else Modifier, halo = !wide, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 230.dp else 300.dp, maxHeight = if (wide) 100.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                        LogoView(meta, imgModifier = if (wide) Modifier.onGloballyPositioned { logoRect = it.boundsInWindow() } else Modifier, halo = !wide, fit = wide, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 280.dp else 300.dp, maxHeight = if (wide) 110.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
                         val metaRow: @Composable () -> Unit = {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
@@ -272,7 +272,12 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         val gs = (if (meta.fromCinesense) meta.genres else null) ?: info?.genres?.ifEmpty { null } ?: meta.genres ?: emptyList()
                         if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = if (wide) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {   // Play stretches so the buttons span the full width (web / iOS)
-                            PlayPill(if (resolving) t("findingSources") else playLabel, Modifier.weight(1f), wide = false, onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
+                            val resuming = hist != null && hist.position > 30 && hist.progress < 0.95
+                            var playMenu by remember { mutableStateOf(false) }
+                            Box(Modifier.weight(1f)) {
+                                PlayPill(if (resolving) t("findingSources") else playLabel, Modifier.fillMaxWidth(), wide = false, onHold = { if (resuming) { Haptic.select(); playMenu = true } else startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
+                                if (playMenu) HoldMenu(listOf(MenuItem(t("streams")) { startPick(playVideo, playTitle, true, false) }, MenuItem(tr("Xóa tiến độ xem", "Remove watch progress"), true) { App.clearProgressFor(meta.imdbID) }), { playMenu = false })
+                            }
                             val inList = App.inWatchlist(meta)
                             GlassCircle(50.dp, onClick = { App.toggleWatchlist(meta) }) { Icon(if (inList) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                             if (!meta.isSeries) GlassCircle(50.dp, onClick = { startPick(meta.id, meta.name, false, true) }) { Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
