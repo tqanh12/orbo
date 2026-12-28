@@ -13,7 +13,6 @@ import { pullTrackers } from './trackers';
 import { personView } from './person';
 import { scan, openNotices, unseen } from './notifier';
 import { loginView, pickerView, preloadArt } from './auth-views';
-import { logoInfo } from './logo';
 import { applyPosterScale, warmHome, warmProfile, posterMenu, contMenu, setMenuAt, homeView, homeFilter, searchView, libraryView, profileView, settingsView, addonsView, detailView, catalogView } from './views';
 
 const app = $('#app')!;
@@ -324,22 +323,3 @@ document.addEventListener('error', (e) => {
   const t = e.target;
   if (t instanceof HTMLImageElement && t.classList.contains('logo')) { const h = document.createElement('h2'); h.textContent = t.alt; t.replaceWith(h); }
 }, true);
-// TEMPORARY diagnostic (remove next deploy): which logo file the title page really draws, to find the white-block bug on iPad.
-// Tap the green line: 1st tap = draw the ORIGINAL file with no processing, 2nd = processed but without the white tint, 3rd = normal.
-{
-  let mode = 0, last: HTMLImageElement | null = null, drawn = '';
-  const bar = () => { let d = document.getElementById('logodiag'); if (!d) { d = document.createElement('div'); d.id = 'logodiag'; d.style.cssText = 'position:fixed;left:6px;bottom:90px;z-index:99999;font:10px monospace;color:#0f0;background:rgba(0,0,0,.8);padding:4px 6px;max-width:90vw;word-break:break-all'; document.body.appendChild(d); } return d; };
-  const show = () => { const t = last; if (!t) return; const info = logoInfo.get(drawn); const r = t.getBoundingClientRect();
-    bar().textContent = `[${['normal', 'ORIGINAL file', 'no white tint'][mode]}] ${(info?.src ?? 'no info, ' + drawn.slice(0, 30)).slice(-72)} dark=${info?.dark} nat ${t.naturalWidth}x${t.naturalHeight} shown ${Math.round(r.width)}x${Math.round(r.height)} data ${drawn.length} (tap to switch)`; };
-  document.addEventListener('load', (e) => {
-    const t = e.target; if (!(t instanceof HTMLImageElement) || !t.classList.contains('logo')) return;
-    if (t !== last || (mode === 0 && t.src !== drawn)) { last = t; drawn = t.src; mode = 0; }
-    show();
-  }, true);
-  document.addEventListener('click', (e) => {
-    const d = document.getElementById('logodiag'); if (!d || e.target !== d) return;
-    const t = last; if (!t) return; mode = (mode + 1) % 3; const info = logoInfo.get(drawn);
-    if (mode === 1 && info) { t.classList.remove('dark'); t.src = info.src; } else if (mode === 2) { t.classList.remove('dark'); if (t.src !== drawn) t.src = drawn; } else { if (t.src !== drawn) t.src = drawn; if (info?.dark) t.classList.add('dark'); }
-    setTimeout(show, 400);
-  }, true);
-}
