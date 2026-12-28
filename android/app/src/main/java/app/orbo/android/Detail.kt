@@ -228,8 +228,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                             // Cane 28/12: instead of a dark halo, the picture itself is blurred in a soft patch around the logo
                             logoRect?.let { r -> Box(Modifier.matchParentSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
                                 drawContent()
-                                val c = androidx.compose.ui.geometry.Offset(r.center.x - heroOrigin.x, r.center.y - heroOrigin.y)
-                                val rad = maxOf(r.width, r.height) * 0.75f + 36.dp.toPx()
+                                val c = androidx.compose.ui.geometry.Offset(r.center.x - heroOrigin.x + 60.dp.toPx(), r.center.y - heroOrigin.y + 110.dp.toPx())   // around the logo and the area below it
+                                val rad = maxOf(r.width, r.height) * 0.75f + 150.dp.toPx()
                                 drawRect(Brush.radialGradient(0f to Color.Black, 0.5f to Color.Black, 1f to Color.Transparent, center = c, radius = rad), blendMode = BlendMode.DstIn)
                             }) { OImage(artUrl, Modifier.fillMaxSize().blur(22.dp), 700, alignment = BiasAlignment(artBias, artBiasY), fade = 0) } }
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.48f to Color.Transparent, 0.78f to Color.Black.copy(alpha = 0.55f), 1f to Theme.bg)))
