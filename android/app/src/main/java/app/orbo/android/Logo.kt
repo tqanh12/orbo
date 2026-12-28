@@ -109,10 +109,10 @@ fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier:
         // low contrast against the picture behind it (e.g. an orange logo on fire): white instead of its own colour
         val logoLum = remember(b) { b?.let { bm -> var sum = 0f; var n = 0; val sm = Bitmap.createScaledBitmap(bm, 32, 16, true); for (y in 0 until 16) for (x in 0 until 32) { val c = sm.getPixel(x, y); if (android.graphics.Color.alpha(c) > 128) { sum += (0.299f * android.graphics.Color.red(c) + 0.587f * android.graphics.Color.green(c) + 0.114f * android.graphics.Color.blue(c)) / 255f; n++ } }; if (n > 0) sum / n else null } }
         // a coloured logo keeps its own colours: when it does not stand out from the picture behind the text (brightness difference < 0.45) a soft dark halo is drawn behind it;
-        // only when it nearly vanishes (< 0.12) it turns white
+        // (Cane 28/12: dark halo only, a coloured logo never turns white)
         val diff = if (bgLum != null && logoLum != null) kotlin.math.abs(logoLum - bgLum) else null
         // a dark logo only needs to turn white on a dark picture; on a bright one (the art is no longer darkened) it stays readable as it is
-        val whiteLogo = (isDark && !(bgLum != null && bgLum >= 0.35f)) || (diff != null && diff < 0.12f)
+        val whiteLogo = isDark && !(bgLum != null && bgLum >= 0.35f)
         val halo = !whiteLogo && diff != null && diff < 0.45f
         if (b != null) {
             if (halo) repeat(2) { Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight).blur(7.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.9f))) }
