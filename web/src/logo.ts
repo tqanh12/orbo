@@ -5,6 +5,7 @@ import { TMDB_KEY } from './config';
 import { lang } from './i18n';
 import type { Meta } from './addons';
 
+const isSvg = (u: string) => /\.svg($|\?)/i.test(u);
 const toneCache = new Map<string, Promise<{ ok: boolean; dark: boolean }>>();
 /** loads a logo; dark = fewer than 20% of the visible pixels are bright or clearly coloured. dark=false when the pixels cannot be read (no CORS). */
 export function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
@@ -25,6 +26,7 @@ export function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
   };
   const load = (src: string, cors: boolean) => new Promise<HTMLImageElement | null>((res) => { const im = new Image(); if (cors) im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); setTimeout(() => res(null), 8000); /* a hung request must not freeze the title */ im.src = src; });
   if (!toneCache.has(url)) toneCache.set(url, (async () => {
+    if (isSvg(url)) { const im = await load(url, false); return { ok: !!im, dark: false }; } // Safari draws an SVG onto a canvas wrongly: not measured, shown as it is
     const im = await load(url, true);
     const m = im && measure(im); if (m) return m;
     // host without CORS: read the pixels through an image proxy that sends CORS headers (so a black logo is still detected and drawn white)
@@ -40,6 +42,7 @@ const trimCache = new Map<string, Promise<string>>();
 /** TMDB logos come with very different transparent borders (one language's logo looked bigger than another's): the empty margin is cut off.
  *  Falls back to the original url when the pixels cannot be read (no CORS). */
 export function trimmed(url: string): Promise<string> {
+  if (isSvg(url)) return Promise.resolve(url); // not cut: Safari's canvas turns an SVG into a solid block
   if (!trimCache.has(url)) trimCache.set(url, Promise.race([new Promise<string>((r) => setTimeout(() => r(url), 6000)), (async () => {
     try {
       const im = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url; });
@@ -68,11 +71,12 @@ async function tmdbLogos(imdb: string, series: boolean): Promise<string[]> {
     const d: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${hit.id}/images?include_image_language=${lang()},en,null${key}`, 7 * 86400_000, hdr);
     const logos: any[] = d?.logos ?? [];
     const all = (code: string | null) => logos.filter((l) => (l.iso_639_1 ?? null) === code && l.file_path).sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0)).map((l) => l.file_path as string);
-    return [...all(lang()), ...all('en'), ...all(null)].map((p) => 'https://image.tmdb.org/t/p/w500' + p);
+    const ordered = [...all(lang()), ...all('en'), ...all(null)];
+    return [...ordered.filter((p) => !/\.svg$/i.test(p)), ...ordered.filter((p) => /\.svg$/i.test(p))].map((p) => 'https://image.tmdb.org/t/p/w500' + p); // PNG first, SVG only as a last resort
   } catch { return []; }
 }
 
-const memoKey = (m: Meta) => `orbo.logo4.${m.id}|${lang()}`;
+const memoKey = (m: Meta) => `orbo.logo5.${m.id}|${lang()}`;
 /** { url, dark } for a title, or null when none loads (the caller then shows the name as text) */
 export async function resolveLogo(m: Meta): Promise<{ url: string; dark: boolean } | null> {
   const given = m.logo || null, imdb = m.id.split(':')[0], isImdb = /^tt\d+$/.test(imdb);
