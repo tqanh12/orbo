@@ -14,9 +14,8 @@
         <meta-data android:name="com.oculus.handtracking.version" android:value="V2.0" />
         <!-- both asked for by Meta's guide "Add Spatial SDK to an existing 2D app": the headset's own library, and the app's screen shown inside the room -->
         <uses-native-library android:name="libossdk.oculus.so" android:required="false" />
-        <activity android:name=".MainActivity" android:allowEmbedded="true" />
         <!-- Quest shows one icon per app: only "Orbo Cinema" may be a launcher. MainActivity stays the panel inside it (and the orbo:// login return). -->
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" android:allowEmbedded="true">
             <intent-filter tools:node="removeAll" />
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="orbo" android:host="auth" /><data android:scheme="orbo" android:host="trakt" />
