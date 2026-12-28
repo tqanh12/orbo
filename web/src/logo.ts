@@ -72,7 +72,7 @@ async function tmdbLogos(imdb: string, series: boolean): Promise<string[]> {
   } catch { return []; }
 }
 
-const memoKey = (m: Meta) => `orbo.logo.${m.id}|${lang()}`;
+const memoKey = (m: Meta) => `orbo.logo2.${m.id}|${lang()}`;
 /** { url, dark } for a title, or null when none loads (the caller then shows the name as text) */
 export async function resolveLogo(m: Meta): Promise<{ url: string; dark: boolean } | null> {
   const given = m.logo || null, imdb = m.id.split(':')[0], isImdb = /^tt\d+$/.test(imdb);
