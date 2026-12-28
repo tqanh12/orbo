@@ -79,7 +79,7 @@ object LogoTone {
 }
 
 @Composable
-fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30) {
+fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30, bgLum: Float? = null) {
     var img by remember(meta.id) { mutableStateOf<Bitmap?>(null) }; var isDark by remember(meta.id) { mutableStateOf(false) }; var failed by remember(meta.id) { mutableStateOf(false) }
     val lang = App.lang
     LaunchedEffect(meta.id, lang, meta.logo) {
@@ -105,7 +105,10 @@ fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier:
     }
     Box(modifier, contentAlignment = alignment) {
         val b = img
-        if (b != null) Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentScale = ContentScale.Fit, colorFilter = if (isDark) ColorFilter.tint(Color.White) else null)
+        // low contrast against the picture behind it (e.g. an orange logo on fire): white instead of its own colour
+        val logoLum = remember(b) { b?.let { bm -> var sum = 0f; var n = 0; val sm = Bitmap.createScaledBitmap(bm, 32, 16, true); for (y in 0 until 16) for (x in 0 until 32) { val c = sm.getPixel(x, y); if (android.graphics.Color.alpha(c) > 128) { sum += (0.299f * android.graphics.Color.red(c) + 0.587f * android.graphics.Color.green(c) + 0.114f * android.graphics.Color.blue(c)) / 255f; n++ } }; if (n > 0) sum / n else null } }
+        val lowContrast = bgLum != null && logoLum != null && kotlin.math.abs(logoLum - bgLum) < 0.22f
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentScale = ContentScale.Fit, colorFilter = if (isDark || lowContrast) ColorFilter.tint(Color.White) else null)
         else if (failed) Text(meta.name, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.ExtraBold)
         else Spacer(Modifier.height(maxHeight))
     }

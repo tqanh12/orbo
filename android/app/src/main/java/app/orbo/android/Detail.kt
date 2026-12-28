@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -186,23 +187,35 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     // tablet: landscape art in the right ~66%, cropped sideways around the subject (faces, else saliency), fading to black on its left edge and at the bottom
                     var artBias by remember(artUrl) { mutableStateOf(0f) }
                     var artReady by remember(artUrl) { mutableStateOf(false) }
+                    var scrimA by remember(artUrl) { mutableStateOf(0.4f) }
+                    var bgLum by remember(artUrl) { mutableStateOf<Float?>(null) }
                     if (wide && artUrl != null) LaunchedEffect(artUrl) {
                         val bmp = Backdrop.loadBitmap(artUrl, 780)
                         if (bmp == null) { artReady = true; return@LaunchedEffect }
                         val (fx, _, _) = withContext(Dispatchers.Default) { Backdrop.focalInfo(bmp) }
-                        val boxW = cfg.screenWidthDp * 0.74f - 30f   // 30dp of the right edge runs off screen
-                        val f = (boxW / (artH.value * bmp.width / bmp.height)).coerceIn(0.1f, 1f)   // share of the picture's width that is visible
-                        // a little left of the exact centring = the subject sits slightly further right in the frame (Cane 28/12)
-                        artBias = if (f >= 1f) 0f else ((((fx - 0.5f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f - 0.15f).coerceIn(-1f, 1f)
+                        val f = (cfg.screenWidthDp / (artH.value * bmp.width / bmp.height)).coerceIn(0.1f, 1f)   // share of the picture's width that is visible
+                        // subject at ~58% of the width (Apple TV style: centre-right)
+                        artBias = if (f >= 1f) 0f else (((fx - 0.58f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f
+                        // how bright is the picture behind the text (bottom left)? the darker the picture the lighter the scrim, the brighter the picture the stronger it is
+                        val lum = withContext(Dispatchers.Default) {
+                            var sum = 0f; var n = 0
+                            val x0 = (bmp.width * 0.05f).toInt(); val x1 = (bmp.width * 0.5f).toInt(); val y0 = (bmp.height * 0.45f).toInt(); val y1 = bmp.height - 1
+                            for (yy in 0 until 12) for (xx in 0 until 24) {
+                                val c = bmp.getPixel(x0 + (x1 - x0) * xx / 23, y0 + (y1 - y0) * yy / 11)
+                                sum += (0.299f * android.graphics.Color.red(c) + 0.587f * android.graphics.Color.green(c) + 0.114f * android.graphics.Color.blue(c)) / 255f; n++
+                            }
+                            sum / n
+                        }
+                        bgLum = lum; scrimA = (0.12f + lum * 0.85f).coerceIn(0.18f, 0.62f)
                         artReady = true
                     }
                     if (tried && artUrl != null && wide) {
                         val artAlpha by animateFloatAsState(if (artReady) 1f else 0f, tween(250), label = "artAlpha")
-                        Box(Modifier.align(Alignment.TopEnd).offset(x = 30.dp).fillMaxHeight().fillMaxWidth(0.74f).graphicsLayer { alpha = artAlpha; translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
+                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = artAlpha; translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
                             OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(artBias, 0f))
                             OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(artBias, 0f))
-                            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Theme.bg, 0.15f to Color.Transparent)))
-                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.7f to Color.Transparent, 1f to Theme.bg)))
+                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.48f to Color.Transparent, 0.78f to Color.Black.copy(alpha = 0.55f), 1f to Theme.bg)))
+                            Box(Modifier.matchParentSize().drawBehind { drawRect(Brush.radialGradient(listOf(Color.Black.copy(alpha = scrimA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, size.height), radius = size.width * 0.62f)) })
                         }
                     } else if (tried && artUrl != null) {
                         Box(Modifier.fillMaxSize().graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
@@ -217,7 +230,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.size(280.dp, 50.dp).clip(CircleShape).shimmer()); Box(Modifier.size(50.dp).clip(CircleShape).shimmer()) }
                         Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer()); Box(Modifier.fillMaxWidth(0.86f).height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
                     } else Column(if (wide) Modifier.align(Alignment.BottomStart).width(580.dp).padding(start = 60.dp, bottom = 40.dp) else Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp)) {
-                        LogoView(meta, maxWidth = if (wide) 400.dp else 300.dp, maxHeight = if (wide) 160.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = if (wide) 0.6f else 0f), androidx.compose.ui.geometry.Offset(0f, 2f), if (wide) 10f else 0f))) {
+                        LogoView(meta, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 320.dp else 300.dp, maxHeight = if (wide) 160.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
                         val metaRow: @Composable () -> Unit = {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
@@ -248,7 +262,9 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                 modifier = Modifier.align(Alignment.BottomEnd).background(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black)).padding(start = 40.dp).tap { Haptic.select(); descOpen = !descOpen })
                         }
                         if (wide) metaRow()
-                    }
+                    
+                        }
+}
                 }
             }
             if (ready) item {
