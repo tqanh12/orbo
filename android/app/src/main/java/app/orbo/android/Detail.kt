@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.boundsInWindow
@@ -228,9 +229,11 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                             // Cane 28/12: instead of a dark halo, the picture itself is blurred in a soft patch around the logo
                             logoRect?.let { r -> Box(Modifier.matchParentSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
                                 drawContent()
-                                val c = androidx.compose.ui.geometry.Offset(r.center.x - heroOrigin.x + 60.dp.toPx(), r.center.y - heroOrigin.y + 110.dp.toPx())   // around the logo and the area below it
-                                val rad = maxOf(r.width, r.height) * 0.75f + 150.dp.toPx()
-                                drawRect(Brush.radialGradient(0f to Color.Black, 0.5f to Color.Black, 1f to Color.Transparent, center = c, radius = rad), blendMode = BlendMode.DstIn)
+                                val c = androidx.compose.ui.geometry.Offset(r.center.x - heroOrigin.x, r.center.y - heroOrigin.y + 30.dp.toPx())   // centred on the logo, a bit lower so it covers the area below it too
+                                val ra = r.width / 2f + 75.dp.toPx(); val rb = r.height / 2f + 85.dp.toPx()   // an ellipse hugging the logo: same margin left and right
+                                withTransform({ scale(1f, rb / ra, pivot = c) }) {
+                                    drawRect(Brush.radialGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent, center = c, radius = ra), topLeft = androidx.compose.ui.geometry.Offset(-size.width * 3f, -size.height * 6f), size = androidx.compose.ui.geometry.Size(size.width * 7f, size.height * 14f), blendMode = BlendMode.DstIn)
+                                }
                             }) { OImage(artUrl, Modifier.fillMaxSize().blur(22.dp), 700, alignment = BiasAlignment(artBias, artBiasY), fade = 0) } }
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.48f to Color.Transparent, 0.78f to Color.Black.copy(alpha = 0.55f), 1f to Theme.bg)))
                             Box(Modifier.matchParentSize().drawBehind { drawRect(Brush.radialGradient(listOf(Color.Black.copy(alpha = scrimA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, size.height), radius = size.width * 0.62f)) })
