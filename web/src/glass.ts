@@ -303,7 +303,7 @@ export type GlassCtx = {
   m: A.Meta; isSeries: boolean; vids: A.Video[]; seasons: number[]; season: number; doneIds: Set<string>; next?: A.Video;
   info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[]; companies?: any[]; reviews?: any[] } | null;
   rt: (v: A.Video) => number; still: (v: A.Video) => string | undefined; overview: (v: A.Video) => string | undefined; progress: (v: A.Video) => number; more: boolean;
-  onBack: () => void; onPlay: () => void; onEp: (vid: string) => void; onEpMenu: (vid: string) => void; onSeason: (s: number) => void; onMore: () => void; onList: () => void; onRate: (btn: HTMLElement) => void;
+  onBack: () => void; onPlay: () => void; onEp: (vid: string) => void; onEpMenu: (vid: string) => void; onPlayMenu: (x: number, y: number) => void; onSeason: (s: number) => void; onMore: () => void; onList: () => void; onRate: (btn: HTMLElement) => void;
 };
 const fmtMin = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}${tr('g', 'h')} ${min % 60 ? (min % 60) + tr('p', 'm') : ''}`.trim() : `${min}${tr('p', 'm')}`);
 export function glassDetail(el: HTMLElement, c: GlassCtx) {
@@ -374,6 +374,24 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   $q(el, '#bk').onclick = () => zoomBack(c.onBack);
   bindReviews(el, info?.reviews ?? []);
   $q(el, '#play').onclick = c.onPlay;
+  if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk')) {   // tablet: pulling the page down at the top stretches the picture a little (rubber band)
+    const sc = (el.closest('#dcard') as HTMLElement | null) ?? el, art = el.querySelector<HTMLElement>('.gdart'); let y0 = 0, pull = 0, on = false;
+    if (art) {
+      sc.addEventListener('touchstart', (e) => { on = sc.scrollTop <= 0; if (on) { y0 = e.touches[0].clientY; pull = 0; } }, { passive: true });
+      sc.addEventListener('touchmove', (e) => {
+        if (!on) return; const dy = e.touches[0].clientY - y0;
+        if (dy > 0 && sc.scrollTop <= 0) { pull = Math.min(150, dy * 0.45); art.style.transition = 'none'; art.style.transformOrigin = '50% 0'; art.style.transform = `scale(${1 + pull / 420})`; if (e.cancelable) e.preventDefault(); }
+        else if (pull) { pull = 0; art.style.transform = ''; }
+      }, { passive: false });
+      const end = () => { on = false; if (pull) { pull = 0; art.style.transition = 'transform .38s cubic-bezier(.2,.8,.2,1)'; art.style.transform = ''; } };
+      sc.addEventListener('touchend', end, { passive: true }); sc.addEventListener('touchcancel', end, { passive: true });
+    }
+  }
+  { const pb = $q(el, '#play'); let tm: number | undefined, fired = false, sx = 0, sy = 0;   // long-press / right-click on Play or Resume: options (remove watch progress)
+    pb.addEventListener('touchstart', (e) => { fired = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY; tm = window.setTimeout(() => { fired = true; c.onPlayMenu(sx, sy); }, 500); }, { passive: true });
+    pb.addEventListener('touchmove', () => clearTimeout(tm), { passive: true }); pb.addEventListener('touchend', () => clearTimeout(tm), { passive: true });
+    pb.addEventListener('contextmenu', (e) => { e.preventDefault(); c.onPlayMenu((e as MouseEvent).clientX, (e as MouseEvent).clientY); });
+    pb.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true); }
   $q(el, '#wl').onclick = c.onList;
   void fillRatings(el, m.id, isSeries);
   $q(el, '#rate').onclick = (e) => c.onRate(e.currentTarget as HTMLElement);
@@ -389,7 +407,14 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   };
   // the blur patch behind the logo only shows once the logo has loaded; a logo that fails to load falls back to the title (no stray blur spot)
   { const lw = el.querySelector<HTMLElement>('.logowrap'), li = lw?.querySelector('img');
-    if (lw && li) { const ok = () => lw.classList.add('ok'); if (li.complete && li.naturalWidth) ok(); else { li.addEventListener('load', ok); li.addEventListener('error', () => { const h = document.createElement('h1'); h.textContent = m.name; lw.replaceWith(h); }); } } }
+    if (lw && li) { const ok = () => {
+        if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk') && li.naturalWidth > 0) {   // tablet: every logo is scaled to fit one box, small ones are enlarged; the blur patch follows the logo's size
+          const s = Math.min(280 / li.naturalWidth, 110 / li.naturalHeight), w = Math.round(li.naturalWidth * s), h = Math.round(li.naturalHeight * s);
+          li.style.cssText += `;width:${w}px;height:${h}px;max-width:none;max-height:none`;
+          lw.style.setProperty('--px', `${Math.round(w * 0.3 + 20)}px`); lw.style.setProperty('--pt', `${Math.round(h * 0.3 + 5)}px`); lw.style.setProperty('--pb', `${Math.round(h * 0.4 + 70)}px`);
+        }
+        lw.classList.add('ok');
+      }; if (li.complete && li.naturalWidth) ok(); else { li.addEventListener('load', ok); li.addEventListener('error', () => { const h = document.createElement('h1'); h.textContent = m.name; lw.replaceWith(h); }); } } }
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-em],.gepexp')) return; c.onEp(b.dataset.v!); }));
   // press and hold anywhere on an episode card = its options (same menu as the ⋯ button)
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => {
