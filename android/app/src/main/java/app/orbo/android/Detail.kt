@@ -194,7 +194,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         Box(Modifier.align(Alignment.TopEnd).offset(x = 30.dp).fillMaxHeight().fillMaxWidth(0.74f).graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
                             OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(artBias, 0f))
                             OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(artBias, 0f))
-                            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Theme.bg, 0.3f to Color.Transparent)))
+                            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Theme.bg, 0.15f to Color.Transparent)))
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.7f to Color.Transparent, 1f to Theme.bg)))
                         }
                     } else if (tried && artUrl != null) {
