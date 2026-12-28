@@ -57,9 +57,9 @@ class QuestActivity : AppSystemActivity() {
     )
 
     private fun controlSettings() = UIPanelSettings(
-        shape = QuadShapeOptions(width = 0.9f, height = 0.16f),
+        shape = QuadShapeOptions(width = 1.8f, height = 0.16f),
         style = PanelStyleOptions(themeResourceId = R.style.Theme_OrboQuestPanel),
-        display = DpDisplayOptions(width = 600f, height = 107f),
+        display = DpDisplayOptions(width = 1200f, height = 107f),
     )
 
     override fun registerPanels(): List<PanelRegistration> = listOf(
@@ -79,13 +79,13 @@ class QuestActivity : AppSystemActivity() {
     override fun onSceneReady() {
         super.onSceneReady()
         scene.setReferenceSpace(ReferenceSpace.LOCAL_FLOOR)
-        scene.setViewOrigin(0.0f, 0.0f, 2.0f, 180.0f)
         // dark room: almost no ambient light, no sun
         scene.setLightingEnvironment(ambientColor = Vector3(0.0f), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f), environmentIntensity = 0.0f)
         scene.enablePassthrough(false)
         buildRoom()
-        screen = Entity.create(listOf(Panel(R.id.orbo_panel), Transform(Pose(Vector3(0f, 1.5f, 0f)))))
-        Entity.create(listOf(Panel(R.id.orbo_controls), Transform(Pose(Vector3(0f, 0.6f, 0.6f)))))
+        screen = Entity.create(listOf(Panel(R.id.orbo_panel), Transform(Pose(Vector3(0f, 1.9f, 0f)))))
+        controls = Entity.create(listOf(Panel(R.id.orbo_controls), Transform(Pose(Vector3(0f, 0.8f, 1.2f)))))
+        sit()
     }
 
     private val room = mutableListOf<Entity>()
@@ -101,27 +101,47 @@ class QuestActivity : AppSystemActivity() {
         )
     }
 
-    /** Cinema: screen on the z = 0 wall, viewer at z = 2 looking at it, three seat rows (the first one is the viewer's), dark red carpet and walls. */
+    private val rows = 6
+    private val cols = 7
+    private fun rowZ(r: Int) = 2.0f + r * 1.3f
+    private fun rowH(r: Int) = r * 0.3f              // each row stands on a 30 cm step, so the floor slopes up like a real cinema
+    private fun seatX(c: Int) = -2.4f + c * 0.8f
+    private var seatRow by mutableIntStateOf(1)
+    private var seatCol by mutableIntStateOf(3)
+    private var controls: Entity? = null
+
+    /** Moves the viewer to the chosen seat (the screen stays on the z = 0 wall) and keeps the control strip in front of them. */
+    private fun sit() {
+        val x = seatX(seatCol); val z = rowZ(seatRow); val h = rowH(seatRow)
+        scene.setViewOrigin(x, h, z, 180.0f)
+        controls?.setComponent(Transform(Pose(Vector3(x, h + 0.7f, z - 0.8f))))
+    }
+
+    /** Cinema: screen on the z = 0 wall, six rows of seats on rising steps, dark red carpet, walls and ceiling. The viewer picks a seat with the strip. */
     private fun buildRoom() {
         val wall = 0xFF14101C; val carpet = 0xFF3A0F18; val seat = 0xFF5A1426; val trim = 0xFF8C6A2B
-        box(Vector3(0f, -0.03f, 4.2f), Vector3(10f, 0.06f, 10.6f), carpet)           // floor
-        box(Vector3(0f, 4.0f, 4.2f), Vector3(10f, 0.1f, 10.6f), 0xFF0B0911)           // ceiling
-        box(Vector3(0f, 2.0f, -0.25f), Vector3(10f, 4f, 0.1f), wall)                   // screen wall
-        box(Vector3(0f, 2.0f, 9.5f), Vector3(10f, 4f, 0.1f), wall)                     // back wall
-        box(Vector3(-5f, 2.0f, 4.2f), Vector3(0.1f, 4f, 10.6f), wall)                  // side walls
-        box(Vector3(5f, 2.0f, 4.2f), Vector3(0.1f, 4f, 10.6f), wall)
-        box(Vector3(0f, 1.5f, -0.12f), Vector3(6.4f, 3.7f, 0.04f), 0xFF050407)         // black screen surround
+        val d = 11.5f; val zc = d / 2f - 0.3f
+        box(Vector3(0f, -0.03f, zc), Vector3(10f, 0.06f, d), carpet)                   // floor
+        box(Vector3(0f, 5.5f, zc), Vector3(10f, 0.1f, d), 0xFF0B0911)                  // ceiling
+        box(Vector3(0f, 2.75f, -0.25f), Vector3(10f, 5.5f, 0.1f), wall)                // screen wall
+        box(Vector3(0f, 2.75f, d - 0.3f), Vector3(10f, 5.5f, 0.1f), wall)              // back wall
+        box(Vector3(-5f, 2.75f, zc), Vector3(0.1f, 5.5f, d), wall)                     // side walls
+        box(Vector3(5f, 2.75f, zc), Vector3(0.1f, 5.5f, d), wall)
+        box(Vector3(0f, 1.9f, -0.12f), Vector3(6.4f, 3.7f, 0.04f), 0xFF050407)         // black screen surround
         box(Vector3(0f, 0.12f, 0.5f), Vector3(6.4f, 0.24f, 1.0f), 0xFF1E1426)          // stage step
-        for (sx in floatArrayOf(-4.9f, 4.9f)) for (z in 1.0f..9.0f step 1.6f)           // wall lights
-            box(Vector3(sx * 0.98f, 1.6f, z), Vector3(0.06f, 0.5f, 0.12f), trim)
-        box(Vector3(-4.8f, 0.04f, 4.2f), Vector3(0.08f, 0.04f, 10f), trim)             // floor guide strips
-        box(Vector3(4.8f, 0.04f, 4.2f), Vector3(0.08f, 0.04f, 10f), trim)
-        for ((row, z) in floatArrayOf(2.0f, 3.6f, 5.2f).withIndex()) {
-            val lift = row * 0.12f                                                       // each row a little higher
-            for (x in -2.4f..2.4f step 0.8f) {
-                box(Vector3(x, 0.22f + lift, z), Vector3(0.62f, 0.12f, 0.6f), seat)            // cushion
-                box(Vector3(x, 0.55f + lift, z + 0.3f), Vector3(0.62f, 0.62f, 0.12f), seat)    // backrest
-                box(Vector3(x, 0.1f + lift, z), Vector3(0.5f, 0.2f, 0.5f), 0xFF22101A)         // base
+        for (sx in floatArrayOf(-4.9f, 4.9f)) for (z in 1.0f..10.0f step 1.5f)          // wall lights
+            box(Vector3(sx * 0.98f, 2.2f, z), Vector3(0.06f, 0.5f, 0.12f), trim)
+        for (r in 0 until rows) {
+            val z = rowZ(r); val h = rowH(r)
+            if (r > 0) {
+                box(Vector3(0f, h / 2f, z - 0.15f), Vector3(10f, h, 1.3f), carpet)          // the step this row stands on
+                box(Vector3(0f, h + 0.02f, z - 0.78f), Vector3(10f, 0.04f, 0.05f), trim)    // lit step edge
+            }
+            for (c in 0 until cols) {
+                val x = seatX(c)
+                box(Vector3(x, h + 0.22f, z), Vector3(0.62f, 0.12f, 0.6f), seat)            // cushion
+                box(Vector3(x, h + 0.55f, z + 0.3f), Vector3(0.62f, 0.62f, 0.12f), seat)    // backrest
+                box(Vector3(x, h + 0.1f, z), Vector3(0.5f, 0.2f, 0.5f), 0xFF22101A)         // base
             }
         }
     }
@@ -139,15 +159,20 @@ class QuestActivity : AppSystemActivity() {
                 scene.enablePassthrough(passthrough)
                 showRoom(!passthrough)
             }
-            Btn("Màn hình nhỏ") { resize(0) }
+            Btn("Nhỏ") { resize(0) }
             Btn("Vừa") { resize(1) }
             Btn("Lớn") { resize(2) }
+            Btn("Hàng −") { if (seatRow > 0) { seatRow--; sit() } }
+            Text("Hàng ${seatRow + 1} · Ghế ${seatCol + 1}", color = Color.White, fontSize = 18.sp)
+            Btn("Hàng +") { if (seatRow < rows - 1) { seatRow++; sit() } }
+            Btn("◀ Ghế") { if (seatCol > 0) { seatCol--; sit() } }
+            Btn("Ghế ▶") { if (seatCol < cols - 1) { seatCol++; sit() } }
         }
     }
 
     @Composable
     private fun Btn(label: String, onClick: () -> Unit) {
-        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF3B3470)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF3B3470)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(label, color = Color.White, fontSize = 18.sp)
         }
     }
