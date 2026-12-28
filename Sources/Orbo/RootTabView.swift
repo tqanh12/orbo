@@ -240,6 +240,9 @@ struct LogoView: View {
     var alignment: Alignment = .leading
     /// brightness of the picture behind the logo (iPad detail): when the logo's own brightness is close to it, the logo is drawn white
     var bgLum: CGFloat? = nil
+    /// iPad detail: the logo fills its box (small ones are enlarged) and the picture behind it is blurred in a soft ellipse that follows the logo's size (only once the logo has loaded)
+    var fit: Bool = false
+    var blurPatch: Bool = false
     @State private var img: UIImage?
     @State private var logoRgb: RGB?
     @State private var dark = false
@@ -248,13 +251,23 @@ struct LogoView: View {
     private var isImdb: Bool { meta.id.hasPrefix("tt") }
     /// brightness difference between the logo and the picture behind the text
     private var contrast: CGFloat? { if let b = bgLum, let l = logoRgb { return abs((0.299 * l.r + 0.587 * l.g + 0.114 * l.b) - b) }; return nil }
-    private var halo: Bool { (contrast ?? 1) < 0.45 }   // a coloured logo keeps its colours (never turns white); a dark halo helps it stand out
+    private var halo: Bool { !blurPatch && (contrast ?? 1) < 0.45 }   // a coloured logo keeps its colours (never turns white); a dark halo helps it stand out
 
     var body: some View {
         Group {
             if let img {
                 Group { if dark && !((bgLum ?? 0) >= 0.35) { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
+                    .frame(width: fit ? fitSize(img).width : nil, height: fit ? fitSize(img).height : nil)
                     .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: alignment)
+                    .background {
+                        if blurPatch {
+                            let s = fitSize(img)
+                            Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+                                .mask { Ellipse().fill(Color.black).padding(20).blur(radius: 18) }
+                                .frame(width: s.width * 1.6 + 40, height: s.height * 1.7 + 100)
+                                .offset(y: s.height * 0.05 + 30)
+                        }
+                    }
                     .shadow(color: .black.opacity(0.45), radius: 4)
                     .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
                     .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
@@ -265,6 +278,12 @@ struct LogoView: View {
             } else { Color.clear.frame(width: 10, height: maxHeight) }
         }
         .task(id: meta.id + app.lang + (meta.logo ?? "")) { await load() }
+    }
+
+    /// the size the logo is drawn at when it fills its box
+    private func fitSize(_ i: UIImage) -> CGSize {
+        let asp = max(0.01, i.size.width / max(1, i.size.height)); let w = (maxWidth / asp <= maxHeight) ? maxWidth : maxHeight * asp
+        return CGSize(width: w, height: w / asp)
     }
 
     private func firstLoadable(_ urls: [String]) async -> String? {

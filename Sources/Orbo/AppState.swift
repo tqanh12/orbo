@@ -456,6 +456,16 @@ final class AppState: ObservableObject {
             p.histDel = HistSync.mergeDel(p.histDel, [videoID: Date().timeIntervalSince1970 * 1000])
         }
     }
+    /// Forgets the resume position of every unfinished entry of a title (Continue watching menu). Not counted as watched.
+    func clearProgressFor(_ imdb: String) {
+        mutateCurrent { p in
+            let gone = p.history.filter { $0.imdb == imdb && !$0.completed }.map { $0.videoID }
+            guard !gone.isEmpty else { return }
+            p.history.removeAll { gone.contains($0.videoID) }
+            var del: [String: Double] = [:]; for id in gone { del[id] = Date().timeIntervalSince1970 * 1000 }
+            p.histDel = HistSync.mergeDel(p.histDel, del)
+        }
+    }
     func removeFromContinue(_ imdb: String) {
         mutateCurrent { p in for i in p.history.indices where p.history[i].imdb == imdb { p.history[i].completed = true } }
     }

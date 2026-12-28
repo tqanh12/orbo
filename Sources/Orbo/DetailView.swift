@@ -25,6 +25,7 @@ struct DetailView: View {
     private let downloads = DownloadManager.shared   // not observed: progress ticks must not re-render this heavy page
     @State var meta: Meta
     @State private var season = 1
+    @State private var playMenu = false   // long-press on Resume: choose a stream or forget the progress
     @State private var pickVideo: String?
     @State private var subChoice: SubChoice?
     @State private var pickTitle = ""
@@ -245,13 +246,17 @@ struct DetailView: View {
 
     private var glassInfo: some View {
         VStack(alignment: center ? .center : .leading, spacing: AppState.isPad ? 16 : 12) {
-            LogoView(meta: meta, maxWidth: center ? 290 : (AppState.isPad ? 230 : 340), maxHeight: center ? 110 : (AppState.isPad ? 100 : 120), font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading, bgLum: AppState.isPad ? artLum.lum[meta.id] : nil)
+            LogoView(meta: meta, maxWidth: center ? 290 : (AppState.isPad ? 280 : 340), maxHeight: center ? 110 : (AppState.isPad ? 110 : 120), font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading, bgLum: AppState.isPad ? artLum.lum[meta.id] : nil, fit: AppState.isPad && !center, blurPatch: AppState.isPad && !center)
             Text(typeLine).font(.system(size: 16)).foregroundColor(.white.opacity(0.92))
             HStack(spacing: 12) {
                 GlassPlayPill(title: playLabel, wide: center)
                     .contentShape(Capsule())
                     .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
-                    .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
+                    .onLongPressGesture(minimumDuration: 0.5) { if resuming { Haptic.select(); playMenu = true } else { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) } }
+                    .confirmationDialog(playLabel, isPresented: $playMenu, titleVisibility: .hidden) {
+                        Button(app.t("streams")) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
+                        Button(app.tr("Xóa tiến độ xem", "Remove watch progress"), role: .destructive) { app.clearProgressFor(meta.id) }
+                    }
                 GlassCircleButton(icon: app.inWatchlist(meta) ? "checkmark" : "plus") { app.toggleWatchlist(meta) }
                 if !meta.isSeries {   // one download icon next to +, same size and glass
                     DownloadRing(videoID: meta.id, size: 22, pad: 14) { startPick(meta.id, title: meta.name, download: true) }
@@ -535,6 +540,11 @@ struct DetailView: View {
     private struct PickID: Identifiable { let id: String }
 
     /// "Continue from 43:40" (series: "Continue S1 E2 · 43:40") when there is a half-watched entry in the history.
+    private var resuming: Bool {
+        let id = meta.isSeries ? firstEpisode() : meta.id
+        guard let h = app.current?.history.first(where: { $0.videoID == id }) else { return false }
+        return h.position > 30 && h.progress < 0.95
+    }
     private var playLabel: String {
         let id = meta.isSeries ? firstEpisode() : meta.id
         guard let h = app.current?.history.first(where: { $0.videoID == id }), h.position > 30, h.progress < 0.95 else { return app.t("play") }
