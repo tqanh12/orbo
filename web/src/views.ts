@@ -7,7 +7,7 @@ import { isLinked, unlink } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, confirmBox, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, pickAvatar } from './ui';
 import { rememberExternal, runtimeSecs } from './extresume';
-import { MAX_PROFILES, state, noSource, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
+import { MAX_PROFILES, state, noSource, edit, toggleList, inList, recordWatch, clearProgress, clearProgressFor, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
 import { notifyHtml, bindNotify } from './notifier';
 import { reviewsOf, companiesOf } from './person';
 import * as A from './addons';
@@ -62,7 +62,7 @@ export function warmProfile(p: { addons: any[]; cinesenseToken?: string; appKey?
   }));
 }
 /** Textless TMDB backdrop (w1280, CORS-enabled so the subject can be located); null without a TMDB key / match. Cached for a day. */
-async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> {
+export async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> {
   if (!TMDB_KEY) return null;
   const hdr = TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = TMDB_KEY.startsWith('eyJ') ? '' : '&api_key=' + TMDB_KEY;
   try {
@@ -76,7 +76,7 @@ async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> 
 }
 /** Where the subject of a landscape image is (0..1, 0..1), like Focus.point in the app: faces first (the browser's FaceDetector where it exists,
  *  union of the two biggest), else an attention guess; null when the canvas is tainted. */
-async function focalPoint(im: HTMLImageElement): Promise<{ x: number; y: number } | null> {
+export async function focalPoint(im: HTMLImageElement): Promise<{ x: number; y: number } | null> {
   const FD = (window as any).FaceDetector;
   if (FD) try {
     const faces: { boundingBox: DOMRectReadOnly }[] = await new FD({ maxDetectedFaces: 4, fastMode: true }).detect(im);
@@ -111,7 +111,7 @@ function salient(im: HTMLImageElement): { x: number; y: number } | null {
   } catch { return null; }
 }
 /** CSS background-position that puts the focal point at (centre, targetY) of a `cover`-fitted box, without leaving the image. */
-function coverPosition(iw: number, ih: number, bw: number, bh: number, f: { x: number; y: number }, targetY: number): string {
+export function coverPosition(iw: number, ih: number, bw: number, bh: number, f: { x: number; y: number }, targetY: number): string {
   const sc = Math.max(bw / iw, bh / ih), sw = iw * sc, sh = ih * sc;
   const ox = Math.min(0, Math.max(bw - sw, bw / 2 - f.x * sw)), oy = Math.min(0, Math.max(bh - sh, bh * targetY - f.y * sh));
   const px = sw > bw ? (ox / (bw - sw)) * 100 : 50, py = sh > bh ? (oy / (bh - sh)) * 100 : 50;
@@ -141,7 +141,7 @@ export async function homeView(el: HTMLElement) {
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
   const rkey = (title: string) => `row8:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
-  const hk = `hero3${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
+  const hk = `hero7${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
   let heroShown = false; let heroGo: () => void = () => undefined;
   const heroReady = new Promise<void>((r) => { heroGo = r; setTimeout(r, 3000); });   // rows below wait for the first hero slide (max 3 s)
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
@@ -532,7 +532,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <p class="note">${esc(t('heroNote'))}</p>
       </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list" id="qlist">${searchCats(p).map((x, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(x.a.name)}<small>${esc(x.c.type)} · ${esc(x.c.name ?? x.c.id)}</small></span><span class="acts"><button data-qon="${i}">${sw(x.on)}</button></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
       </div><div data-g="tracking" ${show('tracking')}>${trackingHtml()}</div><div data-g="notifications" ${show('notifications')}>${notifyHtml()}
-      </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo</span><span class="v">${DESKTOP ? (/Mac/.test(navigator.userAgent) ? 'Mac' : 'Windows') : 'web'} (${BUILD_ID})</span></div><div class="item"><span>${esc(t('player'))}</span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}</span></div><a class="item" href="https://github.com/tqanh12/orbo" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span>GitHub</span><span class="v">›</span></a></div></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
+      </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo</span><span class="v">${DESKTOP ? (/Mac/.test(navigator.userAgent) ? 'Mac' : 'Windows') : 'web'} (${BUILD_ID})</span></div><div class="item"><span>${esc(t('player'))}</span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}</span></div><a class="item" href="https://github.com/tqanh12/orbo" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span>GitHub</span><span class="v">›</span></a></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
     $('#sb', el)!.onclick = () => { location.hash = ['catalogs', 'searchsrc'].includes(sub) ? '#/settings/content' : '#/settings'; };
@@ -632,7 +632,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
   // pages opened before draw at once from the detail cache (meta + logo + TMDB info), then refresh quietly in the background
   const ck = `${type}:${id}:${lang()}:${p.kid ? 'k' : ''}`;
-  const hit = p.kid ? null : (detailMem.get(ck) ?? (await idbGet<{ m: any; info: any }>('d:' + ck))?.v ?? null);
+  const hit = p.kid ? null : (detailMem.get(ck) ?? (await idbGet<{ m: any; info: any }>('d5:' + ck))?.v ?? null);
   let m = (hit?.m as Awaited<ReturnType<typeof A.meta>> | undefined) ?? await A.meta(state.addons, type, id);
   if (!m) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('empty'))}</div>`; $('#bk', el)!.onclick = () => history.back(); return; }
   if (p.kid) { const a = await minAge(m.id, m.type); if (a === null || a > (p.kidMaxAge ?? 12)) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('blockedKid'))}</div>`; $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home')); return; } }
@@ -653,7 +653,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   let more = false;
   let tab = isSeries && seasons.length ? 'episodes' : 'details';
   let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[]; companies?: any[]; reviews?: any[] } | null = hit?.info ?? null;
-  const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d:' + ck, v); };
+  const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d5:' + ck, v); };
   const tabsList = (): [string, string][] => {
     const o: [string, string][] = [];
     if (isSeries && seasons.length) o.push(['episodes', t('episodes')]);
@@ -707,10 +707,11 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       const done = doneIds.has(vid);
       const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
       const rows: [string, string, string][] = [['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), done ? tr('Bỏ đánh dấu đã xem', 'Mark as unwatched') : t('markWatched')], ['s', ic('<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor"/>'), tr('Xem nguồn phát', 'See sources')]];
+      if ((p.history ?? []).some((h) => h.videoID === vid && !h.completed)) rows.push(['c', ic('<circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/>'), tr('Xóa tiến độ xem', 'Remove watch progress')]);
       const sh = sheet(`<div class="cmhead"><h3>${esc(`S${v.season}E${v.episode}${v.title ? ' · ' + v.title : ''}`)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
       sh.classList.add('cmscrim'); placeMenu(sh);
       sh.querySelector<HTMLElement>('.cmx')!.onclick = () => (sh as any).close();
-      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid, true); }));
+      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else if (k === 'c') { clearProgress(vid); haptic(); draw(); } else void openStreams(m, vid, vid, true); }));
     };
     const openRate = (btn: HTMLElement) => {
       // small floating menu right at the Rate button (like the app's Menu): Not for me / I like this / Love this!
@@ -737,6 +738,13 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     onBack: () => { if (history.length > 1) history.back(); else location.hash = '#/home'; },
     onPlay: () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id),
     onEp: (vid) => openStreams(m, vid, vid), onEpMenu: (vid) => epMenu(vid),
+    onPlayMenu: (x, y) => {   // long-press / right-click on Play / Resume: remove the watch progress (not counted as watched)
+      if (!(p.history ?? []).some((h) => h.imdb === m.id && !h.completed)) return;
+      setMenuAt(x, y);
+      const sh = sheet(`<button class="item cmrow" data-a="p"><span class="cmic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/></svg></span><span>${esc(tr('Xóa tiến độ xem', 'Remove watch progress'))}</span></button>`);
+      sh.classList.add('cmscrim'); placeMenu(sh);
+      sh.querySelector<HTMLElement>('[data-a]')!.onclick = () => { (sh as any).close(); clearProgressFor(m.id); haptic(); draw(); };
+    },
     onSeason: (sn) => { season = sn; void loadRt(sn); draw(); }, onMore: () => { more = !more; draw(); },
     onList: () => { toggleList('watchlist', m as any); haptic(); draw(); }, onRate: (b) => openRate(b),
   }); if (DESKTOP) { const v = isSeries ? nextUnwatched?.id ?? m.id : m.id, b = document.createElement('button'); b.className = 'gplus gsrc'; b.title = t('streams'); b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 7h11M9 12h11M9 17h11M4.500 7h.1M4.500 12h.1M4.500 17h.1"/></svg>'; b.onclick = () => openStreams(m, v, v, true); el.querySelector('.gbtns')?.appendChild(b); deskHooks.corner?.(el); if (!p.kid) deskHooks.decorate?.(el, v, (x) => openStreams(m, x, x, 'download')); } };
@@ -798,7 +806,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   void (async () => {
     const fm = await A.meta(state.addons, type, id);
     await loadInfo(!!hit.info?.reviews); // fresh TMDB info into the cache; redraw only if the cache had none yet
-    if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d:' + ck, v); } // fresh meta for next open
+    if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d5:' + ck, v); } // fresh meta for next open
   })();
 }
 
@@ -1004,6 +1012,7 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     ['l', ic(inL ? '<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8"/>' : '<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8M12 8v8"/>'), inL ? t('removeFromList') : t('addToList')],
     ['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), t('markWatched')],
     ['r', I.star, t('rate')],
+    ...(h ? [['p', ic('<path d="M3.500 12a8.500 8.500 0 1 0 2.500-6M3.500 4v4.500H8"/>'), tr('Xóa tiến độ xem', 'Remove watch progress')] as [string, string, string]] : []),
     ['x', ic('<circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/>'), t('removeRow')],
     ['h', ic('<path d="M3 12s3.6-6.5 9-6.5S21 12 21 12s-3.6 6.5-9 6.5S3 12 3 12zM4 4l16 16"/>'), t('hideTitle')],
   ];
@@ -1020,6 +1029,7 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     else if (k === 'l') { toggleList('watchlist', m as any); refresh(); }
     else if (k === 'w') { recordWatch(m as any, h?.videoID ?? m.id, true); edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
     else if (k === 'h') { hideTitle(m as any); refresh(); }
+    else if (k === 'p') { clearProgressFor(m.id); refresh(); }
     else if (k === 'x') { edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
     else { rate(m as any, Number(k)); refresh(); }
   }));

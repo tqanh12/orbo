@@ -1,6 +1,6 @@
 // Minimal offline shell: network first for pages, cache-first for hashed assets. API calls are never intercepted.
-const CACHE = 'orbo-shell-v1';
-const IMG = 'orbo-img-v1'; // poster / logo / backdrop images from any host: cache-first, trimmed to the newest ~500
+const CACHE = 'orbo-shell-v3'; // v3: drops entries where a missing asset had been answered with the HTML page (white screen)
+const IMG = 'orbo-img-v2'; // poster / logo / backdrop images from any host: cache-first, trimmed to the newest ~500
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/']))); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== IMG).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
@@ -16,7 +16,8 @@ self.addEventListener('fetch', (e) => {
   }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   if (u.pathname.startsWith('/assets/') || u.pathname.startsWith('/mascots/')) {
-    e.respondWith(caches.open(CACHE).then(async (c) => (await c.match(e.request)) ?? fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
+    const isHtml = (r) => (r.headers.get('content-type') || '').includes('text/html');   // an old asset URL after a deploy is answered with index.html (200): never keep that as a script/style
+    e.respondWith(caches.open(CACHE).then(async (c) => { const hit = await c.match(e.request); if (hit && !isHtml(hit)) return hit; return fetch(e.request).then((r) => { if (r.ok && !isHtml(r)) c.put(e.request, r.clone()); return r; }); }));
   } else if (e.request.mode === 'navigate') {
     e.respondWith(fetch(e.request).catch(() => caches.match('/')));
   }

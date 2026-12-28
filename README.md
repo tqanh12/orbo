@@ -80,6 +80,10 @@ Logic is identical on every platform: the iOS app is the reference, and a change
 - **Default add-ons:** Cinesense (personalised catalogs, Orbo's own add-on) and OpenSubtitles. Add a stream add-on in Profile > Add-ons.
 - **Other platforms:** notes in [`PORTS.md`](PORTS.md) and [`docs/ANDROID_PARITY.md`](docs/ANDROID_PARITY.md).
 
+## Support Orbo
+
+Orbo is free and has no paid plans. If you like it, you can chip in toward server costs through [GitHub Sponsors](https://github.com/sponsors/tqanh12).
+
 ## Trakt
 
 Orbo uses Trakt but is not endorsed or certified by Trakt.
