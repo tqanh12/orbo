@@ -469,13 +469,3 @@ html.glass .gbadge.xr.lg { border:0; padding-left:0; padding-right:0; gap:5px; f
 
 .logowrap { display:contents; }
 @media (min-width:700px) { html.glass:not(.desk) #dcard .gdin .logowrap { display:block; } }
-
-/* Cane 28/12: iPad / tablet web: the same full-screen detail, but the text block is centred (logo, genres, buttons) with a short summary in the middle (like the desktop look, full screen). The desktop browser layout is unchanged. */
-@media (min-width:700px) {
-  html.glass:not(.desk) #dcard .gdhead { justify-content:center; }
-  html.glass:not(.desk) #dcard .gdin { align-items:center; text-align:center; width:min(640px,100%); padding:0 24px; margin:0 auto; }
-  html.glass:not(.desk) #dcard .gdin .logowrap { margin:0 auto; }
-  html.glass:not(.desk) #dcard .gdin .logo { max-width:300px; max-height:130px; object-position:center bottom; }
-  html.glass:not(.desk) #dcard .gmeta, html.glass:not(.desk) #dcard .gbtns, html.glass:not(.desk) #dcard .gfacts { justify-content:center; }
-  html.glass:not(.desk) #dcard .gdesc2 { align-self:center; width:100%; max-width:560px; text-align:center; }
-}
