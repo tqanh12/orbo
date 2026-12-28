@@ -50,10 +50,8 @@ object Nav {
 
 @Composable
 fun NavHost(content: @Composable () -> Unit) {
-    val tablet = LocalConfiguration.current.screenWidthDp > 700
-    val panelOpen = tablet && Nav.stack.any { it is Route.Detail }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(if (panelOpen && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(14.dp) else Modifier)) { content() }
+        Box(Modifier.fillMaxSize()) { content() }
         Nav.stack.forEachIndexed { i, r ->
             key(r.key) { PushLayer(i == Nav.stack.lastIndex, r) }
         }
@@ -70,31 +68,6 @@ private fun PushLayer(top: Boolean, r: Route) {
     val back = { if (top) { scope.launch { p.animateTo(0f, tween(240, easing = FastOutSlowInEasing)); Nav.pop() } }; Unit }
     BackHandler(top && !isPlayer) { back() }
     val d = LocalDensity.current
-    if (r is Route.Detail && width > 700) {   // tablet: centred detail panel that springs out of the tapped poster
-        val origin = remember { Nav.lastTouch }
-        var center by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }; var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }
-        val sp = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { sp.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 195f)) }
-        val close = { if (top) { scope.launch { sp.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 247f)); Nav.pop() } }; Unit }
-        BackHandler(top) { close() }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f * sp.value.coerceIn(0f, 1f))).tap { close() }) {
-            val pw = minOf(640, width - 40).dp
-            Box(Modifier.align(Alignment.Center).width(pw).fillMaxHeight()
-                .onSizeChanged { size = it }.onGloballyPositioned { c -> val pos = c.positionInWindow(); center = androidx.compose.ui.geometry.Offset(pos.x + c.size.width / 2f, pos.y + c.size.height / 2f) }
-                .graphicsLayer {
-                    val v = sp.value
-                    val sx = (110.dp.toPx() / size.width).let { it + (1f - it) * v }; val sy = (165.dp.toPx() / size.height).let { it + (1f - it) * v }
-                    scaleX = sx; scaleY = sy
-                    translationX = (1f - v) * (origin.x - center.x); translationY = (1f - v) * (origin.y - center.y)
-                    alpha = (v * 3f).coerceIn(0f, 1f)
-                }
-                .clip(RoundedCornerShape(22.dp)).background(Theme.bg).tap { }) {
-                DetailScreen(r.meta, r.autoDownload, close)
-                Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).tap { close() }, Alignment.Center) { Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
-            }
-        }
-        return
-    }
     if (r is Route.Detail) {
         val zf = remember { Nav.zoom?.takeIf { System.currentTimeMillis() - it.t < 800 }.also { Nav.zoom = null } }
         if (zf != null) {   // phone: a grey page grows out of the poster, the poster picture fades at once, the page's own layout fades in on top

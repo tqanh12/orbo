@@ -180,7 +180,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 var tried by remember(base.id) { mutableStateOf(art != null) }
                 LaunchedEffect(base.id) { if (!tried) { art = withContext(Dispatchers.IO) { TmdbDetail.portraitArt(base.imdbID, base.isSeries) }; tried = true } }
                 val artUrl = art ?: meta.poster ?: meta.background
-                Box(Modifier.fillMaxWidth().height(artH).background(Color(0xFF202024)).clipToBounds()) {
+                Box(Modifier.fillMaxWidth().height(artH).background(if (wide) Theme.bg else Color(0xFF202024)).clipToBounds()) {
                     if (tried && artUrl != null && wide) {
                         // tablet: the textless portrait art is zoomed over the right ~70% and fades to black on its left edge and at the bottom, so the text never covers the faces
                         Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.69f).graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
