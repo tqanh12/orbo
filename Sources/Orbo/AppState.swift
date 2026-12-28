@@ -449,6 +449,13 @@ final class AppState: ObservableObject {
     }
 
     /// Hides a title from "Continue watching" (kept in history, marked finished).
+    /// Forgets the resume position of an episode. It does NOT count as watched (entry removed + delete mark for sync).
+    func clearProgress(_ videoID: String) {
+        mutateCurrent { p in
+            p.history.removeAll { $0.videoID == videoID }
+            p.histDel = HistSync.mergeDel(p.histDel, [videoID: Date().timeIntervalSince1970 * 1000])
+        }
+    }
     func removeFromContinue(_ imdb: String) {
         mutateCurrent { p in for i in p.history.indices where p.history[i].imdb == imdb { p.history[i].completed = true } }
     }

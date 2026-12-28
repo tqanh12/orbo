@@ -302,9 +302,10 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                 val txt = ex?.overview?.ifBlank { null } ?: v.overview ?: ""
                                 val ept = "${meta.name} S${v.season}E${v.episode}"
                                 var open by remember(v.id) { mutableStateOf(false) }
+                                var epMenu by remember(v.id) { mutableStateOf(false) }
                                 // every card is the same size (2 lines of summary); MORE opens it with a height animation, long press = pick the source
                                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f)).glassRim(RoundedCornerShape(20.dp), 0.12f)
-                                    .tapOrHold({ startPick(v.id, ept, true, false) }) { startPick(v.id, ept, false, false) }.padding(10.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    .tapOrHold({ startPick(v.id, ept, true, false) }) { Haptic.select(); epMenu = true }.padding(10.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Box(Modifier.size(136.dp, 85.dp).clip(RoundedCornerShape(12.dp)).background(Theme.surface)) {
                                             OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
@@ -317,9 +318,15 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                             ex?.runtime?.let { Text("$it ${t("min")}", color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp) }
                                         }
                                         Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { startPick(v.id, ept, false, true) })
+                                        Box { Icon(Icons.Filled.MoreHoriz, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { epMenu = true })
+                                            if (epMenu) HoldMenu(buildList {
+                                                add(MenuItem(t("streams")) { startPick(v.id, ept, false, false) })
+                                                add(MenuItem(t("download")) { startPick(v.id, ept, false, true) })
+                                                if (h != null && !h.completed) add(MenuItem(tr("Xóa tiến độ xem", "Remove watch progress"), true) { App.clearProgress(v.id) })
+                                            }, { epMenu = false }) }
                                     }
                                     if (txt.isNotEmpty()) Box {
-                                        Text(txt, color = Theme.text.copy(alpha = 0.75f), fontSize = 14.sp, lineHeight = 19.sp, minLines = 2, maxLines = if (open) 30 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+                                        Text(txt, color = Theme.text.copy(alpha = 0.75f), fontSize = 14.sp, lineHeight = 19.sp, minLines = if (wide) 3 else 2, maxLines = if (open) 30 else if (wide) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                                         if (txt.length > 90) Text(if (open) t("showLess").uppercase() else t("showMore").uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                             modifier = Modifier.align(Alignment.BottomEnd).background(Color(0xFF1B1B1E)).padding(start = 10.dp).tap { Haptic.select(); open = !open })
                                     }

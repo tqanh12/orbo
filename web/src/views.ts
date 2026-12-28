@@ -7,7 +7,7 @@ import { isLinked, unlink } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, confirmBox, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
 import { rememberExternal, runtimeSecs } from './extresume';
-import { MAX_PROFILES, state, noSource, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
+import { MAX_PROFILES, state, noSource, edit, toggleList, inList, recordWatch, clearProgress, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
 import { notifyHtml, bindNotify } from './notifier';
 import { reviewsOf, companiesOf } from './person';
 import * as A from './addons';
@@ -712,10 +712,11 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       const done = doneIds.has(vid);
       const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
       const rows: [string, string, string][] = [['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), done ? tr('Bỏ đánh dấu đã xem', 'Mark as unwatched') : t('markWatched')], ['s', ic('<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor"/>'), tr('Xem nguồn phát', 'See sources')]];
+      if ((p.history ?? []).some((h) => h.videoID === vid && !h.completed)) rows.push(['c', ic('<circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/>'), tr('Xóa tiến độ xem', 'Remove watch progress')]);
       const sh = sheet(`<div class="cmhead"><h3>${esc(`S${v.season}E${v.episode}${v.title ? ' · ' + v.title : ''}`)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
       sh.classList.add('cmscrim'); placeMenu(sh);
       sh.querySelector<HTMLElement>('.cmx')!.onclick = () => (sh as any).close();
-      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid, true); }));
+      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else if (k === 'c') { clearProgress(vid); haptic(); draw(); } else void openStreams(m, vid, vid, true); }));
     };
     const openRate = (btn: HTMLElement) => {
       // small floating menu right at the Rate button (like the app's Menu): Not for me / I like this / Love this!

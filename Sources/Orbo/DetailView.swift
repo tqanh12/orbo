@@ -341,6 +341,9 @@ struct DetailView: View {
         Button { startPick(v.id, title: title) } label: { Label(app.t("play"), systemImage: "play.fill") }
         Button { startPick(v.id, title: title, manual: true) } label: { Label(app.t("streams"), systemImage: "list.bullet") }
         Button { startPick(v.id, title: title, download: true) } label: { Label(app.t("download"), systemImage: "arrow.down.circle") }
+        if app.current?.history.contains(where: { $0.videoID == v.id && !$0.completed }) == true {
+            Button(role: .destructive) { Haptic.select(); app.clearProgress(v.id) } label: { Label(app.tr("Xóa tiến độ xem", "Remove watch progress"), systemImage: "xmark.circle") }
+        }
     }
 
     private func episodeRow(_ v: Video) -> some View {
@@ -387,7 +390,7 @@ struct DetailView: View {
                 }
             }
             if !text.isEmpty {
-                Text(text).font(.footnote).foregroundColor(.white.opacity(0.75)).lineLimit(open ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(.footnote).foregroundColor(.white.opacity(0.75)).lineLimit(open ? nil : (AppState.isPad ? 3 : 2)).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .bottomTrailing) {
                         if text.count > 90 {

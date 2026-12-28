@@ -299,6 +299,8 @@ object App {
         if (!url.startsWith("http")) return
         mutate { p -> var m = p.lastLinks + (videoID to url); if (m.size > 60) m = m - m.keys.first(); p.lastLinks = m }
     }
+    /** Forgets the resume position of an episode. It does NOT count as watched (entry removed + delete mark for sync). */
+    fun clearProgress(videoID: String) { mutate { p -> p.history = p.history.filter { it.videoID != videoID }; p.histDel = HistSync.mergeDel(p.histDel, mapOf(videoID to System.currentTimeMillis().toDouble())) } }
     fun removeFromContinue(imdb: String) { mutate { p -> p.history = p.history.map { if (it.imdb == imdb) it.copy(completed = true) else it } } }
     fun hide(m: Meta) { mutate { p -> if (p.hidden.none { it.id == m.id }) p.hidden = listOf(Saved(m.id, m.type, m.name, m.poster)) + p.hidden }; reloadTick++ }
     fun unhide(id: String) { mutate { p -> p.hidden = p.hidden.filter { it.id != id } }; reloadTick++ }

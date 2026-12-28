@@ -228,6 +228,10 @@ export function recordWatch(m: { id: string; type: string; name: string; poster?
   }
   persist(p);
 }
+/** Forget the resume position of an episode (long-press menu). It does NOT count as watched: the history entry is removed and a delete mark keeps other devices from restoring it. */
+export function clearProgress(videoID: string) {
+  edit((p) => { p.history = (p.history ?? []).filter((x) => x.videoID !== videoID); p.histDel = mergeDel(p.histDel ?? {}, { [videoID]: Date.now() }); });
+}
 /** A vote counts as "watched" (one tap: rating + watched go to Cinesense in one event). */
 export function rate(m: { id: string; type: string; name?: string; poster?: string }, r: number) {
   edit((p) => {
