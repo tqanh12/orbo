@@ -5,6 +5,7 @@ import './glass.css';
 import { t, lang } from './i18n';
 import { I, imgUrl, posterCard, sheet } from './ui';
 import { DESKTOP } from './config';
+import { focalPoint, coverPosition, tmdbBackdrop } from './views';
 import { openLink } from './desktop';
 import { links } from './tracking';
 import { personCard, companyCard, reviewCard, bindReviews } from './person';
@@ -41,7 +42,7 @@ addEventListener('resize', () => requestAnimationFrame(syncTabBlob));
 // ---------------- poster -> detail zoom (grows from the tapped poster, shrinks back into it on Back) ----------------
 let zoomFrom: { el: HTMLElement; src: string; t: number; id: string } | null = null;
 const EASE = 'cubic-bezier(.32,.72,0,1)';
-const zoomOK = () => isGlass() && innerWidth < 700 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const zoomOK = () => isGlass() && (innerWidth < 700 || !document.documentElement.classList.contains('desk')) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 addEventListener('click', (e) => {
   if (!zoomOK()) return;
   const card = (e.target as HTMLElement).closest?.('a.card-p[href^="#/title/"]') as HTMLElement | null; if (!card) return;
@@ -329,7 +330,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   el.innerHTML = `<div class="gd"><button class="gcirc gback" id="bk" aria-label="back">${I.back}</button>
     <div class="gdart${seed ? ' portrait' : ''}" id="gart" style="${seed ? `background-image:url(${esc(seed)})` : 'opacity:0'}"></div>
     <div class="gdhead"><div class="gblur"></div><div class="gdin">
-      ${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}
+      ${m.logo ? `<span class="logowrap"><img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}"></span>` : `<h1>${esc(m.name)}</h1>`}
       <div class="gmeta">${line}</div>
       <div class="gbtns"><button class="gplay wide" id="play">${I.play}<span>${esc(playLbl)}</span></button><button class="gplus" id="wl" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div>
       ${m.description ? (m.description.length < 80 ? `<div class="gdesc2 open short"><span>${esc(m.description)}</span></div>` : `<div class="gdesc2 ${c.more ? 'open' : ''}" id="more"><span>${esc(m.description)}</span><button class="gmore">${esc(c.more ? tr('ẨN', 'LESS') : tr('THÊM', 'MORE'))}</button></div>`) : ''}
@@ -417,6 +418,37 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     art.style.backgroundImage = `url(${u})`; art.classList.toggle('portrait', portrait);
     if (art.style.opacity === '0') { art.style.transition = 'opacity .3s ease'; art.style.opacity = '1'; }
   };
+  // iPad / PC width (Apple TV style): landscape backdrop across the full width, subject placed by focalPoint (same as Android/iOS)
+  if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk')) {
+    void (async () => {
+      const u = (await tmdbBackdrop(m.id, m.type)) ?? imgUrl(m.background || m.poster || ''); if (!u) return;
+      art.classList.remove('portrait'); art.classList.add('wide'); art.style.backgroundImage = `url(${u})`;
+      const show = () => { art.style.transition = 'opacity .25s ease'; art.style.opacity = '1'; };   // shown only once the subject position is known: no jump
+      const im = new Image(); im.crossOrigin = 'anonymous'; im.src = u;
+      try { await im.decode(); } catch { show(); return; }
+      const f = await focalPoint(im); const box = art.getBoundingClientRect();
+      // brightness of the picture behind the text (bottom left): the brighter, the stronger the scrim; the logo goes white when its own brightness is close
+      const rgbOf = (src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, alphaOnly: boolean): [number, number, number] | null => {
+        try {
+          const c = document.createElement('canvas'); c.width = 24; c.height = 12; const g = c.getContext('2d', { willReadFrequently: true })!;
+          g.drawImage(src, sx, sy, sw, sh, 0, 0, 24, 12); const d = g.getImageData(0, 0, 24, 12).data; let r = 0, gg = 0, b = 0, n = 0;
+          for (let i = 0; i < 288; i++) { const a = d[i * 4 + 3] / 255; if (alphaOnly && a < 0.5) continue; r += d[i * 4] / 255; gg += d[i * 4 + 1] / 255; b += d[i * 4 + 2] / 255; n++; }
+          return n ? [r / n, gg / n, b / n] : null;
+        } catch { return null; }
+      };
+      const bg = rgbOf(im, im.naturalWidth * 0.05, im.naturalHeight * 0.45, im.naturalWidth * 0.45, im.naturalHeight * 0.55, false);
+      if (bg) {
+        art.style.setProperty('--scrim', Math.min(0.62, Math.max(0.18, 0.12 + (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) * 0.85)).toFixed(2));
+        const lg = el.querySelector<HTMLImageElement>('.gdin img.logo');
+        if (lg) { const li = new Image(); li.crossOrigin = 'anonymous'; li.src = lg.src; try { await li.decode(); const ll = rgbOf(li, 0, 0, li.naturalWidth, li.naturalHeight, true); const bl = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2], eff = bl * (1 - Math.min(0.62, Math.max(0.18, 0.12 + bl * 0.85)) * 0.9); if (eff >= 0.35) lg.classList.remove('dark');   // a dark logo stays as it is on a bright picture
+          if (ll) { const df = Math.abs(0.299 * ll[0] + 0.587 * ll[1] + 0.114 * ll[2] - eff); if (df < 0.45) lg.classList.add('halo'); } } catch { /* logo not readable here: keep its own colours */ } }
+      }
+      if (!f || !box.width) { show(); return; }
+      art.style.backgroundPosition = coverPosition(im.naturalWidth, im.naturalHeight, box.width, box.height, f, 0.38);
+      show();
+    })();
+    return;
+  }
   if (!seed) void portraitArt(m.id, m.type).then((u) => {
     const fb = imgUrl(m.background || m.poster || ''), src = u ?? fb; if (!src) return;
     const im = new Image(); im.src = src;
