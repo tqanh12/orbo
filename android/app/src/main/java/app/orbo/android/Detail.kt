@@ -186,16 +186,20 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 Box(Modifier.fillMaxWidth().height(artH).background(if (wide) Theme.bg else Color(0xFF202024)).clipToBounds()) {
                     // tablet: landscape art in the right ~66%, cropped sideways around the subject (faces, else saliency), fading to black on its left edge and at the bottom
                     var artBias by remember(artUrl) { mutableStateOf(0f) }
+                    var artBiasY by remember(artUrl) { mutableStateOf(0f) }
                     var artReady by remember(artUrl) { mutableStateOf(false) }
                     var scrimA by remember(artUrl) { mutableStateOf(0.4f) }
                     var bgLum by remember(artUrl) { mutableStateOf<Float?>(null) }
                     if (wide && artUrl != null) LaunchedEffect(artUrl) {
                         val bmp = Backdrop.loadBitmap(artUrl, 780)
                         if (bmp == null) { artReady = true; return@LaunchedEffect }
-                        val (fx, _, _) = withContext(Dispatchers.Default) { Backdrop.focalInfo(bmp) }
+                        val (fx, fy, _) = withContext(Dispatchers.Default) { Backdrop.focalInfo(bmp) }
                         val f = (cfg.screenWidthDp / (artH.value * bmp.width / bmp.height)).coerceIn(0.1f, 1f)   // share of the picture's width that is visible
                         // subject at ~58% of the width (Apple TV style: centre-right)
                         artBias = if (f >= 1f) 0f else (((fx - 0.58f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f
+                        // the art is wider than the box: keep the subject's head in view (subject at ~42% of the height) instead of cropping top and bottom evenly
+                        val fv = (artH.value / (cfg.screenWidthDp * bmp.height / bmp.width.toFloat())).coerceIn(0.1f, 1f)
+                        artBiasY = if (fv >= 1f) 0f else (((fy - 0.42f * fv).coerceIn(0f, 1f - fv)) / (1f - fv)) * 2f - 1f
                         // how bright is the picture behind the text (bottom left)? the darker the picture the lighter the scrim, the brighter the picture the stronger it is
                         val rgb = withContext(Dispatchers.Default) {
                             var sr = 0f; var sg = 0f; var sb = 0f; var n = 0
@@ -214,8 +218,8 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     if (tried && artUrl != null && wide) {
                         val artAlpha by animateFloatAsState(if (artReady) 1f else 0f, tween(250), label = "artAlpha")
                         Box(Modifier.fillMaxSize().graphicsLayer { alpha = artAlpha; translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
-                            OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(artBias, 0f))
-                            OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(artBias, 0f))
+                            OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(artBias, artBiasY))
+                            OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(artBias, artBiasY))
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.48f to Color.Transparent, 0.78f to Color.Black.copy(alpha = 0.55f), 1f to Theme.bg)))
                             Box(Modifier.matchParentSize().drawBehind { drawRect(Brush.radialGradient(listOf(Color.Black.copy(alpha = scrimA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, size.height), radius = size.width * 0.62f)) })
                         }
