@@ -258,6 +258,8 @@ struct LogoView: View {
                     .shadow(color: .black.opacity(0.45), radius: 4)
                     .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
                     .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
+                    .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
+                    .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
             } else if failed {
                 Text(meta.name).font(font).foregroundColor(.white).multilineTextAlignment(alignment == .center ? .center : .leading).shadow(radius: 4)
             } else { Color.clear.frame(width: 10, height: maxHeight) }

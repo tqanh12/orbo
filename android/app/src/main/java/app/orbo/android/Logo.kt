@@ -115,7 +115,7 @@ fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier:
         val whiteLogo = isDark && !(bgLum != null && bgLum >= 0.35f)
         val halo = !whiteLogo && diff != null && diff < 0.45f
         if (b != null) {
-            if (halo) repeat(2) { Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight).blur(7.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.9f))) }
+            if (halo) repeat(3) { Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight).blur(7.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.9f))) }
             Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentScale = ContentScale.Fit, colorFilter = if (whiteLogo) ColorFilter.tint(Color.White) else null)
         }
         else if (failed) Text(meta.name, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.ExtraBold)

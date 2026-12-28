@@ -199,7 +199,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         artBias = if (f >= 1f) 0f else (((fx - 0.58f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f
                         // the art is wider than the box: keep the subject's head in view (subject at ~42% of the height) instead of cropping top and bottom evenly
                         val fv = (artH.value / (cfg.screenWidthDp * bmp.height / bmp.width.toFloat())).coerceIn(0.1f, 1f)
-                        artBiasY = if (fv >= 1f) 0f else (((fy - 0.42f * fv).coerceIn(0f, 1f - fv)) / (1f - fv)) * 2f - 1f
+                        artBiasY = if (fv >= 1f) 0f else ((((fy - 0.42f * fv).coerceIn(0f, 1f - fv)) / (1f - fv)) * 2f - 1f).coerceAtMost(-0.6f)   // heads are at the top of key art: stay near the top whatever the detector found (it picked a small figure low in Dune)
                         // how bright is the picture behind the text (bottom left)? the darker the picture the lighter the scrim, the brighter the picture the stronger it is
                         val rgb = withContext(Dispatchers.Default) {
                             var sr = 0f; var sg = 0f; var sb = 0f; var n = 0
