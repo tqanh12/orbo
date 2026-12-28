@@ -75,6 +75,8 @@ struct RootTabView: View {
 }
 
 private struct InDetailSheetKey: EnvironmentKey { static let defaultValue = false }
+private struct PadBackKey: EnvironmentKey { static let defaultValue: () -> Void = {} }
+extension EnvironmentValues { var padBack: () -> Void { get { self[PadBackKey.self] } set { self[PadBackKey.self] = newValue } } }
 extension EnvironmentValues { var inDetailSheet: Bool { get { self[InDetailSheetKey.self] } set { self[InDetailSheetKey.self] = newValue } } }
 
 struct NoPressStyle: ButtonStyle {
@@ -109,11 +111,12 @@ struct MetaLink<Label: View>: View {
     }
 }
 
-/// iPad: the detail page as a centred panel over the blurred app, as tall as the screen. Tap outside or the X closes it.
+/// iPad: the detail page full screen, growing out of the tapped poster. The chevron (top left) goes back one page, or closes it from the first page.
 struct PadDetailPanel: View {
     @EnvironmentObject var app: AppState
     let meta: Meta
     @State private var shown = false
+    @State private var path = NavigationPath()
 
     private func close() {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { shown = false }
@@ -122,7 +125,7 @@ struct PadDetailPanel: View {
 
     var body: some View {
         GeometryReader { geo in
-            let w = min(640, geo.size.width - 40)
+            let w = geo.size.width
             let g = geo.frame(in: .global)
             let from = app.padDetailFrom
             let startScale: CGFloat = from == .zero ? 0.92 : max(0.1, from.width / w)
@@ -131,22 +134,15 @@ struct PadDetailPanel: View {
                 // the system's own backdrop blur fading in: far cheaper per frame than blurring the whole app view tree
                 ZStack { Rectangle().fill(.ultraThinMaterial); Color.black.opacity(0.3) }
                     .opacity(shown ? 1 : 0).ignoresSafeArea().onTapGesture { close() }
-                NavigationStack {
+                NavigationStack(path: $path) {
                     DetailView(meta: meta)
                         .navigationDestination(for: Meta.self) { DetailView(meta: $0) }
                 }
                 .frame(width: w, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                 .background(Theme.bg)
-                .clipShape(RoundedRectangle(cornerRadius: shown ? 22 : 12, style: .continuous))
-                .overlay(alignment: .topTrailing) {
-                    HStack(spacing: 10) {
-                        CastCornerButton()   // next to close, like Netflix (APP_SPEC 16.7)
-                        Button { close() } label: {
-                            Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.white).cornerCircle(34)
-                        }
-                    }.padding(.top, geo.safeAreaInsets.top + 14).padding(.trailing, 14)
-                }
+                .clipShape(RoundedRectangle(cornerRadius: shown ? 0 : 12, style: .continuous))
                 .environment(\.inDetailSheet, true)
+                .environment(\.padBack, { if !path.isEmpty { path.removeLast() } else { close() } })
                 .scaleEffect(shown ? 1 : startScale)
                 .offset(shown ? .zero : startOffset)
                 .opacity(shown ? 1 : 0)
@@ -242,23 +238,52 @@ struct LogoView: View {
     var maxHeight: CGFloat = 90
     var font: Font = .system(size: 30, weight: .heavy)
     var alignment: Alignment = .leading
+    /// brightness of the picture behind the logo (iPad detail): when the logo's own brightness is close to it, the logo is drawn white
+    var bgLum: CGFloat? = nil
+    /// iPad detail: the logo fills its box (small ones are enlarged) and the picture behind it is blurred in a soft ellipse that follows the logo's size (only once the logo has loaded)
+    var fit: Bool = false
+    var blurPatch: Bool = false
     @State private var img: UIImage?
+    @State private var logoRgb: RGB?
     @State private var dark = false
     @State private var failed = false
 
     private var isImdb: Bool { meta.id.hasPrefix("tt") }
+    /// brightness difference between the logo and the picture behind the text
+    private var contrast: CGFloat? { if let b = bgLum, let l = logoRgb { return abs((0.299 * l.r + 0.587 * l.g + 0.114 * l.b) - b) }; return nil }
+    private var halo: Bool { !blurPatch && (contrast ?? 1) < 0.45 }   // a coloured logo keeps its colours (never turns white); a dark halo helps it stand out
 
     var body: some View {
         Group {
             if let img {
-                Group { if dark { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
+                Group { if dark && !((bgLum ?? 0) >= 0.35) { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
+                    .frame(width: fit ? fitSize(img).width : nil, height: fit ? fitSize(img).height : nil)
                     .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: alignment)
+                    .background {
+                        if blurPatch {
+                            let s = fitSize(img)
+                            Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+                                .mask { Ellipse().fill(Color.black).padding(20).blur(radius: 18) }
+                                .frame(width: s.width * 1.6 + 40, height: s.height * 1.7 + 100)
+                                .offset(y: s.height * 0.05 + 30)
+                        }
+                    }
                     .shadow(color: .black.opacity(0.45), radius: 4)
+                    .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
+                    .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
+                    .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
+                    .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
             } else if failed {
                 Text(meta.name).font(font).foregroundColor(.white).multilineTextAlignment(alignment == .center ? .center : .leading).shadow(radius: 4)
             } else { Color.clear.frame(width: 10, height: maxHeight) }
         }
         .task(id: meta.id + app.lang + (meta.logo ?? "")) { await load() }
+    }
+
+    /// the size the logo is drawn at when it fills its box
+    private func fitSize(_ i: UIImage) -> CGSize {
+        let asp = max(0.01, i.size.width / max(1, i.size.height)); let w = (maxWidth / asp <= maxHeight) ? maxWidth : maxHeight * asp
+        return CGSize(width: w, height: w / asp)
     }
 
     private func firstLoadable(_ urls: [String]) async -> String? {
@@ -287,6 +312,7 @@ struct LogoView: View {
         guard let u = found, let i = await LogoTone.image(u) else { img = nil; failed = true; return }
         LogoTone.remember(memo, u)
         dark = await LogoTone.isDark(u)
+        logoRgb = ArtLumCalc.logo(i)
         img = i; failed = false
     }
 }

@@ -369,11 +369,72 @@ struct DetailArt: View {
         GeometryReader { g in
             let minY = g.frame(in: .named("dscroll")).minY
             let stretch = max(0, minY)
-            PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch), fit: !GlassArt.portraitDevice, stretch: stretch)
-                .offset(y: minY > 0 ? -minY : -minY * 0.5)
+            Group {
+                if AppState.isPad { WideDetailArt(meta: meta, size: CGSize(width: width, height: height + stretch)) }
+                else { PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch), fit: !GlassArt.portraitDevice, stretch: stretch) }
+            }
+            .offset(y: minY > 0 ? -minY : -minY * 0.5)
         }
         .frame(width: width, height: height)
     }
+}
+
+/// iPad detail: landscape art in the right ~74 % (30 pt of its right edge off screen), cropped sideways around the subject (faces, else saliency),
+/// fading to the page colour on its left edge and at the bottom, so the text column never covers a face. Same as the Android tablet page.
+struct WideDetailArt: View {
+    let meta: Meta
+    let size: CGSize
+    @State private var scrim: CGFloat = 0.4
+    var body: some View {
+        ZStack { Shimmer(); FocusImage(url: URL(string: meta.bgURL ?? ""), targetY: 0.38, targetX: 0.58) }
+            .frame(width: size.width, height: size.height).clipped()
+            // Apple TV style: only a gentle dark fade at the bottom, plus a soft scrim behind the text whose strength follows how bright the picture is there
+            .overlay(LinearGradient(stops: [.init(color: .clear, location: 0.48), .init(color: .black.opacity(0.55), location: 0.78), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom))
+            .overlay(RadialGradient(colors: [.black.opacity(scrim), .clear], center: .bottomLeading, startRadius: 0, endRadius: size.width * 0.62))
+            .background(Theme.bg).clipped()
+            .task(id: meta.bgURL) {
+                guard let s = meta.bgURL, let u = URL(string: s), let (img, _) = await FocusStore.shared.load(u) else { return }
+                let c = ArtLumCalc.region(img)
+                scrim = min(0.62, max(0.18, 0.12 + (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) * 0.85))
+                let l0 = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+                ArtLum.shared.set(meta.id, l0 * (1 - min(0.62, max(0.18, 0.12 + l0 * 0.85)) * 0.9))   // brightness the text really sits on, after the scrim
+            }
+    }
+}
+
+/// Brightness (0...1) of the picture behind the text (bottom left); the logo compares its own brightness with it.
+struct RGB { var r: CGFloat, g: CGFloat, b: CGFloat }
+final class ArtLum: ObservableObject {
+    static let shared = ArtLum()
+    @Published var lum: [String: CGFloat] = [:]
+    func set(_ id: String, _ v: CGFloat) { DispatchQueue.main.async { self.lum[id] = v } }
+}
+enum ArtLumCalc {
+    private static func mean(_ cg: CGImage, alphaOnly: Bool) -> RGB? {
+        let w = 24, h = 12
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .low
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var sr: CGFloat = 0, sg: CGFloat = 0, sb: CGFloat = 0, n: CGFloat = 0
+        for i in 0..<(w * h) {
+            let a = CGFloat(px[i * 4 + 3]) / 255
+            if alphaOnly && a < 0.5 { continue }
+            let k = alphaOnly ? max(a, 0.001) : 1   // premultiplied: undo for logos
+            sr += CGFloat(px[i * 4]) / 255 / k; sg += CGFloat(px[i * 4 + 1]) / 255 / k; sb += CGFloat(px[i * 4 + 2]) / 255 / k; n += 1
+        }
+        return n > 0 ? RGB(r: sr / n, g: sg / n, b: sb / n) : nil
+    }
+    /// bottom-left part of a picture (x 5-50 %, y 45-100 %)
+    static func region(_ img: UIImage) -> RGB {
+        let fallback = RGB(r: 0.4, g: 0.4, b: 0.4)
+        guard let cg = img.cgImage else { return fallback }
+        let w = CGFloat(cg.width), h = CGFloat(cg.height)
+        guard let c = cg.cropping(to: CGRect(x: w * 0.05, y: h * 0.45, width: w * 0.45, height: h * 0.55)) else { return fallback }
+        return mean(c, alphaOnly: false) ?? fallback
+    }
+    /// brightness of the visible pixels of a logo
+    static func logo(_ img: UIImage) -> RGB? { img.cgImage.flatMap { mean($0, alphaOnly: true) } }
 }
 
 /// Trailer opened full screen (Safari view on the YouTube page).

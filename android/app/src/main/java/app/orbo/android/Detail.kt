@@ -1,8 +1,11 @@
 package app.orbo.android
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,11 +19,16 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
@@ -166,6 +174,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
         if (meta.isSeries) { val v = eps.firstOrNull { it.id == hist.videoID }; if (v != null) tr("Tiếp tục S${v.season}, T${v.episode} · ${mins}p", "Continue S${v.season} E${v.episode} · ${mins}m") else tr("Tiếp tục · ${mins}p", "Continue · ${mins}m") } else tr("Tiếp tục · ${mins}p", "Continue · ${mins}m")
     } else t("play")
 
+    val descAll = if (meta.fromCinesense && !meta.description.isNullOrEmpty()) meta.description!! else (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         val detailList = rememberLazyListState()
         // no pull-down past the top (spec 5.1): the stretch/glow overscroll is switched off on this page
@@ -178,22 +187,74 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 var tried by remember(base.id) { mutableStateOf(art != null || wide) }
                 LaunchedEffect(base.id) { if (!tried) { art = withContext(Dispatchers.IO) { TmdbDetail.portraitArt(base.imdbID, base.isSeries) }; tried = true } }
                 val artUrl = if (wide) (meta.background ?: meta.poster) else (art ?: meta.poster ?: meta.background)
-                Box(Modifier.fillMaxWidth().height(artH).background(Color(0xFF202024)).clipToBounds()) {
-                    if (tried && artUrl != null) {
+                var heroOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+                var logoRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+                Box(Modifier.fillMaxWidth().height(artH).background(if (wide) Theme.bg else Color(0xFF202024)).clipToBounds().onGloballyPositioned { heroOrigin = it.positionInWindow() }) {
+                    // tablet: landscape art in the right ~66%, cropped sideways around the subject (faces, else saliency), fading to black on its left edge and at the bottom
+                    var artBias by remember(artUrl) { mutableStateOf(0f) }
+                    var artBiasY by remember(artUrl) { mutableStateOf(0f) }
+                    var artReady by remember(artUrl) { mutableStateOf(false) }
+                    var scrimA by remember(artUrl) { mutableStateOf(0.4f) }
+                    var bgLum by remember(artUrl) { mutableStateOf<Float?>(null) }
+                    if (wide && artUrl != null) LaunchedEffect(artUrl) {
+                        val bmp = Backdrop.loadBitmap(artUrl, 780)
+                        if (bmp == null) { artReady = true; return@LaunchedEffect }
+                        val (fx, fy, _) = withContext(Dispatchers.Default) { Backdrop.focalInfo(bmp) }
+                        val f = (cfg.screenWidthDp / (artH.value * bmp.width / bmp.height)).coerceIn(0.1f, 1f)   // share of the picture's width that is visible
+                        // subject at ~58% of the width (Apple TV style: centre-right)
+                        artBias = if (f >= 1f) 0f else (((fx - 0.58f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f
+                        // the art is wider than the box: keep the subject's head in view (subject at ~42% of the height) instead of cropping top and bottom evenly
+                        val fv = (artH.value / (cfg.screenWidthDp * bmp.height / bmp.width.toFloat())).coerceIn(0.1f, 1f)
+                        artBiasY = if (fv >= 1f) 0f else ((((fy - 0.42f * fv).coerceIn(0f, 1f - fv)) / (1f - fv)) * 2f - 1f).coerceAtMost(-0.6f)   // heads are at the top of key art: stay near the top whatever the detector found (it picked a small figure low in Dune)
+                        // how bright is the picture behind the text (bottom left)? the darker the picture the lighter the scrim, the brighter the picture the stronger it is
+                        val rgb = withContext(Dispatchers.Default) {
+                            var sr = 0f; var sg = 0f; var sb = 0f; var n = 0
+                            val x0 = (bmp.width * 0.05f).toInt(); val x1 = (bmp.width * 0.5f).toInt(); val y0 = (bmp.height * 0.45f).toInt(); val y1 = bmp.height - 1
+                            for (yy in 0 until 12) for (xx in 0 until 24) {
+                                val c = bmp.getPixel(x0 + (x1 - x0) * xx / 23, y0 + (y1 - y0) * yy / 11)
+                                sr += android.graphics.Color.red(c) / 255f; sg += android.graphics.Color.green(c) / 255f; sb += android.graphics.Color.blue(c) / 255f; n++
+                            }
+                            floatArrayOf(sr / n, sg / n, sb / n)
+                        }
+                        val lum = 0.299f * rgb[0] + 0.587f * rgb[1] + 0.114f * rgb[2]
+                        scrimA = (0.12f + lum * 0.85f).coerceIn(0.18f, 0.62f)
+                        bgLum = lum * (1f - scrimA * 0.9f)   // brightness the text really sits on, after the scrim
+                        artReady = true
+                    }
+                    if (tried && artUrl != null && wide) {
+                        val artAlpha by animateFloatAsState(if (artReady) 1f else 0f, tween(250), label = "artAlpha")
+                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = artAlpha; translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
+                            OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(artBias, artBiasY))
+                            OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(artBias, artBiasY))
+                            // Cane 28/12: instead of a dark halo, the picture itself is blurred in a soft patch around the logo
+                            logoRect?.let { r -> Box(Modifier.matchParentSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+                                drawContent()
+                                val c = androidx.compose.ui.geometry.Offset(r.center.x - heroOrigin.x, r.center.y - heroOrigin.y + 0.05f * r.height + 30.dp.toPx())   // centred on the logo, a bit lower so it covers the area below it too
+                                val ra = r.width * 0.8f + 20.dp.toPx(); val rb = r.height * 0.85f + 50.dp.toPx()   // an ellipse that follows the logo's size: same margin left and right
+                                withTransform({ scale(1f, rb / ra, pivot = c) }) {
+                                    drawRect(Brush.radialGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent, center = c, radius = ra), topLeft = androidx.compose.ui.geometry.Offset(-size.width * 3f, -size.height * 6f), size = androidx.compose.ui.geometry.Size(size.width * 7f, size.height * 14f), blendMode = BlendMode.DstIn)
+                                }
+                            }) { OImage(artUrl, Modifier.fillMaxSize().blur(22.dp), 700, alignment = BiasAlignment(artBias, artBiasY), fade = 0) } }
+                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.48f to Color.Transparent, 0.78f to Color.Black.copy(alpha = 0.55f), 1f to Theme.bg)))
+                            Box(Modifier.matchParentSize().drawBehind { drawRect(Brush.radialGradient(listOf(Color.Black.copy(alpha = scrimA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, size.height), radius = size.width * 0.62f)) })
+                        }
+                    } else if (tried && artUrl != null) {
                         Box(Modifier.fillMaxSize().graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
                             OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = Alignment.TopCenter)
                             OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = Alignment.TopCenter)
                             Box(Modifier.fillMaxSize().fadeInDown((1f - 300f / artH.value).coerceIn(0.5f, 0.85f))) { OImage(artUrl, Modifier.fillMaxSize().blur(26.dp), 500, alignment = Alignment.TopCenter, fade = 0) }
                         }
                     }
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black)))
+                    if (!wide) Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 0.75f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black)))
                     if (!ready) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(170.dp, 44.dp).clip(RoundedCornerShape(8.dp)).shimmer()); Box(Modifier.size(130.dp, 12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.size(280.dp, 50.dp).clip(CircleShape).shimmer()); Box(Modifier.size(50.dp).clip(CircleShape).shimmer()) }
                         Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer()); Box(Modifier.fillMaxWidth(0.86f).height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
-                    } else Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        LogoView(meta, maxWidth = 300.dp, maxHeight = 118.dp, alignment = Alignment.BottomCenter)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    } else Column(if (wide) Modifier.align(Alignment.BottomStart).width(580.dp).padding(start = 60.dp, bottom = 40.dp) else Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp)) {
+                        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = if (wide) 0.6f else 0f), androidx.compose.ui.geometry.Offset(0f, 2f), if (wide) 10f else 0f))) {
+                        LogoView(meta, imgModifier = if (wide) Modifier.onGloballyPositioned { logoRect = it.boundsInWindow() } else Modifier, halo = !wide, fit = wide, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 280.dp else 300.dp, maxHeight = if (wide) 110.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                        val metaRow: @Composable () -> Unit = {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
                             meta.runtime?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
                             if (App.prefs.getBoolean("rate_imdb", true)) meta.imdbRating?.let { IMDbBadge(it) }
@@ -206,21 +267,36 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                 if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(meta, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(meta, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(meta, 3) }), { rate = false })
                             }
                         }
+                        }
+                        if (!wide) metaRow()
                         val gs = (if (meta.fromCinesense) meta.genres else null) ?: info?.genres?.ifEmpty { null } ?: meta.genres ?: emptyList()
-                        if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        if (gs.isNotEmpty()) Text(gs.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = if (wide) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {   // Play stretches so the buttons span the full width (web / iOS)
-                            PlayPill(if (resolving) t("findingSources") else playLabel, Modifier.weight(1f), wide = false, onHold = { startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
+                            val resuming = hist != null && hist.position > 30 && hist.progress < 0.95
+                            var playMenu by remember { mutableStateOf(false) }
+                            Box(Modifier.weight(1f)) {
+                                PlayPill(if (resolving) t("findingSources") else playLabel, Modifier.fillMaxWidth(), wide = false, onHold = { if (resuming) { Haptic.select(); playMenu = true } else startPick(playVideo, playTitle, true, false) }) { if (!resolving) startPick(playVideo, playTitle, false, false) }
+                                if (playMenu) HoldMenu(listOf(MenuItem(t("streams")) { startPick(playVideo, playTitle, true, false) }, MenuItem(tr("Xóa tiến độ xem", "Remove watch progress"), true) { App.clearProgressFor(meta.imdbID) }), { playMenu = false })
+                            }
                             val inList = App.inWatchlist(meta)
                             GlassCircle(50.dp, onClick = { App.toggleWatchlist(meta) }) { Icon(if (inList) Icons.Filled.Check else Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                             if (!meta.isSeries) GlassCircle(50.dp, onClick = { startPick(meta.id, meta.name, false, true) }) { Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                         }
-                    }
+                        if (wide && descAll.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
+                            Text(descAll, color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp, lineHeight = 22.sp, maxLines = if (descOpen) 100 else 3, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().animateContentSize())
+                            if (descAll.length > 130) Text(if (descOpen) t("showLess").uppercase() else t("showMore").uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+                                modifier = Modifier.align(Alignment.BottomEnd).background(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black)).padding(start = 40.dp).tap { Haptic.select(); descOpen = !descOpen })
+                        }
+                        if (wide) metaRow()
+                    
+                        }
+}
                 }
             }
             if (ready) item {
-                Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.padding(horizontal = if (wide) 60.dp else 20.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val desc = if (meta.fromCinesense && !meta.description.isNullOrEmpty()) meta.description!! else (info?.overview?.ifBlank { null } ?: meta.description).orEmpty()
-                    if (desc.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
+                    if (desc.isNotEmpty() && !wide) Box(Modifier.fillMaxWidth()) {
                         Text(desc, color = Color.White.copy(alpha = 0.78f), fontSize = 16.sp, lineHeight = 22.sp, maxLines = if (descOpen) 100 else 2, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().animateContentSize())
                         if (desc.length > 110) Text(if (descOpen) t("showLess").uppercase() else t("showMore").uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
                             modifier = Modifier.align(Alignment.BottomEnd).background(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black)).padding(start = 40.dp).tap { Haptic.select(); descOpen = !descOpen })
@@ -240,35 +316,51 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                             Box { Row(Modifier.frost(CircleShape, 0.5f).tap { seasonMenu = true }.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (season == 0) t("specials") else t("season") + " " + season, color = Color.White, fontSize = 17.sp); Icon(Icons.Filled.UnfoldMore, null, tint = Color.White, modifier = Modifier.padding(start = 6.dp).size(18.dp)) }
                                 if (seasonMenu) HoldMenu(seasons.map { sn -> MenuItem(if (sn == 0) t("specials") else t("season") + " " + sn) { season = sn } }, { seasonMenu = false }) }
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { eps.filter { it.season == season }.sortedBy { it.episode }.forEach { v ->
+                            val epCards: @Composable () -> Unit = { eps.filter { it.season == season }.sortedBy { it.episode }.forEach { v ->
                                 val h = p?.history?.firstOrNull { it.videoID == v.id }
                                 val ex = info?.episodeStills?.get(v.season)?.get(v.episode)
                                 val txt = ex?.overview?.ifBlank { null } ?: v.overview ?: ""
                                 val ept = "${meta.name} S${v.season}E${v.episode}"
                                 var open by remember(v.id) { mutableStateOf(false) }
+                                var epMenu by remember(v.id) { mutableStateOf(false) }
                                 // every card is the same size (2 lines of summary); MORE opens it with a height animation, long press = pick the source
-                                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f)).glassRim(RoundedCornerShape(20.dp), 0.12f)
-                                    .tapOrHold({ startPick(v.id, ept, true, false) }) { startPick(v.id, ept, false, false) }.padding(10.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(136.dp, 85.dp).clip(RoundedCornerShape(12.dp)).background(Theme.surface)) {
-                                            OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
-                                            Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
-                                            if (h != null && !h.completed && h.progress > 0.01) PurpleBar(h.progress, Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth())
-                                            if (h?.completed == true) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Color(0xFF6D5DFC), CircleShape).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
-                                        }
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            ex?.runtime?.let { Text("$it ${t("min")}", color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp) }
-                                        }
-                                        Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { startPick(v.id, ept, false, true) })
+                                Column((if (wide) Modifier.width(320.dp) else Modifier.fillMaxWidth()).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f)).glassRim(RoundedCornerShape(20.dp), 0.12f)
+                                    .tapOrHold({ startPick(v.id, ept, true, false) }) { Haptic.select(); epMenu = true }.padding(10.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val imgM = if (wide) Modifier.fillMaxWidth().aspectRatio(1.6f) else Modifier.size(136.dp, 85.dp)
+                                    val imageBox: @Composable () -> Unit = {
+                                    Box(imgM.clip(RoundedCornerShape(12.dp)).background(Theme.surface)) {
+                                    OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
+                                    Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
+                                    if (h != null && !h.completed && h.progress > 0.01) PurpleBar(h.progress, Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth())
+                                    if (h?.completed == true) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Color(0xFF6D5DFC), CircleShape).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
                                     }
+                                    }
+                                    val titleCol: @Composable (Modifier) -> Unit = { m ->
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    ex?.runtime?.let { Text("$it ${t("min")}", color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp) }
+                                    }
+                                    }
+                                    val acts: @Composable () -> Unit = {
+                                    Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { startPick(v.id, ept, false, true) })
+                                    Box { Icon(Icons.Filled.MoreHoriz, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { epMenu = true })
+                                    if (epMenu) HoldMenu(buildList {
+                                    add(MenuItem(t("streams")) { startPick(v.id, ept, false, false) })
+                                    add(MenuItem(t("download")) { startPick(v.id, ept, false, true) })
+                                    if (h != null && !h.completed) add(MenuItem(tr("Xóa tiến độ xem", "Remove watch progress"), true) { App.clearProgress(v.id) })
+                                    }, { epMenu = false }) }
+                                    }
+                                    if (wide) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { imageBox(); Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { titleCol(Modifier.weight(1f)); acts() } }
+                                    else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { imageBox(); titleCol(Modifier.weight(1f)); acts() }
                                     if (txt.isNotEmpty()) Box {
-                                        Text(txt, color = Theme.text.copy(alpha = 0.75f), fontSize = 14.sp, lineHeight = 19.sp, minLines = 2, maxLines = if (open) 30 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+                                        Text(txt, color = Theme.text.copy(alpha = 0.75f), fontSize = 14.sp, lineHeight = 19.sp, minLines = if (wide) 3 else 2, maxLines = if (open) 30 else if (wide) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                                         if (txt.length > 90) Text(if (open) t("showLess").uppercase() else t("showMore").uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                             modifier = Modifier.align(Alignment.BottomEnd).background(Color(0xFF1B1B1E)).padding(start = 10.dp).tap { Haptic.select(); open = !open })
                                     }
                                 }
                             } }
+                            if (wide) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) { epCards() }
+                            else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { epCards() }
                         }
                         t("detailsTab") -> {
                             info?.tagline?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Theme.text.copy(alpha = 0.7f), fontSize = 14.sp, fontWeight = FontWeight.Medium) }

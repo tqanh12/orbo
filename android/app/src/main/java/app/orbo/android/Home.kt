@@ -463,7 +463,7 @@ fun ContinueCard(h: HistItem) {
             if (!portrait) PurpleBar(h.progress, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth())   // inset, under the episode name, purple (Cane 21/12)
             Box(Modifier.matchParentSize().glassRim(RoundedCornerShape(14.dp)))
             if (menu) HoldMenu(listOf(MenuItem(t("details")) { Nav.open(m) }, MenuItem(t(if (App.inWatchlist(m)) "removeFromList" else "addToList")) { App.toggleWatchlist(m) }, MenuItem(t("markWatched")) { App.markWatched(m) },
-                MenuItem(t("rate") + " ▸") { rate = true }, MenuItem(t("removeRow")) { App.removeFromContinue(h.imdb) }, MenuItem(t("hideTitle"), true) { App.hide(m) })) { menu = false }
+                MenuItem(t("rate") + " ▸") { rate = true }, MenuItem(tr("Xóa tiến độ xem", "Remove watch progress")) { App.clearProgressFor(h.imdb) }, MenuItem(t("removeRow")) { App.removeFromContinue(h.imdb) }, MenuItem(t("hideTitle"), true) { App.hide(m) })) { menu = false }
             if (rate) HoldMenu(listOf(MenuItem(t("dislike"), icon = Icons.Filled.ThumbDown) { App.rate(m, 1) }, MenuItem(t("like"), icon = Icons.Filled.ThumbUp) { App.rate(m, 2) }, MenuItem(t("love"), icon = Icons.Filled.Favorite) { App.rate(m, 3) })) { rate = false }
         }
         if (portrait) {
@@ -497,6 +497,7 @@ private fun ContinueOptions(h: HistItem, m: Meta, close: () -> Unit) {
         row(Icons.Outlined.ThumbDown, t("dislike")) { App.rate(m, 1) }
         row(Icons.Outlined.ThumbUp, t("like")) { App.rate(m, 2) }
         row(Icons.Outlined.FavoriteBorder, t("love")) { App.rate(m, 3) }
+        row(Icons.Outlined.RestartAlt, tr("Xóa tiến độ xem", "Remove watch progress")) { App.clearProgressFor(h.imdb) }
         row(Icons.Outlined.Cancel, t("removeRow")) { App.removeFromContinue(h.imdb) }
         Spacer(Modifier.height(24.dp))
     }

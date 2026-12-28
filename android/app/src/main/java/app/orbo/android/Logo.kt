@@ -1,6 +1,7 @@
 package app.orbo.android
 
 import android.graphics.Bitmap
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Box
@@ -69,7 +70,7 @@ object LogoTone {
         val s = Bitmap.createScaledBitmap(b, 32, 32, true)
         var vis = 0.0; var w = 0.0; var clear = 0
         for (y in 0 until 32) for (x in 0 until 32) {
-            val p = s.getPixel(x, y); val a = (p ushr 24) / 255.0; if (a < 0.1) clear++; if (a <= 0.4) continue
+            val p = s.getPixel(x, y); val a = (p ushr 24) / 255.0; if (a < 0.1) clear++; if (a <= 0.8) continue   // only the solid core counts: a soft dark glow around white letters is not the logo
             val r = ((p shr 16) and 255) / 255.0 / a; val g = ((p shr 8) and 255) / 255.0 / a; val bl = (p and 255) / 255.0 / a
             w += 1; val mx = maxOf(r, g, bl); val mn = minOf(r, g, bl); val sat = if (mx > 0) (mx - mn) / mx else 0.0
             if (mx > 0.5 || (0.2126 * r + 0.7152 * g + 0.0722 * bl) > 0.4 || (sat > 0.35 && mx > 0.15)) vis += 1
@@ -79,7 +80,7 @@ object LogoTone {
 }
 
 @Composable
-fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30) {
+fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30, bgLum: Float? = null, halo: Boolean = true, fit: Boolean = false, imgModifier: Modifier = Modifier) {
     var img by remember(meta.id) { mutableStateOf<Bitmap?>(null) }; var isDark by remember(meta.id) { mutableStateOf(false) }; var failed by remember(meta.id) { mutableStateOf(false) }
     val lang = App.lang
     LaunchedEffect(meta.id, lang, meta.logo) {
@@ -105,7 +106,19 @@ fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier:
     }
     Box(modifier, contentAlignment = alignment) {
         val b = img
-        if (b != null) Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentScale = ContentScale.Fit, colorFilter = if (isDark) ColorFilter.tint(Color.White) else null)
+        // low contrast against the picture behind it (e.g. an orange logo on fire): white instead of its own colour
+        val logoLum = remember(b) { b?.let { bm -> var sum = 0f; var n = 0; val sm = Bitmap.createScaledBitmap(bm, 32, 16, true); for (y in 0 until 16) for (x in 0 until 32) { val c = sm.getPixel(x, y); if (android.graphics.Color.alpha(c) > 128) { sum += (0.299f * android.graphics.Color.red(c) + 0.587f * android.graphics.Color.green(c) + 0.114f * android.graphics.Color.blue(c)) / 255f; n++ } }; if (n > 0) sum / n else null } }
+        // a coloured logo keeps its own colours: when it does not stand out from the picture behind the text (brightness difference < 0.45) a soft dark halo is drawn behind it;
+        // (Cane 28/12: dark halo only, a coloured logo never turns white)
+        val diff = if (bgLum != null && logoLum != null) kotlin.math.abs(logoLum - bgLum) else null
+        // a dark logo only needs to turn white on a dark picture; on a bright one (the art is no longer darkened) it stays readable as it is
+        val whiteLogo = isDark && !(bgLum != null && bgLum >= 0.35f)
+        val showHalo = halo && !whiteLogo && diff != null && diff < 0.45f
+        if (b != null) {
+            val sizeMod = if (fit) { val asp = b.width.toFloat() / b.height; val w = if (maxWidth.value / asp <= maxHeight.value) maxWidth else (maxHeight.value * asp).dp; Modifier.size(w, (w.value / asp).dp) } else Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight)   // fit: every logo fills the box (small ones are enlarged)
+            if (showHalo) repeat(3) { Image(b.asImageBitmap(), null, sizeMod.blur(7.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.9f))) }
+            Image(b.asImageBitmap(), null, sizeMod.then(imgModifier), contentScale = ContentScale.Fit, colorFilter = if (whiteLogo) ColorFilter.tint(Color.White) else null)
+        }
         else if (failed) Text(meta.name, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.ExtraBold)
         else Spacer(Modifier.height(maxHeight))
     }

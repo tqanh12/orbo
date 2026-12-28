@@ -78,7 +78,7 @@ enum LogoTone {
         for i in stride(from: 0, to: px.count, by: 4) {
             let a = Double(px[i + 3]) / 255
             if a < 0.1 { clear += 1 }
-            guard a > 0.4 else { continue }
+            guard a > 0.8 else { continue }   // only the solid core counts: a soft dark glow around white letters is not the logo
             let r = Double(px[i]) / 255 / a, g = Double(px[i + 1]) / 255 / a, b = Double(px[i + 2]) / 255 / a
             w += 1
             // readable on a dark background: bright or clearly coloured pixel

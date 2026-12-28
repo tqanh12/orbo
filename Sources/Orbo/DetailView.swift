@@ -19,10 +19,13 @@ struct PlayRequest: Identifiable {
 struct DetailView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.inDetailSheet) private var inDetailSheet
+    @Environment(\.padBack) private var padBack
+    @ObservedObject private var artLum = ArtLum.shared
     @Environment(\.dismiss) private var dismiss
     private let downloads = DownloadManager.shared   // not observed: progress ticks must not re-render this heavy page
     @State var meta: Meta
     @State private var season = 1
+    @State private var playMenu = false   // long-press on Resume: choose a stream or forget the progress
     @State private var pickVideo: String?
     @State private var subChoice: SubChoice?
     @State private var pickTitle = ""
@@ -97,11 +100,11 @@ struct DetailView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let artH = geo.size.height * 0.9 - 57
+            let artH = AppState.isPad ? min(640, geo.size.height * 0.9 - 57) : geo.size.height * 0.9 - 57
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     // Orbo Glass: tall art (no title text) that scrolls up at half speed and stretches when pulled down; the info sits on a frosted fade over its lower part
-                    ZStack(alignment: .bottom) {
+                    ZStack(alignment: AppState.isPad ? .bottomLeading : .bottom) {
                         DetailArt(meta: meta, width: geo.size.width, height: artH)
                         glassInfo
                     }
@@ -128,11 +131,11 @@ struct DetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Back + Cast are our own buttons over the page, not system bar items: the system bar came back empty after a
         // cancelled swipe-down (zoom) dismiss, and its glass wrapped the cast circle in a second frame (APP_SPEC 5.1, 16.7).
-        .toolbar(inDetailSheet ? .automatic : .hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .overlay(alignment: .top) {
-            if !inDetailSheet {
+            if !inDetailSheet || AppState.isPad {   // iPad panel: same chevron + cast, the chevron goes back one page or closes the panel
                 HStack {
-                    Button { dismiss() } label: {
+                    Button { if inDetailSheet { padBack() } else { dismiss() } } label: {
                         Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundColor(.white).cornerCircle(44)
                     }.accessibilityLabel(app.t("back"))
                     Spacer()
@@ -242,14 +245,18 @@ struct DetailView: View {
     }
 
     private var glassInfo: some View {
-        VStack(alignment: center ? .center : .leading, spacing: 12) {
-            LogoView(meta: meta, maxWidth: center ? 290 : 340, maxHeight: center ? 110 : 120, font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading)
+        VStack(alignment: center ? .center : .leading, spacing: AppState.isPad ? 16 : 12) {
+            LogoView(meta: meta, maxWidth: center ? 290 : (AppState.isPad ? 280 : 340), maxHeight: center ? 110 : (AppState.isPad ? 110 : 120), font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading, bgLum: AppState.isPad ? artLum.lum[meta.id] : nil, fit: AppState.isPad && !center, blurPatch: AppState.isPad && !center)
             Text(typeLine).font(.system(size: 16)).foregroundColor(.white.opacity(0.92))
             HStack(spacing: 12) {
                 GlassPlayPill(title: playLabel, wide: center)
                     .contentShape(Capsule())
                     .onTapGesture { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name) }
-                    .onLongPressGesture(minimumDuration: 0.5) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
+                    .onLongPressGesture(minimumDuration: 0.5) { if resuming { Haptic.select(); playMenu = true } else { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) } }
+                    .confirmationDialog(playLabel, isPresented: $playMenu, titleVisibility: .hidden) {
+                        Button(app.t("streams")) { startPick(meta.isSeries ? firstEpisode() : meta.id, title: meta.name, manual: true) }
+                        Button(app.tr("Xóa tiến độ xem", "Remove watch progress"), role: .destructive) { app.clearProgressFor(meta.id) }
+                    }
                 GlassCircleButton(icon: app.inWatchlist(meta) ? "checkmark" : "plus") { app.toggleWatchlist(meta) }
                 if !meta.isSeries {   // one download icon next to +, same size and glass
                     DownloadRing(videoID: meta.id, size: 22, pad: 14) { startPick(meta.id, title: meta.name, download: true) }
@@ -268,23 +275,26 @@ struct DetailView: View {
             }
             .frame(maxWidth: .infinity, alignment: center ? .center : .leading)
         }
-        .padding(.horizontal, 20).padding(.top, 70).padding(.bottom, 20)
+        .padding(.leading, AppState.isPad ? 60 : 20).padding(.trailing, 20).padding(.top, 70).padding(.bottom, AppState.isPad ? 40 : 20)
+        .shadow(color: .black.opacity(AppState.isPad ? 0.55 : 0), radius: 6, y: 1)   // text stays readable on bright pictures (iPad, Apple TV style)
+        .frame(maxWidth: AppState.isPad ? 580 : .infinity, alignment: center ? .center : .leading)
         .frame(maxWidth: .infinity, alignment: center ? .center : .leading)
         .background(alignment: .bottom) {
-            ZStack {
+            if !AppState.isPad { ZStack {
                 Rectangle().fill(.ultraThinMaterial)
                     .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.16)))
                     .padding(.top, 62)   // the blur starts level with the logo, not 70 pt above it (Cane 22/12)
                 LinearGradient(colors: [.clear, Theme.bg.opacity(0.72), Theme.bg], startPoint: .top, endPoint: .bottom)
-            }
+            } }
         }
     }
 
     /// Two lines; THÊM (MORE) at the end of the second line opens the rest, ẨN (LESS) closes it.
     private var descBlock: some View {
         let long = overview.count > 90
+        let lines = AppState.isPad ? 3 : 2
         return VStack(alignment: .trailing, spacing: 2) {
-            Text(overview).font(.system(size: 16)).foregroundColor(.white.opacity(0.78)).lineLimit(overviewOpen ? nil : 2)
+            Text(overview).font(.system(size: 16)).foregroundColor(.white.opacity(0.78)).lineLimit(overviewOpen ? nil : lines)
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 .overlay(alignment: .bottomTrailing) {
                     if long && !overviewOpen {
@@ -326,9 +336,16 @@ struct DetailView: View {
                 }.foregroundColor(.white)
             }.disabled(seasons.count < 2).padding(.horizontal, 20)
             // one glass card per episode, all the same size; the summary grows downwards with THÊM / ẨN
-            LazyVStack(spacing: 12) {
-                ForEach(eps) { v in episodeRow(v) }
-            }.padding(.horizontal, 16)
+            if AppState.isPad {
+                // tablet: a horizontal row of boxes, one per episode (picture on top, summary under it; MORE grows the box downwards)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 14) { ForEach(eps) { v in episodeRow(v) } }.padding(.horizontal, 60)
+                }
+            } else {
+                LazyVStack(spacing: 12) {
+                    ForEach(eps) { v in episodeRow(v) }
+                }.padding(.horizontal, 16)
+            }
         }
     }
 
@@ -336,6 +353,9 @@ struct DetailView: View {
         Button { startPick(v.id, title: title) } label: { Label(app.t("play"), systemImage: "play.fill") }
         Button { startPick(v.id, title: title, manual: true) } label: { Label(app.t("streams"), systemImage: "list.bullet") }
         Button { startPick(v.id, title: title, download: true) } label: { Label(app.t("download"), systemImage: "arrow.down.circle") }
+        if app.current?.history.contains(where: { $0.videoID == v.id && !$0.completed }) == true {
+            Button(role: .destructive) { Haptic.select(); app.clearProgress(v.id) } label: { Label(app.tr("Xóa tiến độ xem", "Remove watch progress"), systemImage: "xmark.circle") }
+        }
     }
 
     private func episodeRow(_ v: Video) -> some View {
@@ -346,9 +366,9 @@ struct DetailView: View {
         let open = openEps.contains(v.id)
         let hi = app.current?.history.first(where: { $0.videoID == v.id })
         let done = app.current?.history.contains(where: { $0.videoID == v.id && $0.completed }) == true
-        let imgW: CGFloat = AppState.isPad ? 200 : 136
+        let imgW: CGFloat = AppState.isPad ? 316 : 136
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
+            AnyLayout(AppState.isPad ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))) {
                 CachedImage(url: still, maxPixel: 480) { Theme.surface }
                     .frame(width: imgW, height: imgW * 0.625).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(Image(systemName: "play.circle").font(.title2).foregroundColor(.white.opacity(0.85)))
@@ -377,12 +397,13 @@ struct DetailView: View {
                         Image(systemName: "play.fill").font(.system(size: 10))
                         if let r = extra?.runtime { Text("\(r) \(app.t("min"))").font(.caption) }
                         Spacer(minLength: 0)
+                        Button { startPick(v.id, title: epTitle, download: true) } label: { Image(systemName: "arrow.down.circle").font(.system(size: 17, weight: .regular)).foregroundColor(.white.opacity(0.9)).frame(width: 34, height: 28).contentShape(Rectangle()) }
                         Menu { episodeMenu(v, epTitle) } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundColor(.white.opacity(0.9)).frame(width: 34, height: 28).contentShape(Rectangle()) }
                     }.foregroundColor(.white.opacity(0.7))
-                }
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
             if !text.isEmpty {
-                Text(text).font(.footnote).foregroundColor(.white.opacity(0.75)).lineLimit(open ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(.footnote).foregroundColor(.white.opacity(0.75)).lineLimit(open ? nil : (AppState.isPad ? 3 : 2)).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .bottomTrailing) {
                         if text.count > 90 {
@@ -393,6 +414,7 @@ struct DetailView: View {
             }
         }
         .padding(12)
+        .frame(width: AppState.isPad ? 340 : nil, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.07)))
         .glassEdge(18)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -518,6 +540,11 @@ struct DetailView: View {
     private struct PickID: Identifiable { let id: String }
 
     /// "Continue from 43:40" (series: "Continue S1 E2 · 43:40") when there is a half-watched entry in the history.
+    private var resuming: Bool {
+        let id = meta.isSeries ? firstEpisode() : meta.id
+        guard let h = app.current?.history.first(where: { $0.videoID == id }) else { return false }
+        return h.position > 30 && h.progress < 0.95
+    }
     private var playLabel: String {
         let id = meta.isSeries ? firstEpisode() : meta.id
         guard let h = app.current?.history.first(where: { $0.videoID == id }), h.position > 30, h.progress < 0.95 else { return app.t("play") }

@@ -382,6 +382,7 @@ struct ContinueCard: View {
                     Button { app.rate(m, 2) } label: { Label(app.t("like"), systemImage: "hand.thumbsup") }
                     Button { app.rate(m, 3) } label: { Label(app.t("love"), systemImage: "heart") }
                 } label: { Label(app.t("rate"), systemImage: "star") }
+                Button { Haptic.select(); app.clearProgressFor(h.imdb) } label: { Label(app.tr("Xóa tiến độ xem", "Remove watch progress"), systemImage: "arrow.counterclockwise") }
                 Button { app.removeFromContinue(h.imdb) } label: { Label(app.t("removeRow"), systemImage: "xmark.circle") }
                 Button(role: .destructive) { app.hide(m) } label: { Label(app.t("hideTitle"), systemImage: "eye.slash") }
     }
@@ -398,6 +399,7 @@ struct ContinueCard: View {
             row("hand.thumbsdown", app.t("dislike")) { app.rate(m, 1); sheet = false }
             row("hand.thumbsup", app.t("like")) { app.rate(m, 2); sheet = false }
             row("heart", app.t("love")) { app.rate(m, 3); sheet = false }
+            row("arrow.counterclockwise", app.tr("Xóa tiến độ xem", "Remove watch progress")) { app.clearProgressFor(h.imdb); sheet = false }
             row("xmark.circle", app.t("removeRow")) { app.removeFromContinue(h.imdb); sheet = false }
             Spacer()
         }.background(Color(hex: 0x14172A).ignoresSafeArea())

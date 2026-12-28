@@ -69,12 +69,13 @@ struct FocusLayout: View {
     let image: UIImage
     let focal: CGPoint
     var targetY: CGFloat = 0.4
+    var targetX: CGFloat = 0.5
     var body: some View {
         GeometryReader { g in
             let iw = image.size.width, ih = image.size.height
             let scale = max(g.size.width / max(iw, 1), g.size.height / max(ih, 1))
             let sw = iw * scale, sh = ih * scale
-            let x = min(0, max(g.size.width - sw, g.size.width / 2 - focal.x * sw))
+            let x = min(0, max(g.size.width - sw, g.size.width * targetX - focal.x * sw))
             let y = min(0, max(g.size.height - sh, g.size.height * targetY - focal.y * sh))
             Image(uiImage: image).resizable().frame(width: sw, height: sh).offset(x: x, y: y)
         }.clipped()
@@ -84,10 +85,11 @@ struct FocusLayout: View {
 struct FocusImage: View {
     let url: URL?
     var targetY: CGFloat = 0.4
+    var targetX: CGFloat = 0.5
     @State private var loaded: (UIImage, CGPoint)?
     var body: some View {
         ZStack {
-            if let l = loaded { FocusLayout(image: l.0, focal: l.1, targetY: targetY).transition(.opacity) }
+            if let l = loaded { FocusLayout(image: l.0, focal: l.1, targetY: targetY, targetX: targetX).transition(.opacity) }
         }
         .task(id: url) {
             guard let u = url else { return }
