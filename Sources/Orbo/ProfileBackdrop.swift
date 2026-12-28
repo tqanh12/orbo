@@ -370,7 +370,7 @@ struct AvatarGrid: View {
                 Section {
                     ForEach(g.items, id: \.self) { i in
                         Button { onPick(i) } label: {
-                            MascotView(index: i, size: 74).overlay(Circle().stroke(Color.white, lineWidth: selected == i ? 3 : 0))
+                            MascotView(index: i, size: 74).overlay(Circle().stroke(Color.white, lineWidth: Mascot.shown(selected) == i ? 3 : 0))
                         }.buttonStyle(.plain)
                     }
                 } header: {

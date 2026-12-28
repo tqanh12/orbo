@@ -73,6 +73,9 @@ type AvatarGroup = { name: Record<string, string>; items: { id: number; v: numbe
 let avatarGroups: AvatarGroup[] = [];
 try { avatarGroups = JSON.parse(localStorage.getItem('orbo.avatars') ?? '[]'); } catch { /* no storage */ }
 if (typeof window !== 'undefined') void fetch(AVATARS + 'avatars.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m?.groups) { avatarGroups = m.groups; localStorage.setItem('orbo.avatars', JSON.stringify(avatarGroups)); } }).catch(() => {});
+/** Profiles that still hold an old number show one of the first 29 web pictures (fixed mix, same on every platform);
+ *  28 is the admin picture. The stored number stays, so older builds keep their own picture. */
+export const shownAvatar = (i: number) => (i >= 100 || i === 28 ? i : 100 + (((((i - 12) % 29) + 29) % 29) * 7) % 29);
 export const webAvatarUrl = (i: number) => `${AVATARS}${i}.jpg?v=${avatarGroups.flatMap((g) => g.items).find((x) => x.id === i)?.v ?? 1}`;
 /** The picker's blocks; no titles while the manifest has never been read (bundled pictures then). */
 export const avatarChoices = (code: string): { title: string; ids: number[] }[] => (avatarGroups.length ? avatarGroups.map((g) => ({ title: g.name[code] ?? g.name.en, ids: g.items.map((x) => x.id) })) : [{ title: '', ids: Array.from({ length: 16 }, (_, k) => 12 + k) }]);

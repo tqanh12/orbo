@@ -1,4 +1,4 @@
-import { esc, avatarChoices, webAvatarUrl } from './util';
+import { esc, avatarChoices, webAvatarUrl, shownAvatar } from './util';
 import { t, lang } from './i18n';
 import type { Meta } from './addons';
 import { DESKTOP } from './config';
@@ -34,13 +34,12 @@ export async function isAdmin(email: string): Promise<boolean> {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('orbo-admin:' + email.toLowerCase()));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('') === ADMIN_HASH;
 }
-const bundled = (i: number) => (i === ADMIN_AVATAR ? '/mascots/m16.jpg' : `/mascots/m${(((i - 12) % 16) + 16) % 16}.jpg`);
-export const avatarUrl = (i: number) => (i < 100 ? bundled(i) : webAvatarUrl(i));
+export const avatarUrl = (i: number) => (i === ADMIN_AVATAR ? '/mascots/m16.jpg' : webAvatarUrl(shownAvatar(i)));
 /** The picker sheet: one titled block per group. */
 export function pickAvatar(selected: number, admin: boolean, onPick: (id: number) => void) {
   const groups = avatarChoices(lang());
   if (admin) groups.push({ title: '', ids: [ADMIN_AVATAR] });
-  const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3>${groups.map((g) => `${g.title ? `<h4 style="margin:14px 0 8px">${esc(g.title)}</h4>` : ''}<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px">${g.ids.map((id) => `<button data-a="${id}"><img loading="lazy" src="${avatarUrl(id)}" alt="" style="width:100%;aspect-ratio:1;border-radius:50%;border:3px solid ${selected === id ? '#fff' : 'transparent'}"></button>`).join('')}</div>`).join('')}`);
+  const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3>${groups.map((g) => `${g.title ? `<h4 style="margin:14px 0 8px">${esc(g.title)}</h4>` : ''}<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px">${g.ids.map((id) => `<button data-a="${id}"><img loading="lazy" src="${avatarUrl(id)}" alt="" style="width:100%;aspect-ratio:1;border-radius:50%;border:3px solid ${shownAvatar(selected) === id ? '#fff' : 'transparent'}"></button>`).join('')}</div>`).join('')}`);
   sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { (sh as any).close(); onPick(+b.dataset.a!); }));
 }
 

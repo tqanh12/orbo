@@ -17,7 +17,7 @@ struct TVProfileEditor: View {
     private enum F: Hashable { case item(String), avatar(Int), lang(String), key(String), name }
     @FocusState private var focus: F?
     private var p: Profile? { tv.profiles.first { $0.id == id } }
-    private var avatarNow: Int { let a = p?.avatar ?? Mascot.photoBase, n = a < Mascot.photoBase ? a + Mascot.photoBase : a, all = Mascot.groups(email: tv.email, lang: "en").flatMap(\.items); return all.contains(n) ? n : all.first ?? n }   // the old numbers 0-11 show the pictures 12-23
+    private var avatarNow: Int { let n = Mascot.shown(p?.avatar ?? Mascot.photoBase), all = Mascot.groups(email: tv.email, lang: "en").flatMap(\.items); return all.contains(n) ? n : all.first ?? n }   // the old numbers 0-11 show the pictures 12-23
 
     var body: some View {
         ZStack {

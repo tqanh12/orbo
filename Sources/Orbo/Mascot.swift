@@ -45,8 +45,9 @@ final class AvatarStore: ObservableObject {
 struct AvatarImage: View {
     let index: Int
     var body: some View {
-        if index >= AvatarStore.remoteFrom { RemoteAvatar(url: AvatarStore.shared.url(index), index: index).id(AvatarStore.shared.url(index)) }
-        else { Image(Mascot.asset(index)).resizable().scaledToFill() }
+        let n = Mascot.shown(index)
+        if n >= AvatarStore.remoteFrom { RemoteAvatar(url: AvatarStore.shared.url(n), index: n).id(AvatarStore.shared.url(n)) }
+        else { Image(Mascot.asset(n)).resizable().scaledToFill() }
     }
 }
 
@@ -91,6 +92,12 @@ enum Mascot {
             ?? [AvatarGroup(id: "bundled", title: nil, items: pickerOrder)]
         if isAdmin(email) { g.append(AvatarGroup(id: "admin", title: nil, items: [adminAvatar])) }
         return g
+    }
+    /// Profiles that still hold an old number show one of the first 29 web pictures (fixed mix, same on every platform).
+    /// The stored number stays, so older builds keep their own picture.
+    static func shown(_ index: Int) -> Int {
+        if index >= AvatarStore.remoteFrom || index == adminAvatar { return index }
+        return AvatarStore.remoteFrom + ((index - photoBase) % 29 + 29) % 29 * 7 % 29
     }
     static var defaultPick: Int { (AvatarStore.shared.catalog?.groups.flatMap(\.items).map(\.id) ?? pickerOrder).randomElement() ?? photoBase }
     /// Bundled asset of a number; also the stand-in for a web picture that cannot be loaded.

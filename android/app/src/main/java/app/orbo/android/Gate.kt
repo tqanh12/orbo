@@ -95,6 +95,10 @@ object Mascot {
         return if (isAdmin(email)) g + listOf(null to listOf(adminAvatar)) else g
     }
     fun picker(email: String?): List<Int> = groups(email, "en").flatMap { it.second }
+    /** Profiles that still hold an old number show one of the first 29 web pictures (fixed mix, same on every platform).
+     *  The stored number stays, so older builds keep their own picture. */
+    fun shown(index: Int): Int = if (index >= AvatarStore.remoteFrom || index == adminAvatar) index
+        else AvatarStore.remoteFrom + ((index - photoBase) % 29 + 29) % 29 * 7 % 29
     fun defaultPick(): Int { AvatarStore.start(); return AvatarStore.groups.flatMap { it.ids }.ifEmpty { (photoBase until total).toList() }.random() }
     /** Bundled drawable of a number; also the stand-in for a web picture that cannot be loaded. */
     fun res(index: Int): Int {
@@ -104,7 +108,8 @@ object Mascot {
 }
 
 /** The picture of an avatar number. Numbers from 100 come from the web, the rest are bundled. */
-@Composable private fun AvatarImage(index: Int, modifier: Modifier) {
+@Composable private fun AvatarImage(stored: Int, modifier: Modifier) {
+    val index = Mascot.shown(stored)
     if (index < AvatarStore.remoteFrom) { Image(painterResource(Mascot.res(index)), null, modifier, contentScale = ContentScale.Crop); return }
     AvatarStore.start()
     val offline = painterResource(Mascot.res(index))
@@ -674,7 +679,7 @@ fun AvatarPicker(selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
         LazyVerticalGrid(GridCells.Fixed(4), Modifier.padding(20.dp).heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Mascot.groups(App.email, App.lang).forEach { (title, ids) ->
                 if (title != null) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text(title, color = Color.White, fontWeight = FontWeight.SemiBold) }
-                gitems(ids) { i -> Box(Modifier.tap { onPick(i) }.then(if (i == selected) Modifier.border(3.dp, Color.White, RoundedCornerShape(16.dp)).padding(2.dp) else Modifier), Alignment.Center) { MascotTile(i, 74.dp) } }
+                gitems(ids) { i -> Box(Modifier.tap { onPick(i) }.then(if (i == Mascot.shown(selected)) Modifier.border(3.dp, Color.White, RoundedCornerShape(16.dp)).padding(2.dp) else Modifier), Alignment.Center) { MascotTile(i, 74.dp) } }
             }
         }
     }
