@@ -181,11 +181,19 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 LaunchedEffect(base.id) { if (!tried) { art = withContext(Dispatchers.IO) { TmdbDetail.portraitArt(base.imdbID, base.isSeries) }; tried = true } }
                 val artUrl = art ?: meta.poster ?: meta.background
                 Box(Modifier.fillMaxWidth().height(artH).background(if (wide) Theme.bg else Color(0xFF202024)).clipToBounds()) {
+                    // where the subject sits vertically in the zoomed portrait: faces (ML Kit) go at ~38% of the visible window; no face = keep the top edge so a head is never cut
+                    var artBias by remember(artUrl) { mutableStateOf(-1f) }
+                    if (wide && artUrl != null) LaunchedEffect(artUrl) {
+                        val b = Backdrop.loadBitmap(artUrl, 780) ?: return@LaunchedEffect
+                        val (_, fy, face) = withContext(Dispatchers.Default) { Backdrop.focalInfo(b) }
+                        val f = (artH.value / (cfg.screenWidthDp * 0.69f * 1.5f)).coerceIn(0.1f, 1f)
+                        artBias = if (!face || f >= 1f) -1f else (((fy - 0.38f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f
+                    }
                     if (tried && artUrl != null && wide) {
                         // tablet: the textless portrait art is zoomed over the right ~70% and fades to black on its left edge and at the bottom, so the text never covers the faces
                         Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.69f).graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
-                            OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(0f, -0.56f))
-                            OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(0f, -0.56f))
+                            OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(0f, artBias))
+                            OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(0f, artBias))
                             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Theme.bg, 0.42f to Color.Transparent)))
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.62f to Color.Transparent, 1f to Theme.bg)))
                         }
