@@ -12,14 +12,15 @@ export function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
     try {
       const n = 32, c = document.createElement('canvas'); c.width = c.height = n;
       const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(im, 0, 0, n, n);
-      const px = x.getImageData(0, 0, n, n).data; let vis = 0, w = 0;
+      const px = x.getImageData(0, 0, n, n).data; let vis = 0, w = 0, clear = 0;
       for (let i = 0; i < px.length; i += 4) {
-        const a = px[i + 3] / 255; if (a <= 0.4) continue;
+        const a = px[i + 3] / 255; if (a < 0.1) clear++; if (a <= 0.4) continue;
         const r = px[i] / 255 / a, g = px[i + 1] / 255 / a, b = px[i + 2] / 255 / a; w++;
         const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx > 0 ? (mx - mn) / mx : 0;
         if (mx > 0.5 || 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 || (sat > 0.35 && mx > 0.15)) vis++;
       }
-      return { ok: true, dark: w > 0 && vis / w < 0.2 };
+      // a picture without a transparent margin is not a cut-out logo: tinting it white would draw a solid white box
+      return { ok: true, dark: clear >= 8 && w > 0 && vis / w < 0.2 };
     } catch { return null; } // tainted canvas: no CORS on this host
   };
   const load = (src: string, cors: boolean) => new Promise<HTMLImageElement | null>((res) => { const im = new Image(); if (cors) im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
