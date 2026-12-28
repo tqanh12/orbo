@@ -1,6 +1,8 @@
 package app.orbo.android
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.*
@@ -182,16 +184,21 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 val artUrl = if (wide) (meta.background ?: meta.poster) else (art ?: meta.poster ?: meta.background)
                 Box(Modifier.fillMaxWidth().height(artH).background(if (wide) Theme.bg else Color(0xFF202024)).clipToBounds()) {
                     // tablet: landscape art in the right ~66%, cropped sideways around the subject (faces, else saliency), fading to black on its left edge and at the bottom
-                    var artBias by remember(artUrl) { mutableStateOf(1f) }
+                    var artBias by remember(artUrl) { mutableStateOf(0f) }
+                    var artReady by remember(artUrl) { mutableStateOf(false) }
                     if (wide && artUrl != null) LaunchedEffect(artUrl) {
-                        val bmp = Backdrop.loadBitmap(artUrl, 780) ?: return@LaunchedEffect
+                        val bmp = Backdrop.loadBitmap(artUrl, 780)
+                        if (bmp == null) { artReady = true; return@LaunchedEffect }
                         val (fx, _, _) = withContext(Dispatchers.Default) { Backdrop.focalInfo(bmp) }
                         val boxW = cfg.screenWidthDp * 0.74f - 30f   // 30dp of the right edge runs off screen
                         val f = (boxW / (artH.value * bmp.width / bmp.height)).coerceIn(0.1f, 1f)   // share of the picture's width that is visible
-                        artBias = if (f >= 1f) 0f else (((fx - 0.5f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f
+                        // a little left of the exact centring = the subject sits slightly further right in the frame (Cane 28/12)
+                        artBias = if (f >= 1f) 0f else ((((fx - 0.5f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f - 0.15f).coerceIn(-1f, 1f)
+                        artReady = true
                     }
                     if (tried && artUrl != null && wide) {
-                        Box(Modifier.align(Alignment.TopEnd).offset(x = 30.dp).fillMaxHeight().fillMaxWidth(0.74f).graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
+                        val artAlpha by animateFloatAsState(if (artReady) 1f else 0f, tween(250), label = "artAlpha")
+                        Box(Modifier.align(Alignment.TopEnd).offset(x = 30.dp).fillMaxHeight().fillMaxWidth(0.74f).graphicsLayer { alpha = artAlpha; translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
                             OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(artBias, 0f))
                             OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(artBias, 0f))
                             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Theme.bg, 0.15f to Color.Transparent)))
