@@ -186,16 +186,16 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     if (wide && artUrl != null) LaunchedEffect(artUrl) {
                         val bmp = Backdrop.loadBitmap(artUrl, 780) ?: return@LaunchedEffect
                         val (fx, _, _) = withContext(Dispatchers.Default) { Backdrop.focalInfo(bmp) }
-                        val boxW = cfg.screenWidthDp * 0.66f
-                        val f = (boxW / (artH.value * bmp.width / bmp.height)).coerceIn(0.1f, 1f)   // share of the picture's width that is visible
+                        val boxW = cfg.screenWidthDp * 0.66f - 40f   // 40dp of the right edge runs off screen
+                        val f = (boxW / (artH.value * 0.86f * bmp.width / bmp.height)).coerceIn(0.1f, 1f)   // share of the picture's width that is visible
                         artBias = if (f >= 1f) 0f else (((fx - 0.5f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f
                     }
                     if (tried && artUrl != null && wide) {
-                        Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.66f).graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
+                        Box(Modifier.align(Alignment.TopEnd).offset(x = 40.dp).fillMaxHeight(0.86f).fillMaxWidth(0.66f).graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
                             OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(artBias, 0f))
                             OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(artBias, 0f))
                             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Theme.bg, 0.38f to Color.Transparent)))
-                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.62f to Color.Transparent, 1f to Theme.bg)))
+                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.42f to Color.Transparent, 1f to Theme.bg)))
                         }
                     } else if (tried && artUrl != null) {
                         Box(Modifier.fillMaxSize().graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
