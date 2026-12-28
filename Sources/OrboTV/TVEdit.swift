@@ -17,7 +17,7 @@ struct TVProfileEditor: View {
     private enum F: Hashable { case item(String), avatar(Int), lang(String), key(String), name }
     @FocusState private var focus: F?
     private var p: Profile? { tv.profiles.first { $0.id == id } }
-    private var avatarNow: Int { let a = p?.avatar ?? Mascot.photoBase; return a < Mascot.photoBase ? a + Mascot.photoBase : a }   // the old numbers 0-11 show the pictures 12-23
+    private var avatarNow: Int { let a = p?.avatar ?? Mascot.photoBase, n = a < Mascot.photoBase ? a + Mascot.photoBase : a, all = Mascot.groups(email: tv.email, lang: "en").flatMap(\.items); return all.contains(n) ? n : all.first ?? n }   // the old numbers 0-11 show the pictures 12-23
 
     var body: some View {
         ZStack {
@@ -57,8 +57,14 @@ struct TVProfileEditor: View {
             }
         case "avatar":
             ScrollView { LazyVGrid(columns: [GridItem(.adaptive(minimum: 96 * U), spacing: 16 * U)], spacing: 16 * U) {
-                ForEach(Mascot.picker(email: tv.email), id: \.self) { a in
-                    Button { tv.edit(id) { $0.avatar = a }; sub = nil } label: { TVMascot(index: a, size: 96 * U) }.buttonStyle(TVTileStyle(radius: 19 * U)).focused($focus, equals: .avatar(a)).accessibilityIdentifier("avatar.\(a)")
+                ForEach(Mascot.groups(email: tv.email, lang: p.language)) { g in
+                    Section {
+                        ForEach(g.items, id: \.self) { a in
+                            Button { tv.edit(id) { $0.avatar = a }; sub = nil } label: { TVMascot(index: a, size: 96 * U) }.buttonStyle(TVTileStyle(radius: 19 * U)).focused($focus, equals: .avatar(a)).accessibilityIdentifier("avatar.\(a)")
+                        }
+                    } header: {
+                        if let t = g.title { Text(t).font(.system(size: 22 * U, weight: .semibold)).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
                 }
             }.padding(10 * U) }
         case "lang":

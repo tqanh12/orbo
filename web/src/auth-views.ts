@@ -1,8 +1,8 @@
 import * as sb from './supabase';
-import { esc, $, getJSON, cached } from './util';
+import { esc, $, getJSON, cached, defaultAvatar } from './util';
 import { t } from './i18n';
 import { CINEMETA, TMDB_KEY, GOOGLE_WEB_CLIENT_ID, CINESENSE, DESKTOP } from './config';
-import { avatarUrl, askPin, confirmBox, sheet, sw, isAdmin, ADMIN_AVATAR } from './ui';
+import { avatarUrl, askPin, confirmBox, sheet, sw, isAdmin, pickAvatar } from './ui';
 import { state, createProfile, select, MAX_PROFILES, edit, changeLanguage, deleteProfile } from './store';
 import { warmHome, warmProfile } from './views';
 import { tone } from './logo';
@@ -285,8 +285,7 @@ export function pinFlow(existing: string | null): Promise<string | null> {
 /** Add profile page, same order as the app's NewProfileSheet: avatar, name, language, subtitle languages, kid, PIN, Create. */
 async function newProfile(redraw: () => void) {
   const admin = await isAdmin(sb.email());
-  const ids = Array.from({ length: 16 }, (_, k) => 12 + k); if (admin) ids.push(ADMIN_AVATAR);
-  const st = { avatar: ids[Math.floor(Math.random() * 16)], lang: deviceLang(), subs: [] as string[], kid: false, age: 12, pin: '', busy: false, copy: false };
+  const st = { avatar: defaultAvatar(), lang: deviceLang(), subs: [] as string[], kid: false, age: 12, pin: '', busy: false, copy: false };
   const root = document.createElement('div'); root.className = 'np'; document.body.appendChild(root);
   const close = () => { root.remove(); };
   const langName = (c: string) => LANGS.find((l) => l.code === c)?.name ?? c;
@@ -307,10 +306,7 @@ async function newProfile(redraw: () => void) {
       <button class="npcreate" id="npok" ${name.trim() && !st.busy ? '' : 'disabled'}>${esc(t('create'))}</button>
     </div>`;
     $('#npc', root)!.onclick = close;
-    $('#npa', root)!.onclick = () => {
-      const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${ids.map((id) => `<button data-a="${id}"><img src="${avatarUrl(id)}" alt="" style="width:100%;border-radius:50%;border:3px solid ${st.avatar === id ? '#fff' : 'transparent'}"></button>`).join('')}</div>`);
-      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { st.avatar = +b.dataset.a!; (sh as any).close(); draw(); }));
-    };
+    $('#npa', root)!.onclick = () => pickAvatar(st.avatar, admin, (id) => { st.avatar = id; draw(); });
     const nm = $('#npn', root) as HTMLInputElement;
     nm.oninput = () => { name = nm.value; ($('#npok', root) as HTMLButtonElement).disabled = !name.trim() || st.busy; };
     ($('#npl', root) as HTMLSelectElement).onchange = (e) => { st.lang = (e.target as HTMLSelectElement).value; draw(); };
@@ -335,7 +331,6 @@ async function editProfile(id: string, redraw: () => void) {
   const prev = state.currentID; state.currentID = id; // store.edit() works on the current profile; restored on close
   const p = state.profiles.find((x) => x.id === id)!;
   const admin = await isAdmin(sb.email());
-  const ids = Array.from({ length: 16 }, (_, k) => 12 + k); if (admin) ids.push(ADMIN_AVATAR);
   const root = document.createElement('div'); root.className = 'np'; document.body.appendChild(root);
   const close = () => { root.remove(); state.currentID = prev; redraw(); };
   const langName = (c: string) => LANGS.find((l) => l.code === c)?.name ?? c;
@@ -354,10 +349,7 @@ async function editProfile(id: string, redraw: () => void) {
     </div>`;
     const sendAge = (x: any) => { if (x.cinesenseToken) fetch(`${CINESENSE}/api/${x.cinesenseToken}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxAge: x.kid ? x.kidMaxAge : null }) }).catch(() => {}); };
     $('#epd', root)!.onclick = close;
-    $('#epa', root)!.onclick = () => {
-      const sh = sheet(`<h3>${esc(t('chooseAvatar'))}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${ids.map((i) => `<button data-a="${i}"><img src="${avatarUrl(i)}" alt="" style="width:100%;border-radius:50%;border:3px solid ${p.avatar === i ? '#fff' : 'transparent'}"></button>`).join('')}</div>`);
-      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { edit((x) => { x.avatar = +b.dataset.a!; }); (sh as any).close(); draw(); }));
-    };
+    $('#epa', root)!.onclick = () => pickAvatar(p.avatar, admin, (id) => { edit((x) => { x.avatar = id; }); draw(); });
     $('#epp', root)!.onclick = async () => { const n = await pinFlow(p.pin ?? null); if (n) edit((x) => { x.pin = n; }); draw(); };
     const rm = $('#eprm', root); if (rm) rm.onclick = async () => { if (p.pin && !(await askPin(p.pin))) return; edit((x) => { x.pin = null; }); draw(); };
     ($('#epn', root) as HTMLInputElement).onchange = (e) => { edit((x) => { x.name = (e.target as HTMLInputElement).value.trim() || x.name; }); draw(); };

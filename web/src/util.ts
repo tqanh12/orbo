@@ -65,3 +65,15 @@ export function toast(msg: string) {
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => el!.classList.remove('show'), 2000);
 }
 export function haptic() { try { navigator.vibrate?.(8); } catch { /* ignore */ } }
+
+// Profile pictures served from GitHub Pages (docs/avatars), numbers from 100, so new ones need no app update.
+// The manifest is read once per visit and the last copy kept.
+const AVATARS = 'https://tqanh12.github.io/orbo/avatars/';
+type AvatarGroup = { name: Record<string, string>; items: { id: number; v: number }[] };
+let avatarGroups: AvatarGroup[] = [];
+try { avatarGroups = JSON.parse(localStorage.getItem('orbo.avatars') ?? '[]'); } catch { /* no storage */ }
+if (typeof window !== 'undefined') void fetch(AVATARS + 'avatars.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m?.groups) { avatarGroups = m.groups; localStorage.setItem('orbo.avatars', JSON.stringify(avatarGroups)); } }).catch(() => {});
+export const webAvatarUrl = (i: number) => `${AVATARS}${i}.jpg?v=${avatarGroups.flatMap((g) => g.items).find((x) => x.id === i)?.v ?? 1}`;
+/** The picker's blocks; no titles while the manifest has never been read (bundled pictures then). */
+export const avatarChoices = (code: string): { title: string; ids: number[] }[] => (avatarGroups.length ? avatarGroups.map((g) => ({ title: g.name[code] ?? g.name.en, ids: g.items.map((x) => x.id) })) : [{ title: '', ids: Array.from({ length: 16 }, (_, k) => 12 + k) }]);
+export const defaultAvatar = () => { const ids = avatarChoices('en').flatMap((g) => g.ids); return ids[Math.floor(Math.random() * ids.length)]; };

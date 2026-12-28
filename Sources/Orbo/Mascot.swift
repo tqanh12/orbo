@@ -1,6 +1,77 @@
 import SwiftUI
 import CryptoKit
 
+/// Profile pictures served from GitHub Pages (docs/avatars), so new ones need no app update. Their numbers start at 100;
+/// the manifest is read once per launch and the last copy kept for offline use.
+final class AvatarStore: ObservableObject {
+    struct Catalog: Codable {
+        struct Item: Codable { let id: Int; let v: Int }
+        struct Group: Codable { let id: String; let name: [String: String]; let items: [Item] }
+        let groups: [Group]
+    }
+    static let shared = AvatarStore()
+    static let remoteFrom = 100
+    static let base = "https://tqanh12.github.io/orbo/avatars/"
+    @Published private(set) var catalog: Catalog?
+    private let mem = NSCache<NSString, UIImage>()
+
+    private init() {
+        catalog = UserDefaults.standard.data(forKey: "avatarCatalog").flatMap { try? JSONDecoder().decode(Catalog.self, from: $0) }
+        Task { await refresh() }
+    }
+    func refresh() async {
+        guard let u = URL(string: Self.base + "avatars.json") else { return }
+        let req = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        guard let (d, _) = try? await URLSession.shared.data(for: req), let c = try? JSONDecoder().decode(Catalog.self, from: d) else { return }
+        UserDefaults.standard.set(d, forKey: "avatarCatalog")
+        await MainActor.run { catalog = c }
+    }
+    func url(_ id: Int) -> String {
+        let v = catalog?.groups.flatMap(\.items).first { $0.id == id }?.v ?? 1
+        return Self.base + "\(id).jpg?v=\(v)"
+    }
+    func cached(_ url: String) -> UIImage? { mem.object(forKey: url as NSString) }
+    func load(_ url: String) async -> UIImage? {
+        if let i = cached(url) { return i }
+        guard let u = URL(string: url) else { return nil }
+        let req = URLRequest(url: u, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
+        guard let (d, r) = try? await URLSession.shared.data(for: req), (r as? HTTPURLResponse)?.statusCode == 200, let i = UIImage(data: d) else { return nil }
+        mem.setObject(i, forKey: url as NSString)
+        return i
+    }
+}
+
+/// The picture of an avatar number (square; the caller clips it). Numbers from 100 come from the web, the rest are bundled.
+struct AvatarImage: View {
+    let index: Int
+    var body: some View {
+        if index >= AvatarStore.remoteFrom { RemoteAvatar(url: AvatarStore.shared.url(index), index: index).id(AvatarStore.shared.url(index)) }
+        else { Image(Mascot.asset(index)).resizable().scaledToFill() }
+    }
+}
+
+private struct RemoteAvatar: View {
+    let url: String
+    let index: Int
+    @State private var img: UIImage?
+    @State private var failed = false
+    var body: some View {
+        Group {
+            if let i = img ?? AvatarStore.shared.cached(url) { Image(uiImage: i).resizable().scaledToFill() }
+            else if failed { Image(Mascot.asset(index)).resizable().scaledToFill() }   // never downloaded and offline
+            else { Color.white.opacity(0.08) }
+        }
+        .task { if let i = await AvatarStore.shared.load(url) { img = i } else { failed = true } }
+    }
+}
+
+/// The choices, by group. Titles are nil while the manifest has never been read (bundled pictures then).
+struct AvatarGroup: Identifiable {
+    let id: String
+    let title: String?
+    let items: [Int]
+}
+
 /// Orbo's mascot ("Orbi"): a round little creature. The colour variant (0..<12) makes the different avatars.
 enum Mascot {
     /// Indices 12... are the 16 illustrated mascots (asset "mascot0"…"mascot15").
@@ -15,7 +86,18 @@ enum Mascot {
         return SHA256.hash(data: Data(("orbo-admin:" + e).utf8)).map { String(format: "%02x", $0) }.joined() == adminHash
     }
     static let pickerOrder: [Int] = Array(photoBase..<total)
-    static func picker(email: String?) -> [Int] { isAdmin(email) ? pickerOrder + [adminAvatar] : pickerOrder }
+    static func groups(email: String?, lang: String) -> [AvatarGroup] {
+        var g = AvatarStore.shared.catalog?.groups.map { AvatarGroup(id: $0.id, title: $0.name[lang] ?? $0.name["en"], items: $0.items.map(\.id)) }
+            ?? [AvatarGroup(id: "bundled", title: nil, items: pickerOrder)]
+        if isAdmin(email) { g.append(AvatarGroup(id: "admin", title: nil, items: [adminAvatar])) }
+        return g
+    }
+    static var defaultPick: Int { (AvatarStore.shared.catalog?.groups.flatMap(\.items).map(\.id) ?? pickerOrder).randomElement() ?? photoBase }
+    /// Bundled asset of a number; also the stand-in for a web picture that cannot be loaded.
+    static func asset(_ index: Int) -> String {
+        let n = index == adminAvatar ? photoCount : (index >= photoBase ? (index - photoBase) % photoCount : index % photoCount)
+        return "mascot\(n)"
+    }
     static let hues: [Double] = [0.62, 0.72, 0.80, 0.90, 0.97, 0.05, 0.10, 0.15, 0.33, 0.45, 0.52, 0.58]
     static func body(_ i: Int) -> Color { Color(hue: hues[abs(i) % hues.count], saturation: 0.62, brightness: 0.92) }
     static func shade(_ i: Int) -> Color { Color(hue: hues[abs(i) % hues.count], saturation: 0.8, brightness: 0.45) }
@@ -27,8 +109,7 @@ struct MascotView: View {
 
     var body: some View {
         // the first, drawn mascots are retired: old avatar numbers map onto the illustrated ones
-        let n = index == Mascot.adminAvatar ? Mascot.photoCount : (index >= Mascot.photoBase ? index - Mascot.photoBase : index % Mascot.photoCount)
-        return Image("mascot\(min(n, Mascot.photoCount))").resizable().scaledToFill()
+        return AvatarImage(index: index)
             .frame(width: size, height: size).clipShape(Circle())
             .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
     }

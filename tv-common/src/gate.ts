@@ -3,6 +3,7 @@ import * as sb from '@web/supabase';
 import { AuthFail } from '@web/supabase';
 import { state, pull, select, createProfile, deleteProfile, changeLanguage, persist, MAX_PROFILES, type Profile } from '@web/store';
 import { t, lang, setLang, deviceLang, LANGS } from '@web/i18n';
+import { avatarChoices } from '@web/util';
 import { snapshot } from '@web/top10';
 import { withLogo } from '@web/logo';
 import { isAdmin } from '@web/ui';
@@ -116,7 +117,7 @@ export function editor(p: Profile, done: () => void, fromPicker = true) {
   function draw(keep = 0) {
     clear(box); const rows: HTMLElement[] = [], put = (e: HTMLElement) => { box.appendChild(e); if (e.classList.contains('f')) rows.push(e); }, again = (e: number) => draw(e);
     const nm = textField(p.name, t('name'), (v) => { if (v && v !== p.name) { p.name = v; (el.firstChild as HTMLElement).textContent = v; save(); } }); put(nm);
-    const grid = h('div.avgrid'), pic = (i: number) => { const a = focusable(h('div.pav' + ((p.avatar === ADMIN_AVATAR || i === ADMIN_AVATAR ? p.avatar === i : (p.avatar - i) % 16 === 0) ? '.sel' : ''), avatar(i)), { ok: () => { p.avatar = i; save(); grid.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel')); a.classList.add('sel'); } }); grid.appendChild(a); }; for (let i = 12; i < 28; i++) pic(i); if (p.avatar === ADMIN_AVATAR) pic(ADMIN_AVATAR); else void isAdmin(sb.email()).then((x) => { if (x) pic(ADMIN_AVATAR); }); put(group(grid, { enter: () => (grid.querySelector('.sel') as HTMLElement) ?? firstIn(grid) }));
+    const grid = h('div.avgrid'), pic = (i: number) => { const a = focusable(h('div.pav' + ((p.avatar >= 100 || i >= 100 || p.avatar === ADMIN_AVATAR || i === ADMIN_AVATAR ? p.avatar === i : (p.avatar - i) % 16 === 0) ? '.sel' : ''), avatar(i)), { ok: () => { p.avatar = i; save(); grid.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel')); a.classList.add('sel'); } }); grid.appendChild(a); }; for (const g of avatarChoices(lang())) { if (g.title) { const hd = h('h3', g.title); css(hd, { flexBasis: '100%' }); grid.appendChild(hd); } g.ids.forEach(pic); } if (p.avatar === ADMIN_AVATAR) pic(ADMIN_AVATAR); else void isAdmin(sb.email()).then((x) => { if (x) pic(ADMIN_AVATAR); }); put(group(grid, { enter: () => (grid.querySelector('.sel') as HTMLElement) ?? firstIn(grid) }));
     put(line(t('language'), LANGS.find((l) => l.code === p.language)?.name ?? p.language, null, () => pickLanguage(p.language, async (c) => { if (state.currentID === p.id) await changeLanguage(c); else { p.language = c; save(); } draw(1); })));
     put(line(p.pin ? t('changePin') : t('setPin'), null, null, async () => { if (!(await guard())) return; const a = await pinPad(t('enterNewPin')); if (!a) return; const b = await pinPad(t('confirmPin'), (x) => (x === a ? null : t('wrongPin'))); if (b) { p.pin = b; save(); again(2); } }));
     if (p.pin) put(line(t('removePin'), null, null, async () => { if (await guard()) { p.pin = null; save(); again(2); } }));

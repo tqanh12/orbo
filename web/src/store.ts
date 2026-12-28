@@ -1,4 +1,4 @@
-import { clearCache } from './util';
+import { clearCache, defaultAvatar } from './util';
 import { traktWatchlist } from './tracking';
 import { pushWatched, pushRating, syncLogins } from './trackers';
 import * as sb from './supabase';
@@ -171,7 +171,7 @@ export async function createProfile(name: string, language: string, opts: { avat
   const p: Profile = {
     id: uuid(), name, language, primarySub: '', secondarySub: null,
     preferredSubs: [], addons: [OPENSUBTITLES], watchlist: [], favorites: [], history: [], pending: [],
-    ratings: {}, avatar: opts.avatar ?? 12 + Math.floor(Math.random() * 16), pin: opts.pin?.length === 4 ? opts.pin : null,
+    ratings: {}, avatar: opts.avatar ?? defaultAvatar(), pin: opts.pin?.length === 4 ? opts.pin : null,
     kid: !!opts.kid, kidMaxAge: opts.kidMaxAge ?? 12, onlyReleased: false, hue: 0.55 + Math.random() * 0.25, homeRowsV: 3, createdAt: Date.now(),
   };
   if (opts.subs?.length) { p.preferredSubs = opts.subs; p.primarySub = opts.subs[0]; p.secondarySub = opts.subs[1] ?? null; p.onlyPreferredSubs = true; }
