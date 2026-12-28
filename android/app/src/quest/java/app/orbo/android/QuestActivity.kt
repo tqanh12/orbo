@@ -29,17 +29,15 @@ import com.meta.spatial.toolkit.Panel
 import com.meta.spatial.toolkit.QuadShapeOptions
 import com.meta.spatial.toolkit.Scale
 import com.meta.spatial.toolkit.Mesh
-import com.meta.spatial.toolkit.Box
 import com.meta.spatial.toolkit.Material
 import com.meta.spatial.toolkit.Visible
-import com.meta.spatial.core.Color4
 import android.net.Uri
 import com.meta.spatial.toolkit.Transform
 import com.meta.spatial.toolkit.UIPanelSettings
 import com.meta.spatial.vr.VRFeature
 
 /**
- * "Orbo Cinema": the full Orbo app (MainActivity, same code as the phone build) shown on one big screen in a dark room,
+ * "Orbo Cinema": the full Orbo app (MainActivity, same code as the phone build) shown on one big screen inside a 360 photo,
  * plus a small control strip (passthrough on/off, screen size). Everything inside the panel is the normal app:
  * login, profiles, add-ons, player, subtitles, downloads, trackers.
  */
@@ -76,56 +74,22 @@ class QuestActivity : AppSystemActivity() {
         ),
     )
 
+    private var controls: Entity? = null
+    private var sky: Entity? = null
+
     override fun onSceneReady() {
         super.onSceneReady()
         scene.setReferenceSpace(ReferenceSpace.LOCAL_FLOOR)
-        // dark room: almost no ambient light, no sun
-        scene.setLightingEnvironment(ambientColor = Vector3(0.0f), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f), environmentIntensity = 0.0f)
+        scene.setViewOrigin(0.0f, 0.0f, 3.6f, 180.0f)       // viewer 3.6 m in front of the screen, looking at it
         scene.enablePassthrough(false)
-        buildRoom()
-        screen = Entity.create(listOf(Panel(R.id.orbo_panel), Transform(Pose(Vector3(0f, 1.9f, 0f)))))
-        controls = Entity.create(listOf(Panel(R.id.orbo_controls), Transform(Pose(Vector3(0f, 0.8f, 1.2f)))))
-        sit()
-    }
-
-    private val room = mutableListOf<Entity>()
-
-    /** One unlit coloured box (centre c, size sz in metres). */
-    private fun box(c: Vector3, sz: Vector3, argb: Long) {
-        val h = Vector3(sz.x / 2f, sz.y / 2f, sz.z / 2f)
-        room += Entity.create(
-            Mesh(Uri.parse("mesh://box")),
-            Box(Vector3(-h.x, -h.y, -h.z), h),
-            Material().apply { baseColor = Color4(((argb shr 16) and 0xFF) / 255f, ((argb shr 8) and 0xFF) / 255f, (argb and 0xFF) / 255f, 1f); unlit = true },
-            Transform(Pose(c)),
+        // 360 photo around the viewer (Poly Haven "Stierberg Sunrise", CC0): equirect image on the built-in skybox mesh
+        sky = Entity.create(
+            Mesh(Uri.parse("mesh://skybox")),
+            Material().apply { baseTextureAndroidResourceId = R.drawable.sky_snow; unlit = true },
         )
+        screen = Entity.create(listOf(Panel(R.id.orbo_panel), Transform(Pose(Vector3(0f, 1.7f, 0f)))))
+        controls = Entity.create(listOf(Panel(R.id.orbo_controls), Transform(Pose(Vector3(0f, 0.9f, 2.7f)))))
     }
-
-    private val rows = 6
-    private val cols = 7
-    private fun rowZ(r: Int) = 2.0f + r * 1.3f
-    private fun rowH(r: Int) = r * 0.3f              // each row stands on a 30 cm step, so the floor slopes up like a real cinema
-    private fun seatX(c: Int) = -2.4f + c * 0.8f
-    private var seatRow by mutableIntStateOf(1)
-    private var seatCol by mutableIntStateOf(3)
-    private var controls: Entity? = null
-
-    /** Moves the viewer to the chosen seat (the screen stays on the z = 0 wall) and keeps the control strip in front of them. */
-    private fun sit() {
-        val x = seatX(seatCol); val z = rowZ(seatRow); val h = rowH(seatRow)
-        scene.setViewOrigin(x, h, z, 180.0f)
-        controls?.setComponent(Transform(Pose(Vector3(x, h + 0.7f, z - 0.8f))))
-    }
-
-    /** Cinema: screen on the z = 0 wall, six rows on rising steps, curtains, wall slats, ceiling lights. Geometry comes from RoomData (generated). */
-    private fun buildRoom() {
-        for (p in RoomData.BOXES.split(';')) {
-            val v = p.split(',')
-            box(Vector3(v[0].toFloat(), v[1].toFloat(), v[2].toFloat()), Vector3(v[3].toFloat(), v[4].toFloat(), v[5].toFloat()), v[6].toLong())
-        }
-    }
-
-    private fun showRoom(v: Boolean) = room.forEach { it.setComponent(Visible(v)) }
 
     @Composable
     private fun Controls() {
@@ -133,19 +97,14 @@ class QuestActivity : AppSystemActivity() {
             Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(Color(0xCC12101F)).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
         ) {
-            Btn(if (passthrough) "Phòng tối" else "Xuyên thấu") {
+            Btn(if (passthrough) "Cảnh tuyết" else "Xuyên thấu") {
                 passthrough = !passthrough
                 scene.enablePassthrough(passthrough)
-                showRoom(!passthrough)
+                sky?.setComponent(Visible(!passthrough))
             }
             Btn("Nhỏ") { resize(0) }
             Btn("Vừa") { resize(1) }
             Btn("Lớn") { resize(2) }
-            Btn("Hàng −") { if (seatRow > 0) { seatRow--; sit() } }
-            Text("Hàng ${seatRow + 1} · Ghế ${seatCol + 1}", color = Color.White, fontSize = 18.sp)
-            Btn("Hàng +") { if (seatRow < rows - 1) { seatRow++; sit() } }
-            Btn("◀ Ghế") { if (seatCol > 0) { seatCol--; sit() } }
-            Btn("Ghế ▶") { if (seatCol < cols - 1) { seatCol++; sit() } }
         }
     }
 
@@ -163,5 +122,3 @@ class QuestActivity : AppSystemActivity() {
         screen?.setComponent(Scale(Vector3(k, k, 1f)))
     }
 }
-
-private infix fun ClosedFloatingPointRange<Float>.step(d: Float): List<Float> = generateSequence(start) { it + d }.takeWhile { it <= endInclusive + 1e-3f }.toList()
