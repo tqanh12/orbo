@@ -42,7 +42,7 @@ addEventListener('resize', () => requestAnimationFrame(syncTabBlob));
 // ---------------- poster -> detail zoom (grows from the tapped poster, shrinks back into it on Back) ----------------
 let zoomFrom: { el: HTMLElement; src: string; t: number; id: string } | null = null;
 const EASE = 'cubic-bezier(.32,.72,0,1)';
-const zoomOK = () => isGlass() && innerWidth < 700 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const zoomOK = () => isGlass() && (innerWidth < 700 || !document.documentElement.classList.contains('desk')) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 addEventListener('click', (e) => {
   if (!zoomOK()) return;
   const card = (e.target as HTMLElement).closest?.('a.card-p[href^="#/title/"]') as HTMLElement | null; if (!card) return;
