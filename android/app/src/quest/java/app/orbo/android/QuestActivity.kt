@@ -28,6 +28,12 @@ import com.meta.spatial.toolkit.PanelStyleOptions
 import com.meta.spatial.toolkit.Panel
 import com.meta.spatial.toolkit.QuadShapeOptions
 import com.meta.spatial.toolkit.Scale
+import com.meta.spatial.toolkit.Mesh
+import com.meta.spatial.toolkit.Box
+import com.meta.spatial.toolkit.Material
+import com.meta.spatial.toolkit.Visible
+import com.meta.spatial.core.Color4
+import android.net.Uri
 import com.meta.spatial.toolkit.Transform
 import com.meta.spatial.toolkit.UIPanelSettings
 import com.meta.spatial.vr.VRFeature
@@ -77,9 +83,50 @@ class QuestActivity : AppSystemActivity() {
         // dark room: almost no ambient light, no sun
         scene.setLightingEnvironment(ambientColor = Vector3(0.0f), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f), environmentIntensity = 0.0f)
         scene.enablePassthrough(false)
+        buildRoom()
         screen = Entity.create(listOf(Panel(R.id.orbo_panel), Transform(Pose(Vector3(0f, 1.5f, 0f)))))
         Entity.create(listOf(Panel(R.id.orbo_controls), Transform(Pose(Vector3(0f, 0.6f, 0.6f)))))
     }
+
+    private val room = mutableListOf<Entity>()
+
+    /** One unlit coloured box (centre c, size sz in metres). */
+    private fun box(c: Vector3, sz: Vector3, argb: Long) {
+        val h = Vector3(sz.x / 2f, sz.y / 2f, sz.z / 2f)
+        room += Entity.create(
+            Mesh(Uri.parse("mesh://box")),
+            Box(Vector3(-h.x, -h.y, -h.z), h),
+            Material().apply { baseColor = Color4(((argb shr 16) and 0xFF) / 255f, ((argb shr 8) and 0xFF) / 255f, (argb and 0xFF) / 255f, 1f); unlit = true },
+            Transform(Pose(c)),
+        )
+    }
+
+    /** Cinema: screen on the z = 0 wall, viewer at z = 2 looking at it, three seat rows (the first one is the viewer's), dark red carpet and walls. */
+    private fun buildRoom() {
+        val wall = 0xFF14101C; val carpet = 0xFF3A0F18; val seat = 0xFF5A1426; val trim = 0xFF8C6A2B
+        box(Vector3(0f, -0.03f, 4.2f), Vector3(10f, 0.06f, 10.6f), carpet)           // floor
+        box(Vector3(0f, 4.0f, 4.2f), Vector3(10f, 0.1f, 10.6f), 0xFF0B0911)           // ceiling
+        box(Vector3(0f, 2.0f, -0.25f), Vector3(10f, 4f, 0.1f), wall)                   // screen wall
+        box(Vector3(0f, 2.0f, 9.5f), Vector3(10f, 4f, 0.1f), wall)                     // back wall
+        box(Vector3(-5f, 2.0f, 4.2f), Vector3(0.1f, 4f, 10.6f), wall)                  // side walls
+        box(Vector3(5f, 2.0f, 4.2f), Vector3(0.1f, 4f, 10.6f), wall)
+        box(Vector3(0f, 1.5f, -0.12f), Vector3(6.4f, 3.7f, 0.04f), 0xFF050407)         // black screen surround
+        box(Vector3(0f, 0.12f, 0.5f), Vector3(6.4f, 0.24f, 1.0f), 0xFF1E1426)          // stage step
+        for (sx in floatArrayOf(-4.9f, 4.9f)) for (z in 1.0f..9.0f step 1.6f)           // wall lights
+            box(Vector3(sx * 0.98f, 1.6f, z), Vector3(0.06f, 0.5f, 0.12f), trim)
+        box(Vector3(-4.8f, 0.04f, 4.2f), Vector3(0.08f, 0.04f, 10f), trim)             // floor guide strips
+        box(Vector3(4.8f, 0.04f, 4.2f), Vector3(0.08f, 0.04f, 10f), trim)
+        for ((row, z) in floatArrayOf(2.0f, 3.6f, 5.2f).withIndex()) {
+            val lift = row * 0.12f                                                       // each row a little higher
+            for (x in -2.4f..2.4f step 0.8f) {
+                box(Vector3(x, 0.22f + lift, z), Vector3(0.62f, 0.12f, 0.6f), seat)            // cushion
+                box(Vector3(x, 0.55f + lift, z + 0.3f), Vector3(0.62f, 0.62f, 0.12f), seat)    // backrest
+                box(Vector3(x, 0.1f + lift, z), Vector3(0.5f, 0.2f, 0.5f), 0xFF22101A)         // base
+            }
+        }
+    }
+
+    private fun showRoom(v: Boolean) = room.forEach { it.setComponent(Visible(v)) }
 
     @Composable
     private fun Controls() {
@@ -90,6 +137,7 @@ class QuestActivity : AppSystemActivity() {
             Btn(if (passthrough) "Phòng tối" else "Xuyên thấu") {
                 passthrough = !passthrough
                 scene.enablePassthrough(passthrough)
+                showRoom(!passthrough)
             }
             Btn("Màn hình nhỏ") { resize(0) }
             Btn("Vừa") { resize(1) }
@@ -111,3 +159,5 @@ class QuestActivity : AppSystemActivity() {
         screen?.setComponent(Scale(Vector3(k, k, 1f)))
     }
 }
+
+private infix fun ClosedFloatingPointRange<Float>.step(d: Float): List<Float> = generateSequence(start) { it + d }.takeWhile { it <= endInclusive + 1e-3f }.toList()
