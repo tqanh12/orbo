@@ -387,6 +387,7 @@ struct WideDetailArt: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             ZStack { Shimmer(); FocusImage(url: URL(string: meta.bgURL ?? ""), targetY: 0.38) }
+                .offset(x: size.width * 0.74 * 0.04)   // subject slightly further right (Cane 28/12)
                 .frame(width: size.width * 0.74, height: size.height).clipped()
                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.15)], startPoint: .leading, endPoint: .trailing))
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
