@@ -7,7 +7,7 @@ import { isLinked, unlink } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, confirmBox, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
 import { rememberExternal, runtimeSecs } from './extresume';
-import { MAX_PROFILES, state, noSource, edit, toggleList, inList, recordWatch, clearProgress, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
+import { MAX_PROFILES, state, noSource, edit, toggleList, inList, recordWatch, clearProgress, clearProgressFor, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
 import { notifyHtml, bindNotify } from './notifier';
 import { reviewsOf, companiesOf } from './person';
 import * as A from './addons';
@@ -743,6 +743,13 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     onBack: () => { if (history.length > 1) history.back(); else location.hash = '#/home'; },
     onPlay: () => openStreams(m, isSeries ? nextUnwatched?.id ?? m.id : m.id, isSeries ? (nextUnwatched?.id ?? m.id) : m.id),
     onEp: (vid) => openStreams(m, vid, vid), onEpMenu: (vid) => epMenu(vid),
+    onPlayMenu: (x, y) => {   // long-press / right-click on Play / Resume: remove the watch progress (not counted as watched)
+      if (!(p.history ?? []).some((h) => h.imdb === m.id && !h.completed)) return;
+      setMenuAt(x, y);
+      const sh = sheet(`<button class="item cmrow" data-a="p"><span class="cmic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/></svg></span><span>${esc(tr('Xóa tiến độ xem', 'Remove watch progress'))}</span></button>`);
+      sh.classList.add('cmscrim'); placeMenu(sh);
+      sh.querySelector<HTMLElement>('[data-a]')!.onclick = () => { (sh as any).close(); clearProgressFor(m.id); haptic(); draw(); };
+    },
     onSeason: (sn) => { season = sn; void loadRt(sn); draw(); }, onMore: () => { more = !more; draw(); },
     onList: () => { toggleList('watchlist', m as any); haptic(); draw(); }, onRate: (b) => openRate(b),
   }); if (DESKTOP) { const v = isSeries ? nextUnwatched?.id ?? m.id : m.id, b = document.createElement('button'); b.className = 'gplus gsrc'; b.title = t('streams'); b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 7h11M9 12h11M9 17h11M4.500 7h.1M4.500 12h.1M4.500 17h.1"/></svg>'; b.onclick = () => openStreams(m, v, v, true); el.querySelector('.gbtns')?.appendChild(b); deskHooks.corner?.(el); if (!p.kid) deskHooks.decorate?.(el, v, (x) => openStreams(m, x, x, 'download')); } };
@@ -1010,6 +1017,7 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     ['l', ic(inL ? '<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8"/>' : '<circle cx="12" cy="12" r="9.5"/><path d="M8 12h8M12 8v8"/>'), inL ? t('removeFromList') : t('addToList')],
     ['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), t('markWatched')],
     ['r', I.star, t('rate')],
+    ...(h ? [['p', ic('<path d="M3.500 12a8.500 8.500 0 1 0 2.500-6M3.500 4v4.500H8"/>'), tr('Xóa tiến độ xem', 'Remove watch progress')] as [string, string, string]] : []),
     ['x', ic('<circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/>'), t('removeRow')],
     ['h', ic('<path d="M3 12s3.6-6.5 9-6.5S21 12 21 12s-3.6 6.5-9 6.5S3 12 3 12zM4 4l16 16"/>'), t('hideTitle')],
   ];
@@ -1026,6 +1034,7 @@ export function contMenu(cw: HTMLElement, refresh: () => void) {
     else if (k === 'l') { toggleList('watchlist', m as any); refresh(); }
     else if (k === 'w') { recordWatch(m as any, h?.videoID ?? m.id, true); edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
     else if (k === 'h') { hideTitle(m as any); refresh(); }
+    else if (k === 'p') { clearProgressFor(m.id); refresh(); }
     else if (k === 'x') { edit((p) => { for (const x of p.history ?? []) if (x.imdb === m.id) x.completed = true; }); refresh(); }
     else { rate(m as any, Number(k)); refresh(); }
   }));

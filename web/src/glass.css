@@ -148,7 +148,7 @@ html.glass #dcard { overscroll-behavior-y:contain; }
   /* Cane 28/12: no dark halo; the picture is blurred in a soft ellipse around the logo instead */
   html.glass:not(.desk) #dcard .gdin .logowrap { display:block; position:relative; width:fit-content; isolation:isolate; }
   html.glass:not(.desk) #dcard .gdin > :not(.logowrap) { position:relative; z-index:1; }
-  html.glass:not(.desk) #dcard .gdin .logowrap.ok::before { content:''; position:absolute; z-index:-1; left:-75px; right:-75px; top:-30px; bottom:-115px; -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+  html.glass:not(.desk) #dcard .gdin .logowrap.ok::before { content:''; position:absolute; z-index:-1; left:calc(-1 * var(--px, 75px)); right:calc(-1 * var(--px, 75px)); top:calc(-1 * var(--pt, 30px)); bottom:calc(-1 * var(--pb, 115px)); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
     -webkit-mask-image:radial-gradient(ellipse closest-side, #000 55%, transparent 100%); mask-image:radial-gradient(ellipse closest-side, #000 55%, transparent 100%); pointer-events:none; }
   html.glass:not(.desk) #dcard .gdhead { margin-top:calc(-1 * min(70dvh,640px)); min-height:min(70dvh,640px); padding:0 0 40px; display:flex; align-items:flex-end; pointer-events:none; }
   html.glass:not(.desk) #dcard .gdhead .gblur { display:none; }
