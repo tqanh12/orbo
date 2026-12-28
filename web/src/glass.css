@@ -139,27 +139,27 @@ html.glass #dcard { overscroll-behavior-y:contain; }
 }
 /* iPad / tablet detail, Apple TV style: full screen, art across the full width, only a gentle dark fade at the bottom and a soft scrim behind the text (strength follows the picture's brightness, --scrim), text bottom left (same as Android/iOS) */
 @media (min-width:700px) {
-  html.glass:not(.desk) #dview.on { align-items:stretch; padding:0; }
-  html.glass:not(.desk) #dcard { width:100%; max-width:none; height:100dvh; height:var(--vh, 100dvh); max-height:none; border-radius:0; box-shadow:none; }
-  html.glass:not(.desk) #dcard .gdart { height:min(70dvh,640px); width:100%; background-position:center 38%; }
-  html.glass:not(.desk) #dcard .gdart::after { content:''; position:absolute; inset:0; pointer-events:none;
+  html.glass:is(:not(.desk),.deskweb) #dview.on { align-items:stretch; padding:0; }
+  html.glass:is(:not(.desk),.deskweb) #dcard { width:100%; max-width:none; height:100dvh; height:var(--vh, 100dvh); max-height:none; border-radius:0; box-shadow:none; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdart { height:min(70dvh,640px); width:100%; background-position:center 38%; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdart::after { content:''; position:absolute; inset:0; pointer-events:none;
     background:linear-gradient(to bottom, transparent 48%, rgba(0,0,0,.55) 78%, #000 100%), radial-gradient(circle at 0% 100%, rgba(0,0,0,var(--scrim,.4)) 0, transparent 62vw); }
-  html.glass:not(.desk) #dcard .gdin { text-shadow:0 1px 6px rgba(0,0,0,.55); }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdin { text-shadow:0 1px 6px rgba(0,0,0,.55); }
   /* Cane 28/12: no dark halo; the picture is blurred in a soft ellipse around the logo instead */
-  html.glass:not(.desk) #dcard .gdin .logowrap { display:block; position:relative; width:fit-content; isolation:isolate; }
-  html.glass:not(.desk) #dcard .gdin > :not(.logowrap) { position:relative; z-index:1; }
-  html.glass:not(.desk) #dcard .gdin .logowrap.ok::before { content:''; position:absolute; z-index:-1; left:-75px; right:-75px; top:-30px; bottom:-115px; -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdin .logowrap { display:block; position:relative; width:fit-content; isolation:isolate; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdin > :not(.logowrap) { position:relative; z-index:1; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdin .logowrap.ok::before { content:''; position:absolute; z-index:-1; left:-75px; right:-75px; top:-30px; bottom:-115px; -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
     -webkit-mask-image:radial-gradient(ellipse closest-side, #000 55%, transparent 100%); mask-image:radial-gradient(ellipse closest-side, #000 55%, transparent 100%); pointer-events:none; }
-  html.glass:not(.desk) #dcard .gdhead { margin-top:calc(-1 * min(70dvh,640px)); min-height:min(70dvh,640px); padding:0 0 40px; display:flex; align-items:flex-end; pointer-events:none; }
-  html.glass:not(.desk) #dcard .gdhead .gblur { display:none; }
-  html.glass:not(.desk) #dcard .gdin { align-items:flex-start; text-align:left; gap:16px; width:580px; max-width:100%; padding:0 20px 0 60px; box-sizing:border-box; pointer-events:auto; }
-  html.glass:not(.desk) #dcard .gdin .logo { max-width:230px; max-height:100px; object-position:left bottom; }
-  html.glass:not(.desk) #dcard .gmeta { justify-content:flex-start; }
-  html.glass:not(.desk) #dcard .gdesc2:not(.open) span { -webkit-line-clamp:3; max-height:66px;
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdhead { margin-top:calc(-1 * min(70dvh,640px)); min-height:min(70dvh,640px); padding:0 0 40px; display:flex; align-items:flex-end; pointer-events:none; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdhead .gblur { display:none; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdin { align-items:flex-start; text-align:left; gap:16px; width:580px; max-width:100%; padding:0 20px 0 60px; box-sizing:border-box; pointer-events:auto; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdin .logo { max-width:230px; max-height:100px; object-position:left bottom; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gmeta { justify-content:flex-start; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdesc2:not(.open) span { -webkit-line-clamp:3; max-height:66px;
     -webkit-mask-size:100% 44px, 100% 22px; -webkit-mask-position:0 0, 0 44px; mask-size:100% 44px, 100% 22px; mask-position:0 0, 0 44px; }
-  html.glass:not(.desk) #dcard .gsec h3 { margin-left:60px; margin-right:60px; }
-  html.glass:not(.desk) #dcard .gstrip { padding-left:60px; padding-right:60px; scroll-padding-left:60px; }
-  html.glass:not(.desk) #dcard .gdbody { padding-top:0; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gsec h3 { margin-left:60px; margin-right:60px; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gstrip { padding-left:60px; padding-right:60px; scroll-padding-left:60px; }
+  html.glass:is(:not(.desk),.deskweb) #dcard .gdbody { padding-top:0; }
 }
 
 /* ---------- UI chooser (first launch + Settings) ---------- */
@@ -459,13 +459,22 @@ html.glass .gbadge.xr.lg { border:0; padding-left:0; padding-right:0; gap:5px; f
 
 /* tablet / web >=700: episodes = a horizontal row of boxes, one per episode (picture on top, summary under it; MORE grows the box downwards) */
 @media (min-width:700px) {
-  html.glass:not(.desk) .gelist { flex-direction:row; align-items:flex-start; overflow-x:auto; gap:14px; padding:0 60px 4px; scrollbar-width:none; }
-  html.glass:not(.desk) .gelist::-webkit-scrollbar { display:none; }
-  html.glass:not(.desk) .gelist .gep { flex:none; width:320px; display:flex; flex-direction:column; align-items:stretch; gap:10px; }
-  html.glass:not(.desk) .gelist .gepimg { width:100%; }
-  html.glass:not(.desk) .gelist .geptx { flex:none; width:100%; }
-  html.glass:not(.desk) .gelist .gepw { width:100%; }
+  html.glass:is(:not(.desk),.deskweb) .gelist { flex-direction:row; align-items:flex-start; overflow-x:auto; gap:14px; padding:0 60px 4px; scrollbar-width:none; }
+  html.glass:is(:not(.desk),.deskweb) .gelist::-webkit-scrollbar { display:none; }
+  html.glass:is(:not(.desk),.deskweb) .gelist .gep { flex:none; width:320px; display:flex; flex-direction:column; align-items:stretch; gap:10px; }
+  html.glass:is(:not(.desk),.deskweb) .gelist .gepimg { width:100%; }
+  html.glass:is(:not(.desk),.deskweb) .gelist .geptx { flex:none; width:100%; }
+  html.glass:is(:not(.desk),.deskweb) .gelist .gepw { width:100%; }
 }
 
 .logowrap { display:contents; }
-@media (min-width:700px) { html.glass:not(.desk) #dcard .gdin .logowrap { display:block; } }
+@media (min-width:700px) { html.glass:is(:not(.desk),.deskweb) #dcard .gdin .logowrap { display:block; } }
+
+/* Cane 28/12: web in a desktop browser (.deskweb): the same full-screen detail, but the text block is centred (logo, genres, buttons) with a short summary in the middle */
+html.glass.deskweb #dcard .gdhead { justify-content:center; }
+html.glass.deskweb #dcard .gdin { align-items:center; text-align:center; width:min(640px,100%); padding:0 24px; margin:0 auto; }
+html.glass.deskweb #dcard .gdin .logowrap { margin:0 auto; }
+html.glass.deskweb #dcard .gdin .logo { max-width:300px; max-height:130px; object-position:center bottom; }
+html.glass.deskweb #dcard .gmeta, html.glass.deskweb #dcard .gbtns, html.glass.deskweb #dcard .gfacts { justify-content:center; }
+html.glass.deskweb #dcard .gdesc2 { align-self:center; width:100%; max-width:560px; text-align:center; }
+html.glass.deskweb #dcard .gsec h3 { margin-left:max(60px, calc((100% - 1320px) / 2)); }
