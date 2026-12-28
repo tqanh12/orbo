@@ -396,7 +396,8 @@ struct WideDetailArt: View {
                 guard let s = meta.bgURL, let u = URL(string: s), let (img, _) = await FocusStore.shared.load(u) else { return }
                 let c = ArtLumCalc.region(img)
                 scrim = min(0.62, max(0.18, 0.12 + (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) * 0.85))
-                ArtLum.shared.set(meta.id, c)
+                let l0 = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+                ArtLum.shared.set(meta.id, l0 * (1 - min(0.62, max(0.18, 0.12 + l0 * 0.85)) * 0.9))   // brightness the text really sits on, after the scrim
             }
     }
 }
@@ -405,8 +406,8 @@ struct WideDetailArt: View {
 struct RGB { var r: CGFloat, g: CGFloat, b: CGFloat }
 final class ArtLum: ObservableObject {
     static let shared = ArtLum()
-    @Published var lum: [String: RGB] = [:]
-    func set(_ id: String, _ v: RGB) { DispatchQueue.main.async { self.lum[id] = v } }
+    @Published var lum: [String: CGFloat] = [:]
+    func set(_ id: String, _ v: CGFloat) { DispatchQueue.main.async { self.lum[id] = v } }
 }
 enum ArtLumCalc {
     private static func mean(_ cg: CGImage, alphaOnly: Bool) -> RGB? {

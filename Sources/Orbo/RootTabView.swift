@@ -239,14 +239,14 @@ struct LogoView: View {
     var font: Font = .system(size: 30, weight: .heavy)
     var alignment: Alignment = .leading
     /// brightness of the picture behind the logo (iPad detail): when the logo's own brightness is close to it, the logo is drawn white
-    var bgRgb: RGB? = nil
+    var bgLum: CGFloat? = nil
     @State private var img: UIImage?
     @State private var logoRgb: RGB?
     @State private var dark = false
     @State private var failed = false
 
     private var isImdb: Bool { meta.id.hasPrefix("tt") }
-    private var lowContrast: Bool { if let b = bgRgb, let l = logoRgb { return ((l.r - b.r) * (l.r - b.r) + (l.g - b.g) * (l.g - b.g) + (l.b - b.b) * (l.b - b.b)).squareRoot() < 0.5 }; return false }   // colour distance, not only brightness
+    private var lowContrast: Bool { if let b = bgLum, let l = logoRgb { return abs((0.299 * l.r + 0.587 * l.g + 0.114 * l.b) - b) < 0.45 }; return false }   // a coloured logo stays coloured only when it clearly stands out from the picture behind it
 
     var body: some View {
         Group {

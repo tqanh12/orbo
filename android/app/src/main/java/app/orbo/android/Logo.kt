@@ -79,7 +79,7 @@ object LogoTone {
 }
 
 @Composable
-fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30, bgRgb: FloatArray? = null) {
+fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30, bgLum: Float? = null) {
     var img by remember(meta.id) { mutableStateOf<Bitmap?>(null) }; var isDark by remember(meta.id) { mutableStateOf(false) }; var failed by remember(meta.id) { mutableStateOf(false) }
     val lang = App.lang
     LaunchedEffect(meta.id, lang, meta.logo) {
@@ -106,9 +106,9 @@ fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier:
     Box(modifier, contentAlignment = alignment) {
         val b = img
         // low contrast against the picture behind it (e.g. an orange logo on fire): white instead of its own colour
-        val logoRgb = remember(b) { b?.let { bm -> var sr = 0f; var sg = 0f; var sb = 0f; var n = 0; val sm = Bitmap.createScaledBitmap(bm, 32, 16, true); for (y in 0 until 16) for (x in 0 until 32) { val c = sm.getPixel(x, y); if (android.graphics.Color.alpha(c) > 128) { sr += android.graphics.Color.red(c) / 255f; sg += android.graphics.Color.green(c) / 255f; sb += android.graphics.Color.blue(c) / 255f; n++ } }; if (n > 0) floatArrayOf(sr / n, sg / n, sb / n) else null } }
-        // colour distance (not only brightness): orange on a fire picture, pale yellow on sand are unreadable although their brightness differs a little
-        val lowContrast = bgRgb != null && logoRgb != null && kotlin.math.sqrt((0 until 3).sumOf { ((logoRgb[it] - bgRgb[it]) * (logoRgb[it] - bgRgb[it])).toDouble() }) < 0.5
+        val logoLum = remember(b) { b?.let { bm -> var sum = 0f; var n = 0; val sm = Bitmap.createScaledBitmap(bm, 32, 16, true); for (y in 0 until 16) for (x in 0 until 32) { val c = sm.getPixel(x, y); if (android.graphics.Color.alpha(c) > 128) { sum += (0.299f * android.graphics.Color.red(c) + 0.587f * android.graphics.Color.green(c) + 0.114f * android.graphics.Color.blue(c)) / 255f; n++ } }; if (n > 0) sum / n else null } }
+        // a coloured logo stays coloured only when it clearly stands out from the picture behind the text (|brightness difference| >= 0.45); otherwise white
+        val lowContrast = bgLum != null && logoLum != null && kotlin.math.abs(logoLum - bgLum) < 0.45f
         if (b != null) Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentScale = ContentScale.Fit, colorFilter = if (isDark || lowContrast) ColorFilter.tint(Color.White) else null)
         else if (failed) Text(meta.name, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.ExtraBold)
         else Spacer(Modifier.height(maxHeight))
