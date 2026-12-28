@@ -45,7 +45,7 @@ class OrboApplication : Application(), ImageLoaderFactory {
 
 fun uiOrientation(c: android.content.Context): Int = if (Flavor.tv) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else if (c.resources.configuration.smallestScreenWidthDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         requestedOrientation = uiOrientation(this)   // phones: portrait only (player rotates to landscape); tablets rotate freely
         enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
