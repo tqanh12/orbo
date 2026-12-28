@@ -319,7 +319,7 @@ struct NewProfileSheet: View {
     @State private var lang = Langs.deviceDefault()
     @State private var kid = false
     @State private var age = 12
-    @State private var avatar = Mascot.pickerOrder.first ?? 12
+    @State private var avatar = Mascot.defaultPick
     @State private var showAvatars = false
     @State private var pin = ""
     @State private var subs: [String] = []
@@ -439,13 +439,7 @@ struct NewProfileSheet: View {
             .sheet(isPresented: $showAvatars) {
                 NavigationStack {
                     ScrollView {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
-                            ForEach(Mascot.picker(email: app.email), id: \.self) { i in
-                                Button { avatar = i; showAvatars = false } label: {
-                                    MascotView(index: i, size: 74).overlay(Circle().stroke(Color.white, lineWidth: avatar == i ? 3 : 0))
-                                }.buttonStyle(.plain)
-                            }
-                        }.padding()
+                        AvatarGrid(selected: avatar, email: app.email, lang: app.lang) { i in avatar = i; showAvatars = false }
                     }
                     .background(Theme.bg.ignoresSafeArea())
                     .navigationTitle(app.t("chooseAvatar")).navigationBarTitleDisplayMode(.inline)
