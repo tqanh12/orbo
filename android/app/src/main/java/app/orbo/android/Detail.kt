@@ -181,17 +181,20 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 LaunchedEffect(base.id) { if (!tried) { art = withContext(Dispatchers.IO) { TmdbDetail.portraitArt(base.imdbID, base.isSeries) }; tried = true } }
                 val artUrl = if (wide) (meta.background ?: meta.poster) else (art ?: meta.poster ?: meta.background)
                 Box(Modifier.fillMaxWidth().height(artH).background(if (wide) Theme.bg else Color(0xFF202024)).clipToBounds()) {
+                    // tablet: landscape art in the right ~66%, cropped sideways around the subject (faces, else saliency), fading to black on its left edge and at the bottom
+                    var artBias by remember(artUrl) { mutableStateOf(1f) }
+                    if (wide && artUrl != null) LaunchedEffect(artUrl) {
+                        val bmp = Backdrop.loadBitmap(artUrl, 780) ?: return@LaunchedEffect
+                        val (fx, _, _) = withContext(Dispatchers.Default) { Backdrop.focalInfo(bmp) }
+                        val boxW = cfg.screenWidthDp * 0.66f
+                        val f = (boxW / (artH.value * bmp.width / bmp.height)).coerceIn(0.1f, 1f)   // share of the picture's width that is visible
+                        artBias = if (f >= 1f) 0f else (((fx - 0.5f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f
+                    }
                     if (tried && artUrl != null && wide) {
-                        // tablet: landscape art over the whole hero, pushed to the right; the left part is blurred (not faded) so the text reads without hiding faces
-                        Box(Modifier.fillMaxSize().graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
-                            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.12f; scaleY = 1.12f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.3f) }) {
-                                OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(1f, -0.3f))
-                                OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(1f, -0.3f))
-                                Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
-                                    drawContent()
-                                    drawRect(Brush.horizontalGradient(0f to Color.Black, 0.36f to Color.Black, 0.52f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-                                }) { OImage(artUrl, Modifier.fillMaxSize().blur(28.dp), 500, alignment = BiasAlignment(1f, -0.3f), fade = 0); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))) }
-                            }
+                        Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.66f).graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
+                            OImage(artUrl, Modifier.fillMaxSize(), 700, alignment = BiasAlignment(artBias, 0f))
+                            OImage(artUrl.hiRes(), Modifier.fillMaxSize(), 1500, alignment = BiasAlignment(artBias, 0f))
+                            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Theme.bg, 0.38f to Color.Transparent)))
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.62f to Color.Transparent, 1f to Theme.bg)))
                         }
                     } else if (tried && artUrl != null) {
