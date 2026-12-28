@@ -32,11 +32,13 @@ jobs:
           if [ -n "$SUPABASE_ANON_KEY" ]; then sed -i '' "s|__SUPABASE_ANON_KEY__|$SUPABASE_ANON_KEY|" Sources/Orbo/Config.swift; fi
       - name: Generate project
         run: xcodegen generate
+      - name: Version = the newest official release (a test build is never older than it; Cane 28/12)
+        run: echo "ORBO_VERSION=$(python3 -c "import json; print(json.load(open('docs/source.json'))['apps'][0]['version'])")" >> "$GITHUB_ENV"
       - name: Build (no signing)
         run: |
           xcodebuild -project Orbo.xcodeproj -scheme Orbo -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+            -derivedDataPath build CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=$ORBO_VERSION CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
       - name: Embed entitlements (ad-hoc)
         # The IPA stays unsigned for Feather / KSign, but an ad-hoc signature carries the App Group entitlement so that
         # signers which keep the app's entitlements (AltStore, SideStore, Xcode) register it for the widgets (APP_SPEC 17.1).
@@ -67,6 +69,6 @@ jobs:
         continue-on-error: true
         run: |
           git fetch origin main && git checkout -B main origin/main
-          python3 scripts/altsource.py test Orbo.ipa 0.1.0 ${{ github.run_number }} https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa
+          python3 scripts/altsource.py test Orbo.ipa $ORBO_VERSION ${{ github.run_number }} https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa
           git config user.name "tqanh12"; git config user.email "191871139+tqanh12@users.noreply.github.com"
           git add docs/source-test.json && git commit -m "Update AltStore source (build ${{ github.run_number }})" && git push origin main

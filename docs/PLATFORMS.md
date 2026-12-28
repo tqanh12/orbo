@@ -20,6 +20,7 @@ Một người làm tất cả (Claude của dự án này), không còn Claude 
 Trang giới thiệu: `docs/index.html` (GitHub Pages), hướng dẫn cài TV: `docs/tv-install.html`.
 
 ## Luật làm việc cần nhớ
+- Nguồn test iOS (`source-test.json`) luôn mang số bản ≥ bản chính thức (Cane 28/12): `build-ipa.yml` lấy số bản từ `docs/source.json`, và `release.yml` chạy lại `build-ipa` sau mỗi lần phát hành để người dùng nguồn test được báo cập nhật.
 - Logic đổi ở đâu thì đổi mọi nền tảng và `docs/APP_SPEC.md`; 4 TV (Android TV, Samsung, LG, Apple TV) giống hệt nhau.
 - Commit tác giả `tqanh12` (noreply), không dòng Co-Authored-By/Claude. Lịch sử đã viết lại 25/12: luôn clone mới.
 - Merge xong tự chạy build test; gộp vào `web/**`, `tv-common/**`, `desktop/**` làm huỷ build desktop đang chạy.
