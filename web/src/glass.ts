@@ -422,7 +422,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     if (art.style.opacity === '0') { art.style.transition = 'opacity .3s ease'; art.style.opacity = '1'; }
   };
   // iPad / PC width (Apple TV style): landscape backdrop across the full width, subject placed by focalPoint (same as Android/iOS)
-  if (matchMedia('(min-width:700px)').matches && (!document.documentElement.classList.contains('desk') || document.documentElement.classList.contains('deskweb'))) {
+  if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk')) {
     void (async () => {
       const u = (await tmdbBackdrop(m.id, m.type)) ?? imgUrl(m.background || m.poster || ''); if (!u) return;
       art.classList.remove('portrait'); art.classList.add('wide'); art.style.backgroundImage = `url(${u})`;
