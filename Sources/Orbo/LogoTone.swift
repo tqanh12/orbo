@@ -74,9 +74,10 @@ enum LogoTone {
         guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
         ctx.draw(img, in: CGRect(x: 0, y: 0, width: n, height: n))
-        var vis = 0.0, w = 0.0
+        var vis = 0.0, w = 0.0, clear = 0
         for i in stride(from: 0, to: px.count, by: 4) {
             let a = Double(px[i + 3]) / 255
+            if a < 0.1 { clear += 1 }
             guard a > 0.4 else { continue }
             let r = Double(px[i]) / 255 / a, g = Double(px[i + 1]) / 255 / a, b = Double(px[i + 2]) / 255 / a
             w += 1
@@ -86,6 +87,7 @@ enum LogoTone {
             // only black / near-black / grey-dark pixels count as unreadable: any clearly coloured pixel (even deep teal, dark red) stays as it is
             if mx > 0.5 || (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.4 || (sat > 0.35 && mx > 0.15) { vis += 1 }
         }
-        return w > 0 && vis / w < 0.2
+        // a picture without a transparent margin is not a cut-out logo: tinting it white would draw a solid white box
+        return clear >= 8 && w > 0 && vis / w < 0.2
     }
 }

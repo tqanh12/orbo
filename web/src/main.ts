@@ -317,3 +317,16 @@ function rowArrows() {
 }
 new MutationObserver(() => rowArrows()).observe(document.getElementById('app') ?? document.body, { childList: true, subtree: true });
 rowArrows();
+
+// a title logo that fails to load shows the title as text instead of an empty or broken box
+document.addEventListener('error', (e) => {
+  const t = e.target;
+  if (t instanceof HTMLImageElement && t.classList.contains('logo')) { const h = document.createElement('h2'); h.textContent = t.alt; t.replaceWith(h); }
+}, true);
+// TEMPORARY diagnostic (remove next deploy): which logo file the title page really draws, to find the white-block bug on iPad
+document.addEventListener('load', (e) => {
+  const t = e.target;
+  if (!(t instanceof HTMLImageElement) || !t.classList.contains('logo')) return;
+  let d = document.getElementById('logodiag'); if (!d) { d = document.createElement('div'); d.id = 'logodiag'; d.style.cssText = 'position:fixed;left:6px;bottom:90px;z-index:99999;font:10px monospace;color:#0f0;background:rgba(0,0,0,.7);padding:2px 4px;pointer-events:none;max-width:90vw;word-break:break-all'; document.body.appendChild(d); }
+  d.textContent = `${t.currentSrc.startsWith('data:') ? 'data:' + t.currentSrc.length : t.currentSrc.slice(-46)} ${t.naturalWidth}x${t.naturalHeight} ${t.className} shown ${Math.round(t.getBoundingClientRect().width)}x${Math.round(t.getBoundingClientRect().height)}`;
+}, true);

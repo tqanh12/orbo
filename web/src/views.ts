@@ -141,7 +141,7 @@ export async function homeView(el: HTMLElement) {
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
   const rkey = (title: string) => `row8:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
-  const hk = `hero3${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
+  const hk = `hero6${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
   let heroShown = false; let heroGo: () => void = () => undefined;
   const heroReady = new Promise<void>((r) => { heroGo = r; setTimeout(r, 3000); });   // rows below wait for the first hero slide (max 3 s)
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
@@ -532,7 +532,7 @@ export function settingsView(el: HTMLElement, params: string[] = []) {
       <p class="note">${esc(t('heroNote'))}</p>
       </div><div data-g="searchsrc" ${show('searchsrc')}><p class="note">${esc(t('searchSourcesNote'))}</p><div class="list" id="qlist">${searchCats(p).map((x, i) => `<div class="item" data-i="${i}"><span class="ahandle" aria-hidden="true">≡</span><span class="lbl">${esc(x.a.name)}<small>${esc(x.c.type)} · ${esc(x.c.name ?? x.c.id)}</small></span><span class="acts"><button data-qon="${i}">${sw(x.on)}</button></span></div>`).join('') || `<div class="empty">${esc(t('empty'))}</div>`}</div>
       </div><div data-g="tracking" ${show('tracking')}>${trackingHtml()}</div><div data-g="notifications" ${show('notifications')}>${notifyHtml()}
-      </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo</span><span class="v">${DESKTOP ? (/Mac/.test(navigator.userAgent) ? 'Mac' : 'Windows') : 'web'} (${BUILD_ID})</span></div><div class="item"><span>${esc(t('player'))}</span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}</span></div><a class="item" href="https://github.com/tqanh12/orbo" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span>GitHub</span><span class="v">›</span></a></div></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
+      </div><div data-g="about" ${show('about')}><div class="list"><div class="item"><span>Orbo</span><span class="v">${DESKTOP ? (/Mac/.test(navigator.userAgent) ? 'Mac' : 'Windows') : 'web'} (${BUILD_ID})</span></div><div class="item"><span>${esc(t('player'))}</span><span class="v">${esc(PLAYERS.find(([k]) => k === getPlayer())?.[1] ?? '')}</span></div><a class="item" href="https://github.com/tqanh12/orbo" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span>GitHub</span><span class="v">›</span></a></div></div><div data-g="advanced" ${show('advanced')}><h3 class="sec"> </h3><div class="list">
       <button class="item" id="cc"><span>${esc(t('clearCache'))}</span></button>
       <button class="item danger" id="del"><span>${esc(t('deleteProfile'))}<small>${esc(t('deleteProfileNote'))}</small></span></button></div></div></div>`;
     $('#sb', el)!.onclick = () => { location.hash = ['catalogs', 'searchsrc'].includes(sub) ? '#/settings/content' : '#/settings'; };
@@ -637,7 +637,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
   // pages opened before draw at once from the detail cache (meta + logo + TMDB info), then refresh quietly in the background
   const ck = `${type}:${id}:${lang()}:${p.kid ? 'k' : ''}`;
-  const hit = p.kid ? null : (detailMem.get(ck) ?? (await idbGet<{ m: any; info: any }>('d:' + ck))?.v ?? null);
+  const hit = p.kid ? null : (detailMem.get(ck) ?? (await idbGet<{ m: any; info: any }>('d4:' + ck))?.v ?? null);
   let m = (hit?.m as Awaited<ReturnType<typeof A.meta>> | undefined) ?? await A.meta(state.addons, type, id);
   if (!m) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('empty'))}</div>`; $('#bk', el)!.onclick = () => history.back(); return; }
   if (p.kid) { const a = await minAge(m.id, m.type); if (a === null || a > (p.kidMaxAge ?? 12)) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('blockedKid'))}</div>`; $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home')); return; } }
@@ -658,7 +658,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   let more = false;
   let tab = isSeries && seasons.length ? 'episodes' : 'details';
   let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[]; companies?: any[]; reviews?: any[] } | null = hit?.info ?? null;
-  const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d:' + ck, v); };
+  const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d4:' + ck, v); };
   const tabsList = (): [string, string][] => {
     const o: [string, string][] = [];
     if (isSeries && seasons.length) o.push(['episodes', t('episodes')]);
@@ -803,7 +803,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   void (async () => {
     const fm = await A.meta(state.addons, type, id);
     await loadInfo(!!hit.info?.reviews); // fresh TMDB info into the cache; redraw only if the cache had none yet
-    if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d:' + ck, v); } // fresh meta for next open
+    if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d4:' + ck, v); } // fresh meta for next open
   })();
 }
 
