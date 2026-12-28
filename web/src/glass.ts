@@ -422,12 +422,15 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk')) {
     void (async () => {
       const u = (await tmdbBackdrop(m.id, m.type)) ?? imgUrl(m.background || m.poster || ''); if (!u) return;
-      art.classList.remove('portrait'); art.classList.add('wide'); art.style.backgroundImage = `url(${u})`; art.style.opacity = '1';
+      art.classList.remove('portrait'); art.classList.add('wide'); art.style.backgroundImage = `url(${u})`;
+      const show = () => { art.style.transition = 'opacity .25s ease'; art.style.opacity = '1'; };   // shown only once the subject position is known: no jump
       const im = new Image(); im.crossOrigin = 'anonymous'; im.src = u;
-      try { await im.decode(); } catch { return; }
-      const f = await focalPoint(im); if (!f) return;
-      const box = art.getBoundingClientRect(); if (!box.width) return;
-      art.style.backgroundPosition = coverPosition(im.naturalWidth, im.naturalHeight, box.width, box.height, f, 0.38);
+      try { await im.decode(); } catch { show(); return; }
+      const f = await focalPoint(im); const box = art.getBoundingClientRect();
+      if (!f || !box.width) { show(); return; }
+      const [px, py] = coverPosition(im.naturalWidth, im.naturalHeight, box.width, box.height, f, 0.38).split(' ').map(parseFloat);
+      art.style.backgroundPosition = `${Math.max(0, px - 7.5).toFixed(1)}% ${py}%`;   // a little left of centring = subject slightly further right (Cane 28/12)
+      show();
     })();
     return;
   }
