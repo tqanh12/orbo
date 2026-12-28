@@ -141,7 +141,7 @@ export async function homeView(el: HTMLElement) {
   // stored rows show at once (and refresh in the background only when older than ~3h), like the app
   const sig = (p.addons ?? []).map((a: any) => a.id + (a.disabled ? 0 : 1)).join('|');
   const rkey = (title: string) => `row8:${p.id}:${p.language}:${p.onlyReleased === true}:${kidAge(p) ?? ''}:${sig}:${filter ?? ''}:${title}`;
-  const hk = `hero3${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
+  const hk = `hero4${p.kid ? "K" : ""}:${p.id}:${p.language}:${p.onlyReleased === true}:${((p.heroKeys as string[] | undefined) ?? []).join(",")}:${sig}:${filter ?? ''}`;
   let heroShown = false; let heroGo: () => void = () => undefined;
   const heroReady = new Promise<void>((r) => { heroGo = r; setTimeout(r, 3000); });   // rows below wait for the first hero slide (max 3 s)
   const addRow = (title: string, run: () => Promise<string>) => { const d = document.createElement('div'); d.innerHTML = skeletonRow(title); const s = d.firstElementChild as HTMLElement; rows.appendChild(s); jobs.push({ el: s, run: () => cached(rkey(title), 3 * 3600_000, run) }); };
@@ -637,7 +637,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
   // pages opened before draw at once from the detail cache (meta + logo + TMDB info), then refresh quietly in the background
   const ck = `${type}:${id}:${lang()}:${p.kid ? 'k' : ''}`;
-  const hit = p.kid ? null : (detailMem.get(ck) ?? (await idbGet<{ m: any; info: any }>('d:' + ck))?.v ?? null);
+  const hit = p.kid ? null : (detailMem.get(ck) ?? (await idbGet<{ m: any; info: any }>('d2:' + ck))?.v ?? null);
   let m = (hit?.m as Awaited<ReturnType<typeof A.meta>> | undefined) ?? await A.meta(state.addons, type, id);
   if (!m) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('empty'))}</div>`; $('#bk', el)!.onclick = () => history.back(); return; }
   if (p.kid) { const a = await minAge(m.id, m.type); if (a === null || a > (p.kidMaxAge ?? 12)) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('blockedKid'))}</div>`; $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home')); return; } }
@@ -658,7 +658,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   let more = false;
   let tab = isSeries && seasons.length ? 'episodes' : 'details';
   let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[]; companies?: any[]; reviews?: any[] } | null = hit?.info ?? null;
-  const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d:' + ck, v); };
+  const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d2:' + ck, v); };
   const tabsList = (): [string, string][] => {
     const o: [string, string][] = [];
     if (isSeries && seasons.length) o.push(['episodes', t('episodes')]);
@@ -803,7 +803,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   void (async () => {
     const fm = await A.meta(state.addons, type, id);
     await loadInfo(!!hit.info?.reviews); // fresh TMDB info into the cache; redraw only if the cache had none yet
-    if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d:' + ck, v); } // fresh meta for next open
+    if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d2:' + ck, v); } // fresh meta for next open
   })();
 }
 
