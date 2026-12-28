@@ -24,7 +24,6 @@ nav{display:flex;align-items:center;gap:26px;font-size:14px;color:var(--mut)}
 nav a:hover{color:var(--fg)}
 .pill{background:#fff;color:#05060a;border-radius:99px;padding:9px 20px;font-weight:600;font-size:14px}
 nav a.pill{color:#05060a}
-nav a.sup{border:1px solid var(--line);border-radius:99px;padding:8px 18px;font-weight:600;font-size:14px;color:var(--fg)}nav a.sup:hover{background:rgba(255,255,255,.08)}
 .hero{text-align:center;padding:84px 0 0;position:relative}
 .mark{width:92px;height:92px;margin:0 auto 34px;border-radius:50%;background:radial-gradient(circle,#02030f 0%,#05082e 40%,#0b1160 62%,#2a3dcc 80%,#5068ee 90%,#9fb2ff 96.5%,#7a8ffb 100%);box-shadow:0 0 8px 2px rgba(115,135,252,.9),0 0 36px 12px rgba(60,80,232,.6),0 0 100px 34px rgba(36,44,150,.45)}
 h1{font-size:clamp(38px,6.4vw,76px);font-weight:600;letter-spacing:-.03em;line-height:1.04}
@@ -87,9 +86,9 @@ h2{font-size:clamp(28px,4.2vw,46px);font-weight:600;letter-spacing:-.02em;line-h
 .note{color:var(--mut);font-size:13px;margin-top:26px}
 footer{border-top:1px solid var(--line);padding:36px 0;color:var(--mut);font-size:13px;text-align:center}
 footer a{margin:0 10px;color:var(--b)}
-@media(max-width:860px){.s4,.s3,.s2{grid-column:span 6}.c.row{flex-direction:column}.phone{align-self:center;margin-right:0;width:220px}nav a:not(.pill):not(.sup){display:none}nav{gap:10px}.hero{padding-top:56px}}
+@media(max-width:860px){.s4,.s3,.s2{grid-column:span 6}.c.row{flex-direction:column}.phone{align-self:center;margin-right:0;width:220px}nav a:not(.pill){display:none}.hero{padding-top:56px}}
 </style></head><body>
-<header><div class="w"><a class="brand" href="#top"><i></i>ORBO</a><nav><a href="#features">Features</a><a href="#devices">Devices</a><a class="sup" href="https://github.com/sponsors/tqanh12" target="_blank" rel="noopener">Support</a><a class="pill" href="#download">Download</a></nav></div></header>
+<header><div class="w"><a class="brand" href="#top"><i></i>ORBO</a><nav><a href="#features">Features</a><a href="#devices">Devices</a><a class="pill" href="#download">Download</a></nav></div></header>
 <main id="top">
 <div class="hero"><div class="w">
 <div class="mark" aria-hidden="true"></div>
@@ -140,6 +139,7 @@ footer a{margin:0 10px;color:var(--b)}
 <div class="pf soon"><span class="tag">Soon</span><h3>Mac</h3><p>Orbo for macOS.</p></div>
 <div class="pf soon"><span class="tag">Soon</span><h3>Meta Quest 3</h3><p>Orbo on the big virtual screen.</p></div>
 </div></div></section>
+<section id="sponsor" style="padding:20px 0 60px"><div class="w"><div class="c" style="min-height:0;align-items:center;text-align:center;padding:36px 26px"><h3>Help keep Orbo running</h3><p style="max-width:460px;margin:0 auto">Orbo is free and has no plans or ads. If you like it, you can chip in toward the server costs. Totally optional.</p><a class="btn" style="margin-top:18px" href="https://github.com/sponsors/tqanh12" target="_blank" rel="noopener">Sponsor on GitHub</a></div></div></section>
 </main>
 <footer><div class="w"><p><a href="https://github.com/tqanh12/orbo">GitHub</a><a href="https://github.com/sponsors/tqanh12">Support Orbo</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></p><p style="margin-top:14px">Orbo is a hobby project and is not affiliated with any streaming service. Films shown: open movies © Blender Foundation (<a href="https://studio.blender.org/films/" style="margin:0">studio.blender.org</a>, <a href="https://creativecommons.org/licenses/by/4.0/" style="margin:0">CC BY</a>) and Sita Sings the Blues by Nina Paley (<a href="https://creativecommons.org/publicdomain/zero/1.0/" style="margin:0">CC0</a>). Pictures cropped, titles set in our own fonts. <a href="https://github.com/tqanh12/orbo/blob/main/docs/img/CREDITS.md" style="margin:0">Picture credits</a>. Their makers do not endorse Orbo.</p></div></footer>
 </body></html>
