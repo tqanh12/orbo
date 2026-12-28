@@ -23,7 +23,7 @@ export function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
       return { ok: true, dark: clear >= 8 && w > 0 && vis / w < 0.2 };
     } catch { return null; } // tainted canvas: no CORS on this host
   };
-  const load = (src: string, cors: boolean) => new Promise<HTMLImageElement | null>((res) => { const im = new Image(); if (cors) im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  const load = (src: string, cors: boolean) => new Promise<HTMLImageElement | null>((res) => { const im = new Image(); if (cors) im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); setTimeout(() => res(null), 8000); /* a hung request must not freeze the title */ im.src = src; });
   if (!toneCache.has(url)) toneCache.set(url, (async () => {
     const im = await load(url, true);
     const m = im && measure(im); if (m) return m;
@@ -40,7 +40,7 @@ const trimCache = new Map<string, Promise<string>>();
 /** TMDB logos come with very different transparent borders (one language's logo looked bigger than another's): the empty margin is cut off.
  *  Falls back to the original url when the pixels cannot be read (no CORS). */
 export function trimmed(url: string): Promise<string> {
-  if (!trimCache.has(url)) trimCache.set(url, (async () => {
+  if (!trimCache.has(url)) trimCache.set(url, Promise.race([new Promise<string>((r) => setTimeout(() => r(url), 6000)), (async () => {
     try {
       const im = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = url; });
       const w = im.naturalWidth, h = im.naturalHeight; if (!w || !h) return url;
@@ -51,9 +51,9 @@ export function trimmed(url: string): Promise<string> {
       if (x1 < x0 || y1 < y0 || (x1 - x0 + 1 === w && y1 - y0 + 1 === h)) return url;
       const cw = x1 - x0 + 1, ch = y1 - y0 + 1, o = document.createElement('canvas'); o.width = cw; o.height = ch;
       o.getContext('2d')!.drawImage(c, x0, y0, cw, ch, 0, 0, cw, ch);
-      return await new Promise<string>((res) => o.toBlob((b) => res(b ? URL.createObjectURL(b) : url), 'image/png'));
+      return o.toDataURL('image/png'); // data url, not a blob: url (a blob url stored with the cached detail page is dead after a reload)
     } catch { return url; }
-  })());
+  })()]));
   return trimCache.get(url)!;
 }
 
@@ -72,7 +72,7 @@ async function tmdbLogos(imdb: string, series: boolean): Promise<string[]> {
   } catch { return []; }
 }
 
-const memoKey = (m: Meta) => `orbo.logo2.${m.id}|${lang()}`;
+const memoKey = (m: Meta) => `orbo.logo3.${m.id}|${lang()}`;
 /** { url, dark } for a title, or null when none loads (the caller then shows the name as text) */
 export async function resolveLogo(m: Meta): Promise<{ url: string; dark: boolean } | null> {
   const given = m.logo || null, imdb = m.id.split(':')[0], isImdb = /^tt\d+$/.test(imdb);
