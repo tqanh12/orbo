@@ -357,13 +357,36 @@ struct ProfileBackdrop: View {
     }
 }
 
+/// Avatar choices of the iOS pickers, one titled block per group.
+struct AvatarGrid: View {
+    let selected: Int
+    let email: String?
+    let lang: String
+    let onPick: (Int) -> Void
+    @ObservedObject private var store = AvatarStore.shared
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
+            ForEach(Mascot.groups(email: email, lang: lang)) { g in
+                Section {
+                    ForEach(g.items, id: \.self) { i in
+                        Button { onPick(i) } label: {
+                            MascotView(index: i, size: 74).overlay(Circle().stroke(Color.white, lineWidth: Mascot.shown(selected) == i ? 3 : 0))
+                        }.buttonStyle(.plain)
+                    }
+                } header: {
+                    if let t = g.title { Text(t).font(.headline).foregroundColor(Theme.text).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6) }
+                }
+            }
+        }.padding()
+    }
+}
+
 /// Rounded-square avatar tile like Netflix's profile picker.
 struct MascotTile: View {
     let index: Int
     var size: CGFloat = 96
     var body: some View {
-        let n = index == Mascot.adminAvatar ? Mascot.photoCount : (index >= Mascot.photoBase ? index - Mascot.photoBase : index % Mascot.photoCount)   // same mapping as MascotView
-        Image("mascot\(min(n, Mascot.photoCount))").resizable().scaledToFill()
+        AvatarImage(index: index)
             .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).stroke(Color.white.opacity(0.2), lineWidth: 1))
     }
