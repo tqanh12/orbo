@@ -256,7 +256,13 @@ struct ProfileSettingsView: View {
         .sheet(isPresented: $showAvatars) {
             NavigationStack {
                 ScrollView {
-                    AvatarGrid(selected: prof.avatar, email: app.email, lang: app.lang) { i in app.edit(profileID) { $0.avatar = i }; showAvatars = false }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
+                        ForEach(Mascot.picker(email: app.email), id: \.self) { i in
+                            Button { app.edit(profileID) { $0.avatar = i }; showAvatars = false } label: {
+                                MascotView(index: i, size: 74).overlay(Circle().stroke(Color.white, lineWidth: prof.avatar == i ? 3 : 0))
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding()
                 }
                 .background(Theme.bg.ignoresSafeArea())
                 .navigationTitle(app.t("chooseAvatar")).navigationBarTitleDisplayMode(.inline)

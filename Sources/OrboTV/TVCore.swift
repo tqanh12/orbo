@@ -123,7 +123,8 @@ struct TVMascot: View {
     var size: CGFloat
     var round = false
     var body: some View {
-        AvatarImage(index: index)
+        let n = index == Mascot.adminAvatar ? Mascot.photoCount : (index >= Mascot.photoBase ? index - Mascot.photoBase : index % Mascot.photoCount)
+        Image("mascot\(min(n, Mascot.photoCount))").resizable().scaledToFill()
             .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * (round ? 0.5 : 0.2), style: round ? .circular : .continuous))
     }
 }

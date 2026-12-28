@@ -417,7 +417,7 @@ struct Profile: Codable, Identifiable, Hashable {
         self.secondarySub = nil
         self.preferredSubs = []
         self.addons = [Addon.openSubtitles]
-        self.avatar = Mascot.defaultPick
+        self.avatar = Int.random(in: 12..<28)
         self.createdAt = Date().timeIntervalSince1970 * 1000
     }
 }
