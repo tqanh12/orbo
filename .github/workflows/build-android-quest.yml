@@ -36,6 +36,8 @@ jobs:
           WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
           ORBO_UPDATE_TAG: ${{ github.ref == 'refs/heads/main' && 'latest-quest' || '' }}   # Quest has no official release yet: the app follows this one (Update.kt)
         run: gradle --no-daemon assembleQuestDebug
+      - name: Show merged launcher entries
+        run: grep -n -B3 -A12 "LAUNCHER" android/app/build/intermediates/merged_manifests/questDebug/*/AndroidManifest.xml || true
       - uses: actions/upload-artifact@v4
         with:
           name: Orbo-quest
