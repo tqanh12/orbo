@@ -246,7 +246,10 @@ struct LogoView: View {
     @State private var failed = false
 
     private var isImdb: Bool { meta.id.hasPrefix("tt") }
-    private var lowContrast: Bool { if let b = bgLum, let l = logoRgb { return abs((0.299 * l.r + 0.587 * l.g + 0.114 * l.b) - b) < 0.45 }; return false }   // a coloured logo stays coloured only when it clearly stands out from the picture behind it
+    /// brightness difference between the logo and the picture behind the text
+    private var contrast: CGFloat? { if let b = bgLum, let l = logoRgb { return abs((0.299 * l.r + 0.587 * l.g + 0.114 * l.b) - b) }; return nil }
+    private var lowContrast: Bool { (contrast ?? 1) < 0.12 }   // the logo nearly vanishes: white
+    private var halo: Bool { !lowContrast && (contrast ?? 1) < 0.45 }   // a coloured logo keeps its colours; a dark halo helps it stand out
 
     var body: some View {
         Group {
@@ -254,6 +257,8 @@ struct LogoView: View {
                 Group { if dark || lowContrast { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
                     .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: alignment)
                     .shadow(color: .black.opacity(0.45), radius: 4)
+                    .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
+                    .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)
             } else if failed {
                 Text(meta.name).font(font).foregroundColor(.white).multilineTextAlignment(alignment == .center ? .center : .leading).shadow(radius: 4)
             } else { Color.clear.frame(width: 10, height: maxHeight) }
