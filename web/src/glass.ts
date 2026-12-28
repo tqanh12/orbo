@@ -440,7 +440,8 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       if (bg) {
         art.style.setProperty('--scrim', Math.min(0.62, Math.max(0.18, 0.12 + (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) * 0.85)).toFixed(2));
         const lg = el.querySelector<HTMLImageElement>('.gdin img.logo');
-        if (lg) { const li = new Image(); li.crossOrigin = 'anonymous'; li.src = lg.src; try { await li.decode(); const ll = rgbOf(li, 0, 0, li.naturalWidth, li.naturalHeight, true); const bl = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2], eff = bl * (1 - Math.min(0.62, Math.max(0.18, 0.12 + bl * 0.85)) * 0.9); if (ll) { const df = Math.abs(0.299 * ll[0] + 0.587 * ll[1] + 0.114 * ll[2] - eff); if (df < 0.12) lg.classList.add('lowc'); else if (df < 0.45) lg.classList.add('halo'); } } catch { /* logo not readable here: keep its own colours */ } }
+        if (lg) { const li = new Image(); li.crossOrigin = 'anonymous'; li.src = lg.src; try { await li.decode(); const ll = rgbOf(li, 0, 0, li.naturalWidth, li.naturalHeight, true); const bl = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2], eff = bl * (1 - Math.min(0.62, Math.max(0.18, 0.12 + bl * 0.85)) * 0.9); if (eff >= 0.35) lg.classList.remove('dark');   // a dark logo stays as it is on a bright picture
+          if (ll) { const df = Math.abs(0.299 * ll[0] + 0.587 * ll[1] + 0.114 * ll[2] - eff); if (df < 0.12) lg.classList.add('lowc'); else if (df < 0.45) lg.classList.add('halo'); } } catch { /* logo not readable here: keep its own colours */ } }
       }
       if (!f || !box.width) { show(); return; }
       art.style.backgroundPosition = coverPosition(im.naturalWidth, im.naturalHeight, box.width, box.height, f, 0.38);

@@ -254,7 +254,7 @@ struct LogoView: View {
     var body: some View {
         Group {
             if let img {
-                Group { if dark || lowContrast { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
+                Group { if (dark && !((bgLum ?? 0) >= 0.35)) || lowContrast { Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().foregroundColor(.white) } else { Image(uiImage: img).resizable().scaledToFit() } }
                     .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: alignment)
                     .shadow(color: .black.opacity(0.45), radius: 4)
                     .shadow(color: .black.opacity(halo ? 0.9 : 0), radius: 7)

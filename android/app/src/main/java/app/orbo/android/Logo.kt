@@ -111,7 +111,8 @@ fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier:
         // a coloured logo keeps its own colours: when it does not stand out from the picture behind the text (brightness difference < 0.45) a soft dark halo is drawn behind it;
         // only when it nearly vanishes (< 0.12) it turns white
         val diff = if (bgLum != null && logoLum != null) kotlin.math.abs(logoLum - bgLum) else null
-        val whiteLogo = isDark || (diff != null && diff < 0.12f)
+        // a dark logo only needs to turn white on a dark picture; on a bright one (the art is no longer darkened) it stays readable as it is
+        val whiteLogo = (isDark && !(bgLum != null && bgLum >= 0.35f)) || (diff != null && diff < 0.12f)
         val halo = !whiteLogo && diff != null && diff < 0.45f
         if (b != null) {
             if (halo) repeat(2) { Image(b.asImageBitmap(), null, Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight).blur(7.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.9f))) }
