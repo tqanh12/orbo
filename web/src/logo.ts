@@ -5,6 +5,8 @@ import { TMDB_KEY } from './config';
 import { lang } from './i18n';
 import type { Meta } from './addons';
 
+/** TEMP diagnostic: for each drawn (trimmed) logo, its original url and the dark verdict */
+export const logoInfo = new Map<string, { src: string; dark: boolean }>();
 const toneCache = new Map<string, Promise<{ ok: boolean; dark: boolean }>>();
 /** loads a logo; dark = fewer than 20% of the visible pixels are bright or clearly coloured. dark=false when the pixels cannot be read (no CORS). */
 export function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
@@ -98,5 +100,6 @@ export async function resolveLogo(m: Meta): Promise<{ url: string; dark: boolean
 /** resolveLogo applied to a Meta, never waiting longer than `ms` (the hero must not stall on a slow logo) */
 export async function withLogo<T extends Meta>(m: T, ms = 2500): Promise<T> {
   const r = await Promise.race([resolveLogo(m), new Promise<null>((res) => setTimeout(() => res(null), ms))]);
-  return r ? { ...m, logo: await trimmed(r.url), logoDark: r.dark } : m;
+  if (!r) return m; const tr = await trimmed(r.url); logoInfo.set(tr, { src: r.url, dark: r.dark }); // TEMP diagnostic
+  return { ...m, logo: tr, logoDark: r.dark };
 }
