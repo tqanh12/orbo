@@ -308,26 +308,27 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                     .tapOrHold({ startPick(v.id, ept, true, false) }) { Haptic.select(); epMenu = true }.padding(10.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     val imgM = if (wide) Modifier.fillMaxWidth().aspectRatio(1.6f) else Modifier.size(136.dp, 85.dp)
                                     val imageBox: @Composable () -> Unit = {
-                                                                            Box(imgM.clip(RoundedCornerShape(12.dp)).background(Theme.surface)) {
-                                                                                OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
-                                                                                Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
-                                                                                if (h != null && !h.completed && h.progress > 0.01) PurpleBar(h.progress, Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth())
-                                                                                if (h?.completed == true) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Color(0xFF6D5DFC), CircleShape).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                                    Box(imgM.clip(RoundedCornerShape(12.dp)).background(Theme.surface)) {
+                                    OImage(ex?.still ?: v.thumbnail, Modifier.fillMaxSize(), 400)
+                                    Icon(Icons.Outlined.PlayCircle, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).size(28.dp))
+                                    if (h != null && !h.completed && h.progress > 0.01) PurpleBar(h.progress, Modifier.align(Alignment.BottomStart).padding(8.dp).fillMaxWidth())
+                                    if (h?.completed == true) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Color(0xFF6D5DFC), CircleShape).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                                    }
                                     }
                                     val titleCol: @Composable (Modifier) -> Unit = { m ->
-                                                                            }
-                                                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                                                Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                                                ex?.runtime?.let { Text("$it ${t("min")}", color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp) }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("${v.episode}. ${v.title}", color = Theme.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    ex?.runtime?.let { Text("$it ${t("min")}", color = Theme.text.copy(alpha = 0.55f), fontSize = 12.sp) }
+                                    }
                                     }
                                     val acts: @Composable () -> Unit = {
-                                                                            }
-                                                                            Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { startPick(v.id, ept, false, true) })
-                                                                            Box { Icon(Icons.Filled.MoreHoriz, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { epMenu = true })
-                                                                                if (epMenu) HoldMenu(buildList {
-                                                                                    add(MenuItem(t("streams")) { startPick(v.id, ept, false, false) })
-                                                                                    add(MenuItem(t("download")) { startPick(v.id, ept, false, true) })
-                                                                                    if (h != null && !h.completed) add(MenuItem(tr("Xóa tiến độ xem", "Remove watch progress"), true) { App.clearProgress(v.id) })
+                                    Icon(Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { startPick(v.id, ept, false, true) })
+                                    Box { Icon(Icons.Filled.MoreHoriz, null, tint = Color.White, modifier = Modifier.size(26.dp).tap { epMenu = true })
+                                    if (epMenu) HoldMenu(buildList {
+                                    add(MenuItem(t("streams")) { startPick(v.id, ept, false, false) })
+                                    add(MenuItem(t("download")) { startPick(v.id, ept, false, true) })
+                                    if (h != null && !h.completed) add(MenuItem(tr("Xóa tiến độ xem", "Remove watch progress"), true) { App.clearProgress(v.id) })
+                                    }, { epMenu = false }) }
                                     }
                                     if (wide) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { imageBox(); Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { titleCol(Modifier.weight(1f)); acts() } }
                                     else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { imageBox(); titleCol(Modifier.weight(1f)); acts() }
