@@ -248,7 +248,7 @@ class Prof(val j: JSONObject) {
     companion object {
         fun create(name: String, lang: String): Prof {
             val j = JSONObject().put("id", java.util.UUID.randomUUID().toString().uppercase()).put("name", name).put("language", lang).put("primarySub", "")
-                .put("secondarySub", JSONObject.NULL).put("avatar", 12 + (Math.random() * 16).toInt()).put("hue", 0.55 + Math.random() * 0.25)
+                .put("secondarySub", JSONObject.NULL).put("avatar", Mascot.defaultPick()).put("hue", 0.55 + Math.random() * 0.25)
                 .put("createdAt", System.currentTimeMillis()).put("kid", false).put("kidMaxAge", 12).put("onlyReleased", false).put("homeRowsV", 3)
             val p = Prof(j)
             p.preferredSubs = emptyList() // no subtitle language by default (APP_SPEC 3.8): the player lists every language

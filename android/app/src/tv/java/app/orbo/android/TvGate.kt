@@ -313,12 +313,16 @@ fun TvProfileEditor(id: String, onSignOut: (() -> Unit)?, onDone: () -> Unit) {
                     }
                     "avatar" -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(96.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(8.dp)) {
-                        val list = Mascot.picker(App.email)
-                        items(list.size) { i -> val a = list[i]
+                        var i0 = 0
+                        Mascot.groups(App.email, p.language).forEach { (title, ids) ->
+                        if (title != null) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text(title, color = Color.White, fontSize = 20.sp) }
+                        val start = i0; i0 += ids.size
+                        items(ids.size) { k -> val a = ids[k]; val i = start + k
                             // the focus ring hugs the tile (same size and corner as MascotTile), centred in its cell (Cane 18/12)
                             Box(Modifier.fillMaxWidth(), Alignment.Center) {
                                 Box(Modifier.size(96.dp).then(if (i == 0) Modifier.focusRequester(fr) else Modifier)
                                     .tvClick(RoundedCornerShape(19.2.dp), 1.1f) { App.edit(id) { it.avatar = a }; sub = null }) { MascotTile(a, 96.dp) } } }
+                        }
                     }
                     "lang" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(Langs.all.size) { i -> val l = Langs.all[i]
