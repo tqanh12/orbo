@@ -70,7 +70,7 @@ object LogoTone {
         val s = Bitmap.createScaledBitmap(b, 32, 32, true)
         var vis = 0.0; var w = 0.0; var clear = 0
         for (y in 0 until 32) for (x in 0 until 32) {
-            val p = s.getPixel(x, y); val a = (p ushr 24) / 255.0; if (a < 0.1) clear++; if (a <= 0.4) continue
+            val p = s.getPixel(x, y); val a = (p ushr 24) / 255.0; if (a < 0.1) clear++; if (a <= 0.8) continue   // only the solid core counts: a soft dark glow around white letters is not the logo
             val r = ((p shr 16) and 255) / 255.0 / a; val g = ((p shr 8) and 255) / 255.0 / a; val bl = (p and 255) / 255.0 / a
             w += 1; val mx = maxOf(r, g, bl); val mn = minOf(r, g, bl); val sat = if (mx > 0) (mx - mn) / mx else 0.0
             if (mx > 0.5 || (0.2126 * r + 0.7152 * g + 0.0722 * bl) > 0.4 || (sat > 0.35 && mx > 0.15)) vis += 1
