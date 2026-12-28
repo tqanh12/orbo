@@ -387,6 +387,9 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     sh.style.left = Math.max(10, Math.min(r.left, innerWidth - sh.offsetWidth - 10)) + 'px'; sh.style.top = Math.min(r.bottom + 6, innerHeight - sh.offsetHeight - 10) + 'px';
     menu.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => (b.onclick = () => { haptic(); (menu as any).close(); if (+b.dataset.s! !== c.season) c.onSeason(+b.dataset.s!); }));
   };
+  // the blur patch behind the logo only shows once the logo has loaded; a logo that fails to load falls back to the title (no stray blur spot)
+  { const lw = el.querySelector<HTMLElement>('.logowrap'), li = lw?.querySelector('img');
+    if (lw && li) { const ok = () => lw.classList.add('ok'); if (li.complete && li.naturalWidth) ok(); else { li.addEventListener('load', ok); li.addEventListener('error', () => { const h = document.createElement('h1'); h.textContent = m.name; lw.replaceWith(h); }); } } }
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-em],.gepexp')) return; c.onEp(b.dataset.v!); }));
   // press and hold anywhere on an episode card = its options (same menu as the ⋯ button)
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => {
