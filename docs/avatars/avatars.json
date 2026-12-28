@@ -44,11 +44,11 @@
    ]
   },
   {
-   "id": "characters",
+   "id": "friends",
    "name": {
-    "en": "Characters",
-    "vi": "Nhân vật",
-    "de": "Figuren"
+    "en": "Animals",
+    "vi": "Thú",
+    "de": "Tiere"
    },
    "items": [
     {
@@ -82,17 +82,7 @@
     {
      "id": 115,
      "v": 1
-    }
-   ]
-  },
-  {
-   "id": "friends",
-   "name": {
-    "en": "Animals & things",
-    "vi": "Thú & đồ vật",
-    "de": "Tiere & Dinge"
-   },
-   "items": [
+    },
     {
      "id": 116,
      "v": 1
@@ -108,6 +98,20 @@
     {
      "id": 119,
      "v": 1
+    }
+   ]
+  },
+  {
+   "id": "characters",
+   "name": {
+    "en": "Characters & things",
+    "vi": "Nhân vật & đồ vật",
+    "de": "Figuren & Dinge"
+   },
+   "items": [
+    {
+     "id": 120,
+     "v": 1
     },
     {
      "id": 121,
@@ -119,6 +123,26 @@
     },
     {
      "id": 123,
+     "v": 1
+    },
+    {
+     "id": 124,
+     "v": 1
+    },
+    {
+     "id": 125,
+     "v": 1
+    },
+    {
+     "id": 126,
+     "v": 1
+    },
+    {
+     "id": 127,
+     "v": 1
+    },
+    {
+     "id": 128,
      "v": 1
     }
    ]
