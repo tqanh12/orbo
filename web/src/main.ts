@@ -99,7 +99,7 @@ let lastY = 0;
 /** Glass header + ORBO wordmark exist only on Home (phones/iPad portrait). Other tabs drop it and their page title moves up to the wordmark's spot. Applies at every width (from 700px the tabs are the floating capsule, the bar holds no navigation). */
 /** Desktop browser (wide + mouse): Netflix-PC layout, top navigation on every page. Never true on iPad/iPhone (touch = pointer:coarse). */
 const deskMq = matchMedia(DESKTOP ? 'all' : '(min-width:1280px) and (pointer:fine) and (hover:hover)');
-const syncDesk = () => document.documentElement.classList.toggle('desk', deskMq.matches);
+const syncDesk = () => { document.documentElement.classList.toggle('desk', deskMq.matches); document.documentElement.classList.toggle('deskweb', deskMq.matches && !DESKTOP); };
 syncDesk(); deskMq.addEventListener?.('change', () => { syncDesk(); setBarHidden(!barVisible()); });
 const barVisible = () => route().name === 'home' || deskMq.matches;
 function setBarHidden(h: boolean) {
