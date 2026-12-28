@@ -59,23 +59,69 @@ import org.json.JSONObject
 import java.io.File
 
 // ---------------- mascots
+/** Profile pictures served from GitHub Pages (docs/avatars), so new ones need no app update. Their numbers start at 100;
+ *  the manifest is read once per launch and the last copy kept for offline use. */
+object AvatarStore {
+    const val remoteFrom = 100
+    private const val base = "https://tqanh12.github.io/orbo/avatars/"
+    class Group(val name: JSONObject, val ids: List<Int>)
+    private val versions = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+    var groups by mutableStateOf<List<Group>>(emptyList()); private set
+    private var asked = false
+    private fun apply(text: String): Boolean = runCatching {
+        val a = JSONObject(text).getJSONArray("groups")
+        groups = (0 until a.length()).map { i -> val g = a.getJSONObject(i); val items = g.getJSONArray("items")
+            Group(g.getJSONObject("name"), (0 until items.length()).map { k -> val x = items.getJSONObject(k); x.getInt("id").also { versions[it] = x.optInt("v", 1) } }) }
+    }.isSuccess
+    fun start() {
+        if (asked) return; asked = true
+        App.prefs.getString("avatarCatalog", null)?.let { apply(it) }
+        CoroutineScope(Dispatchers.Main).launch {
+            Net.getRaw(base + "avatars.json?t=" + System.currentTimeMillis() / 60000, timeout = 10)?.let { if (apply(it)) App.prefs.edit().putString("avatarCatalog", it).apply() }
+        }
+    }
+    fun url(id: Int) = "$base$id.jpg?v=${versions[id] ?: 1}"
+}
+
 object Mascot {
     const val photoBase = 12; const val photoCount = 16; const val total = 28; const val adminAvatar = 28
     private const val adminHash = "16b5f3a1f6daac1eb30349326f7408807f995c94d3763651055af909d34e0c21"
     fun isAdmin(email: String?) = email != null && sha256("orbo-admin:" + email.lowercase()) == adminHash
-    fun picker(email: String?): List<Int> = (photoBase until total).toList() + if (isAdmin(email)) listOf(adminAvatar) else emptyList()
+    /** (title, numbers) blocks of the pickers; no titles while the manifest has never been read. */
+    fun groups(email: String?, lang: String): List<Pair<String?, List<Int>>> {
+        AvatarStore.start()
+        val g: List<Pair<String?, List<Int>>> = AvatarStore.groups.map { it.name.optString(lang).ifEmpty { it.name.optString("en") } to it.ids }
+            .ifEmpty { listOf(null to (photoBase until total).toList()) }
+        return if (isAdmin(email)) g + listOf(null to listOf(adminAvatar)) else g
+    }
+    fun picker(email: String?): List<Int> = groups(email, "en").flatMap { it.second }
+    /** Profiles that still hold an old number show one of the first 29 web pictures (fixed mix, same on every platform).
+     *  The stored number stays, so older builds keep their own picture. */
+    fun shown(index: Int): Int = if (index >= AvatarStore.remoteFrom || index == adminAvatar) index
+        else AvatarStore.remoteFrom + ((index - photoBase) % 29 + 29) % 29 * 7 % 29
+    fun defaultPick(): Int { AvatarStore.start(); return AvatarStore.groups.flatMap { it.ids }.ifEmpty { (photoBase until total).toList() }.random() }
+    /** Bundled drawable of a number; also the stand-in for a web picture that cannot be loaded. */
     fun res(index: Int): Int {
-        val n = if (index == adminAvatar) photoCount else if (index >= photoBase) index - photoBase else index % photoCount
-        return Net.ctx.resources.getIdentifier("mascot${minOf(n, photoCount)}", "drawable", Net.ctx.packageName)
+        val n = if (index == adminAvatar) photoCount else if (index >= photoBase) (index - photoBase) % photoCount else index % photoCount
+        return Net.ctx.resources.getIdentifier("mascot$n", "drawable", Net.ctx.packageName)
     }
 }
 
+/** The picture of an avatar number. Numbers from 100 come from the web, the rest are bundled. */
+@Composable private fun AvatarImage(stored: Int, modifier: Modifier) {
+    val index = Mascot.shown(stored)
+    if (index < AvatarStore.remoteFrom) { Image(painterResource(Mascot.res(index)), null, modifier, contentScale = ContentScale.Crop); return }
+    AvatarStore.start()
+    val offline = painterResource(Mascot.res(index))
+    coil.compose.AsyncImage(ImageRequest.Builder(LocalContext.current).data(AvatarStore.url(index)).build(), null, modifier.background(Color.White.copy(alpha = 0.08f)), error = offline, contentScale = ContentScale.Crop)
+}
+
 @Composable fun MascotView(index: Int, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) =
-    Image(painterResource(Mascot.res(index)), null, modifier.size(size).clip(CircleShape).border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape), contentScale = ContentScale.Crop)
+    AvatarImage(index, modifier.size(size).clip(CircleShape).border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape))
 
 @Composable fun MascotTile(index: Int, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val sh = RoundedCornerShape(size * 0.2f)
-    Image(painterResource(Mascot.res(index)), null, modifier.size(size).clip(sh).border(1.dp, Color.White.copy(alpha = 0.2f), sh), contentScale = ContentScale.Crop)
+    AvatarImage(index, modifier.size(size).clip(sh).border(1.dp, Color.White.copy(alpha = 0.2f), sh))
 }
 
 // ---------------- sheet helper
@@ -588,7 +634,7 @@ fun PinFlowSheet(current: String?, onDismiss: () -> Unit, onSet: (String) -> Uni
 @Composable
 fun NewProfileSheet(onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }; var lang by remember { mutableStateOf(Langs.deviceDefault()) }; var kid by remember { mutableStateOf(false) }; var age by remember { mutableIntStateOf(12) }
-    var avatar by remember { mutableIntStateOf(Mascot.picker(App.email).first()) }; var pickAvatar by remember { mutableStateOf(false) }; var pin by remember { mutableStateOf("") }
+    var avatar by remember { mutableIntStateOf(Mascot.defaultPick()) }; var pickAvatar by remember { mutableStateOf(false) }; var pin by remember { mutableStateOf("") }
     var subs by remember { mutableStateOf<List<String>>(emptyList()) }; var busy by remember { mutableStateOf(false) }; var pinFlow by remember { mutableStateOf(false) }
     var langMenu by remember { mutableStateOf(false) }; var subMenu by remember { mutableStateOf(false) }
     var copyAddons by remember { mutableStateOf(false) }
@@ -631,7 +677,10 @@ fun NewProfileSheet(onDismiss: () -> Unit) {
 fun AvatarPicker(selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     Sheet(onDismiss, full = false) {
         LazyVerticalGrid(GridCells.Fixed(4), Modifier.padding(20.dp).heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            gitems(Mascot.picker(App.email)) { i -> Box(Modifier.tap { onPick(i) }.then(if (i == selected) Modifier.border(3.dp, Color.White, RoundedCornerShape(16.dp)).padding(2.dp) else Modifier), Alignment.Center) { MascotTile(i, 74.dp) } }
+            Mascot.groups(App.email, App.lang).forEach { (title, ids) ->
+                if (title != null) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text(title, color = Color.White, fontWeight = FontWeight.SemiBold) }
+                gitems(ids) { i -> Box(Modifier.tap { onPick(i) }.then(if (i == Mascot.shown(selected)) Modifier.border(3.dp, Color.White, RoundedCornerShape(16.dp)).padding(2.dp) else Modifier), Alignment.Center) { MascotTile(i, 74.dp) } }
+            }
         }
     }
 }
