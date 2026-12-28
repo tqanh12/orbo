@@ -14,7 +14,7 @@ export function tone(url: string): Promise<{ ok: boolean; dark: boolean }> {
       const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(im, 0, 0, n, n);
       const px = x.getImageData(0, 0, n, n).data; let vis = 0, w = 0, clear = 0;
       for (let i = 0; i < px.length; i += 4) {
-        const a = px[i + 3] / 255; if (a < 0.1) clear++; if (a <= 0.4) continue;
+        const a = px[i + 3] / 255; if (a < 0.1) clear++; if (a <= 0.8) continue; // only the solid core counts: a soft dark glow around white letters is not the logo (tinting it white left a solid white blob)
         const r = px[i] / 255 / a, g = px[i + 1] / 255 / a, b = px[i + 2] / 255 / a; w++;
         const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx > 0 ? (mx - mn) / mx : 0;
         if (mx > 0.5 || 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 || (sat > 0.35 && mx > 0.15)) vis++;
@@ -72,7 +72,7 @@ async function tmdbLogos(imdb: string, series: boolean): Promise<string[]> {
   } catch { return []; }
 }
 
-const memoKey = (m: Meta) => `orbo.logo3.${m.id}|${lang()}`;
+const memoKey = (m: Meta) => `orbo.logo4.${m.id}|${lang()}`;
 /** { url, dark } for a title, or null when none loads (the caller then shows the name as text) */
 export async function resolveLogo(m: Meta): Promise<{ url: string; dark: boolean } | null> {
   const given = m.logo || null, imdb = m.id.split(':')[0], isImdb = /^tt\d+$/.test(imdb);
