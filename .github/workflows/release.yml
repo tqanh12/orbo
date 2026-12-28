@@ -11,7 +11,6 @@ on:
         default: ''
 permissions:
   contents: write
-  actions: write
 jobs:
   build:
     runs-on: macos-latest
@@ -68,6 +67,6 @@ jobs:
           PY
           python3 scripts/altsource.py stable Orbo.ipa "$VERSION" $((1000 + ${{ github.run_number }})) https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa "$NOTES"
           git config user.name "tqanh12"; git config user.email "191871139+tqanh12@users.noreply.github.com"
-          git add docs/source.json docs/remote.json && git commit -m "Release $VERSION: update remote config" && git push origin main
-          # the test source gets this version too (a test build is never older than the official release): build it now, docs-only pushes do not start build-ipa
-          gh workflow run build-ipa.yml --ref main || true
+          python3 scripts/mirror_source.py   # the test source offers this release too (a test build is never older than the official one)
+          git add docs/source.json docs/source-test.json docs/remote.json && git commit -m "Release $VERSION: update remote config" && git push origin main
+
