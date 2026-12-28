@@ -1,6 +1,6 @@
 // Minimal offline shell: network first for pages, cache-first for hashed assets. API calls are never intercepted.
-const CACHE = 'orbo-shell-v1';
-const IMG = 'orbo-img-v1'; // poster / logo / backdrop images from any host: cache-first, trimmed to the newest ~500
+const CACHE = 'orbo-shell-v2';
+const IMG = 'orbo-img-v2'; // poster / logo / backdrop images from any host: cache-first, trimmed to the newest ~500
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/']))); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== IMG).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
