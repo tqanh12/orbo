@@ -7,7 +7,7 @@ import { isLinked, unlink } from './tracking';
 import { trackingHtml, bindTracking, openFavorites } from './tracking-ui';
 import { makeSortable, confirmBox, I, thumb, posterCard, rowHTML, skeletonRow, sw, sheet, imgUrl, avatarUrl, isAdmin, ADMIN_AVATAR } from './ui';
 import { rememberExternal, runtimeSecs } from './extresume';
-import { MAX_PROFILES, state, noSource, edit, toggleList, inList, recordWatch, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
+import { MAX_PROFILES, state, noSource, edit, toggleList, inList, recordWatch, clearProgress, rate, changeLanguage, deleteProfile, persist, ensureLink, hiddenIds, isHidden, isWatched, hideTitle, pref, setPref } from './store';
 import { notifyHtml, bindNotify } from './notifier';
 import { reviewsOf, companiesOf } from './person';
 import * as A from './addons';
@@ -62,7 +62,7 @@ export function warmProfile(p: { addons: any[]; cinesenseToken?: string; appKey?
   }));
 }
 /** Textless TMDB backdrop (w1280, CORS-enabled so the subject can be located); null without a TMDB key / match. Cached for a day. */
-async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> {
+export async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> {
   if (!TMDB_KEY) return null;
   const hdr = TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = TMDB_KEY.startsWith('eyJ') ? '' : '&api_key=' + TMDB_KEY;
   try {
@@ -76,7 +76,7 @@ async function tmdbBackdrop(imdb: string, type: string): Promise<string | null> 
 }
 /** Where the subject of a landscape image is (0..1, 0..1), like Focus.point in the app: faces first (the browser's FaceDetector where it exists,
  *  union of the two biggest), else an attention guess; null when the canvas is tainted. */
-async function focalPoint(im: HTMLImageElement): Promise<{ x: number; y: number } | null> {
+export async function focalPoint(im: HTMLImageElement): Promise<{ x: number; y: number } | null> {
   const FD = (window as any).FaceDetector;
   if (FD) try {
     const faces: { boundingBox: DOMRectReadOnly }[] = await new FD({ maxDetectedFaces: 4, fastMode: true }).detect(im);
@@ -111,7 +111,7 @@ function salient(im: HTMLImageElement): { x: number; y: number } | null {
   } catch { return null; }
 }
 /** CSS background-position that puts the focal point at (centre, targetY) of a `cover`-fitted box, without leaving the image. */
-function coverPosition(iw: number, ih: number, bw: number, bh: number, f: { x: number; y: number }, targetY: number): string {
+export function coverPosition(iw: number, ih: number, bw: number, bh: number, f: { x: number; y: number }, targetY: number): string {
   const sc = Math.max(bw / iw, bh / ih), sw = iw * sc, sh = ih * sc;
   const ox = Math.min(0, Math.max(bw - sw, bw / 2 - f.x * sw)), oy = Math.min(0, Math.max(bh - sh, bh * targetY - f.y * sh));
   const px = sw > bw ? (ox / (bw - sw)) * 100 : 50, py = sh > bh ? (oy / (bh - sh)) * 100 : 50;
@@ -712,10 +712,11 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
       const done = doneIds.has(vid);
       const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
       const rows: [string, string, string][] = [['w', ic('<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'), done ? tr('Bỏ đánh dấu đã xem', 'Mark as unwatched') : t('markWatched')], ['s', ic('<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor"/>'), tr('Xem nguồn phát', 'See sources')]];
+      if ((p.history ?? []).some((h) => h.videoID === vid && !h.completed)) rows.push(['c', ic('<circle cx="12" cy="12" r="9.5"/><path d="M9 9l6 6M15 9l-6 6"/>'), tr('Xóa tiến độ xem', 'Remove watch progress')]);
       const sh = sheet(`<div class="cmhead"><h3>${esc(`S${v.season}E${v.episode}${v.title ? ' · ' + v.title : ''}`)}</h3><button class="cmx" aria-label="close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${rows.map(([k, i, l]) => `<button class="item cmrow" data-a="${k}"><span class="cmic">${i}</span><span>${esc(l)}</span></button>`).join('')}`);
       sh.classList.add('cmscrim'); placeMenu(sh);
       sh.querySelector<HTMLElement>('.cmx')!.onclick = () => (sh as any).close();
-      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else void openStreams(m, vid, vid, true); }));
+      sh.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => { const k = b.dataset.a; (sh as any).close(); if (k === 'w') toggleEp(vid); else if (k === 'c') { clearProgress(vid); haptic(); draw(); } else void openStreams(m, vid, vid, true); }));
     };
     const openRate = (btn: HTMLElement) => {
       // small floating menu right at the Rate button (like the app's Menu): Not for me / I like this / Love this!
