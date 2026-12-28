@@ -21,19 +21,19 @@
       "tintColor": "5B5BF0",
       "versions": [
         {
-          "version": "1.0.2",
-          "buildVersion": "1011",
-          "date": "2026-12-27T16:11:26Z",
+          "version": "1.0.3",
+          "buildVersion": "1012",
+          "date": "2026-12-28T21:50:17Z",
           "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
-          "size": 20913408,
+          "size": 20973929,
           "minOSVersion": "17.0",
-          "localizedDescription": "Best quality now prefers the add-on listed higher when two sources are equal."
+          "localizedDescription": "Avatar mới, logo nhỏ tự phóng cho vừa khung, trang chi tiết iPad mới, Xóa tiến độ xem ở hàng Xem dở."
         }
       ],
-      "version": "1.0.2",
-      "versionDate": "2026-12-27T16:11:26Z",
+      "version": "1.0.3",
+      "versionDate": "2026-12-28T21:50:17Z",
       "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
-      "size": 20913408
+      "size": 20973929
     }
   ],
   "news": []

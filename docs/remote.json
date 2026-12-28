@@ -1,8 +1,8 @@
 {
   "stable": {
-    "version": "1.0.2",
-    "build": 1011,
-    "notes": "Best quality now prefers the add-on listed higher when two sources are equal.",
+    "version": "1.0.3",
+    "build": 1012,
+    "notes": "Avatar mới, logo nhỏ tự phóng cho vừa khung, trang chi tiết iPad mới, Xóa tiến độ xem ở hàng Xem dở.",
     "url": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa"
   },
   "minBuild": 0,
