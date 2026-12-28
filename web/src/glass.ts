@@ -428,19 +428,19 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       try { await im.decode(); } catch { show(); return; }
       const f = await focalPoint(im); const box = art.getBoundingClientRect();
       // brightness of the picture behind the text (bottom left): the brighter, the stronger the scrim; the logo goes white when its own brightness is close
-      const lumOf = (src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, alphaOnly: boolean): number | null => {
+      const rgbOf = (src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, alphaOnly: boolean): [number, number, number] | null => {
         try {
           const c = document.createElement('canvas'); c.width = 24; c.height = 12; const g = c.getContext('2d', { willReadFrequently: true })!;
-          g.drawImage(src, sx, sy, sw, sh, 0, 0, 24, 12); const d = g.getImageData(0, 0, 24, 12).data; let s = 0, n = 0;
-          for (let i = 0; i < 288; i++) { const a = d[i * 4 + 3] / 255; if (alphaOnly && a < 0.5) continue; s += (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255; n++; }
-          return n ? s / n : null;
+          g.drawImage(src, sx, sy, sw, sh, 0, 0, 24, 12); const d = g.getImageData(0, 0, 24, 12).data; let r = 0, gg = 0, b = 0, n = 0;
+          for (let i = 0; i < 288; i++) { const a = d[i * 4 + 3] / 255; if (alphaOnly && a < 0.5) continue; r += d[i * 4] / 255; gg += d[i * 4 + 1] / 255; b += d[i * 4 + 2] / 255; n++; }
+          return n ? [r / n, gg / n, b / n] : null;
         } catch { return null; }
       };
-      const bg = lumOf(im, im.naturalWidth * 0.05, im.naturalHeight * 0.45, im.naturalWidth * 0.45, im.naturalHeight * 0.55, false);
-      if (bg !== null) {
-        art.style.setProperty('--scrim', String(Math.min(0.62, Math.max(0.18, 0.12 + bg * 0.85)).toFixed(2)));
+      const bg = rgbOf(im, im.naturalWidth * 0.05, im.naturalHeight * 0.45, im.naturalWidth * 0.45, im.naturalHeight * 0.55, false);
+      if (bg) {
+        art.style.setProperty('--scrim', Math.min(0.62, Math.max(0.18, 0.12 + (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) * 0.85)).toFixed(2));
         const lg = el.querySelector<HTMLImageElement>('.gdin img.logo');
-        if (lg) { const li = new Image(); li.crossOrigin = 'anonymous'; li.src = lg.src; try { await li.decode(); const ll = lumOf(li, 0, 0, li.naturalWidth, li.naturalHeight, true); if (ll !== null && Math.abs(ll - bg) < 0.22) lg.classList.add('lowc'); } catch { /* logo not readable here: keep its own colours */ } }
+        if (lg) { const li = new Image(); li.crossOrigin = 'anonymous'; li.src = lg.src; try { await li.decode(); const ll = rgbOf(li, 0, 0, li.naturalWidth, li.naturalHeight, true); if (ll && Math.hypot(ll[0] - bg[0], ll[1] - bg[1], ll[2] - bg[2]) < 0.5) lg.classList.add('lowc'); } catch { /* logo not readable here: keep its own colours */ } }
       }
       if (!f || !box.width) { show(); return; }
       art.style.backgroundPosition = coverPosition(im.naturalWidth, im.naturalHeight, box.width, box.height, f, 0.38);

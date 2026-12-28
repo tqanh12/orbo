@@ -188,7 +188,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                     var artBias by remember(artUrl) { mutableStateOf(0f) }
                     var artReady by remember(artUrl) { mutableStateOf(false) }
                     var scrimA by remember(artUrl) { mutableStateOf(0.4f) }
-                    var bgLum by remember(artUrl) { mutableStateOf<Float?>(null) }
+                    var bgRgb by remember(artUrl) { mutableStateOf<FloatArray?>(null) }
                     if (wide && artUrl != null) LaunchedEffect(artUrl) {
                         val bmp = Backdrop.loadBitmap(artUrl, 780)
                         if (bmp == null) { artReady = true; return@LaunchedEffect }
@@ -197,16 +197,17 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         // subject at ~58% of the width (Apple TV style: centre-right)
                         artBias = if (f >= 1f) 0f else (((fx - 0.58f * f).coerceIn(0f, 1f - f)) / (1f - f)) * 2f - 1f
                         // how bright is the picture behind the text (bottom left)? the darker the picture the lighter the scrim, the brighter the picture the stronger it is
-                        val lum = withContext(Dispatchers.Default) {
-                            var sum = 0f; var n = 0
+                        val rgb = withContext(Dispatchers.Default) {
+                            var sr = 0f; var sg = 0f; var sb = 0f; var n = 0
                             val x0 = (bmp.width * 0.05f).toInt(); val x1 = (bmp.width * 0.5f).toInt(); val y0 = (bmp.height * 0.45f).toInt(); val y1 = bmp.height - 1
                             for (yy in 0 until 12) for (xx in 0 until 24) {
                                 val c = bmp.getPixel(x0 + (x1 - x0) * xx / 23, y0 + (y1 - y0) * yy / 11)
-                                sum += (0.299f * android.graphics.Color.red(c) + 0.587f * android.graphics.Color.green(c) + 0.114f * android.graphics.Color.blue(c)) / 255f; n++
+                                sr += android.graphics.Color.red(c) / 255f; sg += android.graphics.Color.green(c) / 255f; sb += android.graphics.Color.blue(c) / 255f; n++
                             }
-                            sum / n
+                            floatArrayOf(sr / n, sg / n, sb / n)
                         }
-                        bgLum = lum; scrimA = (0.12f + lum * 0.85f).coerceIn(0.18f, 0.62f)
+                        val lum = 0.299f * rgb[0] + 0.587f * rgb[1] + 0.114f * rgb[2]
+                        bgRgb = rgb; scrimA = (0.12f + lum * 0.85f).coerceIn(0.18f, 0.62f)
                         artReady = true
                     }
                     if (tried && artUrl != null && wide) {
@@ -231,7 +232,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer()); Box(Modifier.fillMaxWidth(0.86f).height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
                     } else Column(if (wide) Modifier.align(Alignment.BottomStart).width(580.dp).padding(start = 60.dp, bottom = 40.dp) else Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp)) {
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = if (wide) 0.6f else 0f), androidx.compose.ui.geometry.Offset(0f, 2f), if (wide) 10f else 0f))) {
-                        LogoView(meta, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 320.dp else 300.dp, maxHeight = if (wide) 160.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                        LogoView(meta, bgRgb = if (wide) bgRgb else null, maxWidth = if (wide) 320.dp else 300.dp, maxHeight = if (wide) 160.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
                         val metaRow: @Composable () -> Unit = {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }

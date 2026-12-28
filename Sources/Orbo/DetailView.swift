@@ -245,7 +245,7 @@ struct DetailView: View {
 
     private var glassInfo: some View {
         VStack(alignment: center ? .center : .leading, spacing: AppState.isPad ? 16 : 12) {
-            LogoView(meta: meta, maxWidth: center ? 290 : (AppState.isPad ? 320 : 340), maxHeight: center ? 110 : (AppState.isPad ? 160 : 120), font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading, bgLum: AppState.isPad ? artLum.lum[meta.id] : nil)
+            LogoView(meta: meta, maxWidth: center ? 290 : (AppState.isPad ? 320 : 340), maxHeight: center ? 110 : (AppState.isPad ? 160 : 120), font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading, bgRgb: AppState.isPad ? artLum.lum[meta.id] : nil)
             Text(typeLine).font(.system(size: 16)).foregroundColor(.white.opacity(0.92))
             HStack(spacing: 12) {
                 GlassPlayPill(title: playLabel, wide: center)

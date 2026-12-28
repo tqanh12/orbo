@@ -394,44 +394,46 @@ struct WideDetailArt: View {
             .background(Theme.bg).clipped()
             .task(id: meta.bgURL) {
                 guard let s = meta.bgURL, let u = URL(string: s), let (img, _) = await FocusStore.shared.load(u) else { return }
-                let l = ArtLumCalc.region(img)
-                scrim = min(0.62, max(0.18, 0.12 + l * 0.85))
-                ArtLum.shared.set(meta.id, l)
+                let c = ArtLumCalc.region(img)
+                scrim = min(0.62, max(0.18, 0.12 + (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) * 0.85))
+                ArtLum.shared.set(meta.id, c)
             }
     }
 }
 
 /// Brightness (0...1) of the picture behind the text (bottom left); the logo compares its own brightness with it.
+struct RGB { var r: CGFloat, g: CGFloat, b: CGFloat }
 final class ArtLum: ObservableObject {
     static let shared = ArtLum()
-    @Published var lum: [String: CGFloat] = [:]
-    func set(_ id: String, _ v: CGFloat) { DispatchQueue.main.async { self.lum[id] = v } }
+    @Published var lum: [String: RGB] = [:]
+    func set(_ id: String, _ v: RGB) { DispatchQueue.main.async { self.lum[id] = v } }
 }
 enum ArtLumCalc {
-    private static func mean(_ cg: CGImage, alphaOnly: Bool) -> CGFloat? {
+    private static func mean(_ cg: CGImage, alphaOnly: Bool) -> RGB? {
         let w = 24, h = 12
         var px = [UInt8](repeating: 0, count: w * h * 4)
         guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.interpolationQuality = .low
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        var s: CGFloat = 0, n: CGFloat = 0
+        var sr: CGFloat = 0, sg: CGFloat = 0, sb: CGFloat = 0, n: CGFloat = 0
         for i in 0..<(w * h) {
             let a = CGFloat(px[i * 4 + 3]) / 255
             if alphaOnly && a < 0.5 { continue }
             let k = alphaOnly ? max(a, 0.001) : 1   // premultiplied: undo for logos
-            s += (0.299 * CGFloat(px[i * 4]) + 0.587 * CGFloat(px[i * 4 + 1]) + 0.114 * CGFloat(px[i * 4 + 2])) / 255 / k; n += 1
+            sr += CGFloat(px[i * 4]) / 255 / k; sg += CGFloat(px[i * 4 + 1]) / 255 / k; sb += CGFloat(px[i * 4 + 2]) / 255 / k; n += 1
         }
-        return n > 0 ? s / n : nil
+        return n > 0 ? RGB(r: sr / n, g: sg / n, b: sb / n) : nil
     }
     /// bottom-left part of a picture (x 5-50 %, y 45-100 %)
-    static func region(_ img: UIImage) -> CGFloat {
-        guard let cg = img.cgImage else { return 0.4 }
+    static func region(_ img: UIImage) -> RGB {
+        let fallback = RGB(r: 0.4, g: 0.4, b: 0.4)
+        guard let cg = img.cgImage else { return fallback }
         let w = CGFloat(cg.width), h = CGFloat(cg.height)
-        guard let c = cg.cropping(to: CGRect(x: w * 0.05, y: h * 0.45, width: w * 0.45, height: h * 0.55)) else { return 0.4 }
-        return mean(c, alphaOnly: false) ?? 0.4
+        guard let c = cg.cropping(to: CGRect(x: w * 0.05, y: h * 0.45, width: w * 0.45, height: h * 0.55)) else { return fallback }
+        return mean(c, alphaOnly: false) ?? fallback
     }
     /// brightness of the visible pixels of a logo
-    static func logo(_ img: UIImage) -> CGFloat? { img.cgImage.flatMap { mean($0, alphaOnly: true) } }
+    static func logo(_ img: UIImage) -> RGB? { img.cgImage.flatMap { mean($0, alphaOnly: true) } }
 }
 
 /// Trailer opened full screen (Safari view on the YouTube page).
