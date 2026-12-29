@@ -77,6 +77,7 @@ class QuestActivity : AppSystemActivity() {
     private var auto by mutableStateOf(true)                 // dim while something plays
     private var playing by mutableStateOf(false)
     private var passthrough by mutableStateOf(false)
+    private var roomOn by mutableStateOf(false)
 
     private var screen: Entity? = null
     private var controls: Entity? = null
@@ -128,14 +129,16 @@ class QuestActivity : AppSystemActivity() {
         Log.i(TAG, "sceneReady: floor + 2 panels created")
         applyAll()
         poll()
-        // the room is loaded 8 s later so a heavy/bad glTF cannot hide the floor and the panels (and the log shows when it loads)
-        ui.postDelayed({
-            Log.i(TAG, "loading room glb")
+    }
+
+    /** The room is optional and off by default: a bad/heavy glTF must never hide the panels. */
+    private fun toggleRoom() {
+        roomOn = !roomOn
+        if (roomOn && body == null) {
             body = Entity.create(listOf(Mesh(Uri.parse("apk:///models/room_body.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
             led = Entity.create(listOf(Mesh(Uri.parse("apk:///models/room_led.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
-            applyAll()
-            Log.i(TAG, "room glb entities created")
-        }, 8000)
+        }
+        applyAll()
     }
 
     override fun onDestroy() { ui.removeCallbacksAndMessages(null); super.onDestroy() }
@@ -161,8 +164,8 @@ class QuestActivity : AppSystemActivity() {
         val e = effectiveLevel()
         val a = if (lightsOff) 0.012f else 0.02f + 2.4f * e
         scene.setLightingEnvironment(Vector3(a, a, a), Vector3(0f, 0f, 0f), Vector3(0f, -1f, 0f), 1.0f)
-        led?.setComponent(Visible(!lightsOff && !passthrough))
-        body?.setComponent(Visible(!passthrough))
+        led?.setComponent(Visible(roomOn && !lightsOff && !passthrough))
+        body?.setComponent(Visible(roomOn && !passthrough))
     }
 
     private fun applySize() {
@@ -224,6 +227,7 @@ class QuestActivity : AppSystemActivity() {
                 Btn(if (passthrough) "Về phòng chiếu" else "Xuyên thấu", passthrough) {
                     passthrough = !passthrough; scene.enablePassthrough(passthrough); applyLights()
                 }
+                Btn(if (roomOn) "Tắt phòng chiếu" else "Bật phòng chiếu", roomOn) { toggleRoom() }
                 Btn("Đảo hướng phòng") { nudge { orient = -orient } }
                 Text("Tay cầm: A tắt/bật đèn · B tự tối · X gần · Y xa", color = Color(0xFF9A96C0), fontSize = 18.sp)
             }
