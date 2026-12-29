@@ -413,7 +413,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
         if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk') && li.naturalWidth > 0) {   // tablet: every logo is scaled to fit one box (280x110, same box as the iOS app), small ones are enlarged; the blur patch follows the logo's size
           const s = Math.min(280 / li.naturalWidth, 110 / li.naturalHeight), w = Math.round(li.naturalWidth * s), h = Math.round(li.naturalHeight * s);
           li.style.cssText += `;width:${w}px;height:${h}px;max-width:none;max-height:none`;
-          lw.style.setProperty('--px', `${Math.round(w * 0.15 + 10)}px`); lw.style.setProperty('--pt', `${Math.round(h * 0.15)}px`); lw.style.setProperty('--pb', `${Math.round(h * 0.25 + 60)}px`);   // blur ellipse = logo x1.3 + 20 wide, x1.4 + 60 high (same numbers as the iOS app's LogoView)
+          lw.style.setProperty('--px', `${Math.round(w * 0.3 + 20)}px`); lw.style.setProperty('--pt', `${Math.round(h * 0.3 + 20)}px`); lw.style.setProperty('--pb', `${Math.round(h * 0.4 + 80)}px`);   // Android's patch (Detail.kt): ellipse 1.6w+40 x 1.7h+100 centred 0.05h+30 below the logo's centre
         }
         lw.classList.add('ok');
       }; if (li.complete && li.naturalWidth) ok(); else { li.addEventListener('load', ok); li.addEventListener('error', () => { const h = document.createElement('h1'); h.textContent = m.name; lw.replaceWith(h); }); } } }

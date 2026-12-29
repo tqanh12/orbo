@@ -143,12 +143,12 @@ html.glass #dcard { overscroll-behavior-y:contain; }
   html.glass:not(.desk) #dcard { width:100%; max-width:none; height:100dvh; height:var(--vh, 100dvh); max-height:none; border-radius:0; box-shadow:none; }
   html.glass:not(.desk) #dcard .gdart { height:min(70dvh,640px); width:100%; background-position:center 38%; }
   html.glass:not(.desk) #dcard .gdart::after { content:''; position:absolute; inset:0; pointer-events:none;
-    background:linear-gradient(to bottom, transparent 48%, rgba(0,0,0,.55) 78%, #000 100%), radial-gradient(circle at 0% 100%, rgba(0,0,0,var(--scrim,.4)) 0, transparent min(42vw,520px)); }
+    background:linear-gradient(to bottom, transparent 48%, rgba(0,0,0,.55) 78%, #000 100%), radial-gradient(circle at 0% 100%, rgba(0,0,0,var(--scrim,.4)) 0, transparent 62vw); }
   html.glass:not(.desk) #dcard .gdin { text-shadow:0 1px 6px rgba(0,0,0,.55); }
   /* Cane 28/12: no dark halo; the picture is blurred in a soft ellipse around the logo instead */
   html.glass:not(.desk) #dcard .gdin .logowrap { display:block; position:relative; width:fit-content; isolation:isolate; }
   html.glass:not(.desk) #dcard .gdin > :not(.logowrap) { position:relative; z-index:1; }
-  html.glass:not(.desk) #dcard .gdin .logowrap.ok::before { content:''; position:absolute; z-index:-1; left:calc(-1 * var(--px, 75px)); right:calc(-1 * var(--px, 75px)); top:calc(-1 * var(--pt, 30px)); bottom:calc(-1 * var(--pb, 115px)); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+  html.glass:not(.desk) #dcard .gdin .logowrap.ok::before { content:''; position:absolute; z-index:-1; left:calc(-1 * var(--px, 75px)); right:calc(-1 * var(--px, 75px)); top:calc(-1 * var(--pt, 30px)); bottom:calc(-1 * var(--pb, 115px)); -webkit-backdrop-filter:blur(22px); backdrop-filter:blur(22px);
     -webkit-mask-image:radial-gradient(ellipse closest-side, #000 55%, transparent 100%); mask-image:radial-gradient(ellipse closest-side, #000 55%, transparent 100%); pointer-events:none; }
   html.glass:not(.desk) #dcard .gdhead { margin-top:calc(-1 * min(70dvh,640px)); min-height:min(70dvh,640px); padding:0 0 40px; display:flex; align-items:flex-end; pointer-events:none; }
   html.glass:not(.desk) #dcard .gdhead .gblur { display:none; }

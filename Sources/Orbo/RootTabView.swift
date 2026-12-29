@@ -262,9 +262,11 @@ struct LogoView: View {
                     .background {
                         if blurPatch {
                             let s = fitSize(img)
+                            // same shape as Android's patch (Detail.kt): ellipse 1.6w+40 x 1.7h+100, fully blurred to 55 % of its radius, fading out to the edge
+                            let W = s.width * 1.6 + 40, H = s.height * 1.7 + 100
                             Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
-                                .mask { Ellipse().fill(Color.black).padding(20).blur(radius: 18) }
-                                .frame(width: s.width * 1.3 + 20, height: s.height * 1.4 + 60)   // Cane 29/12: the patch was too big; web uses the same numbers
+                                .mask { RadialGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55), .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: W / 2).frame(width: W, height: W).scaleEffect(x: 1, y: H / W).frame(width: W, height: H) }
+                                .frame(width: W, height: H)
                                 .offset(y: s.height * 0.05 + 30)
                         }
                     }

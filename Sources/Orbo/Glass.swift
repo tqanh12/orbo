@@ -390,7 +390,7 @@ struct WideDetailArt: View {
             .frame(width: size.width, height: size.height).clipped()
             // Apple TV style: only a gentle dark fade at the bottom, plus a soft scrim behind the text whose strength follows how bright the picture is there
             .overlay(LinearGradient(stops: [.init(color: .clear, location: 0.48), .init(color: .black.opacity(0.55), location: 0.78), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom))
-            .overlay(RadialGradient(colors: [.black.opacity(scrim), .clear], center: .bottomLeading, startRadius: 0, endRadius: min(size.width * 0.42, 520)))   // Cane 29/12: the dark area behind the text was too wide
+            .overlay(RadialGradient(colors: [.black.opacity(scrim), .clear], center: .bottomLeading, startRadius: 0, endRadius: size.width * 0.62))   // same radius as Android
             .background(Theme.bg).clipped()
             .task(id: meta.bgURL) {
                 guard let s = meta.bgURL, let u = URL(string: s), let (img, _) = await FocusStore.shared.load(u) else { return }
