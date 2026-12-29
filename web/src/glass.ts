@@ -57,18 +57,6 @@ function ghost(src: string, r: DOMRect) {
   g.style.cssText = `position:fixed;z-index:200;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:14px;overflow:hidden;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;background:#000 url("${src.replace(/"/g, '%22')}") center/cover no-repeat;`;
   document.body.appendChild(g); return g;
 }
-/** Transform that makes the poster box cover the whole screen (keeps its 2:3 shape, centred, overflow off-screen). */
-function coverT(r: DOMRect) {
-  const s = Math.max(innerWidth / r.width, innerHeight / r.height);
-  return `translate(${((innerWidth - r.width * s) / 2 - r.left).toFixed(1)}px,${((innerHeight - r.height * s) / 2 - r.top).toFixed(1)}px) scale(${s.toFixed(4)})`;
-}
-/** Transform that puts the poster box exactly where the detail page's art sits (full width, top, art height, centred like
- *  background-size:cover + position center top), so the zoom ends on the same picture the page shows underneath. */
-const artH = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vh')) || innerHeight) * 0.9 - 57;
-function artT(r: DOMRect) {
-  const h = artH(), s = Math.max(innerWidth / r.width, h / r.height);
-  return `translate(${((innerWidth - r.width * s) / 2 - r.left).toFixed(1)}px,${(-r.top).toFixed(1)}px) scale(${s.toFixed(4)})`;
-}
 /** Picture the detail page should start with: the textless portrait if we already know it, else the tapped poster (same image the zoom
  *  ends on, so nothing flips), else nothing (page uses its backdrop). */
 const artMemo = new Map<string, string>();
@@ -122,24 +110,25 @@ addEventListener('hashchange', () => {
   g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
   setTimeout(() => { z.el.style.visibility = ''; g.remove(); page.remove(); sk.remove(); document.documentElement.classList.remove('zooming'); }, D + 420);
 });
-/** Back button: the page darkens into the poster picture, which shrinks back into its own spot on the page below. */
+/** Back button: the detail page that is on screen (picture, logo, buttons, at its scroll position) shrinks into the poster's spot on the page below.
+ *  The page below stays in the DOM under the overlay, untouched, so it is already there (same scroll position) from the first frame. */
 function zoomBack(done: () => void) {
-  const z = zoomFrom;
-  if (!z || !zoomOK() || !z.el.isConnected || !z.src) { done(); return; }
-  const r0 = z.el.getBoundingClientRect();
-  if (r0.bottom < 0 || r0.top > innerHeight) { done(); return; }
-  const g = ghost(z.src, r0); g.classList.add('zback');
-  const sc = document.querySelector('#dview') as HTMLElement | null, top = (sc?.scrollTop ?? scrollY) < 8;
-  const from = (r: DOMRect) => (top ? artT(r) : coverT(r));
-  g.style.transform = from(r0); g.style.opacity = '0';
-  g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
-    done(); z.el.style.visibility = 'hidden';
-    requestAnimationFrame(() => {
-      const r = z.el.getBoundingClientRect();
-      const a = g.animate([{ transform: from(r0), borderRadius: '0px' }, { transform: `translate(${r.left - r0.left}px,${r.top - r0.top}px)`, borderRadius: '14px' }], { duration: 420, easing: EASE, fill: 'forwards' });
-      a.onfinish = () => { z.el.style.visibility = ''; g.remove(); zoomFrom = null; };
-    });
-  };
+  const z = zoomFrom, dv = document.querySelector('#dview.on') as HTMLElement | null;
+  if (!z || !dv || !zoomOK() || !z.el.isConnected) { done(); return; }
+  const r = z.el.getBoundingClientRect();
+  if (r.bottom < 0 || r.top > innerHeight || r.width < 4) { done(); return; }
+  const W = innerWidth, H = innerHeight;
+  const s = Math.max(r.width / W, r.height / H);                 // one uniform scale (the page is not squashed), the poster's 2:3 window is cut out of its middle
+  const cw = r.width / s, ch = r.height / s, cl = (W - cw) / 2, ct = (H - ch) / 2;
+  const tx = r.left - cl * s, ty = r.top - ct * s, rad = 14 / s;
+  dv.style.transformOrigin = '0 0'; dv.style.willChange = 'transform, clip-path, opacity'; dv.style.background = 'transparent'; dv.style.backdropFilter = 'none';
+  const a = dv.animate([
+    { transform: 'translate3d(0,0,0) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1, offset: 0 },
+    { opacity: 1, offset: .72 },
+    { transform: `translate3d(${tx}px,${ty}px,0) scale(${s})`, clipPath: `inset(${ct}px ${cl}px ${ct}px ${cl}px round ${rad}px)`, opacity: 0, offset: 1 },
+  ], { duration: 420, easing: EASE, fill: 'forwards' });
+  const end = () => { done(); a.cancel(); dv.style.transformOrigin = dv.style.willChange = dv.style.background = dv.style.backdropFilter = ''; zoomFrom = null; };
+  a.onfinish = end;
 }
 
 // ---------------- page dots with a running timer (used by BOTH UIs) ----------------
