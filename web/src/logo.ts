@@ -55,7 +55,7 @@ export function trimmed(url: string): Promise<string> {
       const cw = x1 - x0 + 1, ch = y1 - y0 + 1, o = document.createElement('canvas'); o.width = cw; o.height = ch;
       o.getContext('2d')!.drawImage(c, x0, y0, cw, ch, 0, 0, cw, ch);
       return o.toDataURL('image/png'); // data url, not a blob: url (a blob url stored with the cached detail page is dead after a reload)
-    } catch { return url; }
+    } catch { trimCache.delete(url); return url; }   // a failed read is not remembered (the next call tries again)
   })()]));
   return trimCache.get(url)!;
 }

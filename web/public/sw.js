@@ -1,13 +1,14 @@
 // Minimal offline shell: network first for pages, cache-first for hashed assets. API calls are never intercepted.
 const CACHE = 'orbo-shell-v3'; // v3: drops entries where a missing asset had been answered with the HTML page (white screen)
-const IMG = 'orbo-img-v2'; // poster / logo / backdrop images from any host: cache-first, trimmed to the newest ~500
+const IMG = 'orbo-img-v3'; // v3: opaque entries are never handed to a CORS request (logo.ts trimmed()/tone() read pixels, an opaque hit made them fail -> untrimmed small logo)
+// poster / logo / backdrop images from any host: cache-first, trimmed to the newest ~500
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/']))); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== IMG).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method === 'GET' && e.request.destination === 'image' && u.origin !== location.origin) {
     e.respondWith(caches.open(IMG).then(async (c) => {
-      const hit = await c.match(e.request); if (hit) return hit;
+      const hit = await c.match(e.request); if (hit && !(hit.type === 'opaque' && e.request.mode === 'cors')) return hit;
       const r = await fetch(e.request);
       if (r.ok || r.type === 'opaque') { c.put(e.request, r.clone()); c.keys().then((ks) => { if (ks.length > 520) ks.slice(0, ks.length - 500).forEach((k) => c.delete(k)); }); }
       return r;
