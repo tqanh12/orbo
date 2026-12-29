@@ -335,7 +335,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       <div class="geptx"><small>${esc(tr('TẬP', 'EPISODE'))} ${v.episode}</small><b>${esc(v.title || `${tr('Tập', 'Episode')} ${v.episode}`)}</b>
       <div class="gepft"><span>${I.play}${rt ? esc(fmtMin(rt)) : ''}</span><button class="gepmore" data-em="${esc(v.id)}" aria-label="more">•••</button></div></div><div class="gepw"><p class="gepov">${esc(ov ?? '')}</p><button class="gepexp" hidden>${esc(tr('THÊM', 'MORE'))}</button></div></div>`;
   };
-  const row = (title: string, key: string, body: string, cls = '') => body ? `<section class="gsec"><h3>${esc(title)}<span class="chev">›</span></h3><div class="gstrip ${cls}" data-row="${key}">${body}</div></section>` : '';
+  const row = (title: string, key: string, body: string, cls = '') => body ? `<section class="gsec"><h3>${esc(title)}${key === 'trl' ? '' : '<span class="chev">›</span>'}</h3><div class="gstrip ${cls}" data-row="${key}">${body}</div></section>` : '';
   el.innerHTML = `<div class="gd"><button class="gcirc gback" id="bk" aria-label="back">${I.back}</button>
     <div class="gdart${seed ? ' portrait' : ''}" id="gart" style="${seed ? `background-image:url(${esc(seed)})` : 'opacity:0'}"></div>
     <div class="gdhead"><div class="gblur"></div><div class="gdin">
@@ -343,7 +343,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       <div class="gmeta">${line}</div>
       <div class="gbtns"><button class="gplay wide" id="play">${I.play}<span>${esc(playLbl)}</span></button><button class="gplus" id="wl" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div>
       ${m.description ? (m.description.length < 80 ? `<div class="gdesc2 open short"><span>${esc(m.description)}</span></div>` : `<div class="gdesc2 ${c.more ? 'open' : ''}" id="more"><span>${esc(m.description)}</span><button class="gmore">${esc(c.more ? tr('ẨN', 'LESS') : tr('THÊM', 'MORE'))}</button></div>`) : ''}
-      <div class="gfacts">${facts}${m.imdbRating && pref('rate_imdb', true) ? ` <span class="gbadge imdb"><b>IMDb</b> ${esc(String(m.imdbRating))}</span>` : ''}<span id="xrate" class="xrate"></span><button class="gbadge rate" id="rate">${rated === 3 ? gIcon('heart') : rated === 1 ? gIcon('down') : gIcon('up')}</button></div>
+      <div class="gfacts">${facts}${m.imdbRating && pref('rate_imdb', true) ? ` <span class="gbadge imdb"><b>IMDb</b></span><span class="grt">${esc(String(m.imdbRating))}</span>` : ''}<span id="xrate" class="xrate"></span><button class="gbadge rate" id="rate">${rated === 3 ? gIcon('heart') : rated === 1 ? gIcon('down') : gIcon('up')}</button></div>
     </div></div>
     <div class="gdbody">
       ${isSeries && c.seasons.length ? `<section class="gsec"><h3 class="gseason" id="seabtn" role="button">${esc(c.season === 0 ? tr('Đặc biệt', 'Specials') : `${t('season')} ${c.season}`)}${c.seasons.length > 1 ? `<span class="chev down">⌄</span>` : ''}</h3>
