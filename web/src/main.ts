@@ -154,7 +154,8 @@ async function render() {
     if (key === underKey) { curKey = key; setBarHidden(!barVisible()); $('#tabs')!.classList.remove('hidden'); syncBar(); return; }
     kept.clear(); underKey = '';
   }
-  if (dview && OVER.has(r.name) && (overlayOpen || DESKTOP || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
+  // iPad / PC width: always the tablet card layout, also when the page is opened by a reload or after the app was in the background (no page underneath then; Back goes Home). Before, such an open fell through to the phone page (logo centred).
+  if (dview && OVER.has(r.name) && (overlayOpen || DESKTOP || innerWidth >= 700 || (curKey && KEEP.has(curKey.replace(/^#\/?/, '').split('/')[0] || 'home') && view.childNodes.length))) {
     if (!overlayOpen) underKey = curKey;
     overlayOpen = true; curKey = key;
     dview.classList.add('on'); dview.scrollTop = 0; dview.innerHTML = '<div id="dcard"></div>';
