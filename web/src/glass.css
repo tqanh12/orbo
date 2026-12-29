@@ -133,7 +133,7 @@ html.glass #dview { overscroll-behavior-y:contain; overflow-x:hidden; -webkit-ov
 html.glass #dcard { overscroll-behavior-y:contain; }
 .gdart, .gdart * { touch-action:pan-y; }
 @media (min-width:700px) {
-  html.glass #dcard .gdart { height:min(70dvh,640px); }
+  html.glass #dcard .gdart { height:min(84dvh,820px); }
   html.glass #dcard .gdhead { margin-top:min(-30dvh,-280px); }
   html.glass #dcard .gcirc { position:absolute; }
 }
@@ -141,23 +141,28 @@ html.glass #dcard { overscroll-behavior-y:contain; }
 @media (min-width:700px) {
   html.glass:not(.desk) #dview.on { align-items:stretch; padding:0; }
   html.glass:not(.desk) #dcard { width:100%; max-width:none; height:100dvh; height:var(--vh, 100dvh); max-height:none; border-radius:0; box-shadow:none; }
-  html.glass:not(.desk) #dcard .gdart { height:min(70dvh,640px); width:100%; background-position:center 38%; }
+  html.glass:not(.desk) #dcard .gdart { height:min(84dvh,820px); width:100%; background-position:center 38%; }
   html.glass:not(.desk) #dcard .gdart::after { content:''; position:absolute; inset:0; pointer-events:none;
-    background:linear-gradient(to bottom, transparent 48%, rgba(0,0,0,.55) 78%, #000 100%), radial-gradient(circle at 0% 100%, rgba(0,0,0,var(--scrim,.4)) 0, transparent 62vw); }
+    background:linear-gradient(to bottom, transparent 50%, rgba(0,0,0,.55) 80%, #000 91.5%), radial-gradient(circle at 0% 100%, rgba(0,0,0,var(--scrim,.4)) 0, transparent 62vw); }
   html.glass:not(.desk) #dcard .gdin { text-shadow:0 1px 6px rgba(0,0,0,.55); }
   /* Cane 28/12: no dark halo; the picture is blurred in a soft ellipse around the logo instead */
   html.glass:not(.desk) #dcard .gdin .logowrap { display:block; position:relative; width:fit-content; isolation:isolate; }
   html.glass:not(.desk) #dcard .gdin > :not(.logowrap) { position:relative; z-index:1; }
   html.glass:not(.desk) #dcard .gdin .logowrap.ok::before { content:''; position:absolute; z-index:-1; left:calc(-1 * var(--px, 75px)); right:calc(-1 * var(--px, 75px)); top:calc(-1 * var(--pt, 30px)); bottom:calc(-1 * var(--pb, 115px)); -webkit-backdrop-filter:blur(22px); backdrop-filter:blur(22px);
     -webkit-mask-image:radial-gradient(ellipse closest-side, #000 55%, transparent 100%); mask-image:radial-gradient(ellipse closest-side, #000 55%, transparent 100%); pointer-events:none; }
-  html.glass:not(.desk) #dcard .gdhead { margin-top:calc(-1 * min(70dvh,640px)); min-height:min(70dvh,640px); padding:0 0 40px; display:flex; align-items:flex-end; pointer-events:none; }
+  html.glass:not(.desk) #dcard .gdhead { margin-top:calc(-1 * min(84dvh,820px)); min-height:min(77dvh,750px); padding:0 0 40px; display:flex; align-items:flex-end; pointer-events:none; }
   html.glass:not(.desk) #dcard .gdhead .gblur { display:none; }
   html.glass:not(.desk) #dcard .gdin { align-items:flex-start; text-align:left; gap:16px; width:580px; max-width:100%; padding:0 20px 0 60px; box-sizing:border-box; pointer-events:auto; }
   html.glass:not(.desk) #dcard .gdin .logo { width:auto; height:110px; max-width:280px; max-height:110px; object-fit:contain; object-position:left bottom; }   /* the same box as the script's fit (280x110), so a logo is big even when the script has not measured it */
   html.glass:not(.desk) #dcard .gmeta { justify-content:flex-start; }
   html.glass:not(.desk) #dcard .gdesc2:not(.open) span { -webkit-line-clamp:3; max-height:66px;
     -webkit-mask-size:100% 44px, 100% 22px; -webkit-mask-position:0 0, 0 44px; mask-size:100% 44px, 100% 22px; mask-position:0 0, 0 44px; }
-  html.glass:not(.desk) #dcard .gplay.wide { min-width:210px; }
+  html.glass:not(.desk) #dcard .gplay.wide { min-width:190px; height:49px; }
+  html.glass:not(.desk) #dcard .gplus { width:49px; height:49px; }
+  html.glass:not(.desk) #dcard .gfacts { font-size:13px; }
+  html.glass:not(.desk) #dcard .gfacts .grt { color:#fff; font-weight:600; }
+  html.glass:not(.desk) #dcard .gfacts .gbadge, html.glass:not(.desk) #dcard .gfacts .rate { height:21px; }
+  html.glass:not(.desk) #dcard .gfacts .rate { width:37px; padding:0; border-radius:11px; }
   html.glass:not(.desk) #dcard .gsec h3 { margin-left:20px; margin-right:20px; }
   html.glass:not(.desk) #dcard .gstrip { padding-left:20px; padding-right:20px; scroll-padding-left:20px; }
   html.glass:not(.desk) #dcard .gdbody { padding-top:0; }
