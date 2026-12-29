@@ -10,7 +10,7 @@ Một người làm tất cả (Claude của dự án này), không còn Claude 
 | Android TV | `androidtv/Orbo-androidtv.apk` (mã Downloader 6484751) | `latest-androidtv` | `release-androidtv.yml` | APK / Downloader |
 | Windows | `windows/Orbo-windows-setup.exe` | `latest-desktop` | `release-desktop.yml` (version + số build đã thử; chép file, không build). Số bản nằm ở `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `web/src/desk-more.ts` | Trình cài |
 | Linux | `linux/Orbo-linux.{AppImage,deb,rpm}` | `latest-desktop` | cùng workflow | deb/rpm/AppImage |
-| Mac | chưa có | `latest-desktop` (`Orbo-mac.dmg`) | chưa có workflow chính thức | Chưa thử đủ trên Mac thật |
+| Mac | `mac/Orbo-mac.dmg` | `latest-desktop` | `release-desktop.yml` (cùng workflow, chép file) | Kéo vào Applications; chưa ký: chuột phải > Open, macOS 15+: Cài đặt > Quyền riêng tư > Open Anyway |
 | Samsung (Tizen) | `tizen/Orbo-tizen.wgt` | `latest-tizen` | `release-tv.yml` (chép gói) | Developer Mode, gói chưa ký (ký bằng chứng chỉ Samsung riêng); xem `docs/tv-install.html` |
 | LG (webOS) | `webos/Orbo-webos.ipk` | `latest-webos` | `release-tv.yml` | Developer Mode / webOS Dev Manager |
 | Quest 3 | chưa có | `latest-quest` | – | Chưa thử lại trên kính sau bản sửa sập lúc mở |
@@ -28,7 +28,7 @@ Trang giới thiệu: `docs/index.html` (GitHub Pages), hướng dẫn cài TV: 
 
 ## Còn dở
 - iPhone 1.0.0: workflow phát hành chưa chạy được vì GitHub không có Mac rảnh (bị huỷ nhiều lần).
-- Mac chính thức, Samsung/LG nộp store, Quest thử trên kính.
+- Samsung/LG nộp store, Quest thử trên kính.
 - Lỗi cũ: Android TV 1.0.5 đã gộp (thử trên máy ảo, chờ Cane thử TV thật); Xem tiếp / trailer TV / trang chi tiết kiểu 4 đã gộp, chờ Cane thử.
 - Bật đăng nhập hai bước GitHub trước 08/02/2027; trang chính sách bảo mật; Trakt Production.
 - KKPhim chặn IP ngoài Việt Nam: lỗi 404 khi phát từ Đức không phải lỗi Orbo.
