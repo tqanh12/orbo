@@ -86,6 +86,7 @@ dependencies {
     "questImplementation"("com.meta.spatial:meta-spatial-sdk-vr:0.10.1")
     "questImplementation"("com.meta.spatial:meta-spatial-sdk-compose:0.10.1")
     "questImplementation"("com.meta.spatial:meta-spatial-sdk-toolkit:0.10.1")
+    "questImplementation"("com.meta.spatial:meta-spatial-sdk-isdk:0.10.1")
     // Android TV home screen "Continue watching" (Watch Next)
     "tvImplementation"("androidx.tvprovider:tvprovider:1.0.0")
 }
