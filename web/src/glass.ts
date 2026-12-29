@@ -5,7 +5,7 @@ import './glass.css';
 import { t, lang } from './i18n';
 import { I, imgUrl, posterCard, sheet } from './ui';
 import { DESKTOP } from './config';
-import { focalPoint, coverPosition, tmdbBackdrop } from './views';
+import { focalPoint, coverPosition } from './views';
 import { openLink } from './desktop';
 import { links } from './tracking';
 import { personCard, companyCard, reviewCard, bindReviews } from './person';
@@ -408,10 +408,10 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   // the blur patch behind the logo only shows once the logo has loaded; a logo that fails to load falls back to the title (no stray blur spot)
   { const lw = el.querySelector<HTMLElement>('.logowrap'), li = lw?.querySelector('img');
     if (lw && li) { const ok = () => {
-        if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk') && li.naturalWidth > 0) {   // tablet: every logo is scaled to fit one box (wide 460 / tall 110: a long wide title was left tiny at 280), small ones are enlarged; the blur patch follows the logo's size
-          const s = Math.min(460 / li.naturalWidth, 110 / li.naturalHeight), w = Math.round(li.naturalWidth * s), h = Math.round(li.naturalHeight * s);
+        if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk') && li.naturalWidth > 0) {   // tablet: every logo is scaled to fit one box (280x110, same box as the iOS app), small ones are enlarged; the blur patch follows the logo's size
+          const s = Math.min(280 / li.naturalWidth, 110 / li.naturalHeight), w = Math.round(li.naturalWidth * s), h = Math.round(li.naturalHeight * s);
           li.style.cssText += `;width:${w}px;height:${h}px;max-width:none;max-height:none`;
-          lw.style.setProperty('--px', `${Math.round(w * 0.3 + 20)}px`); lw.style.setProperty('--pt', `${Math.round(h * 0.3 + 5)}px`); lw.style.setProperty('--pb', `${Math.round(h * 0.4 + 70)}px`);
+          lw.style.setProperty('--px', `${Math.round(w * 0.15 + 10)}px`); lw.style.setProperty('--pt', `${Math.round(h * 0.15)}px`); lw.style.setProperty('--pb', `${Math.round(h * 0.25 + 60)}px`);   // blur ellipse = logo x1.3 + 20 wide, x1.4 + 60 high (same numbers as the iOS app's LogoView)
         }
         lw.classList.add('ok');
       }; if (li.complete && li.naturalWidth) ok(); else { li.addEventListener('load', ok); li.addEventListener('error', () => { const h = document.createElement('h1'); h.textContent = m.name; lw.replaceWith(h); }); } } }
@@ -449,7 +449,9 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   // iPad / PC width (Apple TV style): landscape backdrop across the full width, subject placed by focalPoint (same as Android/iOS)
   if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk')) {
     void (async () => {
-      const u = (await tmdbBackdrop(m.id, m.type)) ?? imgUrl(m.background || m.poster || ''); if (!u) return;
+      // same picture as the iOS app (Meta.bgURL: the title's own background, else metahub's, else the poster; metahub /medium/ -> /big/), not TMDB's best-voted backdrop: that one showed a different picture (faces cut)
+      const hi = (x: string) => x.replace('/medium/', '/big/').replace('/small/', '/big/'), imdb0 = m.id.split(':')[0];
+      const u = imgUrl(m.background ? hi(m.background) : /^tt\d+$/.test(imdb0) ? `https://images.metahub.space/background/medium/${imdb0}/img` : m.poster || ''); if (!u) return;
       art.classList.remove('portrait'); art.classList.add('wide'); art.style.backgroundImage = `url(${u})`;
       const show = () => { art.style.transition = 'opacity .25s ease'; art.style.opacity = '1'; };   // shown only once the subject position is known: no jump
       const im = new Image(); im.crossOrigin = 'anonymous'; im.src = u;
