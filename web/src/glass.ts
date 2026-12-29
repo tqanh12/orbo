@@ -8,6 +8,7 @@ import { DESKTOP } from './config';
 import { focalPoint, coverPosition } from './views';
 import { openLink } from './desktop';
 import { links } from './tracking';
+import { trimmed } from './logo';
 import { personCard, companyCard, reviewCard, bindReviews } from './person';
 import { state, pref, setPref, inList, toggleList } from './store';
 import { TMDB_KEY } from './config';
@@ -413,6 +414,9 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   // the blur patch behind the logo only shows once the logo has loaded; a logo that fails to load falls back to the title (no stray blur spot)
   { const lw = el.querySelector<HTMLElement>('.logowrap'), li = lw?.querySelector('img');
     if (lw && li) { const ok = () => {
+        if (!li.dataset.t) {   // a logo can come untrimmed (TMDB pads them with transparent margins; the 2.5 s limit of withLogo or the cached page may have skipped the cut): cut it here, then size it by what is visible, as the iOS app does
+          li.dataset.t = '1'; void trimmed(li.currentSrc || li.src).then((u) => { if (u && u !== li.src) li.src = u; else ok(); }); return;
+        }
         if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk') && li.naturalWidth > 0) {   // tablet: every logo is scaled to fit one box (280x110, same box as the iOS app), small ones are enlarged; the blur patch follows the logo's size
           const s = Math.min(280 / li.naturalWidth, 110 / li.naturalHeight), w = Math.round(li.naturalWidth * s), h = Math.round(li.naturalHeight * s);
           li.style.cssText += `;width:${w}px;height:${h}px;max-width:none;max-height:none`;
@@ -420,7 +424,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
         }
         lw.classList.add('ok');
         { const r = li.getBoundingClientRect(); dbg(el, `logo ${li.src.startsWith('data:') ? 'data' : li.src.slice(-30)} nat:${li.naturalWidth}x${li.naturalHeight} shown:${Math.round(r.width)}x${Math.round(r.height)} w${innerWidth} cls:${li.className}`); }
-      }; if (li.complete && li.naturalWidth) ok(); else { li.addEventListener('load', ok); li.addEventListener('error', () => { const h = document.createElement('h1'); h.textContent = m.name; lw.replaceWith(h); }); } } }
+      }; li.addEventListener('load', ok); if (li.complete && li.naturalWidth) ok(); li.addEventListener('error', () => { const h = document.createElement('h1'); h.textContent = m.name; lw.replaceWith(h); }); } }
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-em],.gepexp')) return; c.onEp(b.dataset.v!); }));
   // press and hold anywhere on an episode card = its options (same menu as the ⋯ button)
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => {
