@@ -264,7 +264,7 @@ struct LogoView: View {
                             let s = fitSize(img)
                             Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
                                 .mask { Ellipse().fill(Color.black).padding(20).blur(radius: 18) }
-                                .frame(width: s.width * 1.6 + 40, height: s.height * 1.7 + 100)
+                                .frame(width: s.width * 1.3 + 20, height: s.height * 1.4 + 60)   // Cane 29/12: the patch was too big; web uses the same numbers
                                 .offset(y: s.height * 0.05 + 30)
                         }
                     }
