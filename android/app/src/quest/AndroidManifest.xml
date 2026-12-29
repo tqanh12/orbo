@@ -3,6 +3,7 @@
      the normal "Orbo" icon still opens it as a plain 2D window. Sideload only for now. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" />
+    <uses-feature android:glEsVersion="0x00030001" android:required="true" />
     <uses-feature android:name="oculus.software.handtracking" android:required="false" />
     <uses-feature android:name="com.oculus.feature.PASSTHROUGH" android:required="false" />
     <uses-feature android:name="com.oculus.feature.VIRTUAL_KEYBOARD" android:required="false" />
@@ -13,7 +14,7 @@
         <meta-data android:name="com.oculus.supportedDevices" android:value="all" />
         <meta-data android:name="com.oculus.handtracking.version" android:value="V2.0" />
         <!-- both asked for by Meta's guide "Add Spatial SDK to an existing 2D app": the headset's own library, and the app's screen shown inside the room -->
-        <uses-native-library android:name="libossdk.oculus.so" android:required="false" />
+        <uses-native-library android:name="libossdk.oculus.so" android:required="true" />
         <!-- Quest shows one icon per app: only "Orbo Cinema" may be a launcher. MainActivity stays the panel inside it (and the orbo:// login return). -->
         <activity android:name=".MainActivity" android:exported="true" android:allowEmbedded="true">
             <intent-filter tools:node="removeAll" />
@@ -34,8 +35,10 @@
             android:label="Orbo Cinema"
             android:exported="true"
             android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:excludeFromRecents="false"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
-            android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode|density|smallestScreenSize">
+            android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|touchscreen|uiMode|density|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="com.oculus.intent.category.VR" />
