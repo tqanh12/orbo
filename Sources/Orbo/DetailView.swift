@@ -25,6 +25,7 @@ struct DetailView: View {
     private let downloads = DownloadManager.shared   // not observed: progress ticks must not re-render this heavy page
     @State var meta: Meta
     @State private var season = 1
+    @State private var logoPatch: CGRect?   // iPad: where the logo's blur ellipse is (in "dtop"), the art blurs its own picture there
     @State private var playMenu = false   // long-press on Resume: choose a stream or forget the progress
     @State private var pickVideo: String?
     @State private var subChoice: SubChoice?
@@ -105,10 +106,12 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // Orbo Glass: tall art (no title text) that scrolls up at half speed and stretches when pulled down; the info sits on a frosted fade over its lower part
                     ZStack(alignment: AppState.isPad ? .bottomLeading : .bottom) {
-                        DetailArt(meta: meta, width: geo.size.width, height: artH)
+                        DetailArt(meta: meta, width: geo.size.width, height: artH, patch: logoPatch)
                         glassInfo
                     }
                     .frame(width: geo.size.width, height: artH)
+                    .coordinateSpace(name: "dtop")
+                    .onPreferenceChange(LogoPatchKey.self) { logoPatch = $0 }
                     VStack(alignment: .leading, spacing: 30) {
                         if meta.isSeries, !seasons.isEmpty { episodesSection }
                         if let t = info?.trailers, !t.isEmpty {
