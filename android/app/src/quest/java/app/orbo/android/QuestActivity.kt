@@ -34,6 +34,7 @@ import com.meta.spatial.toolkit.AppSystemActivity
 import com.meta.spatial.toolkit.DpDisplayOptions
 import com.meta.spatial.toolkit.Mesh
 import com.meta.spatial.toolkit.Material
+import com.meta.spatial.toolkit.Box
 import com.meta.spatial.toolkit.createPanelEntity
 import com.meta.spatial.core.Color4
 import com.meta.spatial.toolkit.Panel
@@ -118,7 +119,7 @@ class QuestActivity : AppSystemActivity() {
         scene.setReferenceSpace(ReferenceSpace.LOCAL_FLOOR)
         scene.enablePassthrough(false)
         // fallback floor (primitive, 12 cm under the room's floor): if the glTF room fails to load you still see the ground
-        Entity.create(listOf(Mesh(Uri.parse("mesh://box")), Material().apply { baseColor = Color4(0.05f, 0.22f, 0.25f, 1f); unlit = true },
+        Entity.create(listOf(Mesh(Uri.parse("mesh://box")), Box(Vector3(-0.5f, -0.5f, -0.5f), Vector3(0.5f, 0.5f, 0.5f)), Material().apply { baseColor = Color4(0.05f, 0.22f, 0.25f, 1f); unlit = true },
             Transform(Pose(Vector3(0f, -0.14f, 0f))), Scale(Vector3(14f, 0.02f, 18f))))
         // the room: two URI spellings of the same asset (whichever the loader accepts; both identical if both load)
         body = Entity.create(listOf(Mesh(Uri.parse("apk:///models/room_body.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
