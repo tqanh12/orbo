@@ -34,6 +34,7 @@ import com.meta.spatial.toolkit.AppSystemActivity
 import com.meta.spatial.toolkit.DpDisplayOptions
 import com.meta.spatial.toolkit.Mesh
 import com.meta.spatial.toolkit.Material
+import com.meta.spatial.toolkit.createPanelEntity
 import com.meta.spatial.core.Color4
 import com.meta.spatial.toolkit.Panel
 import com.meta.spatial.toolkit.PanelRegistration
