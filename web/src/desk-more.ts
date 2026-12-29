@@ -12,12 +12,12 @@ import { getPlayer, PLAYERS } from './views';
 const tr = (vi: string, en: string) => (lang() === 'vi' ? vi : en);
 export const VERSION = '1.0.2', BUILD = +(import.meta.env.VITE_DESK_BUILD ?? 0) || 0;   // 0 = built by hand: never "too old"
 const REPO = 'https://github.com/tqanh12/orbo';
-// Windows and Linux have official releases, made by hand ("windows", "linux"); "latest-desktop" changes with every merge and is for testing. Mac has only the latter so far.
+// Windows, Linux and Mac have official releases, made by hand ("windows", "linux", "mac"); "latest-desktop" changes with every merge and is for testing.
 // Linux has three package types, so it gets the release page to pick from.
-const TEST = 'latest-desktop', OFFICIAL = OS === 'Windows' ? 'windows' : OS === 'Linux' ? 'linux' : TEST, file = (tag = OFFICIAL) => (OS === 'Linux' ? `${REPO}/releases/tag/${tag}` : `${REPO}/releases/download/${tag}/` + (OS === 'Mac' ? 'Orbo-mac.dmg' : 'Orbo-windows-setup.exe'));
+const TEST = 'latest-desktop', OFFICIAL = OS === 'Windows' ? 'windows' : OS === 'Linux' ? 'linux' : OS === 'Mac' ? 'mac' : TEST, file = (tag = OFFICIAL) => (OS === 'Linux' ? `${REPO}/releases/tag/${tag}` : `${REPO}/releases/download/${tag}/` + (OS === 'Mac' ? 'Orbo-mac.dmg' : 'Orbo-windows-setup.exe'));
 /** What a release holds: the file for this system with its SHA-256, and its number, from the release's title, "... (test, build 86)", or in the notes of an official one, "This is build 137"; 0 = no such release, -1 = no connection. */
 const release = (tag: string): Promise<Build & { build: number; sha256?: string }> => fetch(`https://api.github.com/repos/tqanh12/orbo/releases/tags/${tag}`).then((r) => r.json()).then((r) => {
-  const a = (r?.assets ?? []).find((x: any) => x.name === (OS === 'Linux' ? 'Orbo-linux.AppImage' : 'Orbo-windows-setup.exe')), sha256 = /^sha256:([0-9a-f]{64})$/i.exec(a?.digest ?? '')?.[1];
+  const a = (r?.assets ?? []).find((x: any) => x.name === (OS === 'Linux' ? 'Orbo-linux.AppImage' : OS === 'Mac' ? 'Orbo-mac.dmg' : 'Orbo-windows-setup.exe')), sha256 = /^sha256:([0-9a-f]{64})$/i.exec(a?.digest ?? '')?.[1];
   return { build: +(/build (\d+)/.exec(`${r?.name}\n${r?.body}`)?.[1] ?? 0), version: /\d+\.\d+\.\d+/.exec(r?.name ?? '')?.[0], url: sha256 && a.browser_download_url, sha256 };
 }).catch(() => ({ build: -1 }));
 
