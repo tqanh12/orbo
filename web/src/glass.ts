@@ -178,7 +178,13 @@ async function tmdbId(imdb: string, type: string): Promise<{ id: number; kind: s
   return hit ? { id: hit.id, kind: type === 'series' ? 'tv' : 'movie', poster: hit.poster_path, backdrop: hit.backdrop_path } : null;
 }
 /** TMDB's own main backdrop (w1280): the picture the iOS / Android apps and Cinesense's catalogs carry for a title opened from a TMDB row. */
-async function tmdbMainBackdrop(imdb: string, type: string): Promise<string | null> { const t = await tmdbId(imdb, type); return t?.backdrop ? 'https://image.tmdb.org/t/p/w1280' + t.backdrop : null; }
+async function tmdbMainBackdrop(imdb: string, type: string): Promise<string | null> {
+  if (!TMDB_KEY) return null;
+  // not through tmdbId(): that answer is cached for a day on this device, and TMDB re-ranks a title's pictures (Doomsday's main backdrop changed from the cast shot to the Doom hall); 30 min = one fetch per visit, no long-lived copy
+  const f: any = await getJSON(`https://api.themoviedb.org/3/find/${imdb.split(':')[0]}?external_source=imdb_id${tmdbKey()}`, 30 * 60_000, tmdbHdr()).catch(() => null);
+  const hit = type === 'series' ? f?.tv_results?.[0] : f?.movie_results?.[0];
+  return hit?.backdrop_path ? 'https://image.tmdb.org/t/p/w1280' + hit.backdrop_path : null;
+}
 /** Portrait key art WITHOUT text (the logo is drawn on top), best voted; else the normal poster. Cached a day. */
 export async function portraitArt(imdb: string, type: string): Promise<string | null> {
   if (innerWidth >= 700) return null; // iPad / PC: the wide backdrop is sharper than a stretched portrait poster
