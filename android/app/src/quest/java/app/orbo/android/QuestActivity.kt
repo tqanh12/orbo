@@ -33,6 +33,8 @@ import com.meta.spatial.toolkit.ActivityPanelRegistration
 import com.meta.spatial.toolkit.AppSystemActivity
 import com.meta.spatial.toolkit.DpDisplayOptions
 import com.meta.spatial.toolkit.Mesh
+import com.meta.spatial.toolkit.Material
+import com.meta.spatial.core.Color4
 import com.meta.spatial.toolkit.Panel
 import com.meta.spatial.toolkit.PanelRegistration
 import com.meta.spatial.toolkit.PanelRenderMode
@@ -76,6 +78,9 @@ class QuestActivity : AppSystemActivity() {
     private var controls: Entity? = null
     private var body: Entity? = null
     private var led: Entity? = null
+    private var body2: Entity? = null
+    private var led2: Entity? = null
+    private var clicks by mutableIntStateOf(0)
     private val ui = Handler(Looper.getMainLooper())
 
     override fun registerFeatures(): List<SpatialFeature> = listOf(VRFeature(this), ComposeFeature())
@@ -87,7 +92,7 @@ class QuestActivity : AppSystemActivity() {
     )
 
     private fun controlSettings() = UIPanelSettings(
-        shape = QuadShapeOptions(width = 1.7f, height = 0.95f),
+        shape = QuadShapeOptions(width = 1.1f, height = 0.62f),
         style = PanelStyleOptions(themeResourceId = R.style.Theme_OrboQuestPanel),
         display = DpDisplayOptions(width = 1360f, height = 760f),
         rendering = UIPanelRenderOptions(renderMode = PanelRenderMode.Mesh()),
@@ -111,10 +116,17 @@ class QuestActivity : AppSystemActivity() {
         super.onSceneReady()
         scene.setReferenceSpace(ReferenceSpace.LOCAL_FLOOR)
         scene.enablePassthrough(false)
+        // fallback floor (primitive, 12 cm under the room's floor): if the glTF room fails to load you still see the ground
+        Entity.create(listOf(Mesh(Uri.parse("mesh://box")), Material().apply { baseColor = Color4(0.05f, 0.22f, 0.25f, 1f); unlit = true },
+            Transform(Pose(Vector3(0f, -0.14f, 0f))), Scale(Vector3(14f, 0.02f, 18f))))
+        // the room: two URI spellings of the same asset (whichever the loader accepts; both identical if both load)
         body = Entity.create(listOf(Mesh(Uri.parse("apk:///models/room_body.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
         led = Entity.create(listOf(Mesh(Uri.parse("apk:///models/room_led.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
-        screen = Entity.create(listOf(Panel(R.id.orbo_panel), Transform(Pose(Vector3(0f, screenY, 0f)))))
-        controls = Entity.create(listOf(Panel(R.id.orbo_controls), Transform(Pose(Vector3(0f, 0.5f, 2.5f)))))
+        body2 = Entity.create(listOf(Mesh(Uri.parse("models/room_body.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
+        led2 = Entity.create(listOf(Mesh(Uri.parse("models/room_led.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
+        // createPanelEntity adds what a pointer needs to hit and click a panel (a bare Entity.create(Panel(..)) renders but is not clickable)
+        screen = Entity.createPanelEntity(R.id.orbo_panel, Transform(Pose(Vector3(0f, screenY, 0f))))
+        controls = Entity.createPanelEntity(R.id.orbo_controls, Transform(Pose(Vector3(0f, 0.5f, 2.5f))))
         applyAll()
         poll()
     }
@@ -133,7 +145,7 @@ class QuestActivity : AppSystemActivity() {
         scene.setViewOrigin(vx, vy, vz, if (orient > 0f) 180.0f else 0.0f)
         screen?.setComponent(Transform(Pose(Vector3(0f, screenY, orient * (screenZ + pull)), faceViewer())))
         // control board at lap height, 0.95 m in front of the viewer (towards the screen)
-        controls?.setComponent(Transform(Pose(Vector3(vx, rowY[row] + 0.55f + lift, vz - orient * 0.95f), faceViewer())))
+        controls?.setComponent(Transform(Pose(Vector3(vx, rowY[row] + 0.55f + lift, vz - orient * 1.3f), faceViewer())))
     }
 
     private fun effectiveLevel(): Float = if (lightsOff) 0f else if (auto && playing) minOf(level, 0.04f) else level
@@ -142,8 +154,8 @@ class QuestActivity : AppSystemActivity() {
         val e = effectiveLevel()
         val a = if (lightsOff) 0.012f else 0.02f + 2.4f * e
         scene.setLightingEnvironment(Vector3(a, a, a), Vector3(0f, 0f, 0f), Vector3(0f, -1f, 0f), 1.0f)
-        led?.setComponent(Visible(!lightsOff && !passthrough))
-        body?.setComponent(Visible(!passthrough))
+        led?.setComponent(Visible(!lightsOff && !passthrough)); led2?.setComponent(Visible(!lightsOff && !passthrough))
+        body?.setComponent(Visible(!passthrough)); body2?.setComponent(Visible(!passthrough))
     }
 
     private fun applySize() {
@@ -208,6 +220,7 @@ class QuestActivity : AppSystemActivity() {
                 Btn("Đảo hướng phòng") { nudge { orient = -orient } }
                 Text("Tay cầm: A tắt/bật đèn · B tự tối · X gần · Y xa", color = Color(0xFF9A96C0), fontSize = 18.sp)
             }
+            Text("Chẩn đoán v3 · số lần bấm: $clicks · app Orbo trong màn: ${if (QuestStatus.panelStarted) "đã mở" else "CHƯA mở"}", color = Color(0xFFE8A860), fontSize = 20.sp)
         }
     }
 
@@ -223,7 +236,7 @@ class QuestActivity : AppSystemActivity() {
     private fun Btn(label: String, on: Boolean = false, onClick: () -> Unit) {
         Box(
             Modifier.clip(RoundedCornerShape(18.dp)).background(if (on) Color(0xFF6A58D8) else Color(0xFF3B3470))
-                .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp),
+                .clickable { clicks++; onClick() }.padding(horizontal = 18.dp, vertical = 14.dp),
         ) { Text(label, color = Color.White, fontSize = 22.sp) }
     }
 }
