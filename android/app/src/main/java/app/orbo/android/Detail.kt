@@ -235,8 +235,9 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                                     drawRect(Brush.radialGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent, center = c, radius = ra), topLeft = androidx.compose.ui.geometry.Offset(-size.width * 3f, -size.height * 6f), size = androidx.compose.ui.geometry.Size(size.width * 7f, size.height * 14f), blendMode = BlendMode.DstIn)
                                 }
                             }) { OImage(artUrl, Modifier.fillMaxSize().blur(22.dp), 700, alignment = BiasAlignment(artBias, artBiasY), fade = 0) } }
-                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.48f to Color.Transparent, 0.78f to Color.Black.copy(alpha = 0.55f), 1f to Theme.bg)))
-                            Box(Modifier.matchParentSize().drawBehind { drawRect(Brush.radialGradient(listOf(Color.Black.copy(alpha = scrimA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, size.height), radius = size.width * 0.62f)) })
+                            // the art layer drifts down by scroll*0.5 and its bottom then hangs below the clipped hero box: both dark layers end at the VISIBLE bottom (size.height - drift), so the picture is fully faded to the page colour there at every scroll position (29/12, no hard line above the first row)
+                            Box(Modifier.matchParentSize().drawBehind { val endY = size.height - (if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f); drawRect(Brush.verticalGradient(0.48f to Color.Transparent, 0.78f to Color.Black.copy(alpha = 0.55f), 1f to Theme.bg, startY = 0f, endY = endY)) })
+                            Box(Modifier.matchParentSize().drawBehind { val endY = size.height - (if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f); drawRect(Brush.radialGradient(listOf(Color.Black.copy(alpha = scrimA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, endY), radius = size.width * 0.62f)) })
                         }
                     } else if (tried && artUrl != null) {
                         Box(Modifier.fillMaxSize().graphicsLayer { translationY = if (detailList.firstVisibleItemIndex == 0) detailList.firstVisibleItemScrollOffset * 0.5f else 0f }) {
