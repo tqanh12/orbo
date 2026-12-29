@@ -372,7 +372,7 @@ struct DetailArt: View {
             let stretch = max(0, minY)
             let dy: CGFloat = minY > 0 ? -minY : -minY * 0.5   // the art's own drift (half speed): the blurred copy lives inside the art, so the ellipse is moved back by it and ends up exactly behind the logo
             Group {
-                if AppState.isPad { WideDetailArt(meta: meta, size: CGSize(width: width, height: height + stretch), patch: patch?.offsetBy(dx: 0, dy: -dy)) }
+                if AppState.isPad { WideDetailArt(meta: meta, size: CGSize(width: width, height: height + stretch), patch: patch?.offsetBy(dx: 0, dy: -dy), stretch: stretch) }
                 else { PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch), fit: !GlassArt.portraitDevice, stretch: stretch) }
             }
             .offset(y: minY > 0 ? -minY : -minY * 0.5)
@@ -387,10 +387,17 @@ struct WideDetailArt: View {
     let meta: Meta
     let size: CGSize
     var patch: CGRect? = nil   // blur ellipse (art space); the picture itself is blurred inside it, like Android (no material = no grey tint)
+    var stretch: CGFloat = 0   // pulled down past the top: `size` is the resting size + this
     @State private var scrim: CGFloat = 0.4
-    private var art: some View {
+    /// The picture is laid out at the RESTING size (subject placement, crop) and the whole thing is then scaled about the top-centre by the pull,
+    /// so a pull zooms it straight down: the horizontal centre never moves (laying it out again at the taller size shifted it sideways) and no edge shows a gap.
+    @ViewBuilder private var art: some View {
+        let rest = CGSize(width: size.width, height: max(1, size.height - stretch))
+        let k = size.height / rest.height
         ZStack { Shimmer(); FocusImage(url: URL(string: meta.bgURL ?? ""), targetY: 0.38, targetX: 0.58) }
-            .frame(width: size.width, height: size.height).clipped()
+            .frame(width: rest.width, height: rest.height).clipped()
+            .scaleEffect(k, anchor: .top)
+            .frame(width: size.width, height: size.height, alignment: .top).clipped()
     }
     var body: some View {
         art
