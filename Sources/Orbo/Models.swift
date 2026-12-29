@@ -94,7 +94,6 @@ struct Meta: Decodable, Hashable, Identifiable {
             if !empty(o.description) { m.description = o.description }
             if let g = o.genres, !g.isEmpty { m.genres = g }
             if !o.name.isEmpty { m.name = o.name }
-            if !empty(o.background) { m.background = o.background }   // TMDB's main backdrop, same on every platform (metahub /big/ can be a cast shot with faces cut)
             m.fromCinesense = true
         }
         if empty(m.poster) { m.poster = o.poster }
