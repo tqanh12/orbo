@@ -315,9 +315,6 @@ export type GlassCtx = {
   onBack: () => void; onPlay: () => void; onEp: (vid: string) => void; onEpMenu: (vid: string) => void; onPlayMenu: (x: number, y: number) => void; onSeason: (s: number) => void; onMore: () => void; onList: () => void; onRate: (btn: HTMLElement) => void;
 };
 const fmtMin = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}${tr('g', 'h')} ${min % 60 ? (min % 60) + tr('p', 'm') : ''}`.trim() : `${min}${tr('p', 'm')}`);
-declare const __BUILD__: string;
-/** TEMPORARY diagnostics line (remove next deploy): lets the logo / picture choice be read off a screenshot. */
-function dbg(el: HTMLElement, t: string) { let d = el.querySelector<HTMLElement>('#dbg'); if (!d) { d = document.createElement('div'); d.id = 'dbg'; d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99;background:#000c;color:#0f0;font:11px monospace;padding:2px 6px;pointer-events:none;word-break:break-all'; el.appendChild(d); } d.textContent += ' | ' + t; }
 export function glassDetail(el: HTMLElement, c: GlassCtx) {
   const { m, isSeries, info } = c, p = state.current!, seed = seedArt(m.id);
   const scroller = (el.closest('#dview') as HTMLElement) ?? document.scrollingElement as HTMLElement;
@@ -429,7 +426,6 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
           lw.style.setProperty('--px', `${Math.round(w * 0.3 + 20)}px`); lw.style.setProperty('--pt', `${Math.round(h * 0.3 + 20)}px`); lw.style.setProperty('--pb', `${Math.round(h * 0.4 + 80)}px`);   // Android's patch (Detail.kt): ellipse 1.6w+40 x 1.7h+100 centred 0.05h+30 below the logo's centre
         }
         lw.classList.add('ok');
-        { const r = li.getBoundingClientRect(); dbg(el, `logo ${li.src.startsWith('data:') ? 'data' : li.src.slice(-30)} nat:${li.naturalWidth}x${li.naturalHeight} shown:${Math.round(r.width)}x${Math.round(r.height)} w${innerWidth} cls:${li.className}`); }
       }; li.addEventListener('load', ok); if (li.complete && li.naturalWidth) ok(); li.addEventListener('error', () => { const h = document.createElement('h1'); h.textContent = m.name; lw.replaceWith(h); }); } }
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-em],.gepexp')) return; c.onEp(b.dataset.v!); }));
   // press and hold anywhere on an episode card = its options (same menu as the ⋯ button)
@@ -469,7 +465,6 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
       const hi = (x: string) => x.replace('/medium/', '/big/').replace('/small/', '/big/'), imdb0 = m.id.split(':')[0];
       const u = (await tmdbMainBackdrop(m.id, m.type)) ?? imgUrl(m.background ? hi(m.background) : /^tt\d+$/.test(imdb0) ? `https://images.metahub.space/background/medium/${imdb0}/img` : m.poster || ''); if (!u) return;
       art.classList.remove('portrait'); art.classList.add('wide'); art.style.backgroundImage = `url(${u})`;
-      dbg(el, `b${__BUILD__} key:${!!TMDB_KEY} bd:${u.slice(-40)} m.bg:${(m.background || '').slice(-30)} cine:${!!m.fromCinesense}`);
       const show = () => { art.style.transition = 'opacity .25s ease'; art.style.opacity = '1'; };   // shown only once the subject position is known: no jump
       const im = new Image(); im.crossOrigin = 'anonymous'; im.src = u;
       try { await im.decode(); } catch { show(); return; }

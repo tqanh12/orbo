@@ -157,8 +157,9 @@ html.glass #dcard { overscroll-behavior-y:contain; }
   html.glass:not(.desk) #dcard .gmeta { justify-content:flex-start; }
   html.glass:not(.desk) #dcard .gdesc2:not(.open) span { -webkit-line-clamp:3; max-height:66px;
     -webkit-mask-size:100% 44px, 100% 22px; -webkit-mask-position:0 0, 0 44px; mask-size:100% 44px, 100% 22px; mask-position:0 0, 0 44px; }
-  html.glass:not(.desk) #dcard .gsec h3 { margin-left:60px; margin-right:60px; }
-  html.glass:not(.desk) #dcard .gstrip { padding-left:60px; padding-right:60px; scroll-padding-left:60px; }
+  html.glass:not(.desk) #dcard .gplay.wide { min-width:210px; }
+  html.glass:not(.desk) #dcard .gsec h3 { margin-left:20px; margin-right:20px; }
+  html.glass:not(.desk) #dcard .gstrip { padding-left:20px; padding-right:20px; scroll-padding-left:20px; }
   html.glass:not(.desk) #dcard .gdbody { padding-top:0; }
 }
 
