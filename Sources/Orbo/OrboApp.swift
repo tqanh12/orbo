@@ -34,6 +34,7 @@ struct OrboApp: App {
                     RootTabView().transition(.opacity)
                 }
             }
+            .scrollIndicators(.hidden)   // no white scroll bar on the right edge anywhere (Cane 29/12; the web hides it too)
             .overlay {
                 if app.switchingLanguage {
                     ZStack {
