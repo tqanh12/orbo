@@ -231,6 +231,12 @@ struct PosterCard: View {
 
 /// Title logo image. Tries, in order: the catalog's own logo (Cinesense), TMDB logos (profile language, English, none),
 /// metahub, any addon logo; only when none of them loads does it fall back to the plain text title.
+/// iPad detail: where the logo's blur ellipse sits, in the coordinate space "dtop" (the art + info block).
+struct LogoPatchKey: PreferenceKey {
+    static var defaultValue: CGRect? = nil
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = nextValue() ?? value }
+}
+
 struct LogoView: View {
     @EnvironmentObject var app: AppState
     let meta: Meta
@@ -262,12 +268,13 @@ struct LogoView: View {
                     .background {
                         if blurPatch {
                             let s = fitSize(img)
-                            // same shape as Android's patch (Detail.kt): ellipse 1.6w+40 x 1.7h+100, fully blurred to 55 % of its radius, fading out to the edge
-                            let W = s.width * 1.6 + 40, H = s.height * 1.7 + 100
-                            Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
-                                .mask { RadialGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55), .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: W / 2).frame(width: W, height: W).scaleEffect(x: 1, y: H / W).frame(width: W, height: H) }
-                                .frame(width: W, height: H)
-                                .offset(y: s.height * 0.05 + 30)
+                            // Same shape as Android's patch (Detail.kt): ellipse 1.6w+40 x 1.7h+100 around the logo, centred 0.05h+30 below its middle.
+                            // Not drawn here: the logo only reports where the ellipse is; WideDetailArt blurs the PICTURE itself inside it (no material, so no grey tint, like Android).
+                            GeometryReader { g in
+                                let f = g.frame(in: .named("dtop"))
+                                let W = s.width * 1.6 + 40, H = s.height * 1.7 + 100
+                                Color.clear.preference(key: LogoPatchKey.self, value: CGRect(x: f.midX - W / 2, y: f.midY + s.height * 0.05 + 30 - H / 2, width: W, height: H))
+                            }
                         }
                     }
                     .shadow(color: .black.opacity(0.45), radius: 4)

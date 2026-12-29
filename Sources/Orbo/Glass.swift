@@ -365,12 +365,14 @@ struct DetailArt: View {
     let meta: Meta
     let width: CGFloat
     let height: CGFloat
+    var patch: CGRect? = nil   // iPad: the logo's blur ellipse in the block's own space (see LogoPatchKey)
     var body: some View {
         GeometryReader { g in
             let minY = g.frame(in: .named("dscroll")).minY
             let stretch = max(0, minY)
+            let dy: CGFloat = minY > 0 ? -minY : -minY * 0.5   // the art's own drift (half speed): the blurred copy lives inside the art, so the ellipse is moved back by it and ends up exactly behind the logo
             Group {
-                if AppState.isPad { WideDetailArt(meta: meta, size: CGSize(width: width, height: height + stretch)) }
+                if AppState.isPad { WideDetailArt(meta: meta, size: CGSize(width: width, height: height + stretch), patch: patch?.offsetBy(dx: 0, dy: -dy)) }
                 else { PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch), fit: !GlassArt.portraitDevice, stretch: stretch) }
             }
             .offset(y: minY > 0 ? -minY : -minY * 0.5)
@@ -384,10 +386,27 @@ struct DetailArt: View {
 struct WideDetailArt: View {
     let meta: Meta
     let size: CGSize
+    var patch: CGRect? = nil   // blur ellipse (art space); the picture itself is blurred inside it, like Android (no material = no grey tint)
     @State private var scrim: CGFloat = 0.4
-    var body: some View {
+    private var art: some View {
         ZStack { Shimmer(); FocusImage(url: URL(string: meta.bgURL ?? ""), targetY: 0.38, targetX: 0.58) }
             .frame(width: size.width, height: size.height).clipped()
+    }
+    var body: some View {
+        art
+            .overlay {
+                if let p = patch {
+                    art.blur(radius: 22)
+                        .mask {
+                            ZStack {
+                                RadialGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55), .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: p.width / 2)
+                                    .frame(width: p.width, height: p.width).scaleEffect(x: 1, y: p.height / p.width).frame(width: p.width, height: p.height)
+                                    .position(x: p.midX, y: p.midY)
+                            }
+                            .frame(width: size.width, height: size.height)
+                        }
+                }
+            }
             // Apple TV style: only a gentle dark fade at the bottom, plus a soft scrim behind the text whose strength follows how bright the picture is there
             .overlay(LinearGradient(stops: [.init(color: .clear, location: 0.48), .init(color: .black.opacity(0.55), location: 0.78), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom))
             .overlay(RadialGradient(colors: [.black.opacity(scrim), .clear], center: .bottomLeading, startRadius: 0, endRadius: size.width * 0.62))   // same radius as Android
