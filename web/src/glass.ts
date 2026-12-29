@@ -170,12 +170,14 @@ export function makeDots(n: number, cls = '') {
 // ---------------- TMDB helpers (art without text, trailer) ----------------
 const tmdbHdr = () => (TMDB_KEY.startsWith('eyJ') ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined);
 const tmdbKey = () => (TMDB_KEY.startsWith('eyJ') ? '' : '&api_key=' + TMDB_KEY);
-async function tmdbId(imdb: string, type: string): Promise<{ id: number; kind: string; poster?: string } | null> {
+async function tmdbId(imdb: string, type: string): Promise<{ id: number; kind: string; poster?: string; backdrop?: string } | null> {
   if (!TMDB_KEY) return null;
   const f: any = await getJSON(`https://api.themoviedb.org/3/find/${imdb.split(':')[0]}?external_source=imdb_id${tmdbKey()}`, 24 * 3600_000, tmdbHdr()).catch(() => null);
   const hit = type === 'series' ? f?.tv_results?.[0] : f?.movie_results?.[0];
-  return hit ? { id: hit.id, kind: type === 'series' ? 'tv' : 'movie', poster: hit.poster_path } : null;
+  return hit ? { id: hit.id, kind: type === 'series' ? 'tv' : 'movie', poster: hit.poster_path, backdrop: hit.backdrop_path } : null;
 }
+/** TMDB's own main backdrop (w1280): the picture the iOS / Android apps and Cinesense's catalogs carry for a title opened from a TMDB row. */
+async function tmdbMainBackdrop(imdb: string, type: string): Promise<string | null> { const t = await tmdbId(imdb, type); return t?.backdrop ? 'https://image.tmdb.org/t/p/w1280' + t.backdrop : null; }
 /** Portrait key art WITHOUT text (the logo is drawn on top), best voted; else the normal poster. Cached a day. */
 export async function portraitArt(imdb: string, type: string): Promise<string | null> {
   if (innerWidth >= 700) return null; // iPad / PC: the wide backdrop is sharper than a stretched portrait poster
@@ -451,7 +453,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
     void (async () => {
       // same picture as the iOS app (Meta.bgURL: the title's own background, else metahub's, else the poster; metahub /medium/ -> /big/), not TMDB's best-voted backdrop: that one showed a different picture (faces cut)
       const hi = (x: string) => x.replace('/medium/', '/big/').replace('/small/', '/big/'), imdb0 = m.id.split(':')[0];
-      const u = imgUrl(m.background ? hi(m.background) : /^tt\d+$/.test(imdb0) ? `https://images.metahub.space/background/medium/${imdb0}/img` : m.poster || ''); if (!u) return;
+      const u = (await tmdbMainBackdrop(m.id, m.type)) ?? imgUrl(m.background ? hi(m.background) : /^tt\d+$/.test(imdb0) ? `https://images.metahub.space/background/medium/${imdb0}/img` : m.poster || ''); if (!u) return;
       art.classList.remove('portrait'); art.classList.add('wide'); art.style.backgroundImage = `url(${u})`;
       const show = () => { art.style.transition = 'opacity .25s ease'; art.style.opacity = '1'; };   // shown only once the subject position is known: no jump
       const im = new Image(); im.crossOrigin = 'anonymous'; im.src = u;
