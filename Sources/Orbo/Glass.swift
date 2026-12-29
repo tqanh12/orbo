@@ -372,7 +372,7 @@ struct DetailArt: View {
             let stretch = max(0, minY)
             let dy: CGFloat = minY > 0 ? -minY : -minY * 0.5   // the art's own drift (half speed): the blurred copy lives inside the art, so the ellipse is moved back by it and ends up exactly behind the logo
             Group {
-                if AppState.isPad { WideDetailArt(meta: meta, size: CGSize(width: width, height: height + stretch), patch: patch?.offsetBy(dx: 0, dy: -dy), stretch: stretch) }
+                if AppState.isPad { WideDetailArt(meta: meta, size: CGSize(width: width, height: height + stretch), patch: patch?.offsetBy(dx: 0, dy: -dy), stretch: stretch, fadeBottom: height - dy) }
                 else { PortraitArt(meta: meta, size: CGSize(width: width, height: height + stretch), fit: !GlassArt.portraitDevice, stretch: stretch) }
             }
             .offset(y: minY > 0 ? -minY : -minY * 0.5)
@@ -388,6 +388,7 @@ struct WideDetailArt: View {
     let size: CGSize
     var patch: CGRect? = nil   // blur ellipse (art space); the picture itself is blurred inside it, like Android (no material = no grey tint)
     var stretch: CGFloat = 0   // pulled down past the top: `size` is the resting size + this
+    var fadeBottom: CGFloat? = nil   // where the visible slot ends in this view's own space: the art drifts at half speed, so the fade to the page colour must end there (not at the art's own bottom, which sinks under the next section and left a hard line)
     @State private var scrim: CGFloat = 0.4
     /// The picture is laid out at the RESTING size (subject placement, crop) and the whole thing is then scaled about the top-centre by the pull,
     /// so a pull zooms it straight down: the horizontal centre never moves (laying it out again at the taller size shifted it sideways) and no edge shows a gap.
@@ -415,8 +416,8 @@ struct WideDetailArt: View {
                 }
             }
             // Apple TV style: only a gentle dark fade at the bottom, plus a soft scrim behind the text whose strength follows how bright the picture is there
-            .overlay(LinearGradient(stops: [.init(color: .clear, location: 0.48), .init(color: .black.opacity(0.55), location: 0.78), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom))
-            .overlay(RadialGradient(colors: [.black.opacity(scrim), .clear], center: .bottomLeading, startRadius: 0, endRadius: size.width * 0.62))   // same radius as Android
+            .overlay(alignment: .top) { LinearGradient(stops: [.init(color: .clear, location: 0.48), .init(color: .black.opacity(0.55), location: 0.78), .init(color: Theme.bg, location: 1)], startPoint: .top, endPoint: .bottom).frame(height: fadeBottom ?? size.height) }
+            .overlay(alignment: .top) { RadialGradient(colors: [.black.opacity(scrim), .clear], center: .bottomLeading, startRadius: 0, endRadius: size.width * 0.62).frame(height: fadeBottom ?? size.height) }   // same radius as Android
             .background(Theme.bg).clipped()
             .task(id: meta.bgURL) {
                 guard let s = meta.bgURL, let u = URL(string: s), let (img, _) = await FocusStore.shared.load(u) else { return }
