@@ -246,7 +246,7 @@ start();
 addEventListener('orbo-notif', () => $('#bell')?.classList.toggle('new', unseen()));
 /** Trakt / Simkl -> Continue watching (throttled 15 min per service); Home redraws only when history changed. */
 // the detail page is built only after the poster zoom has finished (smooth zoom; its data is prefetched on touchstart)
-function onHash() { if (document.querySelector('.zghost')) setTimeout(render, 380); else render(); }   // nothing heavy runs on the main thread while the poster zoom (380 ms, compositor only) is playing
+function onHash() { if (document.querySelector('.zghost:not(.zback)')) setTimeout(render, 380); else render(); }   // (the Back shrink's ghost is .zback: the page underneath must be there at once, the poster shrinks over it)   // nothing heavy runs on the main thread while the poster zoom (380 ms, compositor only) is playing
 async function syncTrackers() { if (state.current && state.current.id !== 'DEMO' && (await pullTrackers()) && location.hash.startsWith('#/home')) dispatchEvent(new HashChangeEvent('hashchange')); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(askExternalResume, 400); else trimMemory(); });
 setTimeout(askExternalResume, 2500);

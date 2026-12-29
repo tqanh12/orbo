@@ -128,7 +128,7 @@ function zoomBack(done: () => void) {
   if (!z || !zoomOK() || !z.el.isConnected || !z.src) { done(); return; }
   const r0 = z.el.getBoundingClientRect();
   if (r0.bottom < 0 || r0.top > innerHeight) { done(); return; }
-  const g = ghost(z.src, r0);
+  const g = ghost(z.src, r0); g.classList.add('zback');
   const sc = document.querySelector('#dview') as HTMLElement | null, top = (sc?.scrollTop ?? scrollY) < 8;
   const from = (r: DOMRect) => (top ? artT(r) : coverT(r));
   g.style.transform = from(r0); g.style.opacity = '0';
