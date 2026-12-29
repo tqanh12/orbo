@@ -62,7 +62,7 @@ function merge(m: Meta, o: Meta): Meta {
   const r = { ...m };
   if (o.fromCinesense) { // localized to the profile language: its text and logo win
     if (o.logo) r.logo = o.logo; if (o.description) r.description = o.description;
-    if (o.genres?.length) r.genres = o.genres; if (o.name) r.name = o.name; r.fromCinesense = true;
+    if (o.genres?.length) r.genres = o.genres; if (o.name) r.name = o.name; if (o.background) r.background = o.background; r.fromCinesense = true;   // its background (TMDB's main backdrop) beats metahub's /big/ one, which for some titles is a cast shot with faces cut at the top
   }
   r.poster ||= o.poster; r.background ||= o.background; r.logo ||= o.logo; r.description ||= o.description;
   r.releaseInfo ??= o.releaseInfo; r.imdbRating ??= o.imdbRating; r.runtime ??= o.runtime; r.year ??= o.year; r.genres ??= o.genres; r.cast ??= o.cast;
