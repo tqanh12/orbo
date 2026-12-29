@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,6 +56,7 @@ import com.meta.spatial.vr.VRFeature
  * 2 rows x 5 recliners (pick any), screen distance/size, lights slider/off, auto-dim while something plays, controller shortcuts.
  */
 class QuestActivity : AppSystemActivity() {
+    private val TAG = "OrboQuest"
     // ---- layout of the room (metres, designed with the screen wall at z=0 and the seats at z>0) ----
     private val seatX = floatArrayOf(-2.5f, -1.25f, 0f, 1.25f, 2.5f)
     private val rowZ = floatArrayOf(3.4f, 6.6f)
@@ -80,8 +82,6 @@ class QuestActivity : AppSystemActivity() {
     private var controls: Entity? = null
     private var body: Entity? = null
     private var led: Entity? = null
-    private var body2: Entity? = null
-    private var led2: Entity? = null
     private var clicks by mutableIntStateOf(0)
     private val ui = Handler(Looper.getMainLooper())
 
@@ -122,15 +122,20 @@ class QuestActivity : AppSystemActivity() {
         Entity.create(listOf(Mesh(Uri.parse("mesh://box")), Box(Vector3(-0.5f, -0.5f, -0.5f), Vector3(0.5f, 0.5f, 0.5f)), Material().apply { baseColor = Color4(0.05f, 0.22f, 0.25f, 1f); unlit = true },
             Transform(Pose(Vector3(0f, -0.14f, 0f))), Scale(Vector3(14f, 0.02f, 18f))))
         // the room: two URI spellings of the same asset (whichever the loader accepts; both identical if both load)
-        body = Entity.create(listOf(Mesh(Uri.parse("apk:///models/room_body.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
-        led = Entity.create(listOf(Mesh(Uri.parse("apk:///models/room_led.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
-        body2 = Entity.create(listOf(Mesh(Uri.parse("models/room_body.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
-        led2 = Entity.create(listOf(Mesh(Uri.parse("models/room_led.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
-        // createPanelEntity adds what a pointer needs to hit and click a panel (a bare Entity.create(Panel(..)) renders but is not clickable)
+        // createPanelEntity adds what a pointer needs to hit and click a panel
         screen = Entity.createPanelEntity(R.id.orbo_panel, Transform(Pose(Vector3(0f, screenY, 0f))))
         controls = Entity.createPanelEntity(R.id.orbo_controls, Transform(Pose(Vector3(0f, 0.5f, 2.5f))))
+        Log.i(TAG, "sceneReady: floor + 2 panels created")
         applyAll()
         poll()
+        // the room is loaded 8 s later so a heavy/bad glTF cannot hide the floor and the panels (and the log shows when it loads)
+        ui.postDelayed({
+            Log.i(TAG, "loading room glb")
+            body = Entity.create(listOf(Mesh(Uri.parse("apk:///models/room_body.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
+            led = Entity.create(listOf(Mesh(Uri.parse("apk:///models/room_led.glb")), Transform(Pose(Vector3(0f, 0f, 0f)))))
+            applyAll()
+            Log.i(TAG, "room glb entities created")
+        }, 8000)
     }
 
     override fun onDestroy() { ui.removeCallbacksAndMessages(null); super.onDestroy() }
@@ -156,8 +161,8 @@ class QuestActivity : AppSystemActivity() {
         val e = effectiveLevel()
         val a = if (lightsOff) 0.012f else 0.02f + 2.4f * e
         scene.setLightingEnvironment(Vector3(a, a, a), Vector3(0f, 0f, 0f), Vector3(0f, -1f, 0f), 1.0f)
-        led?.setComponent(Visible(!lightsOff && !passthrough)); led2?.setComponent(Visible(!lightsOff && !passthrough))
-        body?.setComponent(Visible(!passthrough)); body2?.setComponent(Visible(!passthrough))
+        led?.setComponent(Visible(!lightsOff && !passthrough))
+        body?.setComponent(Visible(!passthrough))
     }
 
     private fun applySize() {
@@ -238,7 +243,7 @@ class QuestActivity : AppSystemActivity() {
     private fun Btn(label: String, on: Boolean = false, onClick: () -> Unit) {
         Box(
             Modifier.clip(RoundedCornerShape(18.dp)).background(if (on) Color(0xFF6A58D8) else Color(0xFF3B3470))
-                .clickable { clicks++; onClick() }.padding(horizontal = 18.dp, vertical = 14.dp),
+                .clickable { clicks++; Log.i("OrboQuest", "click $label"); onClick() }.padding(horizontal = 18.dp, vertical = 14.dp),
         ) { Text(label, color = Color.White, fontSize = 22.sp) }
     }
 }
