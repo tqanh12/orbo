@@ -408,8 +408,8 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   // the blur patch behind the logo only shows once the logo has loaded; a logo that fails to load falls back to the title (no stray blur spot)
   { const lw = el.querySelector<HTMLElement>('.logowrap'), li = lw?.querySelector('img');
     if (lw && li) { const ok = () => {
-        if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk') && li.naturalWidth > 0) {   // tablet: every logo is scaled to fit one box, small ones are enlarged; the blur patch follows the logo's size
-          const s = Math.min(280 / li.naturalWidth, 110 / li.naturalHeight), w = Math.round(li.naturalWidth * s), h = Math.round(li.naturalHeight * s);
+        if (matchMedia('(min-width:700px)').matches && !document.documentElement.classList.contains('desk') && li.naturalWidth > 0) {   // tablet: every logo is scaled to fit one box (wide 460 / tall 110: a long wide title was left tiny at 280), small ones are enlarged; the blur patch follows the logo's size
+          const s = Math.min(460 / li.naturalWidth, 110 / li.naturalHeight), w = Math.round(li.naturalWidth * s), h = Math.round(li.naturalHeight * s);
           li.style.cssText += `;width:${w}px;height:${h}px;max-width:none;max-height:none`;
           lw.style.setProperty('--px', `${Math.round(w * 0.3 + 20)}px`); lw.style.setProperty('--pt', `${Math.round(h * 0.3 + 5)}px`); lw.style.setProperty('--pb', `${Math.round(h * 0.4 + 70)}px`);
         }
