@@ -316,7 +316,7 @@ struct ContinueCard: View {
                         // the poster already carries the title logo: nothing is drawn over it
                     } else {
                         Theme.surface
-                        FocusImage(url: URL(string: epVideo?.thumbnail ?? m.bgURL ?? ""), targetY: 0.4)
+                        FocusImage(url: URL(string: epVideo?.thumbnail ?? ""), fallbacks: [m.bgURL, m.poster], targetY: 0.4)
                         LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
                         VStack(alignment: .leading, spacing: 2) {
                             if let e = epLabel { Text(e).font(.system(size: 11, weight: .bold)).foregroundColor(.white.opacity(0.85)) }
