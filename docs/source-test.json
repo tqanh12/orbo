@@ -22,18 +22,18 @@
       "versions": [
         {
           "version": "1.0.4",
-          "buildVersion": "1013",
-          "date": "2026-12-30T12:20:11Z",
-          "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
-          "size": 20983866,
+          "buildVersion": "294",
+          "date": "2026-12-30T12:48:55Z",
+          "downloadURL": "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa",
+          "size": 21123719,
           "minOSVersion": "17.0",
-          "localizedDescription": "iPad: softer blur behind the title logo, pull-down zoom stays centred, hidden scroll bars, smoother fade at the bottom of the detail art"
+          "localizedDescription": "Test build 294"
         }
       ],
       "version": "1.0.4",
-      "versionDate": "2026-12-30T12:20:11Z",
-      "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
-      "size": 20983866
+      "versionDate": "2026-12-30T12:48:55Z",
+      "downloadURL": "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa",
+      "size": 21123719
     }
   ],
   "news": []
