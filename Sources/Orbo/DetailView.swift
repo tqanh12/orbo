@@ -342,7 +342,7 @@ struct DetailView: View {
             if AppState.isPad {
                 // tablet: a horizontal row of boxes, one per episode (picture on top, summary under it; MORE grows the box downwards)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14) { ForEach(eps) { v in episodeRow(v) } }.padding(.horizontal, 60)
+                    LazyHStack(alignment: .top, spacing: 14) { ForEach(eps) { v in episodeRow(v) } }.padding(.horizontal, 20)
                 }
             } else {
                 LazyVStack(spacing: 12) {

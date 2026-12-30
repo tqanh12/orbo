@@ -465,7 +465,7 @@ html.glass .gbadge.xr.lg { border:0; padding-left:0; padding-right:0; gap:5px; f
 
 /* tablet / web >=700: episodes = a horizontal row of boxes, one per episode (picture on top, summary under it; MORE grows the box downwards) */
 @media (min-width:700px) {
-  html.glass:not(.desk) .gelist { flex-direction:row; align-items:stretch; overflow-x:auto; gap:14px; padding:0 60px 4px; scrollbar-width:none; }
+  html.glass:not(.desk) .gelist { flex-direction:row; align-items:stretch; overflow-x:auto; gap:14px; padding:0 20px 4px; scrollbar-width:none; }
   html.glass:not(.desk) .gelist::-webkit-scrollbar { display:none; }
   html.glass:not(.desk) .gelist .gep { flex:none; width:320px; display:flex; flex-direction:column; align-items:stretch; gap:10px; }
   html.glass:not(.desk) .gelist .gepimg { width:100%; }
