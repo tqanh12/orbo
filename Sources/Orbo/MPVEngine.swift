@@ -84,6 +84,7 @@ final class MPVHostView: UIView {
         mpv_request_log_messages(h, "no")
         var layerPointer = Int64(Int(bitPattern: Unmanaged.passUnretained(metalLayer).toOpaque()))
         mpv_set_option(h, "wid", MPV_FORMAT_INT64, &layerPointer)
+        mpv_set_option_string(h, "stop-screensaver", "no")   // Orbo decides (PlayerModel.setAwake): mpv must not keep the screen on while paused
         mpv_set_option_string(h, "vo", "gpu-next")
         mpv_set_option_string(h, "gpu-api", "vulkan")
         mpv_set_option_string(h, "gpu-context", "moltenvk")
