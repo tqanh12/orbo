@@ -309,9 +309,13 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val triedSources = remember { mutableSetOf<String>() }
     val wl = remember { WatchLog() }
 
+    // phone/tablet: screen stays on only while playing/loading; paused or ended: the system's own screen timeout. TV and Quest: always on (APP_SPEC 6.15)
+    DisposableEffect(paused) {
+        if (!paused || BuildConfig.FLAVOR != "phone") act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { }
+    }
     DisposableEffect(Unit) {
         act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val c = WindowInsetsControllerCompat(act.window, act.window.decorView); c.hide(WindowInsetsCompat.Type.systemBars()); c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val origB = act.window.attributes.screenBrightness
         onDispose { act.requestedOrientation = uiOrientation(act); act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); c.show(WindowInsetsCompat.Type.systemBars())
