@@ -32,7 +32,7 @@ export function systemBack() {
   const p = [typeof webOS === 'undefined' ? null : webOS, (window as any).PalmSystem, (window as any).webOSSystem].find((x) => typeof x?.platformBack === 'function');
   if (!p) return false; p.platformBack(); return true;
 }
-/** Keep the TV's screen saver away while a film plays. */
+/** Keep the TV's screen saver away only while a film plays (or loads); paused, ended or closed: the TV's own screen saver (APP_SPEC 6.15). */
 export function keepAwake(on: boolean) {
   try { (window as any).webapis?.appcommon?.setScreenSaver((window as any).webapis.appcommon.AppCommonScreenSaverState[on ? 'SCREEN_SAVER_OFF' : 'SCREEN_SAVER_ON']); } catch { /* not a Samsung TV */ }
 }

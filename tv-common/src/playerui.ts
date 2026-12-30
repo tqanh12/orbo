@@ -55,11 +55,11 @@ export function openPlayer(req: PlayReq) {
     if (!alive) return;
     if (e.type === 'ready') { clearTimeout(dog); ready = true; dur = player.duration(); load.style.display = 'none'; clear(load); rememberLink(vid, url); void pickAudio(); showGuide(); trackSubs(); void matchRelease(); if (!showCtl && !panel) focus(null); }
     else if (e.type === 'error') broken(e.message); else if (e.type === 'ended') ended(); else if (e.type === 'tracks') trackSubs(); else if (e.type === 'cue') { embText = e.text; if (syncing && e.text && player.playing() && Date.now() - seekAt > 2000) syncStarts.push(player.position()); drawSubs(); }
-    if (e.type === 'state' || e.type === 'ready') { playIcon(); wait.style.display = ready && player.buffering() ? '' : 'none'; if (!player.playing() && showCtl) poke(); }
+    if (e.type === 'state' || e.type === 'ready') { keepAwake(player.playing() || player.buffering()); playIcon(); wait.style.display = ready && player.buffering() ? '' : 'none'; if (!player.playing() && showCtl) poke(); }
   }
   function ended() { save(dur, dur); const n = nextOf(); if (n && pref('autoNext', false) && !cancelled) playEpisode(n); else exit(); }
   function exit() {
-    if (!alive) return; alive = false; const p = player.position() || last; if (ready && p > 5) save(p, dur); clearInterval(tick); [dog, hideT, flashT, saveSubT].forEach(clearTimeout); syncing = false; player.close(); running = null; document.body.classList.remove('playing'); keepAwake(false); popPanel(); popLayer(layer); flush(); void flushHistory();
+    if (!alive) return; alive = false; keepAwake(false); const p = player.position() || last; if (ready && p > 5) save(p, dur); clearInterval(tick); [dog, hideT, flashT, saveSubT].forEach(clearTimeout); syncing = false; player.close(); running = null; document.body.classList.remove('playing'); keepAwake(false); popPanel(); popLayer(layer); flush(); void flushHistory();
   }
 
   // ---- progress
