@@ -807,7 +807,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
             exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.65f)))))
-                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 75.dp).padding(top = 10.dp, bottom = 12.dp)) {
+                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().windowInsetsPadding(WindowInsets.tappableElement.only(WindowInsetsSides.Bottom)).padding(horizontal = 75.dp).padding(top = 10.dp, bottom = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)) {
                         if (!Flavor.tv) PIcon(Icons.Filled.Lock) { Haptic.medium(); locked = true; showControls = true; scheduleHide() }
                         if (!Flavor.tv && !cur.offline) PIcon(if (CastHub.active) Icons.Filled.CastConnected else Icons.Outlined.Cast) { castPick = true }   // one list: Orbo TV + Chromecast (APP_SPEC 16.7, 17.5)
