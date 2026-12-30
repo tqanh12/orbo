@@ -280,7 +280,7 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     var guide by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }; var guideShown by remember { mutableStateOf(false) }; var showGuide by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<String?>(null) }
     var paused by remember { mutableStateOf(false) }
-    var time by remember { mutableDoubleStateOf(0.0) }; var duration by remember { mutableDoubleStateOf(0.0) }
+    var time by remember { mutableDoubleStateOf(req.start) }; var duration by remember { mutableDoubleStateOf(0.0) }   // time starts at the resume position: a source that fails before the first frame hands it to the next source (was 0.0 = restart from the beginning)
     var scrubbing by remember { mutableStateOf(false) }; var scrubVal by remember { mutableFloatStateOf(0f) }
     var fill by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }   // 0.25x–4x (APP_SPEC 6.3); one ExoPlayer per session, so it carries over to other sources/episodes
