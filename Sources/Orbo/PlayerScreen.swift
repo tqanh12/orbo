@@ -878,12 +878,13 @@ struct PlayerScreen: View {
         .onChange(of: model.ready) { r in
             if r { scheduleHide(); if !guide.isEmpty { flashGuide() } }
         }
+        .onChange(of: model.paused) { p in UIApplication.shared.isIdleTimerDisabled = !p }   // screen stays on only while playing/loading; paused or ended: the system's own auto-lock (APP_SPEC 6.15)
         .onChange(of: model.subOffset) { v in
             let vid = model.videoID
             app.mutateCurrent { if v == 0 { $0.subOffsets.removeValue(forKey: vid) } else { $0.subOffsets[vid] = v } }
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
+            UIApplication.shared.isIdleTimerDisabled = !model.paused
             let meta = request.meta
             model.profileNow = { app.current }
             model.onProgress = { pos, dur in
