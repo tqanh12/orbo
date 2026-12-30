@@ -418,7 +418,10 @@ struct ContinueCard: View {
         resolving = true
         Task {
             defer { resolving = false }
-            if let r = await Resume.request(h, base: base, app: app) { play = r }
+            if let r = await Resume.request(h, base: base, app: app) {
+                if AppState.isPad { app.padDetail = base } else { goDetail = true }   // the detail page sits under the player: leaving the player lands on it (Cane 30/12)
+                play = r
+            }
             else if AppState.isPad { app.padDetail = base } else { goDetail = true }
         }
     }

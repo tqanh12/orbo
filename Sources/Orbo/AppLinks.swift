@@ -178,7 +178,8 @@ struct DeepLinkHost: ViewModifier {
         }
         let base = Meta(id: h.imdb, type: h.type, name: h.name, poster: h.poster)
         Task {
-            if let r = await Resume.request(h, base: base, app: app) { play = r } else { openDetail(base) }
+            openDetail(base)   // detail page under the player: leaving the player lands on it (Cane 30/12)
+            if let r = await Resume.request(h, base: base, app: app) { play = r }
         }
     }
 }

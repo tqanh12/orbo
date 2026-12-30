@@ -54,7 +54,7 @@ fun HandleAppLinks(setTab: (Int) -> Unit) {
         fun resume(vid: String) {
             val h = p.history.firstOrNull { it.videoID == vid }
             if (h == null) { Nav.open(WidgetFeed.meta(if (vid.contains(":")) "series" else "movie", vid.substringBefore(":"))); return }
-            App.scope.launch { launchContinue(h, Meta(h.imdb, h.type, h.name, h.poster)) }
+            App.scope.launch { launchContinue(h, Meta(h.imdb, h.type, h.name, h.poster), detailFirst = true) }
         }
         when (link.host) {
             "open" -> when (parts.firstOrNull()) {
