@@ -309,9 +309,9 @@ fun PlayerScreen(req: PlayRequest, onExit: () -> Unit) {
     val triedSources = remember { mutableSetOf<String>() }
     val wl = remember { WatchLog() }
 
-    // screen stays on only while playing/loading; paused or ended: the system's own screen timeout (APP_SPEC 6.15)
+    // phone/tablet: screen stays on only while playing/loading; paused or ended: the system's own screen timeout. TV and Quest: always on (APP_SPEC 6.15)
     DisposableEffect(paused) {
-        if (!paused) act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (!paused || BuildConfig.FLAVOR != "phone") act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { }
     }
     DisposableEffect(Unit) {
