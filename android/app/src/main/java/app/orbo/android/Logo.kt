@@ -140,6 +140,25 @@ fun FocusImage(url: String?, modifier: Modifier = Modifier, targetY: Float = 0.4
 }
 private fun Modifier.graphicsLayerAlpha(a: Float) = this.alpha(a)
 
+/** Same picture logic, but with fallbacks: the first url that loads is shown (a failed or missing one no longer leaves the card grey for good), and a better
+ *  url arriving later (episode still) replaces it without flashing. A fallback is only requested when the one before it failed (no extra requests otherwise). */
+@Composable
+fun FocusImage(urls: List<String?>, modifier: Modifier = Modifier, targetY: Float = 0.4f, maxPx: Int = 1500) {
+    val list = urls.filter { !it.isNullOrEmpty() }.map { it!! }.distinct()
+    var loaded by remember { mutableStateOf<Triple<androidx.compose.ui.graphics.ImageBitmap, Float, Float>?>(null) }
+    LaunchedEffect(list) {
+        for (u in list) {
+            val hit = FocusStore.get(u)
+            if (hit != null) { loaded = hit; return@LaunchedEffect }
+            val b = Backdrop.loadBitmap(u, maxPx) ?: continue
+            val (fx, fy) = withContext(Dispatchers.Default) { Backdrop.focal(b) }
+            val t = Triple(b.asImageBitmap(), fx, fy); FocusStore.put(u, t); loaded = t; return@LaunchedEffect
+        }
+    }
+    val a by androidx.compose.animation.core.animateFloatAsState(if (loaded != null) 1f else 0f, androidx.compose.animation.core.tween(300), label = "fi2")
+    loaded?.let { (img, fx, fy) -> FocusCanvas(img, fx, fy, targetY, 1f, modifier.graphicsLayerAlpha(a)) }
+}
+
 object FocusStore {
     private val m = object : LinkedHashMap<String, Triple<androidx.compose.ui.graphics.ImageBitmap, Float, Float>>(16, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Triple<androidx.compose.ui.graphics.ImageBitmap, Float, Float>>?) = size > 24 }
     @Synchronized fun get(u: String) = m[u]

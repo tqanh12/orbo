@@ -447,7 +447,7 @@ fun ContinueCard(h: HistItem) {
         Box(Modifier.width(w).height(if (portrait) w * 1.5f else w * 9 / 16).clip(RoundedCornerShape(14.dp)).background(Theme.surface).tapOrHold({ menu = true }) { if (!resolving) { resolving = true; scope.launch { launchContinue(h, m, detailFirst = true); resolving = false } } }) {
             if (portrait) { if (m.poster != null) OImage(m.poster.hiRes(), Modifier.fillMaxSize(), maxPx = (w.value * 3).toInt()) }
             else {
-                FocusImage(epVideo?.thumbnail ?: m.bgURL, Modifier.fillMaxSize(), 0.4f, 800)
+                FocusImage(listOf(epVideo?.thumbnail, m.bgURL, m.poster), Modifier.fillMaxSize(), 0.4f, 800)   // episode still when it arrives; else the film's backdrop, else the poster
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     epLabel?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.Bold) }

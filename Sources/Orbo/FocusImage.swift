@@ -84,6 +84,8 @@ struct FocusLayout: View {
 
 struct FocusImage: View {
     let url: URL?
+    /// Tried in order only when the url before it fails (a failed or missing picture no longer leaves the card empty for good); a better url arriving later replaces the shown one without flashing.
+    var fallbacks: [String?] = []
     var targetY: CGFloat = 0.4
     var targetX: CGFloat = 0.5
     @State private var loaded: (UIImage, CGPoint)?
@@ -91,10 +93,11 @@ struct FocusImage: View {
         ZStack {
             if let l = loaded { FocusLayout(image: l.0, focal: l.1, targetY: targetY, targetX: targetX).transition(.opacity) }
         }
-        .task(id: url) {
-            guard let u = url else { return }
-            let r = await FocusStore.shared.load(u)
-            withAnimation(.easeIn(duration: 0.3)) { loaded = r }
+        .task(id: ([url?.absoluteString] + fallbacks).compactMap { $0 }.joined(separator: "|")) {
+            let list = ([url] + fallbacks.map { $0.flatMap { URL(string: $0) } }).compactMap { $0 }
+            for u in list {
+                if let r = await FocusStore.shared.load(u) { withAnimation(.easeIn(duration: 0.3)) { loaded = r }; return }
+            }
         }
     }
 }
