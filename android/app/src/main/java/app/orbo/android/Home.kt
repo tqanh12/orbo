@@ -444,7 +444,7 @@ fun ContinueCard(h: HistItem) {
     var epVideo by remember { mutableStateOf<Video?>(null) }
     LaunchedEffect(h.videoID) { if (isEp && !portrait) epVideo = AddonClient.meta(App.addons, "series", m.imdbID)?.videos?.firstOrNull { it.id == h.videoID } }
     Column(Modifier.width(w)) {
-        Box(Modifier.width(w).height(if (portrait) w * 1.5f else w * 9 / 16).clip(RoundedCornerShape(14.dp)).background(Theme.surface).tapOrHold({ menu = true }) { if (!resolving) { resolving = true; scope.launch { launchContinue(h, m); resolving = false } } }) {
+        Box(Modifier.width(w).height(if (portrait) w * 1.5f else w * 9 / 16).clip(RoundedCornerShape(14.dp)).background(Theme.surface).tapOrHold({ menu = true }) { if (!resolving) { resolving = true; scope.launch { launchContinue(h, m, detailFirst = true); resolving = false } } }) {
             if (portrait) { if (m.poster != null) OImage(m.poster.hiRes(), Modifier.fillMaxSize(), maxPx = (w.value * 3).toInt()) }
             else {
                 FocusImage(epVideo?.thumbnail ?: m.bgURL, Modifier.fillMaxSize(), 0.4f, 800)
@@ -504,18 +504,20 @@ private fun ContinueOptions(h: HistItem, m: Meta, close: () -> Unit) {
 }
 
 /** Resume with the link used last time (else rank the addons' streams), keeping the saved position. */
-suspend fun launchContinue(h: HistItem, base: Meta) {
+suspend fun launchContinue(h: HistItem, base: Meta, detailFirst: Boolean = false) {
+    // detailFirst (phone/tablet card, widget, shortcut): the title's detail page is pushed under the player, so leaving the player lands on it (Cane 30/12, same as iOS)
+    fun playIt(r: PlayRequest) { if (detailFirst) Nav.open(r.meta); startPlay(r) }
     var meta = base; val addons = App.addons; val vid = h.videoID; val start = if (h.progress < 0.95) h.position else 0.0
     val full = withContext(Dispatchers.IO) { AddonClient.meta(addons, base.type, base.imdbID) }
     if (full != null) meta = meta.merged(full)
     val p = App.current ?: return
-    p.lastLinks[vid]?.let { link -> startPlay(PlayRequest(meta, vid, base.name, link, start, emptyList(), true)); return }
+    p.lastLinks[vid]?.let { link -> playIt(PlayRequest(meta, vid, base.name, link, start, emptyList(), true)); return }
     val prefs = p.stream
     val list = addons.filter { prefs.allowedAddons.isEmpty() || it.id in prefs.allowedAddons }
     val all = withContext(Dispatchers.IO) { collectStreams(list, base.type, vid, prefs.timeout, meta.yearInt, meta.name) }
     val ranked = StreamPicker.order(all, prefs, App.seriesPick(meta))
     val first = ranked.firstOrNull()
-    if (first?.url != null) startPlay(PlayRequest(meta, vid, base.name, first.url, start, ranked, prefs.fallback, first.subs, first)) else Nav.open(base)
+    if (first?.url != null) playIt(PlayRequest(meta, vid, base.name, first.url, start, ranked, prefs.fallback, first.subs, first)) else Nav.open(base)
 }
 
 
