@@ -100,16 +100,13 @@ final class PlayerModel: ObservableObject {
     @Published var useMPV = false
     @Published var paused = false { didSet { if paused != oldValue { setAwake(!paused, why: paused ? "pause" : "play") } } }
     /// Screen stays on only while playing/loading (APP_SPEC 6.15). The result is written to the diagnostics lines so it can be read in a test build.
-    @Published var awakeLine = ""
     func setAwake(_ on: Bool, why: String) {
         UIApplication.shared.isIdleTimerDisabled = on
-        awakeLine = "awake=\(on) · \(why) · \(useMPV ? "mpv" : "AVPlayer")"
         mark("awake=\(on) (\(why), engine \(useMPV ? "mpv" : "av"))")
         if !on {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                 guard let self, self.paused, UIApplication.shared.isIdleTimerDisabled else { return }
                 UIApplication.shared.isIdleTimerDisabled = false
-                self.awakeLine += " · forced off"
                 self.mark("awake=false forced: something set it back on")
             }
         }
@@ -890,9 +887,6 @@ struct PlayerScreen: View {
             await model.matchRelease(addons: app.addons, profile: app.current)
         }
         .task { await loadGuide() }
-        .overlay(alignment: .topLeading) {   // test builds: lets the state of the screen-awake flag be read while paused (APP_SPEC 6.15)
-            if model.paused, !model.awakeLine.isEmpty { Text(model.awakeLine).font(.system(size: 10, design: .monospaced)).foregroundColor(.white.opacity(0.55)).padding(.horizontal, 10).padding(.top, 4).allowsHitTesting(false) }
-        }
         .onChange(of: model.ready) { r in
             if r { scheduleHide(); if !guide.isEmpty { flashGuide() } }
         }
