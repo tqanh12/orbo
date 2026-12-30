@@ -468,6 +468,9 @@ Mục tiêu: file remux 10-15 GB qua debrid đỡ đứng hình. Một kết n�
 - **Proxy loopback** (`RangeProxy`, iOS `NWListener` loopback, Android `ServerSocket 127.0.0.1`): trình phát nhận `http://127.0.0.1:<port>/t/<token>`; mỗi request (GET/HEAD, có/không `Range`, `bytes=a-b`, `a-`, `-n`) được cắt thành đoạn `chunkMB`, giữ tối đa `conns` đoạn đang tải song song (mỗi đoạn là 1 request `Range` tới link thật, thử lại 2 lần), trả về **đúng thứ tự**; client ngắt thì huỷ các đoạn đang tải. Header riêng của stream được gắn vào các request thật. Probe hoặc mở socket lỗi → phát thẳng link gốc.
 - Áp dụng cho link debrid: mục `orbo-debrid://` đã giải, hoặc link addon qua debrid (`DEBRID_URL`, hoặc `chosen.isDebrid`). iOS chỉ trên engine **mpv** (MKV, file lớn); AVPlayer giữ nguyên. Android: ExoPlayer; thêm `network_security_config.xml` cho phép cleartext **chỉ tới 127.0.0.1**.
 
+### 6.15 Màn hình khi tạm dừng (Cane 30/12; iOS + Android, web không có player)
+- Chỉ giữ màn hình sáng khi phim **đang phát hoặc đang tải**. Tạm dừng, phát hết hoặc thoát player thì trả lại cho máy tự tắt màn hình theo cài đặt của máy (không có bộ đếm riêng của Orbo); phát lại thì giữ sáng lại. iOS: `isIdleTimerDisabled = !model.paused` (cả AVPlayer và mpv, `paused` cập nhật từ `timeControlStatus` / `onPause`), tắt hẳn khi `onDisappear`. Android: `FLAG_KEEP_SCREEN_ON` theo `paused`, bỏ khi rời player. tvOS dùng cơ chế riêng của hệ thống (không đặt cờ). Samsung/LG/desktop/Quest: chưa kiểm.
+
 ### 6.2 Màn tải (trước khi ready)
 Nền đen + backdrop (opacity 35%) + gradient đen 70% xuống đáy; ở giữa **logo title** (tối đa 320×130) + dòng trạng thái: "Đang dựng trình phát" (AVPlayer) / "Đang mở luồng" (mpv) / "Đang tìm nguồn" (đổi tập). Nút ← ở góc phải-trên **đúng chỗ** với lúc đang phát.
 
