@@ -396,6 +396,7 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(app.tr("TẬP", "EPISODE")) \(v.episode ?? 0)").font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.6))
                     Text(v.title ?? "").font(.system(size: 16, weight: .semibold)).foregroundColor(.white).lineLimit(2)
+                        .frame(minHeight: AppState.isPad ? UIFont.systemFont(ofSize: 16, weight: .semibold).lineHeight * 2 : 0, alignment: .topLeading)   // tablet: every box is as tall as the others, a short title leaves room for a second line
                     HStack(spacing: 6) {
                         Image(systemName: "play.fill").font(.system(size: 10))
                         if let r = extra?.runtime { Text("\(r) \(app.t("min"))").font(.caption) }
@@ -407,7 +408,7 @@ struct DetailView: View {
             }
             if !text.isEmpty {
                 Text(text).font(.footnote).foregroundColor(.white.opacity(0.75)).lineLimit(open ? nil : (AppState.isPad ? 3 : 2)).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: AppState.isPad && !open ? UIFont.preferredFont(forTextStyle: .footnote).lineHeight * 3 : 0, alignment: .topLeading)   // tablet: a short summary leaves room for 3 lines
                     .overlay(alignment: .bottomTrailing) {
                         if text.count > 90 {
                             Text(open ? app.tr("ẨN", "LESS") : app.tr("THÊM", "MORE")).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
