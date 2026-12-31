@@ -96,7 +96,8 @@ export async function resolveLogo(m: Meta): Promise<{ url: string; dark: boolean
   let found: string | null = null, dark = false, iso: string | null | undefined, names: string[] = [];
   const tl = isImdb ? await tmdbLogos(imdb, m.type === 'series') : { list: [], names: [] } as TmdbLogos;
   names = tl.names;
-  const isoOf = (u: string): string | null | undefined => tl.list.find((x) => x.url === u)?.iso ?? (/images\.metahub\.space/.test(u) ? 'en' : undefined);
+  const tail = (u: string) => (u.match(/\/([^/?]+\.(?:png|svg|jpg))(?:\?|$)/i) ?? [])[1];   // a Cinesense logo is the same TMDB file in another size (w300/w780/original): match by file name, not by whole URL
+  const isoOf = (u: string): string | null | undefined => { const f = tail(u), h = tl.list.find((x) => x.url === u || (f && tail(x.url) === f && /image\.tmdb\.org/.test(u))); return h ? h.iso : /images\.metahub\.space/.test(u) ? 'en' : undefined; };
   let memo: { u: string; i?: string | null } | null = null;
   try { memo = JSON.parse(localStorage.getItem(memoKey(m)) || 'null'); } catch { /* old format */ }
   if (memo?.u) { const t = await tryOne(memo.u); if (t) { found = memo.u; dark = t.dark; iso = memo.i; } }
