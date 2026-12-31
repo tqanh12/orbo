@@ -325,7 +325,9 @@ struct LogoView: View {
         }
         if found == nil, meta.fromCinesense, let g = given { found = await firstLoadable([g]); if let f = found { setIso(f) } }
         if found == nil, !Config.tmdbKey.isEmpty, isImdb {
-            let cands = Array((tl?.logos.map { $0.url } ?? (await TmdbDetail.logos(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang))).prefix(6))
+            var urls = tl?.logos.map { $0.url }
+            if urls == nil { urls = await TmdbDetail.logos(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang) }
+            let cands = Array((urls ?? []).prefix(6))
             // first logo that loads and is readable on the dark fade wins; a dark one is kept as the fallback
             var darkOne: String?
             for c in cands {
