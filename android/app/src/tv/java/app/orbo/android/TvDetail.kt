@@ -143,7 +143,9 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
               Box(Modifier.fillMaxWidth()) {
                 meta.poster?.let { OImage(it, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 60.dp).width(150.dp).aspectRatio(2f / 3f).background(Theme.surface, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)), maxPx = 600) }
                 Column(Modifier.fillMaxWidth().heightIn(min = h * 0.6f).padding(start = 60.dp, top = 24.dp, end = 60.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
-                    LogoView(meta, 420.dp, 130.dp, fontSize = 40)
+                    var logoSub by remember(meta.id) { mutableStateOf<String?>(null) }
+                    LogoView(meta, 420.dp, 130.dp, fontSize = 40, onSub = { logoSub = it })
+                    logoSub?.let { Text(it, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset(0f, 1f), 8f))) }   // Cane 31/12: localized name under an original-language logo
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         meta.yearText?.let { TvDim(it, size = 17) }; meta.runtime?.let { TvDim(it, size = 17) }; TvImdb(meta)
                         if (meta.isSeries && seasons.isNotEmpty()) TvDim(seasonCount(seasons.count { it > 0 }), size = 17)

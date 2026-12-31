@@ -752,7 +752,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
     const r = p.ratings?.[m.id] ?? 0;
     if (isGlass()) { drawGlass(); void loadRt(season); return; }
     el.innerHTML = `<button class="back" id="bk">${I.back}</button>
-      <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">` : `<h1>${esc(m.name)}</h1>`}</div>
+      <div class="dhero" style="background-image:url(${esc(imgUrl(m.background || m.poster))})">${m.logo ? `<img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}">${m.logoSub ? `<div class="gdin"><div class="logosub">${esc(m.logoSub)}</div></div>` : ''}` : `<h1>${esc(m.name)}</h1>`}</div>
       <div class="dbody">
         <div class="chips">${[m.year ?? m.releaseInfo, m.runtime].filter(Boolean).map((x) => `<span>${esc(String(x))}</span>`).join('')}${m.imdbRating && pref('rate_imdb', true) ? `<span class="imdb"><b>IMDb</b>${esc(String(m.imdbRating))}</span>` : ''}</div>
         ${(info?.genres ?? m.genres ?? []).length ? `<div class="gen">${esc((info?.genres ?? m.genres ?? []).join(' · '))}</div>` : ''}

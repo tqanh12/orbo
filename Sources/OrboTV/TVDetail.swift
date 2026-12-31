@@ -29,6 +29,7 @@ struct TVDetail: View {
     let top: Bool
     @State private var full: Meta?
     @State private var logo: String?
+    @State private var logoSub: String?   // localized name under an original-language logo
     @State private var season = 1
     @State private var busy = false
     @State private var msg: String?
@@ -79,6 +80,7 @@ struct TVDetail: View {
             if let s = videos.first(where: { ($0.season ?? 0) > 0 })?.season { season = Int(targetVideoID(nil).split(separator: ":").dropFirst().first ?? "") ?? s }
             if autoPlay, top, !started { start(nil) }   // only now is the right episode known
             logo = await tv.logo(meta); logoReady = true
+            logoSub = await tv.logoSub(meta)
             if meta.imdbID.hasPrefix("tt") { trailerURL = await TVTrailers.url(for: meta) }
             var l = tv.unhidden(await TmdbDetail.similar(imdb: meta.imdbID, series: meta.isSeries, lang: tv.lang)).filter { $0.poster != nil }
             if let p = tv.current, p.kid { l = await Kids.filter(l, maxAge: p.kidMaxAge) }
@@ -104,6 +106,7 @@ struct TVDetail: View {
     private var head: some View {
         VStack(alignment: .leading, spacing: 28) {
             TVLogo(meta: m, logo: logo, width: 840, height: 260, fontSize: 80, pending: !logoReady).frame(minHeight: 120, alignment: .bottomLeading)
+            if let logoSub, logo != nil { Text(logoSub).font(.system(size: 34, weight: .bold)).foregroundColor(.white).shadow(color: .black.opacity(0.9), radius: 2, y: 1).shadow(color: .black.opacity(0.7), radius: 8).padding(.top, -12) }
             HStack(spacing: 24) {
                 if let y = m.yearText { Text(y) }
                 if let r = m.runtime, !r.isEmpty { Text(r) }

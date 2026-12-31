@@ -249,6 +249,8 @@ struct LogoView: View {
     /// iPad detail: the logo fills its box (small ones are enlarged) and the picture behind it is blurred in a soft ellipse that follows the logo's size (only once the logo has loaded)
     var fit: Bool = true
     var blurPatch: Bool = false
+    /// detail page: told the localized name to print under the logo (nil = nothing), see `subtitle(...)`
+    var onSub: ((String?) -> Void)? = nil
     @State private var img: UIImage?
     @State private var logoRgb: RGB?
     @State private var dark = false
@@ -300,14 +302,32 @@ struct LogoView: View {
         return nil
     }
 
+    /// Cane 31/12: a logo that is not in the profile language gets the localized name in small text under it. Nothing when the profile is English,
+    /// when the logo's language is unknown ("?"), or when the name equals the title's original / English name.
+    private func subtitle(iso: String?, unknown: Bool, names: [String]) -> String? {
+        func plain(_ x: String) -> String { String(x.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().replacingOccurrences(of: "đ", with: "d").filter { $0.isASCII && ($0.isLetter || $0.isNumber) }) }
+        guard app.lang != "en", !unknown, iso != app.lang, !meta.name.isEmpty else { return nil }
+        let n = plain(meta.name); guard !n.isEmpty, !names.contains(where: { plain($0) == n }) else { return nil }
+        return meta.name
+    }
+
     private func load() async {
         let given = (meta.logo?.isEmpty == false) ? meta.logo : nil
         var found: String?
         let memo = "\(meta.id)|\(app.lang)"
-        if let r = LogoTone.resolved(memo) { found = await firstLoadable([r]) }   // worked last time: straight to it
-        if found == nil, meta.fromCinesense, let g = given { found = await firstLoadable([g]) }
+        var iso: String? = nil, unknown = true   // language of the logo that is shown
+        var tl: (logos: [(url: String, iso: String?)], names: [String])? = nil
+        if onSub != nil, !Config.tmdbKey.isEmpty, isImdb { tl = await TmdbDetail.logoSet(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang) }
+        func setIso(_ u: String) { if let h = tl?.logos.first(where: { $0.url == u }) { iso = h.iso; unknown = false } else if u.contains("images.metahub.space") { iso = "en"; unknown = false } else { unknown = true } }
+        if let r = LogoTone.resolved(memo) {   // worked last time: straight to it
+            found = await firstLoadable([r])
+            if found != nil { if let m = LogoTone.resolved(memo + "|iso") { unknown = m == "?"; iso = (m == "?" || m.isEmpty) ? nil : m } else { setIso(r) } }
+        }
+        if found == nil, meta.fromCinesense, let g = given { found = await firstLoadable([g]); if let f = found { setIso(f) } }
         if found == nil, !Config.tmdbKey.isEmpty, isImdb {
-            let cands = Array((await TmdbDetail.logos(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang)).prefix(6))
+            var urls = tl?.logos.map { $0.url }
+            if urls == nil { urls = await TmdbDetail.logos(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang) }
+            let cands = Array((urls ?? []).prefix(6))
             // first logo that loads and is readable on the dark fade wins; a dark one is kept as the fallback
             var darkOne: String?
             for c in cands {
@@ -315,13 +335,15 @@ struct LogoView: View {
                 if await LogoTone.isDark(c) { if darkOne == nil { darkOne = c } } else { found = c; break }
             }
             if found == nil { found = darkOne }
+            if let f = found { setIso(f) }
         }
-        if found == nil, isImdb { found = await firstLoadable(["https://images.metahub.space/logo/medium/\(meta.imdbID)/img"]) }
-        if found == nil, let g = given { found = await firstLoadable([g]) }
-        guard let u = found, let i = await LogoTone.image(u) else { img = nil; failed = true; return }
-        LogoTone.remember(memo, u)
+        if found == nil, isImdb { found = await firstLoadable(["https://images.metahub.space/logo/medium/\(meta.imdbID)/img"]); if found != nil { iso = "en"; unknown = false } }
+        if found == nil, let g = given { found = await firstLoadable([g]); if let f = found { setIso(f) } }
+        guard let u = found, let i = await LogoTone.image(u) else { img = nil; failed = true; onSub?(nil); return }
+        LogoTone.remember(memo, u); LogoTone.remember(memo + "|iso", unknown ? "?" : (iso ?? ""))
         dark = await LogoTone.isDark(u)
         logoRgb = ArtLumCalc.logo(i)
         img = i; failed = false
+        onSub?(subtitle(iso: iso, unknown: unknown, names: tl?.names ?? []))
     }
 }

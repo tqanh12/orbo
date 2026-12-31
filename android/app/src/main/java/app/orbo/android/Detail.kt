@@ -189,6 +189,7 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                 val artUrl = if (wide) (meta.background ?: meta.poster) else (art ?: meta.poster ?: meta.background)
                 var heroOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
                 var logoRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+                var logoSub by remember(meta.id) { mutableStateOf<String?>(null) }
                 Box(Modifier.fillMaxWidth().height(artH).background(if (wide) Theme.bg else Color(0xFF202024)).clipToBounds().onGloballyPositioned { heroOrigin = it.positionInWindow() }) {
                     // tablet: landscape art in the right ~66%, cropped sideways around the subject (faces, else saliency), fading to black on its left edge and at the bottom
                     var artBias by remember(artUrl) { mutableStateOf(0f) }
@@ -253,7 +254,9 @@ fun DetailScreen(base: Meta, autoDownload: Boolean, back: () -> Unit) {
                         Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer()); Box(Modifier.fillMaxWidth(0.86f).height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer())
                     } else Column(if (wide) Modifier.align(Alignment.BottomStart).width(580.dp).padding(start = 60.dp, bottom = 40.dp) else Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = 6.dp), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp)) {
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = if (wide) 0.6f else 0f), androidx.compose.ui.geometry.Offset(0f, 2f), if (wide) 10f else 0f))) {
-                        LogoView(meta, imgModifier = if (wide) Modifier.onGloballyPositioned { logoRect = it.boundsInWindow() } else Modifier, halo = !wide, fit = wide, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 280.dp else 300.dp, maxHeight = if (wide) 110.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                        LogoView(meta, imgModifier = if (wide) Modifier.onGloballyPositioned { logoRect = it.boundsInWindow() } else Modifier, halo = !wide, fit = wide, bgLum = if (wide) bgLum else null, maxWidth = if (wide) 280.dp else 300.dp, maxHeight = if (wide) 110.dp else 118.dp, alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter, onSub = { logoSub = it })
+                        // Cane 31/12: localized name under an original-language logo (shadow only, no blur)
+                        logoSub?.let { Text(it, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = if (wide) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center, style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset(0f, 1f), 8f)), modifier = Modifier.offset(y = (-4).dp)) }
                         val metaRow: @Composable () -> Unit = {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             meta.yearText?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically)) }

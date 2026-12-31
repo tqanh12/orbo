@@ -194,6 +194,16 @@ extension TVState {
         return l
     }
 
+    /// Cane 31/12: localized name to print under the title logo when the logo is not in the profile language (same rule as iOS LogoView).
+    func logoSub(_ m: Meta) async -> String? {
+        guard lang != "en", m.id.hasPrefix("tt"), !m.name.isEmpty else { return nil }
+        let t = await TmdbDetail.logoSet(imdb: m.imdbID, series: m.isSeries, lang: lang)
+        guard let first = t.logos.first, first.iso != lang else { return nil }
+        func plain(_ x: String) -> String { String(x.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().replacingOccurrences(of: "đ", with: "d").filter { $0.isASCII && ($0.isLetter || $0.isNumber) }) }
+        let n = plain(m.name); guard !n.isEmpty, !t.names.contains(where: { plain($0) == n }) else { return nil }
+        return m.name
+    }
+
     /// The Home hero: a title of the profile's own Cinesense recommendations (not already watched or hidden), else Top 10; Series / Films tabs = their Top 10.
     func heroMeta(filter: String?) async -> Meta? {
         guard let p = current else { return nil }

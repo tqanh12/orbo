@@ -60,47 +60,63 @@ export function trimmed(url: string): Promise<string> {
   return trimCache.get(url)!;
 }
 
-async function tmdbLogos(imdb: string, series: boolean): Promise<string[]> {
-  if (!TMDB_KEY) return [];
+interface TmdbLogos { list: { url: string; iso: string | null }[]; names: string[] }
+async function tmdbLogos(imdb: string, series: boolean): Promise<TmdbLogos> {
+  const none: TmdbLogos = { list: [], names: [] };
+  if (!TMDB_KEY) return none;
   const eyJ = TMDB_KEY.startsWith('eyJ'), hdr = eyJ ? { headers: { Authorization: 'Bearer ' + TMDB_KEY } } : undefined, key = eyJ ? '' : '&api_key=' + TMDB_KEY;
   try {
     const f: any = await getJSON(`https://api.themoviedb.org/3/find/${imdb}?external_source=imdb_id${key}`, 30 * 86400_000, hdr);
     const hitS = f?.tv_results?.[0], hitM = f?.movie_results?.[0];
-    const hit = series ? (hitS ?? hitM) : (hitM ?? hitS); if (!hit) return [];
+    const hit = series ? (hitS ?? hitM) : (hitM ?? hitS); if (!hit) return none;
     const kind = (series ? hitS : hitM) ? (series ? 'tv' : 'movie') : (series ? 'movie' : 'tv');
     const d: any = await getJSON(`https://api.themoviedb.org/3/${kind}/${hit.id}/images?include_image_language=${lang()},en,null${key}`, 7 * 86400_000, hdr);
     const logos: any[] = d?.logos ?? [];
-    const all = (code: string | null) => logos.filter((l) => (l.iso_639_1 ?? null) === code && l.file_path).sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0)).map((l) => l.file_path as string);
+    const all = (code: string | null) => logos.filter((l) => (l.iso_639_1 ?? null) === code && l.file_path).sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0)).map((l) => ({ p: l.file_path as string, iso: code }));
     const ordered = [...all(lang()), ...all('en'), ...all(null)];
-    return [...ordered.filter((p) => !/\.svg$/i.test(p)), ...ordered.filter((p) => /\.svg$/i.test(p))].map((p) => 'https://image.tmdb.org/t/p/w500' + p); // PNG first, SVG only as a last resort
-  } catch { return []; }
+    const list = [...ordered.filter((x) => !/\.svg$/i.test(x.p)), ...ordered.filter((x) => /\.svg$/i.test(x.p))].map((x) => ({ url: 'https://image.tmdb.org/t/p/w500' + x.p, iso: x.iso })); // PNG first, SVG only as a last resort
+    return { list, names: [hit.title, hit.original_title, hit.name, hit.original_name].filter(Boolean) };
+  } catch { return none; }
 }
 
-const memoKey = (m: Meta) => `orbo.logo5.${m.id}|${lang()}`;
-/** { url, dark } for a title, or null when none loads (the caller then shows the name as text) */
-export async function resolveLogo(m: Meta): Promise<{ url: string; dark: boolean } | null> {
+/** Cane 31/12: a logo that is not in the profile language (original / English one) gets the localized name in small text under it.
+ *  Nothing is shown when the profile language is English, when the logo's language is unknown, or when the name equals the original title. */
+const plain = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '');
+function subFor(m: Meta, iso: string | null | undefined, names: string[]): string | undefined {
+  if (lang() === 'en' || iso === undefined || iso === lang() || !m.name) return undefined;
+  const n = plain(m.name); if (!n || names.some((x) => plain(x) === n)) return undefined;
+  return m.name;
+}
+
+const memoKey = (m: Meta) => `orbo.logo6.${m.id}|${lang()}`;
+/** { url, dark, sub } for a title, or null when none loads (the caller then shows the name as text). sub = localized name to print under a non-localized logo */
+export async function resolveLogo(m: Meta): Promise<{ url: string; dark: boolean; sub?: string } | null> {
   const given = m.logo || null, imdb = m.id.split(':')[0], isImdb = /^tt\d+$/.test(imdb);
   const tryOne = async (u: string) => { const t = await tone(u); return t.ok ? t : null; };
-  let found: string | null = null, dark = false;
-  const memo = localStorage.getItem(memoKey(m));
-  if (memo) { const t = await tryOne(memo); if (t) { found = memo; dark = t.dark; } }
-  if (!found && m.fromCinesense && given) { const t = await tryOne(given); if (t) { found = given; dark = t.dark; } }
+  let found: string | null = null, dark = false, iso: string | null | undefined, names: string[] = [];
+  const tl = isImdb ? await tmdbLogos(imdb, m.type === 'series') : { list: [], names: [] } as TmdbLogos;
+  names = tl.names;
+  const isoOf = (u: string): string | null | undefined => tl.list.find((x) => x.url === u)?.iso ?? (/images\.metahub\.space/.test(u) ? 'en' : undefined);
+  let memo: { u: string; i?: string | null } | null = null;
+  try { memo = JSON.parse(localStorage.getItem(memoKey(m)) || 'null'); } catch { /* old format */ }
+  if (memo?.u) { const t = await tryOne(memo.u); if (t) { found = memo.u; dark = t.dark; iso = memo.i; } }
+  if (!found && m.fromCinesense && given) { const t = await tryOne(given); if (t) { found = given; dark = t.dark; iso = isoOf(given); } }
   if (!found && isImdb) {
-    let darkOne: string | null = null;
-    for (const c of (await tmdbLogos(imdb, m.type === 'series')).slice(0, 6)) {
-      const t = await tryOne(c); if (!t) continue;
-      if (t.dark) { darkOne ??= c; } else { found = c; dark = false; break; }
+    let darkOne: { url: string; iso: string | null } | null = null;
+    for (const c of tl.list.slice(0, 6)) {
+      const t = await tryOne(c.url); if (!t) continue;
+      if (t.dark) { darkOne ??= c; } else { found = c.url; dark = false; iso = c.iso; break; }
     }
-    if (!found && darkOne) { found = darkOne; dark = true; }
+    if (!found && darkOne) { found = darkOne.url; dark = true; iso = darkOne.iso; }
   }
-  if (!found && isImdb) { const u = `https://images.metahub.space/logo/medium/${imdb}/img`, t = await tryOne(u); if (t) { found = u; dark = t.dark; } }
-  if (!found && given) { const t = await tryOne(given); if (t) { found = given; dark = t.dark; } }
+  if (!found && isImdb) { const u = `https://images.metahub.space/logo/medium/${imdb}/img`, t = await tryOne(u); if (t) { found = u; dark = t.dark; iso = 'en'; } }
+  if (!found && given) { const t = await tryOne(given); if (t) { found = given; dark = t.dark; iso = isoOf(given); } }
   if (!found) return null;
-  try { localStorage.setItem(memoKey(m), found); } catch { /* full */ }
-  return { url: found, dark };
+  try { localStorage.setItem(memoKey(m), JSON.stringify({ u: found, i: iso })); } catch { /* full */ }
+  return { url: found, dark, sub: subFor(m, iso, names) };
 }
 /** resolveLogo applied to a Meta, never waiting longer than `ms` (the hero must not stall on a slow logo) */
 export async function withLogo<T extends Meta>(m: T, ms = 2500): Promise<T> {
   const r = await Promise.race([resolveLogo(m), new Promise<null>((res) => setTimeout(() => res(null), ms))]);
-  return r ? { ...m, logo: await trimmed(r.url), logoDark: r.dark } : m;
+  return r ? { ...m, logo: await trimmed(r.url), logoDark: r.dark, logoSub: r.sub } : m;
 }

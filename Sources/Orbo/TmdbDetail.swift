@@ -27,7 +27,7 @@ struct KnownItem: Identifiable { var meta: Meta; var role: String; var year: Str
 
 enum TmdbDetail {
     private struct Find: Decodable {
-        struct R: Decodable { var id: Int; var original_language: String? }
+        struct R: Decodable { var id: Int; var original_language: String?; var title: String?; var original_title: String?; var name: String?; var original_name: String? }
         var movie_results: [R]?
         var tv_results: [R]?
     }
@@ -201,17 +201,20 @@ extension TmdbDetail {
         var backdrops: [L]?
     }
     /// Title logos from TMDB, best first: the profile's language, then English, then language-less. Other languages are dropped.
-    static func logos(imdb: String, series: Bool, lang: String) async -> [String] {
+    static func logos(imdb: String, series: Bool, lang: String) async -> [String] { await logoSet(imdb: imdb, series: series, lang: lang).logos.map { $0.url } }
+    /// Same list with each logo's language code (nil = none) and the title's TMDB names (Cane 31/12: the localized name is printed under a logo that is not in the profile language, unless it equals one of these).
+    static func logoSet(imdb: String, series: Bool, lang: String) async -> (logos: [(url: String, iso: String?)], names: [String]) {
         guard !Config.tmdbKey.isEmpty, let fd = await Tmdb.get("/find/\(imdb)", ["external_source=imdb_id"]),
               let f = try? JSONDecoder().decode(Find.self, from: fd),
-              let tid = (series ? f.tv_results : f.movie_results)?.first?.id ?? (series ? f.movie_results : f.tv_results)?.first?.id else { return [] }
+              let hit = (series ? f.tv_results : f.movie_results)?.first ?? (series ? f.movie_results : f.tv_results)?.first else { return ([], []) }
+        let tid = hit.id
         let kind = (series ? f.tv_results : f.movie_results)?.first != nil ? (series ? "tv" : "movie") : (series ? "movie" : "tv")
         guard let d = await Tmdb.get("/\(kind)/\(tid)/images", ["include_image_language=\(lang),en,null"]),
-              let r = try? JSONDecoder().decode(Imgs.self, from: d), let logos = r.logos else { return [] }
-        func all(_ code: String?) -> [String] {
-            logos.filter { $0.iso_639_1 == code && $0.file_path != nil }.sorted { ($0.vote_average ?? 0) > ($1.vote_average ?? 0) }.compactMap { $0.file_path }
+              let r = try? JSONDecoder().decode(Imgs.self, from: d), let logos = r.logos else { return ([], []) }
+        func all(_ code: String?) -> [(url: String, iso: String?)] {
+            logos.filter { $0.iso_639_1 == code && $0.file_path != nil }.sorted { ($0.vote_average ?? 0) > ($1.vote_average ?? 0) }.compactMap { $0.file_path }.map { ("https://image.tmdb.org/t/p/w500" + $0, code) }
         }
-        return (all(lang) + all("en") + all(nil)).map { "https://image.tmdb.org/t/p/w500" + $0 }
+        return (all(lang) + all("en") + all(nil), [hit.title, hit.original_title, hit.name, hit.original_name].compactMap { $0 })
     }
 
     /// Best landscape backdrop without any text (language-less), so a title logo drawn over it is not doubled. nil when TMDB has none.

@@ -25,6 +25,7 @@ struct DetailView: View {
     private let downloads = DownloadManager.shared   // not observed: progress ticks must not re-render this heavy page
     @State var meta: Meta
     @State private var season = 1
+    @State private var logoSub: String?   // localized name printed under an original-language logo
     @State private var logoPatch: CGRect?   // iPad: where the logo's blur ellipse is (in "dtop"), the art blurs its own picture there
     @State private var playMenu = false   // long-press on Resume: choose a stream or forget the progress
     @State private var pickVideo: String?
@@ -249,7 +250,9 @@ struct DetailView: View {
 
     private var glassInfo: some View {
         VStack(alignment: center ? .center : .leading, spacing: AppState.isPad ? 16 : 12) {
-            LogoView(meta: meta, maxWidth: center ? 290 : (AppState.isPad ? 280 : 340), maxHeight: center ? 110 : (AppState.isPad ? 110 : 120), font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading, bgLum: AppState.isPad ? artLum.lum[meta.id] : nil, fit: AppState.isPad && !center, blurPatch: AppState.isPad && !center)
+            LogoView(meta: meta, maxWidth: center ? 290 : (AppState.isPad ? 280 : 340), maxHeight: center ? 110 : (AppState.isPad ? 110 : 120), font: .system(size: 34, weight: .heavy), alignment: center ? .center : .leading, bgLum: AppState.isPad ? artLum.lum[meta.id] : nil, fit: AppState.isPad && !center, blurPatch: AppState.isPad && !center, onSub: { logoSub = $0 })
+            // Cane 31/12: localized name under an original-language logo (shadow only, no blur)
+            if let logoSub { Text(logoSub).font(.system(size: 17, weight: .bold)).foregroundColor(.white).multilineTextAlignment(center ? .center : .leading).shadow(color: .black.opacity(0.9), radius: 1.5, y: 1).shadow(color: .black.opacity(0.7), radius: 6).padding(.top, -4) }
             Text(typeLine).font(.system(size: 16)).foregroundColor(.white.opacity(0.92))
             HStack(spacing: 12) {
                 GlassPlayPill(title: playLabel, wide: center)

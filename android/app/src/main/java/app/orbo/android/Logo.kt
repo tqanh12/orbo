@@ -80,7 +80,7 @@ object LogoTone {
 }
 
 @Composable
-fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30, bgLum: Float? = null, halo: Boolean = true, fit: Boolean = true, imgModifier: Modifier = Modifier) {
+fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier: Modifier = Modifier, alignment: Alignment = Alignment.CenterStart, fontSize: Int = 30, bgLum: Float? = null, halo: Boolean = true, fit: Boolean = true, imgModifier: Modifier = Modifier, onSub: ((String?) -> Unit)? = null) {
     var img by remember(meta.id) { mutableStateOf<Bitmap?>(null) }; var isDark by remember(meta.id) { mutableStateOf(false) }; var failed by remember(meta.id) { mutableStateOf(false) }
     val lang = App.lang
     LaunchedEffect(meta.id, lang, meta.logo) {
@@ -88,21 +88,32 @@ fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier:
         var found: String? = null
         suspend fun firstLoadable(l: List<String>): String? { for (u in l) if (LogoTone.image(u) != null) return u; return null }
         val memo = "${meta.id}|$lang"
-        LogoTone.resolved(memo)?.let { found = firstLoadable(listOf(it)) }
-        if (found == null && meta.fromCinesense && given != null) found = firstLoadable(listOf(given))
+        // Cane 31/12: language of the logo that is shown (null = none, "?" = unknown) so the localized name can be printed under an original-language logo
+        var iso: String? = "?"
+        val set = if (onSub != null && Tmdb.key.isNotEmpty() && imdb) TmdbDetail.logoSet(meta.imdbID, meta.type == "series", lang) else null
+        fun isoOf(u: String): String? = set?.logos?.firstOrNull { it.first == u }?.let { it.second ?: "" } ?: if ("images.metahub.space" in u) "en" else "?"
+        LogoTone.resolved(memo)?.let { found = firstLoadable(listOf(it)); if (found != null) iso = LogoTone.resolved("$memo|iso") ?: isoOf(it) }
+        if (found == null && meta.fromCinesense && given != null) { found = firstLoadable(listOf(given)); if (found != null) iso = isoOf(given) }
         if (found == null && Tmdb.key.isNotEmpty() && imdb) {
             var darkOne: String? = null
-            for (c in TmdbDetail.logos(meta.imdbID, meta.type == "series", lang).take(6)) {
+            for (c in (set?.logos?.map { it.first } ?: TmdbDetail.logos(meta.imdbID, meta.type == "series", lang)).take(6)) {
                 if (LogoTone.image(c) == null) continue
                 if (LogoTone.isDark(c)) { if (darkOne == null) darkOne = c } else { found = c; break }
             }
             if (found == null) found = darkOne
+            found?.let { iso = isoOf(it) }
         }
-        if (found == null && imdb) found = firstLoadable(listOf("https://images.metahub.space/logo/medium/${meta.imdbID}/img"))
-        if (found == null && given != null) found = firstLoadable(listOf(given))
+        if (found == null && imdb) { found = firstLoadable(listOf("https://images.metahub.space/logo/medium/${meta.imdbID}/img")); if (found != null) iso = "en" }
+        if (found == null && given != null) { found = firstLoadable(listOf(given)); if (found != null) iso = isoOf(given) }
         val u = found; val b = u?.let { LogoTone.image(it) }
-        if (u == null || b == null) { failed = true; return@LaunchedEffect }
-        LogoTone.remember(memo, u); isDark = LogoTone.isDark(u); img = b; failed = false
+        if (u == null || b == null) { failed = true; onSub?.invoke(null); return@LaunchedEffect }
+        LogoTone.remember(memo, u); LogoTone.remember("$memo|iso", iso ?: "?"); isDark = LogoTone.isDark(u); img = b; failed = false
+        if (onSub != null) {
+            fun plain(x: String) = java.text.Normalizer.normalize(x, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}"), "").replace('đ', 'd').replace('Đ', 'd').lowercase().replace(Regex("[^a-z0-9]+"), "")
+            val sub = if (lang == "en" || iso == "?" || iso == lang || meta.name.isBlank()) null
+                else (set?.names ?: emptyList()).let { names -> meta.name.takeIf { n -> plain(n).isNotEmpty() && names.none { plain(it) == plain(n) } } }
+            onSub(sub)
+        }
     }
     Box(modifier, contentAlignment = alignment) {
         val b = img
