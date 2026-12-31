@@ -632,7 +632,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home'));
   // pages opened before draw at once from the detail cache (meta + logo + TMDB info), then refresh quietly in the background
   const ck = `${type}:${id}:${lang()}:${p.kid ? 'k' : ''}`;
-  const hit = p.kid ? null : (detailMem.get(ck) ?? (await idbGet<{ m: any; info: any }>('d6:' + ck))?.v ?? null);
+  const hit = p.kid ? null : (detailMem.get(ck) ?? (await idbGet<{ m: any; info: any }>('d7:' + ck))?.v ?? null);
   let m = (hit?.m as Awaited<ReturnType<typeof A.meta>> | undefined) ?? await A.meta(state.addons, type, id);
   if (!m) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('empty'))}</div>`; $('#bk', el)!.onclick = () => history.back(); return; }
   if (p.kid) { const a = await minAge(m.id, m.type); if (a === null || a > (p.kidMaxAge ?? 12)) { el.innerHTML = `<button class="back" id="bk">${I.back}</button><div class="empty" style="padding-top:40vh">${esc(t('blockedKid'))}</div>`; $('#bk', el)!.onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/home')); return; } }
@@ -653,7 +653,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   let more = false;
   let tab = isSeries && seasons.length ? 'episodes' : 'details';
   let info: { tagline: string; genres: string[]; cast: any[]; crew: any[]; trailers: any[]; similar: any[]; companies?: any[]; reviews?: any[] } | null = hit?.info ?? null;
-  const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d6:' + ck, v); };
+  const save = () => { const v = { m, info }; detailMem.set(ck, v); if (detailMem.size > 40) detailMem.delete(detailMem.keys().next().value!); void idbSet('d7:' + ck, v); };
   const tabsList = (): [string, string][] => {
     const o: [string, string][] = [];
     if (isSeries && seasons.length) o.push(['episodes', t('episodes')]);
@@ -806,7 +806,7 @@ export async function detailView(el: HTMLElement, [type, rawId]: Params) {
   void (async () => {
     const fm = await A.meta(state.addons, type, id);
     await loadInfo(!!hit.info?.reviews); // fresh TMDB info into the cache; redraw only if the cache had none yet
-    if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d6:' + ck, v); } // fresh meta for next open
+    if (fm) { const v = { m: await withLogo(fm), info }; detailMem.set(ck, v); void idbSet('d7:' + ck, v); } // fresh meta for next open
   })();
 }
 

@@ -91,7 +91,9 @@ fun LogoView(meta: Meta, maxWidth: Dp = 260.dp, maxHeight: Dp = 90.dp, modifier:
         // Cane 31/12: language of the logo that is shown (null = none, "?" = unknown) so the localized name can be printed under an original-language logo
         var iso: String? = "?"
         val set = if (onSub != null && Tmdb.key.isNotEmpty() && imdb) TmdbDetail.logoSet(meta.imdbID, meta.type == "series", lang) else null
-        fun isoOf(u: String): String? = set?.logos?.firstOrNull { it.first == u }?.let { it.second ?: "" } ?: if ("images.metahub.space" in u) "en" else "?"
+        fun tail(u: String) = u.substringBefore("?").substringAfterLast("/")
+        // a Cinesense logo is the same TMDB file in another size (w300/w780/original): match by file name, not by whole URL
+        fun isoOf(u: String): String? = set?.logos?.firstOrNull { it.first == u || ("image.tmdb.org" in u && tail(it.first) == tail(u)) }?.let { it.second ?: "" } ?: if ("images.metahub.space" in u) "en" else "?"
         LogoTone.resolved(memo)?.let { found = firstLoadable(listOf(it)); if (found != null) iso = LogoTone.resolved("$memo|iso") ?: isoOf(it) }
         if (found == null && meta.fromCinesense && given != null) { found = firstLoadable(listOf(given)); if (found != null) iso = isoOf(given) }
         if (found == null && Tmdb.key.isNotEmpty() && imdb) {
