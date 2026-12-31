@@ -316,7 +316,8 @@ struct LogoView: View {
         var found: String?
         let memo = "\(meta.id)|\(app.lang)"
         var iso: String? = nil, unknown = true   // language of the logo that is shown
-        let tl = (onSub != nil && !Config.tmdbKey.isEmpty && isImdb) ? await TmdbDetail.logoSet(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang) : nil
+        var tl: (logos: [(url: String, iso: String?)], names: [String])? = nil
+        if onSub != nil, !Config.tmdbKey.isEmpty, isImdb { tl = await TmdbDetail.logoSet(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang) }
         func setIso(_ u: String) { if let h = tl?.logos.first(where: { $0.url == u }) { iso = h.iso; unknown = false } else if u.contains("images.metahub.space") { iso = "en"; unknown = false } else { unknown = true } }
         if let r = LogoTone.resolved(memo) {   // worked last time: straight to it
             found = await firstLoadable([r])
