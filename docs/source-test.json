@@ -22,18 +22,18 @@
       "versions": [
         {
           "version": "1.0.5",
-          "buildVersion": "300",
-          "date": "2026-12-31T12:35:22Z",
-          "downloadURL": "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa",
-          "size": 21137600,
+          "buildVersion": "1015",
+          "date": "2026-12-31T13:41:11Z",
+          "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
+          "size": 20999618,
           "minOSVersion": "17.0",
-          "localizedDescription": "Test build 300"
+          "localizedDescription": "Screen turns off normally when paused. iPad episode boxes all the same height. Leaving the player from Continue watching returns to the title page. Continue watching cards no longer stay grey. Localized title shown under the original-language logo."
         }
       ],
       "version": "1.0.5",
-      "versionDate": "2026-12-31T12:35:22Z",
-      "downloadURL": "https://github.com/tqanh12/orbo/releases/download/latest/Orbo.ipa",
-      "size": 21137600
+      "versionDate": "2026-12-31T13:41:11Z",
+      "downloadURL": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa",
+      "size": 20999618
     }
   ],
   "news": []
