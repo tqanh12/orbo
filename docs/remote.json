@@ -1,8 +1,8 @@
 {
   "stable": {
-    "version": "1.0.4",
-    "build": 1013,
-    "notes": "iPad: softer blur behind the title logo, pull-down zoom stays centred, hidden scroll bars, smoother fade at the bottom of the detail art",
+    "version": "1.0.5",
+    "build": 1014,
+    "notes": "Screen turns off normally when paused. iPad episode boxes all the same height. Leaving the player from Continue watching returns to the title page. Continue watching cards no longer stay grey. Localized title shown under the original-language logo.",
     "url": "https://github.com/tqanh12/orbo/releases/download/stable/Orbo.ipa"
   },
   "minBuild": 0,
