@@ -318,7 +318,9 @@ struct LogoView: View {
         var iso: String? = nil, unknown = true   // language of the logo that is shown
         var tl: (logos: [(url: String, iso: String?)], names: [String])? = nil
         if onSub != nil, !Config.tmdbKey.isEmpty, isImdb { tl = await TmdbDetail.logoSet(imdb: meta.imdbID, series: meta.type == "series", lang: app.lang) }
-        func setIso(_ u: String) { if let h = tl?.logos.first(where: { $0.url == u }) { iso = h.iso; unknown = false } else if u.contains("images.metahub.space") { iso = "en"; unknown = false } else { unknown = true } }
+        // a Cinesense logo is the same TMDB file in another size (w300/w780/original): match by file name, not by whole URL
+        func tail(_ u: String) -> String { (u.split(separator: "?").first.map(String.init) ?? u).components(separatedBy: "/").last ?? u }
+        func setIso(_ u: String) { if let h = tl?.logos.first(where: { $0.url == u || (u.contains("image.tmdb.org") && tail($0.url) == tail(u)) }) { iso = h.iso; unknown = false } else if u.contains("images.metahub.space") { iso = "en"; unknown = false } else { unknown = true } }
         if let r = LogoTone.resolved(memo) {   // worked last time: straight to it
             found = await firstLoadable([r])
             if found != nil { if let m = LogoTone.resolved(memo + "|iso") { unknown = m == "?"; iso = (m == "?" || m.isEmpty) ? nil : m } else { setIso(r) } }
