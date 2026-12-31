@@ -328,7 +328,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
   el.innerHTML = `<div class="gd"><button class="gcirc gback" id="bk" aria-label="back">${I.back}</button>
     <div class="gdart${seed ? ' portrait' : ''}" id="gart" style="${seed ? `background-image:url(${esc(seed)})` : 'opacity:0'}"></div>
     <div class="gdhead"><div class="gblur"></div><div class="gdin">
-      ${m.logo ? `<span class="logowrap"><img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}"></span>` : `<h1>${esc(m.name)}</h1>`}
+      ${m.logo ? `<span class="logowrap"><img class="logo${m.logoDark ? ' dark' : ''}" src="${esc(imgUrl(m.logo))}" alt="${esc(m.name)}"></span>${m.logoSub ? `<div class="logosub">${esc(m.logoSub)}</div>` : ''}` : `<h1>${esc(m.name)}</h1>`}
       <div class="gmeta">${line}</div>
       <div class="gbtns"><button class="gplay wide" id="play">${I.play}<span>${esc(playLbl)}</span></button><button class="gplus" id="wl" aria-label="My List">${inList(p.watchlist, m.id) ? I.check : I.plus}</button></div>
       ${m.description ? (m.description.length < 80 ? `<div class="gdesc2 open short"><span>${esc(m.description)}</span></div>` : `<div class="gdesc2 ${c.more ? 'open' : ''}" id="more"><span>${esc(m.description)}</span><button class="gmore">${esc(c.more ? tr('ẨN', 'LESS') : tr('THÊM', 'MORE'))}</button></div>`) : ''}
@@ -415,7 +415,7 @@ export function glassDetail(el: HTMLElement, c: GlassCtx) {
           lw.style.setProperty('--px', `${Math.round(w * 0.3 + 20)}px`); lw.style.setProperty('--pt', `${Math.round(h * 0.3 + 20)}px`); lw.style.setProperty('--pb', `${Math.round(h * 0.4 + 80)}px`);   // Android's patch (Detail.kt): ellipse 1.6w+40 x 1.7h+100 centred 0.05h+30 below the logo's centre
         }
         lw.classList.add('ok');
-      }; li.addEventListener('load', ok); if (li.complete && li.naturalWidth) ok(); li.addEventListener('error', () => { const h = document.createElement('h1'); h.textContent = m.name; lw.replaceWith(h); }); } }
+      }; li.addEventListener('load', ok); if (li.complete && li.naturalWidth) ok(); li.addEventListener('error', () => { const h = document.createElement('h1'); h.textContent = m.name; lw.nextElementSibling?.classList.contains('logosub') && lw.nextElementSibling.remove(); lw.replaceWith(h); }); } }
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => (b.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-em],.gepexp')) return; c.onEp(b.dataset.v!); }));
   // press and hold anywhere on an episode card = its options (same menu as the ⋯ button)
   el.querySelectorAll<HTMLElement>('.gep[data-v]').forEach((b) => {

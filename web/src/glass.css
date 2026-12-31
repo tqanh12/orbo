@@ -47,6 +47,7 @@ html.glass .hero.ghero { height:calc(var(--vh, 100dvh) * .78 - 57px); min-height
 @keyframes gpara { from { transform:translate3d(0,0,0); } to { transform:translate3d(0,45vh,0); } }
 @keyframes gdpara { from { transform:translate3d(0,0,0); } to { transform:translate3d(0,50vh,0); } }
 .ginfo { position:absolute; z-index:2; left:0; right:0; bottom:46px; opacity:0; padding:0 22px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px; }
+.gdin .logosub { margin-top:-4px; font-size:17px; font-weight:700; line-height:1.2; letter-spacing:.2px; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.7); }   /* 31/12: localized name under an original-language logo; shadow only, no blur */
 .ginfo .logo, .gdin .logo { max-width:min(300px,74vw); max-height:118px; object-fit:contain; filter:drop-shadow(0 2px 14px rgba(0,0,0,.45)); }
 .ginfo h2, .gdin h1 { margin:0; font-size:34px; line-height:1.05; font-weight:800; letter-spacing:-.02em; }
 .gmeta { font-size:16px; color:rgba(255,255,255,.92); display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; text-shadow:0 1px 8px rgba(0,0,0,.35); }

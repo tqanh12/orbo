@@ -18,11 +18,13 @@ data class KnownItem(val meta: Meta, val role: String, val year: String, val rat
 
 object TmdbDetail {
     private const val IMG = "https://image.tmdb.org/t/p/"
-    private suspend fun find(imdb: String, series: Boolean): Pair<String, Int>? {
+    private suspend fun findHit(imdb: String, series: Boolean): Triple<String, Int, List<String>>? {
         val f = Tmdb.getObj("/find/$imdb", listOf("external_source=imdb_id")) ?: return null
         val tv = f.optJSONArray("tv_results").objs().firstOrNull(); val mv = f.optJSONArray("movie_results").objs().firstOrNull()
-        return if (series) (tv?.let { "tv" to it.optInt("id") } ?: mv?.let { "movie" to it.optInt("id") }) else (mv?.let { "movie" to it.optInt("id") } ?: tv?.let { "tv" to it.optInt("id") })
+        val pick = if (series) (tv?.let { "tv" to it } ?: mv?.let { "movie" to it }) else (mv?.let { "movie" to it } ?: tv?.let { "tv" to it })
+        return pick?.let { (k, o) -> Triple(k, o.optInt("id"), listOf("title", "original_title", "name", "original_name").mapNotNull { o.str(it) }) }
     }
+    private suspend fun find(imdb: String, series: Boolean): Pair<String, Int>? = findHit(imdb, series)?.let { it.first to it.second }
 
     suspend fun load(imdb: String, series: Boolean, lang: String, seasons: List<Int>): TmdbInfo? {
         if (Tmdb.key.isEmpty()) return null
@@ -120,11 +122,15 @@ object TmdbDetail {
         return u
     }
 
-    suspend fun logos(imdb: String, series: Boolean, lang: String): List<String> {
-        if (Tmdb.key.isEmpty()) return emptyList()
-        val (kind, tid) = find(imdb, series) ?: return emptyList()
-        val logos = Tmdb.getObj("/$kind/$tid/images", listOf("include_image_language=$lang,en,null"))?.optJSONArray("logos").objs() ?: return emptyList()
-        fun all(code: String?) = logos.filter { (if (code == null) it.isNull("iso_639_1") || !it.has("iso_639_1") else it.optString("iso_639_1") == code) && it.str("file_path") != null }.sortedByDescending { it.optDouble("vote_average") }.map { it.optString("file_path") }
-        return (all(lang) + all("en") + all(null)).map { IMG + "w500" + it }
+    /** TMDB logos best first (language, English, no language; PNG before SVG) with each one's language code (null = none), plus the title's TMDB names. */
+    class LogoSet(val logos: List<Pair<String, String?>>, val names: List<String>)
+    suspend fun logoSet(imdb: String, series: Boolean, lang: String): LogoSet {
+        val none = LogoSet(emptyList(), emptyList())
+        if (Tmdb.key.isEmpty()) return none
+        val (kind, tid, names) = findHit(imdb, series) ?: return none
+        val logos = Tmdb.getObj("/$kind/$tid/images", listOf("include_image_language=$lang,en,null"))?.optJSONArray("logos").objs() ?: return none
+        fun all(code: String?) = logos.filter { (if (code == null) it.isNull("iso_639_1") || !it.has("iso_639_1") else it.optString("iso_639_1") == code) && it.str("file_path") != null }.sortedByDescending { it.optDouble("vote_average") }.map { (IMG + "w500" + it.str("file_path")) to code }
+        return LogoSet(all(lang) + all("en") + all(null), names)
     }
+    suspend fun logos(imdb: String, series: Boolean, lang: String): List<String> = logoSet(imdb, series, lang).logos.map { it.first }
 }
