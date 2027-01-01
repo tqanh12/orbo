@@ -8,10 +8,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p vendor
 if [ ! -d vendor/sherpa-onnx.xcframework ]; then
-  TAG=$(gh release view -R k2-fsa/sherpa-onnx --json tagName -q .tagName)
+  # newest version release that carries the iOS framework (the repo's "latest" tag is often a model-only release)
+  TAG=""
+  for t in $(gh release list -R k2-fsa/sherpa-onnx -L 40 --json tagName -q '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$'); do
+    if gh release view "$t" -R k2-fsa/sherpa-onnx --json assets -q '.assets[].name' | grep -qE '^sherpa-onnx-v[0-9.]+-ios\.tar\.bz2$'; then TAG=$t; break; fi
+  done
+  [ -n "$TAG" ] || { echo "no sherpa-onnx release with an iOS tarball found"; exit 1; }
   echo "sherpa-onnx $TAG"
   rm -rf vendor/dl && mkdir vendor/dl
-  gh release download "$TAG" -R k2-fsa/sherpa-onnx --pattern '*-ios.tar.bz2' -D vendor/dl
+  gh release download "$TAG" -R k2-fsa/sherpa-onnx --pattern 'sherpa-onnx-v*-ios.tar.bz2' -D vendor/dl
   tar xjf vendor/dl/*-ios.tar.bz2 -C vendor/dl
   cp -R "$(find vendor/dl -type d -name sherpa-onnx.xcframework | head -1)" vendor/
   cp -R "$(find vendor/dl -type d -name onnxruntime.xcframework | head -1)" vendor/
