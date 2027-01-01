@@ -54,9 +54,9 @@ struct TVDetail: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.black
-            TVFadeImage(url: (m.background ?? meta.background)?.tvHQ, wait: full == nil).frame(width: 1920, height: 1080, alignment: .top).clipped()
-            LinearGradient(stops: [.init(color: .clear, location: 0.4), .init(color: .black.opacity(0.75), location: 0.66), .init(color: .black, location: 0.96)], startPoint: .top, endPoint: .bottom)
-            LinearGradient(stops: [.init(color: .black.opacity(0.88), location: 0), .init(color: .black.opacity(0.6), location: 0.38), .init(color: .clear, location: 0.72)], startPoint: .leading, endPoint: .trailing)
+            TVFadeImage(url: (m.background ?? meta.background)?.tvHQ, wait: full == nil).frame(width: 1536, height: 918, alignment: .top).clipped().offset(x: 384)
+            LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black, location: 0.85)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .black, location: 0.2), .init(color: .black.opacity(0.5), location: 0.6), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {

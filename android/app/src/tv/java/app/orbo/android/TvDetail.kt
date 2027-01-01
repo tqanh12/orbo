@@ -129,9 +129,9 @@ fun TvDetail(base: Meta, autoPlay: Boolean = false) {
     LaunchedEffect(playerOpen) { if (!playerOpen) { delay(150); runCatching { playFr.requestFocus() } } }
 
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
-        OImage(meta.bgURL, Modifier.fillMaxSize(), maxPx = 1800, alignment = Alignment.TopCenter)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Theme.bg.copy(alpha = 0.88f), 0.38f to Theme.bg.copy(alpha = 0.6f), 0.72f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 0.66f to Theme.bg.copy(alpha = 0.75f), 0.96f to Theme.bg)))
+        OImage(meta.bgURL, Modifier.fillMaxWidth(0.8f).fillMaxHeight(0.85f).align(Alignment.TopEnd), maxPx = 1800, alignment = Alignment.TopCenter)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.2f to Theme.bg, 0.6f to Theme.bg.copy(alpha = 0.5f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 0.85f to Theme.bg)))
         val pageState = androidx.compose.foundation.lazy.rememberLazyListState()
         // the page scrolls only when the focused item is not in sight: Android TV's own rule puts it at 30 % of the height, so the page opened with its title scrolled away
         val rowSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current; val dens = androidx.compose.ui.platform.LocalDensity.current
