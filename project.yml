@@ -22,8 +22,16 @@ targets:
   Orbo:
     type: application
     platform: iOS
-    sources: [Sources/Orbo, Sources/Shared]
+    sources:
+      - Sources/Orbo
+      - Sources/Shared
+      # offline Vietnamese AI voice, fetched by scripts/fetch-tts.sh (not in git)
+      - path: vendor/SherpaOnnx.swift
+      - path: vendor/piper-vi
+        type: folder
     dependencies:
+      - framework: vendor/sherpa-onnx.xcframework
+      - framework: vendor/onnxruntime.xcframework
       - package: MPVKit
         product: MPVKit
       - package: GoogleCast
@@ -65,6 +73,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.orbo.Orbo
         TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_OBJC_BRIDGING_HEADER: vendor/SherpaOnnx-Bridging-Header.h
+        OTHER_LDFLAGS: ["$(inherited)", "-lc++"]
   # Home-screen widgets (Continue watching, Top 10) + the download Live Activity, APP_SPEC 17
   OrboWidgets:
     type: app-extension
