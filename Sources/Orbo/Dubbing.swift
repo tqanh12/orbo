@@ -3,12 +3,14 @@ import AVFoundation
 /// One text-to-speech voice for the Vietnamese "thuyết minh" (narration). Apple's system voice today; neural offline voices plug in here.
 protocol DubVoice: AnyObject {
     var name: String { get }
+    var note: String { get }   // last load / speed figures, shown in the test build
     func speak(_ text: String, fitting seconds: Double, done: @escaping () -> Void)
     func stop()
 }
 
 final class SystemDubVoice: NSObject, DubVoice, AVSpeechSynthesizerDelegate {
     let name = "Apple vi-VN"
+    let note = ""
     private let synth = AVSpeechSynthesizer()
     private var done: (() -> Void)?
     override init() {
@@ -40,7 +42,13 @@ final class SystemDubVoice: NSObject, DubVoice, AVSpeechSynthesizerDelegate {
 @MainActor
 final class Dubbing {
     static let key = "dubOn"
-    private let voice: DubVoice = SystemDubVoice()
+    private let system: DubVoice = SystemDubVoice()
+    private var aiVoice: PiperDubVoice?
+    private var ai: DubVoice { if let v = aiVoice { return v }; let v = PiperDubVoice(); aiVoice = v; return v }
+    var info: String { voice.note }
+    /// Settings key: "system" = the device voice, anything else (default) = the offline AI voice.
+    static let engineKey = "dubEngine"
+    private var voice: DubVoice { UserDefaults.standard.string(forKey: Self.engineKey) != "system" ? ai : system }
     private var spoken: Int?          // index of the cue being / last spoken
     private var speaking = false
     /// Lowers / restores the film's volume (0...1).
@@ -81,7 +89,7 @@ final class Dubbing {
     /// Call on every player tick. `cues` must be the Vietnamese cues with the user's subtitle delay already applied.
     func update(time: Double, cues: [Cue], paused: Bool) {
         guard UserDefaults.standard.bool(forKey: Self.key), !paused else { if paused { silence() }; return }
-        if !SystemDubVoice.available { status = "novoice"; return }
+        if UserDefaults.standard.string(forKey: Self.engineKey) == "system" && !SystemDubVoice.available { status = "novoice"; return }
         status = ""
 
         guard let i = cues.firstIndex(where: { time >= $0.start && time < $0.end }) else { silence(); return }
@@ -104,7 +112,8 @@ final class Dubbing {
     }
 
     func silence() {
-        voice.stop()
+        system.stop()
+        aiVoice?.stop()
         if speaking { speaking = false; setFilmVolume(1) }
     }
 
