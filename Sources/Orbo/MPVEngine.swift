@@ -282,6 +282,7 @@ final class MPVHostView: UIView {
     /// Playback speed (0.25–4); mpv keeps it across loadfile, and setup() applies it when the handle is created later.
     private var speed = 1.0
     func setSpeed(_ s: Double) { speed = s; if let h = mpv { mpv_set_property_string(h, "speed", String(s)) } }
+    func setVolume(_ v: Double) { if let h = mpv { mpv_set_property_string(h, "volume", String(Int(v * 100))) } }
     func setFill(_ f: Bool) { if let h = mpv { mpv_set_property_string(h, "panscan", f ? "1.0" : "0.0") } }
     /// No GPU work is allowed in the background: the Vulkan/Metal output dies there and the stream had to be opened again.
     /// The video track is switched off while away and back on when the app returns (position, buffer and audio kept).

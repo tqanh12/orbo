@@ -83,6 +83,7 @@ enum SubtitleParser {
 @MainActor
 final class PlayerModel: ObservableObject {
     let player = AVPlayer()
+    let dub = Dubbing()   // Vietnamese AI narration (test)
     let request: PlayRequest
     @Published var time = 0.0
     @Published var duration = 0.0
@@ -230,6 +231,7 @@ final class PlayerModel: ObservableObject {
         sources = request.streams
         fallback = request.fallback
         currentURL = request.url
+        dub.setFilmVolume = { [weak self] v in self?.player.volume = Float(v); self?.mpv.setVolume(v) }
         player.allowsExternalPlayback = true   // AirPlay video for AVPlayer; mpv (MKV) cannot do this: use system Screen Mirroring
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
         player.preventsDisplaySleepDuringVideoPlayback = true
@@ -257,6 +259,7 @@ final class PlayerModel: ObservableObject {
         let now = Date()
         if ready && !paused, let l = lastTickAt { watchedAcc += min(max(0, now.timeIntervalSince(l)), 1.5) }
         lastTickAt = now
+        if ready, let p = primary, Dubbing.isVietnamese(p.lang) { dub.update(time: time - subOffset, cues: primaryCues, paused: paused) } else { dub.silence() }
         if ready && abs(time - lastSave) > 20 { lastSave = time; onProgress?(time, duration) }
         if ready && !audioApplied { audioApplied = true; Task { try? await Task.sleep(nanoseconds: 600_000_000); await applyAudioPref() } }
         let ud = UserDefaults.standard
@@ -487,6 +490,7 @@ final class PlayerModel: ObservableObject {
         Task { await loadSegments() }
         extraSubs = first.subs
         subs = []; primary = nil; secondary = nil; primaryCues = []; secondaryCues = []; mpvDraws = false
+        dub.reset()
         userPickedSub = false; subOffset = 0; time = 0; duration = 0; errors = []
         sources = ranked
         tried = []; mpvTried = []
@@ -501,6 +505,7 @@ final class PlayerModel: ObservableObject {
         syncTask?.cancel()
         onProgress?(time, duration)
         startWatch?.cancel()
+        dub.silence()
         player.pause()
         mpv.stop()
         if let o = obs { player.removeTimeObserver(o); obs = nil }
@@ -789,6 +794,7 @@ struct PlayerScreen: View {
     @State private var guideStep = 0
     @State private var subLang = ""
     @State private var epSeason = 1
+    @AppStorage("dubOn") private var dubOn = false
     @AppStorage("subSize") private var subSize = 20.0
     @AppStorage("subPos") private var subPos = 0.05
     @AppStorage("sub2_pos") private var sub2Pos = "below"
@@ -1268,6 +1274,9 @@ struct PlayerScreen: View {
                         model.bilingual = on
                         if !on, model.secondary != nil { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: nil) } }
                     })).tint(Theme.brand).foregroundColor(.white).font(.subheadline)
+                    Toggle(app.t("dubVi"), isOn: $dubOn).tint(Theme.brand).foregroundColor(.white).font(.subheadline)
+                        .onChange(of: dubOn) { on in if !on { model.dub.silence() } }
+                    Text(app.t("dubViNote")).font(.caption).foregroundColor(.white.opacity(0.6))
                 }.frame(width: 240)
             }
         }.padding(.horizontal, 24).padding(.vertical, 12)

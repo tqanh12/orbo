@@ -473,6 +473,9 @@ Mục tiêu: file remux 10-15 GB qua debrid đỡ đứng hình. Một kết n�
 - Chỉ giữ màn hình sáng khi phim **đang phát hoặc đang tải**. Tạm dừng, phát hết hoặc thoát player thì trả lại cho máy tự tắt màn hình theo cài đặt của máy (không có bộ đếm riêng của Orbo); phát lại thì giữ sáng lại. iOS: `isIdleTimerDisabled = !model.paused` (cả AVPlayer và mpv, `paused` từ `timeControlStatus` / `onPause`), tắt hẳn khi `onDisappear`. iOS ghi trạng thái vào nhật ký chẩn đoán (`mark`) của player (`awake=true/false (pause|play|open, engine mpv|av)`), kiểm lại sau 2 s khi pause và ép tắt nếu cờ bị ai đó bật lại; mpv đặt `stop-screensaver=no`. Android: `FLAG_KEEP_SCREEN_ON` theo `paused` chỉ khi `BuildConfig.FLAVOR == "phone"`, bỏ khi rời player.
 - **TV và Quest giữ nguyên (Cane 30/12: "TV pause thì để nguyên")**: Android TV, Quest (cùng `Player.kt`, flavor `tv`/`quest`), Samsung, LG (`keepAwake` trong `tv-common`), tvOS và desktop **không đổi**: màn hình luôn sáng suốt lúc ở trong player kể cả khi pause. Đừng áp luật tắt màn khi pause cho các bản này nếu Cane chưa bảo.
 
+### 6.16 Thuyết minh tiếng Việt AI (THỬ NGHIỆM, 1/1/2027; chỉ iOS, ngoại lệ so với quy tắc đồng bộ, Cane chọn thử iPhone trước)
+- Công tắc trong panel Phụ đề của player (khoá `dubOn`, mặc định tắt). Khi bật và phụ đề chính là tiếng Việt (file ngoài), đọc từng câu phụ đề thành tiếng; lúc đọc thì giảm tiếng phim xuống 25 %, đọc xong trả lại 100 %. Tua vào giữa câu thì chờ câu kế. Giọng hiện là giọng hệ thống vi-VN (`Dubbing.swift`, giao diện `DubVoice`); giọng AI offline (VieNeu-TTS Thục Đoan, Piper) sẽ cắm vào cùng giao diện. Chưa hỗ trợ phụ đề nhúng trong file MKV.
+
 ### 6.2 Màn tải (trước khi ready)
 Nền đen + backdrop (opacity 35%) + gradient đen 70% xuống đáy; ở giữa **logo title** (tối đa 320×130) + dòng trạng thái: "Đang dựng trình phát" (AVPlayer) / "Đang mở luồng" (mpv) / "Đang tìm nguồn" (đổi tập). Nút ← ở góc phải-trên **đúng chỗ** với lúc đang phát.
 
