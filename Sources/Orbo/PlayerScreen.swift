@@ -1257,7 +1257,7 @@ struct PlayerScreen: View {
                 } else {
                     Text(app.t("subsOffNote")).font(.callout).foregroundColor(.white.opacity(0.6)).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                VStack(alignment: .leading, spacing: 12) {
+                ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 12) {
                     Text(app.t("style")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
                     Text(app.t("subDelay")).foregroundColor(.white)
                     HStack(spacing: 8) {
@@ -1288,7 +1288,7 @@ struct PlayerScreen: View {
                         Text(model.dubStatus.isEmpty ? app.t("dubViOk") : app.t("dubVi_" + model.dubStatus)).font(.caption)
                             .foregroundColor(model.dubStatus.isEmpty ? .white.opacity(0.6) : .yellow).fixedSize(horizontal: false, vertical: true)
                     }
-                }.frame(width: 240)
+                }.frame(width: 240) }
             }
         }.padding(.horizontal, 24).padding(.vertical, 12)
     }
