@@ -263,13 +263,16 @@ final class PlayerModel: ObservableObject {
         if ready && !paused, let l = lastTickAt { watchedAcc += min(max(0, now.timeIntervalSince(l)), 1.5) }
         lastTickAt = now
         if ready, UserDefaults.standard.bool(forKey: Dubbing.key) {
-            if let p = primary, dub.shouldRead(id: p.id, lang: p.lang, unlabelled: Self.isUnknown(p), cues: primaryCues) {
+            if let p = primary, primaryIsEmbedded, !p.bitmap, Dubbing.isVietnamese(p.lang) {
+                dub.updateLive(text: embeddedText, paused: paused)
+                if dubInfo != dub.info { dubInfo = dub.info }
+            } else if let p = primary, dub.shouldRead(id: p.id, lang: p.lang, unlabelled: Self.isUnknown(p), cues: primaryCues) {
                 dub.update(time: time - subOffset, cues: primaryCues, paused: paused)
                 if dubInfo != dub.info { dubInfo = dub.info }
             }
             else {
                 dub.silence()
-                dub.setStatus(primary == nil ? "nosub" : (primaryIsEmbedded || mpvDraws || primaryCues.isEmpty) ? "embedded" : "notvi")
+                dub.setStatus(primary == nil ? "nosub" : (primary?.bitmap == true) ? "bitmap" : (primaryIsEmbedded || mpvDraws || primaryCues.isEmpty) ? "embedded" : "notvi")
             }
         } else { dub.silence(); dub.setStatus("") }
         if ready && abs(time - lastSave) > 20 { lastSave = time; onProgress?(time, duration) }
