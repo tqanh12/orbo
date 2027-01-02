@@ -84,7 +84,6 @@ enum SubtitleParser {
 final class PlayerModel: ObservableObject {
     let player = AVPlayer()
     let dub = Dubbing()   // Vietnamese AI narration (test)
-    @Published var dubStatus = ""   // why narration is silent ("" = working)
     let request: PlayRequest
     @Published var time = 0.0
     @Published var duration = 0.0
@@ -232,7 +231,6 @@ final class PlayerModel: ObservableObject {
         sources = request.streams
         fallback = request.fallback
         currentURL = request.url
-        dub.onStatus = { [weak self] s in self?.dubStatus = s }
         dub.setFilmVolume = { [weak self] v in self?.player.volume = Float(v); self?.mpv.setVolume(v) }
         player.allowsExternalPlayback = true   // AirPlay video for AVPlayer; mpv (MKV) cannot do this: use system Screen Mirroring
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
@@ -261,13 +259,7 @@ final class PlayerModel: ObservableObject {
         let now = Date()
         if ready && !paused, let l = lastTickAt { watchedAcc += min(max(0, now.timeIntervalSince(l)), 1.5) }
         lastTickAt = now
-        if ready, UserDefaults.standard.bool(forKey: Dubbing.key) {
-            if let p = primary, dub.shouldRead(id: p.id, lang: p.lang, unlabelled: Self.isUnknown(p), cues: primaryCues) { dub.update(time: time - subOffset, cues: primaryCues, paused: paused) }
-            else {
-                dub.silence()
-                dub.setStatus(primary == nil ? "nosub" : (primaryIsEmbedded || mpvDraws || primaryCues.isEmpty) ? "embedded" : "notvi")
-            }
-        } else { dub.silence(); dub.setStatus("") }
+        if ready, let p = primary, Dubbing.isVietnamese(p.lang) { dub.update(time: time - subOffset, cues: primaryCues, paused: paused) } else { dub.silence() }
         if ready && abs(time - lastSave) > 20 { lastSave = time; onProgress?(time, duration) }
         if ready && !audioApplied { audioApplied = true; Task { try? await Task.sleep(nanoseconds: 600_000_000); await applyAudioPref() } }
         let ud = UserDefaults.standard
@@ -1257,7 +1249,7 @@ struct PlayerScreen: View {
                 } else {
                     Text(app.t("subsOffNote")).font(.callout).foregroundColor(.white.opacity(0.6)).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text(app.t("style")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
                     Text(app.t("subDelay")).foregroundColor(.white)
                     HStack(spacing: 8) {
@@ -1284,11 +1276,8 @@ struct PlayerScreen: View {
                     })).tint(Theme.brand).foregroundColor(.white).font(.subheadline)
                     Toggle(app.t("dubVi"), isOn: $dubOn).tint(Theme.brand).foregroundColor(.white).font(.subheadline)
                         .onChange(of: dubOn) { on in if !on { model.dub.silence() } }
-                    if dubOn {
-                        Text(model.dubStatus.isEmpty ? app.t("dubViOk") : app.t("dubVi_" + model.dubStatus)).font(.caption)
-                            .foregroundColor(model.dubStatus.isEmpty ? .white.opacity(0.6) : .yellow).fixedSize(horizontal: false, vertical: true)
-                    }
-                }.frame(width: 240) }
+                    Text(app.t("dubViNote")).font(.caption).foregroundColor(.white.opacity(0.6))
+                }.frame(width: 240)
             }
         }.padding(.horizontal, 24).padding(.vertical, 12)
     }

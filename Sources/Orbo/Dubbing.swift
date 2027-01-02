@@ -16,7 +16,6 @@ final class SystemDubVoice: NSObject, DubVoice, AVSpeechSynthesizerDelegate {
         synth.delegate = self
         synth.usesApplicationAudioSession = true   // mixes inside Orbo's own audio session instead of taking the output over
     }
-    static var available: Bool { AVSpeechSynthesisVoice(language: "vi-VN") != nil }
     func speak(_ text: String, fitting seconds: Double, done: @escaping () -> Void) {
         stop()
         self.done = done
@@ -47,32 +46,6 @@ final class Dubbing {
     var setFilmVolume: (Double) -> Void = { _ in }
     static let duck = 0.25
 
-    /// Reason shown in the subtitle panel while narration is on but silent; "" = working.
-    var onStatus: (String) -> Void = { _ in }
-    private var status = "" { didSet { if status != oldValue { onStatus(status) } } }
-    private var contentVi: [String: Bool] = [:]
-
-    /// Loose subtitles from the stream addon have no language label: decide from the text (Vietnamese-only letters in most lines).
-    static func textIsVietnamese(_ cues: [Cue]) -> Bool {
-        let sample = cues.prefix(80)
-        guard sample.count >= 5 else { return false }
-        let hits = sample.filter { $0.text.range(of: "[ăâêôơưđĂÂÊÔƠƯĐạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", options: .regularExpression) != nil }.count
-        return Double(hits) / Double(sample.count) >= 0.4
-    }
-
-    /// Whether the selected subtitle should be read: labelled Vietnamese, or unlabelled and Vietnamese by content.
-    func shouldRead(id: String, lang: String, unlabelled: Bool, cues: [Cue]) -> Bool {
-        if Self.isVietnamese(lang) { return true }
-        guard unlabelled else { return false }
-        if let c = contentVi[id] { return c }
-        guard !cues.isEmpty else { return false }
-        let v = Self.textIsVietnamese(cues)
-        contentVi[id] = v
-        return v
-    }
-
-    func setStatus(_ s: String) { status = s }
-
     static func isVietnamese(_ lang: String) -> Bool {
         let l = lang.lowercased()
         return l == "vi" || l == "vie" || l.hasPrefix("vi-") || l.contains("viet") || l.contains("tiếng việt")
@@ -81,9 +54,6 @@ final class Dubbing {
     /// Call on every player tick. `cues` must be the Vietnamese cues with the user's subtitle delay already applied.
     func update(time: Double, cues: [Cue], paused: Bool) {
         guard UserDefaults.standard.bool(forKey: Self.key), !paused else { if paused { silence() }; return }
-        if !SystemDubVoice.available { status = "novoice"; return }
-        status = ""
-
         guard let i = cues.firstIndex(where: { time >= $0.start && time < $0.end }) else { silence(); return }
         if spoken == i { return }
         // a jump (seek) into the middle of a line: wait for the next line instead of starting late
