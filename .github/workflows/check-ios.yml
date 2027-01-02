@@ -13,10 +13,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
-      - name: Offline Vietnamese voice (frameworks + model)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: scripts/fetch-tts.sh
       - run: xcodegen generate
       - name: Compile (no signing)
         run: |

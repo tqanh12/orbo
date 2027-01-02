@@ -85,7 +85,6 @@ final class PlayerModel: ObservableObject {
     let player = AVPlayer()
     let dub = Dubbing()   // Vietnamese AI narration (test)
     @Published var dubStatus = ""   // why narration is silent ("" = working)
-    @Published var dubInfo = ""     // voice load / speed figures (test build)
     let request: PlayRequest
     @Published var time = 0.0
     @Published var duration = 0.0
@@ -263,10 +262,7 @@ final class PlayerModel: ObservableObject {
         if ready && !paused, let l = lastTickAt { watchedAcc += min(max(0, now.timeIntervalSince(l)), 1.5) }
         lastTickAt = now
         if ready, UserDefaults.standard.bool(forKey: Dubbing.key) {
-            if let p = primary, dub.shouldRead(id: p.id, lang: p.lang, unlabelled: Self.isUnknown(p), cues: primaryCues) {
-                dub.update(time: time - subOffset, cues: primaryCues, paused: paused)
-                if dubInfo != dub.info { dubInfo = dub.info }
-            }
+            if let p = primary, dub.shouldRead(id: p.id, lang: p.lang, unlabelled: Self.isUnknown(p), cues: primaryCues) { dub.update(time: time - subOffset, cues: primaryCues, paused: paused) }
             else {
                 dub.silence()
                 dub.setStatus(primary == nil ? "nosub" : (primaryIsEmbedded || mpvDraws || primaryCues.isEmpty) ? "embedded" : "notvi")
@@ -807,7 +803,6 @@ struct PlayerScreen: View {
     @State private var subLang = ""
     @State private var epSeason = 1
     @AppStorage("dubOn") private var dubOn = false
-    @AppStorage("dubEngine") private var dubEngine = "ai"
     @AppStorage("subSize") private var subSize = 20.0
     @AppStorage("subPos") private var subPos = 0.05
     @AppStorage("sub2_pos") private var sub2Pos = "below"
@@ -1290,13 +1285,8 @@ struct PlayerScreen: View {
                     Toggle(app.t("dubVi"), isOn: $dubOn).tint(Theme.brand).foregroundColor(.white).font(.subheadline)
                         .onChange(of: dubOn) { on in if !on { model.dub.silence() } }
                     if dubOn {
-                        Picker("", selection: $dubEngine) {
-                            Text(app.t("dubEngineAI")).tag("ai")
-                            Text(app.t("dubEngineSys")).tag("system")
-                        }.pickerStyle(.segmented).onChange(of: dubEngine) { _ in model.dub.silence() }
                         Text(model.dubStatus.isEmpty ? app.t("dubViOk") : app.t("dubVi_" + model.dubStatus)).font(.caption)
                             .foregroundColor(model.dubStatus.isEmpty ? .white.opacity(0.6) : .yellow).fixedSize(horizontal: false, vertical: true)
-                        if !model.dubInfo.isEmpty { Text(model.dubInfo).font(.caption2).foregroundColor(.white.opacity(0.4)) }
                     }
                 }.frame(width: 240) }
             }
