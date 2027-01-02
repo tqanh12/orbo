@@ -10,8 +10,9 @@ mkdir -p vendor
 if [ ! -d vendor/sherpa-onnx.xcframework ]; then
   # newest version release that carries the iOS framework (the repo's "latest" tag is often a model-only release)
   TAG=""
-  for t in $(gh release list -R k2-fsa/sherpa-onnx -L 400 --json tagName -q '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$'); do
-    if gh release view "$t" -R k2-fsa/sherpa-onnx --json assets -q '.assets[].name' | grep -qE '^sherpa-onnx-v[0-9.]+-ios\.tar\.bz2$'; then TAG=$t; break; fi
+  for page in 1 2 3 4 5 6; do
+    TAG=$(gh api "repos/k2-fsa/sherpa-onnx/releases?per_page=100&page=$page" --jq '[.[]|select(.tag_name|test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))|select(any(.assets[]; .name|test("^sherpa-onnx-v[0-9.]+-ios\\.tar\\.bz2$")))][0].tag_name // empty')
+    [ -n "$TAG" ] && break
   done
   [ -n "$TAG" ] || { echo "no sherpa-onnx release with an iOS tarball found"; exit 1; }
   echo "sherpa-onnx $TAG"
