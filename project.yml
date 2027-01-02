@@ -29,10 +29,6 @@ targets:
       - path: vendor/SherpaOnnx.swift
       - path: vendor/piper-vi
         type: folder
-      # VieNeu: C++ engine + model files (int8 backbone, codec, voices)
-      - path: native/vieneu/vieneu.cpp
-      - path: vendor/vieneu
-        type: folder
     dependencies:
       - framework: vendor/sherpa-onnx.xcframework
       - framework: vendor/onnxruntime.xcframework
@@ -77,12 +73,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.orbo.Orbo
         TARGETED_DEVICE_FAMILY: "1,2"
-        SWIFT_OBJC_BRIDGING_HEADER: Sources/Orbo/Orbo-Bridging-Header.h
-        HEADER_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/native/vieneu", "$(SRCROOT)/vendor/sea-g2p", "$(SRCROOT)/vendor/ort-include"]
-        LIBRARY_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/vendor/sea-g2p"]
-        OTHER_LDFLAGS: ["$(inherited)", "-lc++", "-lsea_g2p_rs"]
-        CLANG_CXX_LANGUAGE_STANDARD: c++17
-        CLANG_CXX_LIBRARY: libc++
+        SWIFT_OBJC_BRIDGING_HEADER: vendor/SherpaOnnx-Bridging-Header.h
+        OTHER_LDFLAGS: ["$(inherited)", "-lc++"]
   # Home-screen widgets (Continue watching, Top 10) + the download Live Activity, APP_SPEC 17
   OrboWidgets:
     type: app-extension

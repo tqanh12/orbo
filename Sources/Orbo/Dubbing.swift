@@ -17,16 +17,7 @@ final class Dubbing {
     static let delayDefault = 0.5
     private var delay: Double { UserDefaults.standard.object(forKey: Self.delayKey) as? Double ?? Self.delayDefault }
 
-    /// Settings key: "piper" = the light Piper voice, otherwise a VieNeu preset voice id (VieNeu.voices).
-    static let voiceKey = "dubVoice"
-    private var voices: [String: DubVoice] = [:]
-    private var voice: DubVoice {
-        let id = UserDefaults.standard.string(forKey: Self.voiceKey) ?? VieNeu.defaultVoice
-        if let v = voices[id] { return v }
-        let v: DubVoice = id == "piper" ? PiperDubVoice() : VieNeuDubVoice(voice: VieNeu.voices.contains { $0.id == id } ? id : VieNeu.defaultVoice)
-        voices[id] = v
-        return v
-    }
+    private lazy var voice: DubVoice = PiperDubVoice()
     var info: String { voice.note }
     private var spoken: Int?          // index of the cue last started
     private var pending = 0           // lines handed to the voice and not finished
@@ -121,7 +112,7 @@ final class Dubbing {
     }
 
     func silence() {
-        for v in voices.values { v.stop() }
+        voice.stop()
         pending = 0
         if ducked { ducked = false; setFilmVolume(1) }
     }

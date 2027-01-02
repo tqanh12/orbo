@@ -143,7 +143,6 @@ extension Strings {
         "preferLooseDesc": ["en": "Some addons provide subtitle files. When on, they are picked automatically, even if the first language in your list is another one.", "vi": "Một số addon cung cấp sẵn file phụ đề. Bật để tự động chọn chúng, dù ngôn ngữ đầu danh sách ưu tiên là ngôn ngữ khác.", "de": "Manche Addons liefern Untertiteldateien. Wenn aktiv, werden sie automatisch gewählt."],
         "dubVi": ["en": "Vietnamese narration", "vi": "Thuyết minh tiếng Việt", "de": "Vietnamesischer Sprecher"],
         "dubDelay": ["en": "Narration starts after the subtitle appears", "vi": "Thuyết minh bắt đầu sau khi phụ đề hiện", "de": "Sprecher startet nach dem Untertitel"],
-        "dubVoice": ["en": "Voice", "vi": "Giọng đọc", "de": "Stimme"],
         "dubViOk": ["en": "Reading the Vietnamese subtitle aloud.", "vi": "Đang đọc phụ đề tiếng Việt.", "de": "Vietnamesischer Untertitel wird vorgelesen."],
         "dubVi_nosub": ["en": "Pick a Vietnamese subtitle first.", "vi": "Hãy chọn một phụ đề tiếng Việt trước.", "de": "Zuerst vietnamesischen Untertitel wählen."],
         "dubVi_notvi": ["en": "This subtitle does not look Vietnamese.", "vi": "Phụ đề này không phải tiếng Việt.", "de": "Dieser Untertitel ist nicht vietnamesisch."],

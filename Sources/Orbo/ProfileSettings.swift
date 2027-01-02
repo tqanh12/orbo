@@ -577,9 +577,6 @@ struct ProfileSettingsView: View {
             Text("Piper voice vi_VN-vais1000 (model trained on the VAIS-1000 corpus, CC BY 4.0), run with sherpa-onnx and Piper. Narration is AI-generated speech.")
                 .font(.footnote).foregroundColor(.secondary)
             Link("VAIS-1000 (CC BY 4.0)", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
-            Text("VieNeu-TTS v3 Turbo by Phạm Nguyễn Ngọc Bảo (Apache-2.0), audio codec MOSS-Audio-Tokenizer-Nano by OpenMOSS, phonemizer sea-g2p (Apache-2.0).")
-                .font(.footnote).foregroundColor(.secondary)
-            Link("VieNeu-TTS", destination: URL(string: "https://github.com/pnnbao97/VieNeu-TTS")!)
         }
     }
 
