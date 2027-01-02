@@ -1,59 +1,31 @@
-import AVFoundation
+import Foundation
 
-/// One text-to-speech voice for the Vietnamese "thuyết minh" (narration). Apple's system voice today; neural offline voices plug in here.
+/// A text-to-speech voice for the Vietnamese "thuyết minh" (narration). Lines are queued: a long line finishes before the next one starts.
 protocol DubVoice: AnyObject {
-    var name: String { get }
     var note: String { get }   // last load / speed figures, shown in the test build
+    /// `seconds` = how long the line's subtitle stays on screen; a voice that is running late may skip the line.
     func speak(_ text: String, fitting seconds: Double, done: @escaping () -> Void)
     func stop()
 }
 
-final class SystemDubVoice: NSObject, DubVoice, AVSpeechSynthesizerDelegate {
-    let name = "Apple vi-VN"
-    let note = ""
-    private let synth = AVSpeechSynthesizer()
-    private var done: (() -> Void)?
-    override init() {
-        super.init()
-        synth.delegate = self
-        synth.usesApplicationAudioSession = true   // mixes inside Orbo's own audio session instead of taking the output over
-    }
-    static var available: Bool { AVSpeechSynthesisVoice(language: "vi-VN") != nil }
-    func speak(_ text: String, fitting seconds: Double, done: @escaping () -> Void) {
-        stop()
-        self.done = done
-        let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice(language: "vi-VN")
-        // speed up (never slow down) so a long line ends about when its cue ends
-        let cps = Double(text.count) / max(seconds, 0.5)
-        let ratio = min(max(cps / 13.0, 1.0), 1.5)
-        u.rate = min(AVSpeechUtteranceDefaultSpeechRate * Float(ratio), AVSpeechUtteranceMaximumSpeechRate)
-        synth.speak(u)
-    }
-    func stop() {
-        done = nil
-        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
-    }
-    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { let d = done; done = nil; d?() }
-    func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { done = nil }
-}
-
-/// Vietnamese AI narration (test): reads the Vietnamese subtitle cue that is on screen and lowers the film's sound while it speaks.
+/// Vietnamese AI narration (test): reads the Vietnamese subtitle line on screen and lowers the film's sound while it speaks.
 @MainActor
 final class Dubbing {
     static let key = "dubOn"
-    private let system: DubVoice = SystemDubVoice()
-    private var aiVoice: PiperDubVoice?
-    private var ai: DubVoice { if let v = aiVoice { return v }; let v = PiperDubVoice(); aiVoice = v; return v }
+    /// Seconds the voice waits after a line appears (subtitles often show a little before the words are said). Settings key, default 0.5.
+    static let delayKey = "dubDelay"
+    static let delayDefault = 0.5
+    private var delay: Double { UserDefaults.standard.object(forKey: Self.delayKey) as? Double ?? Self.delayDefault }
+
+    private lazy var voice: DubVoice = PiperDubVoice()
     var info: String { voice.note }
-    /// Settings key: "system" = the device voice, anything else (default) = the offline AI voice.
-    static let engineKey = "dubEngine"
-    private var voice: DubVoice { UserDefaults.standard.string(forKey: Self.engineKey) != "system" ? ai : system }
-    private var spoken: Int?          // index of the cue being / last spoken
-    private var speaking = false
+    private var spoken: Int?          // index of the cue last started
+    private var pending = 0           // lines handed to the voice and not finished
+    private var ducked = false
+    private var holdUntil = 0.0       // media time until which the film stays low (end of the last line's window)
     /// Lowers / restores the film's volume (0...1).
     var setFilmVolume: (Double) -> Void = { _ in }
-    static let duck = 0.25
+    static let duck = 0.15
 
     /// Reason shown in the subtitle panel while narration is on but silent; "" = working.
     var onStatus: (String) -> Void = { _ in }
@@ -86,31 +58,31 @@ final class Dubbing {
         return l == "vi" || l == "vie" || l.hasPrefix("vi-") || l.contains("viet") || l.contains("tiếng việt")
     }
 
-    /// Call on every player tick. `cues` must be the Vietnamese cues with the user's subtitle delay already applied.
+    /// Call on every player tick. `time` is the media time with the user's subtitle delay already taken off.
     func update(time: Double, cues: [Cue], paused: Bool) {
         guard UserDefaults.standard.bool(forKey: Self.key), !paused else { if paused { silence() }; return }
-        if UserDefaults.standard.string(forKey: Self.engineKey) == "system" && !SystemDubVoice.available { status = "novoice"; return }
         status = ""
-
-        guard let i = cues.firstIndex(where: { time >= $0.start && time < $0.end }) else { return }   // between lines: a sentence still being read is left to finish
+        restoreIfDone(time)
+        let t = time - delay
+        guard let i = cues.firstIndex(where: { t >= $0.start && t < $0.end }) else { return }   // between lines: a sentence still being read finishes
         if spoken == i { return }
         // a jump (seek) into the middle of a line: wait for the next line instead of starting late
-        if time - cues[i].start > 1.2 { spoken = i; silence(); return }
+        if t - cues[i].start > 1.2 { spoken = i; silence(); return }
         spoken = i
-        read(cues[i].text, fitting: cues[i].end - time)
+        read(cues[i].text, fitting: cues[i].end - t, holdUntil: cues[i].end + delay)
     }
 
     /// Subtitle built into an MKV: mpv hands over the text of the line on screen (no timings), so read it when it changes.
-    func updateLive(text: String, paused: Bool) {
+    func updateLive(time: Double, text: String, paused: Bool) {
         guard UserDefaults.standard.bool(forKey: Self.key), !paused else { if paused { silence() }; return }
-        if UserDefaults.standard.string(forKey: Self.engineKey) == "system" && !SystemDubVoice.available { status = "novoice"; return }
         status = ""
+        restoreIfDone(time)
         if text == liveSpoken { return }
         // an empty text only ends the line; the voice is left to finish its sentence
         if text.isEmpty { liveSpoken = ""; return }
         liveSpoken = text
-        let n = Self.plain(text).count
-        read(text, fitting: max(2, Double(n) / 14))
+        let secs = max(2, Double(Self.plain(text).count) / 14)
+        read(text, fitting: secs, holdUntil: time + secs)
     }
     private var liveSpoken = ""
 
@@ -119,25 +91,31 @@ final class Dubbing {
             .replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
     }
 
-    private func read(_ raw: String, fitting seconds: Double) {
+    private func read(_ raw: String, fitting seconds: Double, holdUntil end: Double) {
         let text = Self.plain(raw)
         guard !text.isEmpty else { return }
-        speaking = true
+        pending += 1
+        holdUntil = max(holdUntil, end)
+        ducked = true
         setFilmVolume(Self.duck)
         voice.speak(text, fitting: seconds) { [weak self] in
             Task { @MainActor in
-                guard let self, self.speaking else { return }
-                self.speaking = false
-                self.setFilmVolume(1)
+                guard let self else { return }
+                self.pending = max(0, self.pending - 1)
             }
         }
     }
 
-    func silence() {
-        system.stop()
-        aiVoice?.stop()
-        if speaking { speaking = false; setFilmVolume(1) }
+    /// The film comes back once the voice is idle and the last line's window is over.
+    private func restoreIfDone(_ time: Double) {
+        if ducked, pending == 0, time >= holdUntil || holdUntil - time > 20 { ducked = false; setFilmVolume(1) }
     }
 
-    func reset() { spoken = nil; liveSpoken = ""; silence() }
+    func silence() {
+        voice.stop()
+        pending = 0
+        if ducked { ducked = false; setFilmVolume(1) }
+    }
+
+    func reset() { spoken = nil; liveSpoken = ""; holdUntil = 0; silence() }
 }
