@@ -651,6 +651,12 @@ final class PlayerModel: ObservableObject {
         return f
     }
 
+    /// Subtitle switch off while narration is on: hide the text (also what mpv draws itself) but keep the track.
+    func setTextHidden(_ hidden: Bool) {
+        guard useMPV, primary != nil else { return }
+        if mpvDraws { mpv.setSubVisibility(!hidden) }
+    }
+
     func choose(primary p: SubItem?, secondary s: SubItem?) async {
         primary = p; secondary = s
         if userPickedSub { subDirty = true; Self.saveSubPick(videoID, p) }
@@ -833,10 +839,10 @@ struct PlayerScreen: View {
             }
             VStack(spacing: 4) {
                 Spacer()
-                if model.mpvDraws { EmptyView() }
+                if !model.subsOn || model.mpvDraws { EmptyView() }
                 else if model.primaryIsEmbedded { if let e = model.clean(model.embeddedText), !e.isEmpty { StyledCue(text: e, size: subSize) } }
                 else if let p = model.text(model.primaryCues) { StyledCue(text: p, size: subSize) }
-                if sub2Pos != "top", let s = model.text(model.secondaryCues) { StyledCue(text: s, size: sub2Size, secondary: true) }
+                if model.subsOn, sub2Pos != "top", let s = model.text(model.secondaryCues) { StyledCue(text: s, size: sub2Size, secondary: true) }
             }
             // fixed: the cue never jumps up when the controls show (APP_SPEC 6.3)
             .padding(.bottom, 12 + subPos * (min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) - 120)).padding(.horizontal, 60).allowsHitTesting(false)
@@ -1239,7 +1245,11 @@ struct PlayerScreen: View {
                 Toggle("", isOn: Binding(get: { model.subsOn }, set: { on in
                     model.subsOn = on
                     model.userPickedSub = true
-                    if !on { Task { await model.choose(primary: nil, secondary: nil) } }
+                    // narration on: the switch only hides the text, the track stays so the voice keeps reading
+                    let keep = dubOn && model.primary != nil
+                    model.setTextHidden(!on)
+                    if !on { if !keep { Task { await model.choose(primary: nil, secondary: nil) } } }
+                    else if model.primary != nil { }
                     else if let f = orderedSubs.first(where: { !PlayerModel.isUnknown($0) }) ?? orderedSubs.first { Task { await model.choose(primary: f, secondary: nil) } }
                 })).labelsHidden().tint(Theme.brand).padding(.trailing, 14)
                 icon("xmark") { panel = nil; scheduleHide() }
@@ -1291,7 +1301,9 @@ struct PlayerScreen: View {
                         if !on, model.secondary != nil { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: nil) } }
                     })).tint(Theme.brand).foregroundColor(.white).font(.subheadline)
                     Toggle(app.t("dubVi"), isOn: $dubOn).tint(Theme.brand).foregroundColor(.white).font(.subheadline)
-                        .onChange(of: dubOn) { on in if !on { model.dub.silence() } }
+                        .onChange(of: dubOn) { on in
+                            if !on { model.dub.silence(); if !model.subsOn, model.primary != nil { Task { await model.choose(primary: nil, secondary: nil) } } }
+                        }
                     if dubOn {
                         Text(model.dubStatus.isEmpty ? app.t("dubViOk") : app.t("dubVi_" + model.dubStatus)).font(.caption)
                             .foregroundColor(model.dubStatus.isEmpty ? .white.opacity(0.6) : .yellow).fixedSize(horizontal: false, vertical: true)
