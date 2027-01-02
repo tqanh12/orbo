@@ -83,9 +83,6 @@ enum SubtitleParser {
 @MainActor
 final class PlayerModel: ObservableObject {
     let player = AVPlayer()
-    let dub = Dubbing()   // Vietnamese AI narration (test)
-    @Published var dubStatus = ""   // why narration is silent ("" = working)
-    @Published var dubInfo = ""     // voice load / speed figures (test build)
     let request: PlayRequest
     @Published var time = 0.0
     @Published var duration = 0.0
@@ -233,8 +230,6 @@ final class PlayerModel: ObservableObject {
         sources = request.streams
         fallback = request.fallback
         currentURL = request.url
-        dub.onStatus = { [weak self] s in self?.dubStatus = s }
-        dub.setFilmVolume = { [weak self] v in self?.player.volume = Float(v); self?.mpv.setVolume(v) }
         player.allowsExternalPlayback = true   // AirPlay video for AVPlayer; mpv (MKV) cannot do this: use system Screen Mirroring
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
         player.preventsDisplaySleepDuringVideoPlayback = true
@@ -262,19 +257,6 @@ final class PlayerModel: ObservableObject {
         let now = Date()
         if ready && !paused, let l = lastTickAt { watchedAcc += min(max(0, now.timeIntervalSince(l)), 1.5) }
         lastTickAt = now
-        if ready, UserDefaults.standard.bool(forKey: Dubbing.key) {
-            if let p = primary, primaryIsEmbedded, !p.bitmap, Dubbing.isVietnamese(p.lang) {
-                dub.updateLive(time: time - subOffset, text: embeddedText, paused: paused)
-                if dubInfo != dub.info { dubInfo = dub.info }
-            } else if let p = primary, dub.shouldRead(id: p.id, lang: p.lang, unlabelled: Self.isUnknown(p), cues: primaryCues) {
-                dub.update(time: time - subOffset, cues: primaryCues, paused: paused)
-                if dubInfo != dub.info { dubInfo = dub.info }
-            }
-            else {
-                dub.silence()
-                dub.setStatus(primary == nil ? "nosub" : (primary?.bitmap == true) ? "bitmap" : (primaryIsEmbedded || mpvDraws || primaryCues.isEmpty) ? "embedded" : "notvi")
-            }
-        } else { dub.silence(); dub.setStatus("") }
         if ready && abs(time - lastSave) > 20 { lastSave = time; onProgress?(time, duration) }
         if ready && !audioApplied { audioApplied = true; Task { try? await Task.sleep(nanoseconds: 600_000_000); await applyAudioPref() } }
         let ud = UserDefaults.standard
@@ -505,7 +487,6 @@ final class PlayerModel: ObservableObject {
         Task { await loadSegments() }
         extraSubs = first.subs
         subs = []; primary = nil; secondary = nil; primaryCues = []; secondaryCues = []; mpvDraws = false
-        dub.reset()
         userPickedSub = false; subOffset = 0; time = 0; duration = 0; errors = []
         sources = ranked
         tried = []; mpvTried = []
@@ -520,7 +501,6 @@ final class PlayerModel: ObservableObject {
         syncTask?.cancel()
         onProgress?(time, duration)
         startWatch?.cancel()
-        dub.silence()
         player.pause()
         mpv.stop()
         if let o = obs { player.removeTimeObserver(o); obs = nil }
@@ -649,12 +629,6 @@ final class PlayerModel: ObservableObject {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("sub-\(UInt(bitPattern: url.hashValue)).ass")
         guard (try? d.write(to: f)) != nil else { return nil }
         return f
-    }
-
-    /// Subtitle switch off while narration is on: hide the text (also what mpv draws itself) but keep the track.
-    func setTextHidden(_ hidden: Bool) {
-        guard useMPV, primary != nil else { return }
-        if mpvDraws { mpv.setSubVisibility(!hidden) }
     }
 
     func choose(primary p: SubItem?, secondary s: SubItem?) async {
@@ -815,9 +789,6 @@ struct PlayerScreen: View {
     @State private var guideStep = 0
     @State private var subLang = ""
     @State private var epSeason = 1
-    @AppStorage("dubOn") private var dubOn = false
-    @AppStorage("dubDelay") private var dubDelay = 0.5
-    @AppStorage("dubVoice") private var dubVoice = "thuc_doan"
     @AppStorage("subSize") private var subSize = 20.0
     @AppStorage("subPos") private var subPos = 0.05
     @AppStorage("sub2_pos") private var sub2Pos = "below"
@@ -840,10 +811,10 @@ struct PlayerScreen: View {
             }
             VStack(spacing: 4) {
                 Spacer()
-                if !model.subsOn || model.mpvDraws { EmptyView() }
+                if model.mpvDraws { EmptyView() }
                 else if model.primaryIsEmbedded { if let e = model.clean(model.embeddedText), !e.isEmpty { StyledCue(text: e, size: subSize) } }
                 else if let p = model.text(model.primaryCues) { StyledCue(text: p, size: subSize) }
-                if model.subsOn, sub2Pos != "top", let s = model.text(model.secondaryCues) { StyledCue(text: s, size: sub2Size, secondary: true) }
+                if sub2Pos != "top", let s = model.text(model.secondaryCues) { StyledCue(text: s, size: sub2Size, secondary: true) }
             }
             // fixed: the cue never jumps up when the controls show (APP_SPEC 6.3)
             .padding(.bottom, 12 + subPos * (min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) - 120)).padding(.horizontal, 60).allowsHitTesting(false)
@@ -1246,11 +1217,7 @@ struct PlayerScreen: View {
                 Toggle("", isOn: Binding(get: { model.subsOn }, set: { on in
                     model.subsOn = on
                     model.userPickedSub = true
-                    // narration on: the switch only hides the text, the track stays so the voice keeps reading
-                    let keep = dubOn && model.primary != nil
-                    model.setTextHidden(!on)
-                    if !on { if !keep { Task { await model.choose(primary: nil, secondary: nil) } } }
-                    else if model.primary != nil { }
+                    if !on { Task { await model.choose(primary: nil, secondary: nil) } }
                     else if let f = orderedSubs.first(where: { !PlayerModel.isUnknown($0) }) ?? orderedSubs.first { Task { await model.choose(primary: f, secondary: nil) } }
                 })).labelsHidden().tint(Theme.brand).padding(.trailing, 14)
                 icon("xmark") { panel = nil; scheduleHide() }
@@ -1276,7 +1243,7 @@ struct PlayerScreen: View {
                 } else {
                     Text(app.t("subsOffNote")).font(.callout).foregroundColor(.white.opacity(0.6)).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text(app.t("style")).font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.6))
                     Text(app.t("subDelay")).foregroundColor(.white)
                     HStack(spacing: 8) {
@@ -1301,26 +1268,7 @@ struct PlayerScreen: View {
                         model.bilingual = on
                         if !on, model.secondary != nil { model.userPickedSub = true; Task { await model.choose(primary: model.primary, secondary: nil) } }
                     })).tint(Theme.brand).foregroundColor(.white).font(.subheadline)
-                    Toggle(app.t("dubVi"), isOn: $dubOn).tint(Theme.brand).foregroundColor(.white).font(.subheadline)
-                        .onChange(of: dubOn) { on in
-                            if !on { model.dub.silence(); if !model.subsOn, model.primary != nil { Task { await model.choose(primary: nil, secondary: nil) } } }
-                        }
-                    if dubOn {
-                        Text(model.dubStatus.isEmpty ? app.t("dubViOk") : app.t("dubVi_" + model.dubStatus)).font(.caption)
-                            .foregroundColor(model.dubStatus.isEmpty ? .white.opacity(0.6) : .yellow).fixedSize(horizontal: false, vertical: true)
-                        Picker(app.t("dubVoice"), selection: $dubVoice) {
-                            ForEach(VieNeu.voices, id: \.id) { Text($0.label).tag($0.id) }
-                            Text("Piper (nhẹ)").tag("piper")
-                        }.pickerStyle(.menu).tint(.white).onChange(of: dubVoice) { _ in model.dub.silence() }
-                        if !model.dubInfo.isEmpty { Text(model.dubInfo).font(.caption2).foregroundColor(.white.opacity(0.4)) }
-                        Text(app.t("dubDelay")).font(.caption).foregroundColor(.white)
-                        HStack(spacing: 8) {
-                            stepper("minus") { dubDelay = max(0, ((dubDelay - 0.25) * 4).rounded() / 4) }
-                            Text(String(format: "%.2fs", dubDelay)).font(.callout.monospacedDigit()).foregroundColor(.white).frame(width: 70)
-                            stepper("plus") { dubDelay = min(4, ((dubDelay + 0.25) * 4).rounded() / 4) }
-                        }
-                    }
-                }.frame(width: 240) }
+                }.frame(width: 240)
             }
         }.padding(.horizontal, 24).padding(.vertical, 12)
     }
