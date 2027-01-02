@@ -141,8 +141,6 @@ extension Strings {
         "showLess": ["en": "Show less", "vi": "Thu gọn", "de": "Weniger"],
         "preferLoose": ["en": "Prefer external subtitle files", "vi": "Ưu tiên phụ đề rời", "de": "Externe Untertitel bevorzugen"],
         "preferLooseDesc": ["en": "Some addons provide subtitle files. When on, they are picked automatically, even if the first language in your list is another one.", "vi": "Một số addon cung cấp sẵn file phụ đề. Bật để tự động chọn chúng, dù ngôn ngữ đầu danh sách ưu tiên là ngôn ngữ khác.", "de": "Manche Addons liefern Untertiteldateien. Wenn aktiv, werden sie automatisch gewählt."],
-        "dubVi": ["en": "Vietnamese narration, device voice (test)", "vi": "Thuyết minh tiếng Việt, giọng máy (thử nghiệm)", "de": "Vietnamesische Sprecherstimme, Gerätestimme (Test)"],
-        "dubViNote": ["en": "Reads the Vietnamese subtitle aloud and lowers the film's sound. Pick a Vietnamese subtitle first.", "vi": "Đọc phụ đề tiếng Việt thành tiếng và giảm tiếng gốc. Hãy chọn phụ đề tiếng Việt trước.", "de": "Liest den vietnamesischen Untertitel vor und senkt den Filmton. Zuerst vietnamesischen Untertitel wählen."],
         "autoNext": ["en": "Auto-play next episode (countdown)", "vi": "Tự phát tập tiếp (đếm ngược)", "de": "Nächste Folge automatisch (Countdown)"],
         "downmixStereo": ["en": "Stereo downmix (5.1/7.1 to 2 channels)", "vi": "Trộn âm thanh về stereo (5.1/7.1 → 2 kênh)", "de": "Stereo-Downmix (5.1/7.1 auf 2 Kanäle)"],
         "autoSkipIntro": ["en": "Auto-skip intro", "vi": "Tự động bỏ qua phần mở đầu", "de": "Intro automatisch überspringen"],
