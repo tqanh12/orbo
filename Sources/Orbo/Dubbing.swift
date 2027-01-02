@@ -92,39 +92,17 @@ final class Dubbing {
         if UserDefaults.standard.string(forKey: Self.engineKey) == "system" && !SystemDubVoice.available { status = "novoice"; return }
         status = ""
 
-        guard let i = cues.firstIndex(where: { time >= $0.start && time < $0.end }) else { return }   // between lines: a sentence still being read is left to finish
+        guard let i = cues.firstIndex(where: { time >= $0.start && time < $0.end }) else { silence(); return }
         if spoken == i { return }
         // a jump (seek) into the middle of a line: wait for the next line instead of starting late
         if time - cues[i].start > 1.2 { spoken = i; silence(); return }
         spoken = i
-        read(cues[i].text, fitting: cues[i].end - time)
-    }
-
-    /// Subtitle built into an MKV: mpv hands over the text of the line on screen (no timings), so read it when it changes.
-    func updateLive(text: String, paused: Bool) {
-        guard UserDefaults.standard.bool(forKey: Self.key), !paused else { if paused { silence() }; return }
-        if UserDefaults.standard.string(forKey: Self.engineKey) == "system" && !SystemDubVoice.available { status = "novoice"; return }
-        status = ""
-        if text == liveSpoken { return }
-        // an empty text only ends the line; the voice is left to finish its sentence
-        if text.isEmpty { liveSpoken = ""; return }
-        liveSpoken = text
-        let n = Self.plain(text).count
-        read(text, fitting: max(2, Double(n) / 14))
-    }
-    private var liveSpoken = ""
-
-    private static func plain(_ raw: String) -> String {
-        StyledSub.normalize(raw).replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        let text = StyledSub.normalize(cues[i].text).replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
             .replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-    }
-
-    private func read(_ raw: String, fitting seconds: Double) {
-        let text = Self.plain(raw)
         guard !text.isEmpty else { return }
         speaking = true
         setFilmVolume(Self.duck)
-        voice.speak(text, fitting: seconds) { [weak self] in
+        voice.speak(text, fitting: cues[i].end - time) { [weak self] in
             Task { @MainActor in
                 guard let self, self.speaking else { return }
                 self.speaking = false
@@ -139,5 +117,5 @@ final class Dubbing {
         if speaking { speaking = false; setFilmVolume(1) }
     }
 
-    func reset() { spoken = nil; liveSpoken = ""; silence() }
+    func reset() { spoken = nil; silence() }
 }

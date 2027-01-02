@@ -572,12 +572,6 @@ struct ProfileSettingsView: View {
             LabeledContent(app.t("player"), value: "AVPlayer")
             Link("GitHub", destination: URL(string: "https://github.com/tqanh12/orbo")!)
         }
-        // CC BY 4.0 attribution for the Vietnamese narration voice (APP_SPEC 6.16)
-        Section("Vietnamese voice") {
-            Text("Piper voice vi_VN-vais1000 (model trained on the VAIS-1000 corpus, CC BY 4.0), run with sherpa-onnx and Piper. Narration is AI-generated speech.")
-                .font(.footnote).foregroundColor(.secondary)
-            Link("VAIS-1000 (CC BY 4.0)", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
-        }
     }
 
     private struct LinkID: Identifiable { let id: String }
