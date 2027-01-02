@@ -817,6 +817,7 @@ struct PlayerScreen: View {
     @State private var epSeason = 1
     @AppStorage("dubOn") private var dubOn = false
     @AppStorage("dubDelay") private var dubDelay = 0.5
+    @AppStorage("dubVoice") private var dubVoice = "thuc_doan"
     @AppStorage("subSize") private var subSize = 20.0
     @AppStorage("subPos") private var subPos = 0.05
     @AppStorage("sub2_pos") private var sub2Pos = "below"
@@ -1307,6 +1308,10 @@ struct PlayerScreen: View {
                     if dubOn {
                         Text(model.dubStatus.isEmpty ? app.t("dubViOk") : app.t("dubVi_" + model.dubStatus)).font(.caption)
                             .foregroundColor(model.dubStatus.isEmpty ? .white.opacity(0.6) : .yellow).fixedSize(horizontal: false, vertical: true)
+                        Picker(app.t("dubVoice"), selection: $dubVoice) {
+                            ForEach(VieNeu.voices, id: \.id) { Text($0.label).tag($0.id) }
+                            Text("Piper (nhẹ)").tag("piper")
+                        }.pickerStyle(.menu).tint(.white).onChange(of: dubVoice) { _ in model.dub.silence() }
                         if !model.dubInfo.isEmpty { Text(model.dubInfo).font(.caption2).foregroundColor(.white.opacity(0.4)) }
                         Text(app.t("dubDelay")).font(.caption).foregroundColor(.white)
                         HStack(spacing: 8) {
